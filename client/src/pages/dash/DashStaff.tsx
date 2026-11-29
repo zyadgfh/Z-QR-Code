@@ -19,7 +19,9 @@ export default function DashStaff() {
   const listRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (staff?.length) staggerCards(listRef.current);
+    if (!staff?.length) return;
+    const mm = staggerCards(listRef.current);
+    return () => mm?.revert();
   }, [staff]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

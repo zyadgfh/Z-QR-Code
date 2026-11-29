@@ -84,17 +84,23 @@ function itemFields(body, partial = false) {
   if (body.allergens !== undefined) {
     if (body.allergens === null) allergens = [];
     else if (!Array.isArray(body.allergens) || body.allergens.length > 8) throw new HttpError(400, 'INVALID_ALLERGENS', 'مسببات الحساسية: قائمة حتى 8 عناصر');
-    allergens = body.allergens.map((a) => asStr(a, { max: 30 })).filter(Boolean);
+    else allergens = body.allergens.map((a) => asStr(a, { max: 30 })).filter(Boolean);
   }
   let calories;
-  if (body.calories !== undefined && body.calories !== null) {
-    calories = asInt(body.calories, { min: 0, max: 10000 });
-    if (calories === null || calories === undefined) throw new HttpError(400, 'INVALID_CALORIES', 'السعرات غير صحيحة');
+  if (body.calories !== undefined) {
+    if (body.calories === null || body.calories === '') calories = null;
+    else {
+      calories = asInt(body.calories, { min: 0, max: 10000 });
+      if (calories === null || calories === undefined) throw new HttpError(400, 'INVALID_CALORIES', 'السعرات غير صحيحة');
+    }
   }
   let weight_g;
-  if (body.weight_g !== undefined && body.weight_g !== null) {
-    weight_g = asInt(body.weight_g, { min: 0, max: 10000 });
-    if (weight_g === null || weight_g === undefined) throw new HttpError(400, 'INVALID_WEIGHT', 'الوزن غير صحيح');
+  if (body.weight_g !== undefined) {
+    if (body.weight_g === null || body.weight_g === '') weight_g = null;
+    else {
+      weight_g = asInt(body.weight_g, { min: 0, max: 10000 });
+      if (weight_g === null || weight_g === undefined) throw new HttpError(400, 'INVALID_WEIGHT', 'الوزن غير صحيح');
+    }
   }
   // المخزون (الطور 5): stock_qty فارغ/نل = بلا تتبع؛ حد التنبيه اختياري
   let stock_qty;
@@ -120,7 +126,7 @@ function itemFields(body, partial = false) {
     name_en: name_en === undefined ? undefined : name_en || null,
     description_en: description_en === undefined ? undefined : description_en || null,
     photo_url: photo_url === undefined ? undefined : photo_url || null,
-    available: body.available === undefined ? true : asBool(body.available),
+    available: body.available === undefined ? (partial ? undefined : true) : asBool(body.available),
     sold_out: body.sold_out === undefined ? undefined : asBool(body.sold_out),
     allergens: allergens === undefined ? undefined : allergens,
     calories: calories === undefined ? undefined : calories,

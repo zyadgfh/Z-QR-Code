@@ -36,8 +36,12 @@ export default function DashLayout() {
     navigate('/dash/login?idle=1');
   }, 30);
 
+  const enteredRef = useRef(false);
   useEffect(() => {
-    if (ready && me) fadeInUp(mainRef.current);
+    if (!ready || !me || enteredRef.current) return;
+    enteredRef.current = true;
+    const mm = fadeInUp(mainRef.current);
+    return () => mm?.revert();
   }, [ready, me]);
 
   if (!ready) return <Spinner label={t('loading')} />;

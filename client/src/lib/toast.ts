@@ -6,7 +6,7 @@ import { create } from 'zustand';
  */
 
 export type ToastKind = 'ok' | 'error' | 'info';
-type Toast = { id: number; msg: string; kind: ToastKind };
+export type Toast = { id: number; msg: string; kind: ToastKind };
 
 type ToastState = {
   items: Toast[];

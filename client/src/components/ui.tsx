@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { popIn, shake, sheetIn } from '../lib/anim';
-import { useToasts } from '../lib/toast';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { shake, sheetIn, toastIn } from '../lib/anim';
+import { useToasts, Toast } from '../lib/toast';
 
 /**
  * نظام مكونات واجهة بلغة تصميم آبل: أسطح بيضاء بظل ناعم، ضغطة زر مرنة،
@@ -23,7 +23,7 @@ export function Btn({
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2 text-sm font-bold tracking-tight transition-all duration-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:active:scale-100 ${styles[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2 text-sm font-bold tracking-tight transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:active:scale-100 ${styles[variant]} ${className}`}
     >
       {children}
     </button>
@@ -34,7 +34,7 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...props}
-      className={`w-full rounded-2xl border border-stone-200/80 bg-white px-3.5 py-2.5 text-sm font-semibold text-stone-800 outline-none transition-all duration-200 placeholder:font-normal placeholder:text-stone-400 hover:border-stone-300 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 ${props.className || ''}`}
+      className={`w-full rounded-2xl border border-stone-200/80 bg-white px-3.5 py-2.5 text-sm font-semibold text-stone-800 outline-none transition-[border-color,box-shadow,background-color] duration-200 placeholder:font-normal placeholder:text-stone-400 hover:border-stone-300 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 ${props.className || ''}`}
     />
   );
 }
@@ -43,7 +43,7 @@ export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
       {...props}
-      className={`w-full appearance-none rounded-2xl border border-stone-200/80 bg-white bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2378716c%22 stroke-width=%222.5%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[length:12px] bg-[position:right_0.9rem_center] bg-no-repeat px-3.5 py-2.5 pe-9 text-sm font-semibold text-stone-800 outline-none transition-all duration-200 hover:border-stone-300 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 ${props.className || ''}`}
+      className={`ui-select-chevron w-full appearance-none rounded-2xl border border-stone-200/80 bg-white bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2378716c%22 stroke-width=%222.5%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[length:12px] bg-no-repeat ps-3.5 py-2.5 pe-9 text-sm font-semibold text-stone-800 outline-none transition-[border-color,box-shadow,background-color] duration-200 hover:border-stone-300 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 ${props.className || ''}`}
     />
   );
 }
@@ -53,7 +53,7 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
   return (
     <textarea
       {...props}
-      className={`w-full rounded-2xl border border-stone-200/80 bg-white px-3.5 py-2.5 text-sm font-semibold leading-relaxed text-stone-800 outline-none transition-all duration-200 placeholder:font-normal placeholder:text-stone-400 hover:border-stone-300 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 ${props.className || ''}`}
+      className={`w-full rounded-2xl border border-stone-200/80 bg-white px-3.5 py-2.5 text-sm font-semibold leading-relaxed text-stone-800 outline-none transition-[border-color,box-shadow,background-color] duration-200 placeholder:font-normal placeholder:text-stone-400 hover:border-stone-300 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 ${props.className || ''}`}
     />
   );
 }
@@ -110,6 +110,7 @@ export function Modal({
   wide?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -117,16 +118,28 @@ export function Modal({
     return () => mm?.revert();
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div
         ref={panelRef}
-        className={`max-h-[92vh] w-full overflow-y-auto rounded-t-[2rem] bg-white p-5 shadow-apple sm:rounded-[2rem] ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`safe-bottom max-h-[92vh] w-full overflow-y-auto rounded-t-[2rem] bg-white p-5 shadow-apple sm:rounded-[2rem] ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-black tracking-tight text-stone-800">{title}</h3>
+          <h3 id={titleId} className="text-lg font-black tracking-tight text-stone-800">{title}</h3>
           <button onClick={onClose} className="rounded-full bg-stone-100 p-2 text-stone-500 transition hover:bg-stone-200 active:scale-90" aria-label="close">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <path d="M18 6 6 18M6 6l12 12" />
@@ -176,12 +189,12 @@ export function Err({ error }: { error: unknown }) {
     return () => mm?.revert();
   }, [error]);
   if (!msg) return null;
-  return <div ref={ref} className="rounded-2xl bg-red-50 px-3.5 py-2.5 text-sm font-bold text-red-700">{msg}</div>;
+  return <div ref={ref} role="alert" className="rounded-2xl bg-red-50 px-3.5 py-2.5 text-sm font-bold text-red-700">{msg}</div>;
 }
 
 export function Ok({ children }: { children: React.ReactNode }) {
   return (
-    <div className="inline-flex items-center gap-1.5 rounded-2xl bg-green-50 px-3.5 py-2.5 text-sm font-bold text-green-700">
+    <div role="status" className="inline-flex items-center gap-1.5 rounded-2xl bg-green-50 px-3.5 py-2.5 text-sm font-bold text-green-700">
       <span className="text-green-600">✓</span>
       {children}
     </div>
@@ -190,7 +203,7 @@ export function Ok({ children }: { children: React.ReactNode }) {
 
 // ================= مكونات نظام التصميم المضافة (D7) =================
 
-/** مفتاح تبديل بنمط iOS — حالات كاملة: تركيز/تعطيل/انتقال */
+/** مفتاح تبديل بنمط iOS — حالات كاملة: تركيز/تعطيل/انتقال على الـ Compositor مع دعم RTL/LTR */
 export function Switch({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
   return (
     <button
@@ -202,7 +215,11 @@ export function Switch({ checked, onChange, disabled, label }: { checked: boolea
       onClick={() => onChange(!checked)}
       className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-teal-600 disabled:opacity-50 ${checked ? 'bg-teal-600' : 'bg-stone-300'}`}
     >
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${checked ? 'left-[22px]' : 'left-0.5'}`} />
+      <span
+        className={`absolute top-0.5 start-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${
+          checked ? 'ltr:translate-x-5 rtl:-translate-x-5' : 'translate-x-0'
+        }`}
+      />
     </button>
   );
 }
@@ -218,7 +235,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
           aria-selected={value === o.value}
           title={o.title || o.label}
           onClick={() => onChange(o.value)}
-          className={`rounded-full px-2.5 py-1 text-xs font-extrabold transition-all active:scale-95 ${
+          className={`rounded-full px-2.5 py-1 text-xs font-extrabold transition-[transform,background-color,color,box-shadow] duration-150 active:scale-95 ${
             value === o.value ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-700'
           }`}
         >
@@ -245,31 +262,38 @@ export function Skeleton({ className = '' }: { className?: string }) {
   return <div className={`animate-pulse rounded-2xl bg-stone-200/80 ${className}`} />;
 }
 
+function ToastItem({ item, onDismiss }: { item: Toast; onDismiss: (id: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const mm = toastIn(ref.current);
+    return () => mm?.revert();
+  }, []);
+  return (
+    <div
+      ref={ref}
+      role="status"
+      aria-live="polite"
+      onClick={() => onDismiss(item.id)}
+      className={`pointer-events-auto flex w-full cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-extrabold shadow-apple backdrop-blur ${
+        item.kind === 'error' ? 'bg-red-600/95 text-white' : item.kind === 'info' ? 'bg-stone-800/95 text-white' : 'bg-teal-700/95 text-white'
+      }`}
+      dir="auto"
+    >
+      <span>{item.kind === 'error' ? '⚠️' : item.kind === 'info' ? 'ℹ️' : '✓'}</span>
+      <span className="min-w-0 flex-1">{item.msg}</span>
+    </div>
+  );
+}
+
 /** حاوية الإشعارات الفورية — تُركَّب مرة واحدة في الجذر */
 export function Toaster() {
   const items = useToasts((s) => s.items);
   const dismiss = useToasts((s) => s.dismiss);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const mm = popIn(ref.current);
-    return () => mm?.revert();
-  }, [items.length]);
   if (items.length === 0) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 top-3 z-[80] mx-auto flex max-w-md flex-col items-center gap-2 px-4">
       {items.map((t) => (
-        <div
-          key={t.id}
-          ref={ref}
-          onClick={() => dismiss(t.id)}
-          className={`pointer-events-auto flex w-full cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-extrabold shadow-apple backdrop-blur ${
-            t.kind === 'error' ? 'bg-red-600/95 text-white' : t.kind === 'info' ? 'bg-stone-800/95 text-white' : 'bg-teal-700/95 text-white'
-          }`}
-          dir="auto"
-        >
-          <span>{t.kind === 'error' ? '⚠️' : t.kind === 'info' ? 'ℹ️' : '✓'}</span>
-          <span className="min-w-0 flex-1">{t.msg}</span>
-        </div>
+        <ToastItem key={t.id} item={t} onDismiss={dismiss} />
       ))}
     </div>
   );
@@ -344,7 +368,7 @@ export function DataTable<T extends { id: string }>({
             ⚙ {cols.length - hidden.size}/{cols.length}
           </button>
           {colsOpen && (
-            <div className="absolute end-0 z-20 mt-1 w-44 rounded-2xl bg-white p-2 shadow-apple" dir="rtl">
+            <div className="absolute end-0 z-20 mt-1 w-44 rounded-2xl bg-white p-2 shadow-apple">
               {cols.map((c) => (
                 <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-xs font-bold text-stone-600 hover:bg-stone-100">
                   <input
