@@ -30,7 +30,7 @@ type Branch = { id: string; name: string; address: string | null };
 type MenuData = {
   open: boolean;
   reason?: string;
-  shop?: { slug: string; name: string; logo_url: string | null; menu_language?: Lang; table_count?: number; theme?: string | null; brand_color?: string | null; currency?: string };
+  shop?: { slug: string; name: string; logo_url: string | null; menu_language?: Lang; table_count?: number; theme?: string | null; brand_color?: string | null; currency?: string; social?: Record<string, string> | null };
   branches?: Branch[];
   categories?: { id: string; name: string; name_en: string | null }[];
   items?: Item[];
@@ -266,6 +266,9 @@ export default function CustomerMenu() {
         )}
       </main>
 
+      {/* الحضور الرقمي للمحل: روابط التواصل + تقييم جوجل */}
+      <SocialFooter slug={slug} lang={lang} social={data.shop?.social} />
+
       {/* شريط السلة العائم الزجاجي */}
       <CartBar slug={slug} table={table} lang={lang} currency={data.shop?.currency || 'EGP'} onOpen={() => navigate(`/${slug}/cart${table ? `?t=${table}` : ''}`)} />
 
@@ -302,6 +305,74 @@ export default function CustomerMenu() {
 
 function Center({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-dvh flex-col items-center justify-center gap-2 bg-[#f5f5f7] p-6 text-center">{children}</div>;
+}
+
+/** ذيل المنيو: الحضور الرقمي للمحل + تقييم جوجل — كل محل بحضوره الخاص ويديره صاحبه بنفسه */
+function SocialFooter({ slug, lang, social }: { slug: string; lang: Lang; social?: Record<string, string> | null }) {
+  const t = custT(lang);
+  const [rating, setRating] = useState<{ rating: number | null; reviews: number | null } | null>(null);
+
+  useEffect(() => {
+    api<{ rating: number | null; reviews: number | null }>(`/api/public/shops/${slug}/google-rating`)
+      .then((d) => setRating(d.rating != null ? d : null))
+      .catch(() => {});
+  }, [slug]);
+
+  const chips: Array<[string, string]> = [
+    ['facebook', '📘'],
+    ['instagram', '📸'],
+    ['tiktok', '🎵'],
+    ['twitter', '𝕏'],
+    ['youtube', '▶️'],
+    ['snapchat', '👻'],
+    ['whatsapp', '💬'],
+    ['website', '🌐'],
+  ];
+  const links = chips.filter(([k]) => social?.[k]);
+  const maps = social?.google_maps;
+  if (!links.length && !maps && !rating) return null;
+
+  return (
+    <footer className="mt-10 flex flex-col items-center gap-4 px-6 pb-32">
+      {rating && (
+        <a
+          href={maps || '#'}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-sm font-black text-amber-700 shadow-apple"
+        >
+          ⭐ {rating.rating}
+          {rating.reviews ? <span className="font-bold opacity-70">· {t('googleReviews', { n: rating.reviews })}</span> : null}
+        </a>
+      )}
+      {links.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {links.map(([k, icon]) => (
+            <a
+              key={k}
+              href={social![k]}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={k}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-xl shadow-apple transition active:scale-90"
+            >
+              {icon}
+            </a>
+          ))}
+        </div>
+      )}
+      {maps && (
+        <a
+          href={maps}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-full bg-white px-6 py-3 text-sm font-black text-teal-700 shadow-apple transition active:scale-95"
+        >
+          {t('rateUs')}
+        </a>
+      )}
+    </footer>
+  );
 }
 
 export function Unavailable({ lang, name, logo, reason }: { lang: Lang; name: string; logo: string | null; reason?: string }) {
