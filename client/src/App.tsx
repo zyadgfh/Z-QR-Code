@@ -7,6 +7,7 @@ import CustomerMenu from './pages/customer/CustomerMenu';
 const DashMenu = lazy(() => import('./pages/dash/DashMenu'));
 const DashTables = lazy(() => import('./pages/dash/DashTables'));
 const DashSettings = lazy(() => import('./pages/dash/DashSettings'));
+const CustomerDisplay = lazy(() => import('./pages/dash/CustomerDisplay'));
 const DashStaff = lazy(() => import('./pages/dash/DashStaff'));
 const DashAnalytics = lazy(() => import('./pages/dash/DashAnalytics'));
 const DashPOS = lazy(() => import('./pages/dash/DashPOS'));
@@ -42,6 +43,7 @@ export default function App() {
       <Route path="/" element={<Landing />} />
       <Route path="/dash/login" element={<DashLogin />} />
       <Route path="/dash/kds" element={<KitchenDisplay />} />
+      <Route path="/dash/display" element={<CustomerDisplay />} />
       <Route path="/dash" element={<DashLayout />}>
         <Route index element={<DashOrders />} />
         <Route path="pos" element={<DashPOS />} />

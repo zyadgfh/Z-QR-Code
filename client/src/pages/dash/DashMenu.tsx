@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { dashT } from '../../lib/i18n';
+import { dashT, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
+import { useAuth } from '../../stores/auth';
 import { compressImage } from '../../lib/img';
 import { Btn, Chip, Err, Field, Input, Label, Modal, Ok, Select, Spinner } from '../../components/ui';
 import { fadeInUp, popIn } from '../../lib/anim';
@@ -33,6 +34,7 @@ type MenuData = { categories: { id: string; name: string; name_en: string | null
 export default function DashMenu() {
   const { lang } = useDashLang();
   const t = dashT(lang);
+  const currency = useAuth((st) => st.me?.memberships[0]?.shop.currency) || 'EGP';
   const [data, setData] = useState<MenuData | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [selCat, setSelCat] = useState<string | null>(null);
@@ -183,7 +185,7 @@ export default function DashMenu() {
                   )}
                 </p>
                 {it.name_en && <p className="truncate text-xs text-stone-400" dir="ltr">{it.name_en}</p>}
-                <p className="text-sm font-extrabold text-teal-700">{it.price} {lang === 'ar' ? 'ج.م' : 'EGP'}</p>
+                <p className="text-sm font-extrabold text-teal-700">{money(lang, it.price, currency)}</p>
               </div>
               <Btn
                 variant="ghost"

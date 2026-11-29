@@ -30,7 +30,7 @@ type Branch = { id: string; name: string; address: string | null };
 type MenuData = {
   open: boolean;
   reason?: string;
-  shop?: { slug: string; name: string; logo_url: string | null; menu_language?: Lang; table_count?: number; theme?: string | null; brand_color?: string | null };
+  shop?: { slug: string; name: string; logo_url: string | null; menu_language?: Lang; table_count?: number; theme?: string | null; brand_color?: string | null; currency?: string };
   branches?: Branch[];
   categories?: { id: string; name: string; name_en: string | null }[];
   items?: Item[];
@@ -54,6 +54,10 @@ export default function CustomerMenu() {
   const rootRef = useRef<HTMLDivElement>(null);
 
   const shopLang = (data?.shop?.menu_language || 'ar') as Lang;
+  const setCurrency = useCart((st) => st.setCurrency);
+  useEffect(() => {
+    if (data?.shop?.currency) setCurrency(slug, data.shop.currency);
+  }, [data?.shop?.currency, slug, setCurrency]);
   const hasEn = useMemo(
     () => !!(data?.items || []).some((i) => i.name_en || i.description_en) || !!(data?.categories || []).some((c) => c.name_en),
     [data]
@@ -245,7 +249,7 @@ export default function CustomerMenu() {
                         {sold && <span className="ms-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-black text-red-600">{t('soldOut')}</span>}
                       </p>
                       {desc && <p className="mt-0.5 line-clamp-1 text-xs text-stone-500">{desc}</p>}
-                      <p className="mt-1 text-sm font-extrabold text-teal-700">{money(lang, it.price)}</p>
+                      <p className="mt-1 text-sm font-extrabold text-teal-700">{money(lang, it.price, data.shop?.currency)}</p>
                     </div>
                     <span className={`flex h-8 w-8 items-center justify-center rounded-full text-lg font-black ${sold ? 'bg-stone-100 text-stone-400' : 'bg-teal-50 text-teal-700'}`}>+</span>
                   </button>
@@ -263,7 +267,7 @@ export default function CustomerMenu() {
       </main>
 
       {/* شريط السلة العائم الزجاجي */}
-      <CartBar slug={slug} table={table} lang={lang} onOpen={() => navigate(`/${slug}/cart${table ? `?t=${table}` : ''}`)} />
+      <CartBar slug={slug} table={table} lang={lang} currency={data.shop?.currency || 'EGP'} onOpen={() => navigate(`/${slug}/cart${table ? `?t=${table}` : ''}`)} />
 
       {/* اسأل المنيو (D6) — زر عائم + ورقة إجابة */}
       {data?.open && <AskMenu slug={slug} lang={lang} />}
@@ -287,6 +291,7 @@ export default function CustomerMenu() {
           lang={lang}
           slug={slug}
           table={table}
+          currency={data.shop?.currency || 'EGP'}
           onClose={() => setSelected(null)}
           onAdded={() => setSelected(null)}
         />
@@ -320,11 +325,13 @@ function CartBar({
   slug,
   table,
   lang,
+  currency = 'EGP',
   onOpen,
 }: {
   slug: string;
   table: number | null;
   lang: Lang;
+  currency?: string;
   onOpen: () => void;
 }) {
   const lines = useCart((s) => s.bySlug[slug] || []);
@@ -351,7 +358,7 @@ function CartBar({
           🛒 {custT(lang)('viewCart')}
           <span className="rounded-full bg-teal-700 px-2 py-0.5 text-xs text-white">{count}</span>
         </span>
-        <span>{money(lang, Math.round(total * 100) / 100)}</span>
+        <span>{money(lang, Math.round(total * 100) / 100, currency)}</span>
       </button>
     </div>
   );
@@ -362,6 +369,7 @@ function ItemSheet({
   lang,
   slug,
   table,
+  currency = 'EGP',
   onClose,
   onAdded,
 }: {
@@ -369,6 +377,7 @@ function ItemSheet({
   lang: Lang;
   slug: string;
   table: number | null;
+  currency?: string;
   onClose: () => void;
   onAdded: () => void;
 }) {
@@ -475,7 +484,7 @@ function ItemSheet({
                       }`}
                     >
                       {lang === 'en' && o.name_en ? o.name_en : o.name}
-                      {o.price_delta > 0 && <span className="ms-1 text-xs text-teal-700">+{money(lang, o.price_delta)}</span>}
+                      {o.price_delta > 0 && <span className="ms-1 text-xs text-teal-700">+{money(lang, o.price_delta, currency)}</span>}
                     </button>
                   );
                 })}
@@ -495,7 +504,7 @@ function ItemSheet({
             disabled={Boolean(missing.length) || !table || item.sold_out === true}
             className="flex-1 rounded-2xl bg-teal-700 px-4 py-3 font-extrabold text-white shadow-apple transition hover:bg-teal-800 active:scale-[0.98] disabled:bg-stone-300"
           >
-            {item.sold_out === true ? `✕ ${t('soldOut')}` : added ? t('added') : `${t('add')} · ${money(lang, Math.round(unit * qty * 100) / 100)}`}
+            {item.sold_out === true ? `✕ ${t('soldOut')}` : added ? t('added') : `${t('add')} · ${money(lang, Math.round(unit * qty * 100) / 100, currency)}`}
           </button>
         </div>
         {!table && <p className="mt-2 text-center text-xs font-bold text-amber-600">{t('needTable')}</p>}

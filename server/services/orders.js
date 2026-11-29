@@ -298,7 +298,7 @@ async function publicStatus(db, orderId) {
     note: order.note || '',
     customer_phone: order.customer_phone || null,
     points_earned: order.points_earned || 0,
-    shop: shop ? { name: shop.name, phone: shop.phone, menu_language: shop.menu_language } : null,
+    shop: shop ? { name: shop.name, phone: shop.phone, menu_language: shop.menu_language, currency: shop.currency || 'EGP' } : null,
   };
 }
 

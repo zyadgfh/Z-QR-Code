@@ -91,6 +91,7 @@ const dash = {
     shopName: 'اسم المحل',
     phone: 'رقم تليفون المحل (يظهر للعميل عند التأخير)',
     menuLanguage: 'لغة المنيو للعملاء',
+    currency: 'عملة العرض',
     logo: 'شعار المحل (اختياري)',
     saved: 'تم الحفظ ✓',
     subscription: 'الاشتراك',
@@ -131,6 +132,12 @@ const dash = {
     hidePassword: 'إخفاء',
     forgotDesc: 'أدخل بريدك وسنرسل لك كود استعادة كلمة المرور',
     sendReset: 'إرسال كود الاستعادة',
+    displayTitle: 'شاشة الكاونتر',
+    displayWaiting: 'بانتظار التأكيد',
+    displayPreparing: 'قيد التحضير',
+    displayReady: 'جاهز للتسليم 🎉',
+    displayEmpty: 'لا توجد طلبات جارية الآن',
+    displayHint: 'الشاشة تُحدَّث لحظيًا — اتركها على الترابيزة أو الكاونتر',
     kdsTitle: 'شاشة المطبخ',
     kdsExit: 'إنهاء شاشة المطبخ',
     kdsEmpty: 'لا طلبات نشطة الآن — اللوحة لحظية وتتحرك فور وصول طلب',
@@ -475,6 +482,7 @@ const dash = {
     shopName: 'Shop name',
     phone: 'Shop phone (shown to the customer when busy)',
     menuLanguage: 'Customer menu language',
+    currency: 'Display currency',
     logo: 'Shop logo (optional)',
     saved: 'Saved ✓',
     subscription: 'Subscription',
@@ -515,6 +523,12 @@ const dash = {
     hidePassword: 'Hide',
     forgotDesc: 'Enter your email and we will send you a password reset code',
     sendReset: 'Send reset code',
+    displayTitle: 'Counter display',
+    displayWaiting: 'Waiting for confirmation',
+    displayPreparing: 'In preparation',
+    displayReady: 'Ready to serve 🎉',
+    displayEmpty: 'No active orders right now',
+    displayHint: 'Live updates — leave this screen at the counter or table',
     kdsTitle: 'Kitchen display',
     kdsExit: 'Exit kitchen display',
     kdsEmpty: 'No active orders — this board is realtime and moves the moment an order arrives',
@@ -955,8 +969,24 @@ export function custT(lang: Lang) {
   };
 }
 
-export function money(lang: Lang, n: number) {
-  return lang === 'ar' ? `${n} ج.م` : `EGP ${n}`;
+/** رموز العملات المدعومة (عملات متعددة — لكل محل عملة عرض) */
+const CURRENCY_SYMBOL: Record<string, { ar: string; en: string }> = {
+  EGP: { ar: 'ج.م', en: 'EGP' },
+  SAR: { ar: 'ر.س', en: 'SAR' },
+  AED: { ar: 'د.إ', en: 'AED' },
+  KWD: { ar: 'د.ك', en: 'KWD' },
+  QAR: { ar: 'ر.ق', en: 'QAR' },
+  BHD: { ar: 'د.ب', en: 'BHD' },
+  OMR: { ar: 'ر.ع', en: 'OMR' },
+  JOD: { ar: 'د.أ', en: 'JOD' },
+  USD: { ar: '$', en: '$' },
+  EUR: { ar: '€', en: '€' },
+};
+
+export function money(lang: Lang, n: number, currency = 'EGP') {
+  const sym = CURRENCY_SYMBOL[currency] || CURRENCY_SYMBOL.EGP;
+  const s = sym[lang] || sym.ar;
+  return currency === 'USD' || currency === 'EUR' ? `${s}${n}` : lang === 'ar' ? `${n} ${s}` : `${s} ${n}`;
 }
 
 export function fmtDate(lang: Lang, ts: number | null) {

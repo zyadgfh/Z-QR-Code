@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
-import { dashT } from '../lib/i18n';
+import { dashT, money } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
 import { Btn, Err, Field, Input, Select } from './ui';
 import { fadeInUp, staggerCards } from '../lib/anim';
@@ -18,7 +18,7 @@ type Discount = {
 };
 
 /** أكواد الخصم (F-06): إدارة المالك — الحساب والتطبيق خادمي حصريًا */
-export default function DiscountsCard() {
+export default function DiscountsCard({ currency = 'EGP' }: { currency?: string }) {
   const { lang } = useDashLang();
   const t = dashT(lang);
   const [list, setList] = useState<Discount[] | null>(null);
@@ -140,7 +140,7 @@ export default function DiscountsCard() {
             <li key={d.id} data-card className="flex items-center gap-3 rounded-2xl bg-[#f5f5f7] px-3 py-2.5">
               <code className="rounded-lg bg-white px-2 py-1 font-mono text-sm font-black text-teal-800" dir="ltr">{d.code}</code>
               <span className="text-sm font-extrabold text-stone-700">
-                {d.type === 'percent' ? `${d.value}%` : `${d.value} ${lang === 'ar' ? 'ج.م' : 'EGP'}`}
+                {d.type === 'percent' ? `${d.value}%` : money(lang, d.value, currency)}
               </span>
               <span className="text-xs text-stone-400">
                 {t('usedCount')}: {d.used_count}{d.max_uses ? `/${d.max_uses}` : ''}
