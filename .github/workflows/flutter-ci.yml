@@ -52,6 +52,7 @@ jobs:
 
       - name: Static analysis
         run: |
+          set -o pipefail
           if ! flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee /tmp/analyze.log; then
             err_tail="$(tail -n 25 /tmp/analyze.log | tr '\n' ' ')"
             echo "::error title=Flutter Analyze Failure::${err_tail}"
@@ -60,6 +61,7 @@ jobs:
 
       - name: Unit & widget tests (UI Moments physics + RTL UI + Platform Owner)
         run: |
+          set -o pipefail
           if ! flutter test 2>&1 | tee /tmp/test.log; then
             err_tail="$(tail -n 30 /tmp/test.log | tr '\n' ' ')"
             echo "::error title=Flutter Test Failure::${err_tail}"
