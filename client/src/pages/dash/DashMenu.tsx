@@ -56,11 +56,15 @@ export default function DashMenu() {
   }, []);
 
   useEffect(() => {
-    if (usage) fadeInUp(usageRef.current);
+    if (!usage) return;
+    const mm = fadeInUp(usageRef.current);
+    return () => mm?.revert();
   }, [usage]);
 
   useEffect(() => {
-    if (data && (data.categories.length === 0 || data.items.length === 0)) popIn(wizardRef.current);
+    if (!(data && (data.categories.length === 0 || data.items.length === 0))) return;
+    const mm = popIn(wizardRef.current);
+    return () => mm?.revert();
   }, [data?.categories.length, data?.items.length]);
 
   const load = useCallback(async () => {
@@ -347,14 +351,15 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
 
   const saveSingleGroup = async (idx: number) => {
     const g = groups[idx];
-    if (!itemId) {
-      const id = await saveItem();
-      if (!id) return;
+    let targetItemId = itemId;
+    if (!targetItemId) {
+      targetItemId = await saveItem();
+      if (!targetItemId) return;
     }
     try {
       if (g.id) await api(`/api/shop/groups/${g.id}`, { method: 'PUT', body: g });
       else {
-        const created = await api<{ id: string }>(`/api/shop/items/${itemId || savedId}/groups`, { method: 'POST', body: g });
+        const created = await api<{ id: string }>(`/api/shop/items/${targetItemId}/groups`, { method: 'POST', body: g });
         setGroups((gs) => gs.map((x, xi) => (xi === idx ? { ...x, id: created.id } : x)));
       }
       setGroupEdit(null);

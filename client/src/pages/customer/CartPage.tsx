@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../../lib/api';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, lineTotal } from '../../stores/cart';
-import { staggerCards, fadeInUp } from '../../lib/anim';
+import { staggerCards } from '../../lib/anim';
 
 export default function CartPage() {
   const { slug = '' } = useParams();
@@ -30,7 +30,6 @@ export default function CartPage() {
   // الإكرامية (D6) — تُضاف فوق الإجمالي في الخادم
   const [tip, setTip] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
-  const headRef = useRef<HTMLDivElement>(null);
   const branchId = useCart((s) => s.branchBySlug[slug] || '');
   const branches = useCart((s) => s.branchesBySlug[slug] || []);
   const setBranch = useCart((s) => s.setBranch);
@@ -39,9 +38,9 @@ export default function CartPage() {
   const t = custT(lang);
 
   useEffect(() => {
-    staggerCards(listRef.current);
-    fadeInUp(headRef.current);
-  }, [lines.length]);
+    const mm = staggerCards(listRef.current);
+    return () => mm?.revert();
+  }, []);
 
   const total = Math.round(lines.reduce((s, l) => s + lineTotal(l), 0) * 100) / 100;
   const canSend = Boolean(lines.length) && (Boolean(table) || service === 'takeaway' || service === 'delivery');
@@ -258,7 +257,7 @@ export default function CartPage() {
       </div>
 
       {lines.length > 0 && canSend && (
-        <div className="fixed inset-x-0 bottom-0 mx-auto max-w-lg p-3">
+        <div className="safe-bottom fixed inset-x-0 bottom-0 mx-auto max-w-lg px-3 pt-3">
           <button
             onClick={send}
             disabled={sending}

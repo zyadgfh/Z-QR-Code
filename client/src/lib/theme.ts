@@ -16,7 +16,11 @@ function resolve(t: Theme): boolean {
 
 function apply(t: Theme) {
   if (typeof document === 'undefined') return;
-  document.documentElement.classList.toggle('dark', resolve(t));
+  const dark = resolve(t);
+  document.documentElement.classList.toggle('dark', dark);
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  const meta = document.getElementById('app-theme-color') as HTMLMetaElement | null;
+  if (meta) meta.content = dark ? '#1c1c1e' : '#f5f5f7';
 }
 
 type ThemeState = {
