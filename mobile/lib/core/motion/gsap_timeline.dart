@@ -78,6 +78,17 @@ class GsapTimelineSpec {
   }
 }
 
+/// حساب خطوة Stagger محدودة الميزانية الزمنية الإجمالية (سقف <= 350ms للقوائم الطويلة)
+Duration gsapCapStagger({
+  required int itemCount,
+  int maxBudgetMs = 350,
+  int baseStepMs = 35,
+}) {
+  if (itemCount <= 1) return Duration.zero;
+  final cappedStep = math.min(baseStepMs, maxBudgetMs ~/ (itemCount - 1));
+  return Duration(milliseconds: math.max(1, cappedStep));
+}
+
 /// حساب تأخير Stagger العضوي غير المنتظم (قاعدة choreograph: سقف ≤ 260ms)
 Duration computeOrganicStaggerDelay(int index, int totalCount) {
   if (index <= 0 || totalCount <= 1) return Duration.zero;

@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { custT, money, Lang } from '../../lib/i18n';
-import { PebbleRating, Spinner, StepTrack } from '../../components/ui';
+import {
+  AnimIcon,
+  AnimatedCheck,
+  AnimatedStar,
+  PebbleRating,
+  SocialBrandIcon,
+  Spinner,
+  StepTrack,
+} from '../../components/ui';
 import { popIn, haloPulse } from '../../lib/anim';
 import ChatWidget from '../../components/ChatWidget';
 import WaiterCall from '../../components/WaiterCall';
@@ -107,12 +115,21 @@ export default function OrderStatus() {
         </Link>
         <h1 className="flex-1 text-[17px] font-extrabold text-stone-900">{st.shop?.name}</h1>
         {st.branch_name && (
-          <span className="rounded-full bg-white/80 px-3 py-1 text-xs font-extrabold text-stone-600 shadow-sm backdrop-blur">
-            🏢 {st.branch_name}
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-3 py-1 text-xs font-extrabold text-stone-600 shadow-sm backdrop-blur">
+            <AnimIcon name="building" size={13} />
+            <span>{st.branch_name}</span>
           </span>
         )}
-        <span className="rounded-full bg-teal-700 px-3 py-1 text-xs font-extrabold text-white">
-          {st.table_number ? `${t('table')} ${st.table_number}` : st.service === 'delivery' ? '🛵' : st.service === 'takeaway' ? '🥡' : ''}
+        <span className="inline-flex items-center gap-1 rounded-full bg-teal-700 px-3 py-1 text-xs font-extrabold text-white">
+          {st.table_number ? (
+            `${t('table')} ${st.table_number}`
+          ) : st.service === 'delivery' ? (
+            <AnimIcon name="delivery" size={14} />
+          ) : st.service === 'takeaway' ? (
+            <AnimIcon name="takeaway" size={14} />
+          ) : (
+            ''
+          )}
         </span>
       </header>
 
@@ -133,14 +150,18 @@ export default function OrderStatus() {
               )}
               {showBusy && (
                 <>
-                  <p className="mb-3 text-3xl">📞</p>
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-800">
+                    <AnimIcon name="phone" size={24} live />
+                  </div>
                   <p className="text-lg font-extrabold text-amber-900">{custT(lang)('busy', { phone: st.shop?.phone || '' })}</p>
                 </>
               )}
             </>
           ) : (
             <>
-              <p ref={checkRef} className="mb-2 text-4xl">✅</p>
+              <div ref={checkRef} className="mx-auto mb-3 flex justify-center">
+                <AnimatedCheck variant="celebrate" tone="white" size={56} />
+              </div>
               <p className="text-lg font-extrabold">{custT(lang)('accepted', { n: st.eta_minutes ?? '?' })}</p>
             </>
           )}
@@ -175,22 +196,36 @@ export default function OrderStatus() {
               </div>
             ))}
           </div>
-          {st.note && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">📝 {st.note}</p>}
+          {st.note && (
+            <p className="mt-2 inline-flex w-full items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
+              <AnimIcon name="file" size={13} />
+              <span>{st.note}</span>
+            </p>
+          )}
           {st.loyalty_discount > 0 && (
             <div className="mt-2 flex justify-between text-sm font-bold text-teal-700">
-              <span>⭐ {t('loyaltyDiscount')}</span>
+              <span className="inline-flex items-center gap-1.5">
+                <AnimatedStar size={14} className="text-amber-500" />
+                <span>{t('loyaltyDiscount')}</span>
+              </span>
               <span>− {money(lang, st.loyalty_discount, st.shop?.currency)}</span>
             </div>
           )}
           {st.tax_total > 0 && (
             <div className="mt-2 flex justify-between text-sm font-bold text-stone-500">
-              <span>🧾 {t('taxRow')} ({st.tax_percent}%)</span>
+              <span className="inline-flex items-center gap-1.5">
+                <AnimIcon name="receipt" size={14} />
+                <span>{t('taxRow')} ({st.tax_percent}%)</span>
+              </span>
               <span>{money(lang, st.tax_total, st.shop?.currency)}</span>
             </div>
           )}
           {st.tip > 0 && (
             <div className="mt-2 flex justify-between text-sm font-bold text-stone-500">
-              <span>💖 {t('tipTitle')}</span>
+              <span className="inline-flex items-center gap-1.5">
+                <AnimIcon name="heart" size={14} className="text-rose-500" />
+                <span>{t('tipTitle')}</span>
+              </span>
               <span>{money(lang, st.tip, st.shop?.currency)}</span>
             </div>
           )}
@@ -205,8 +240,9 @@ export default function OrderStatus() {
             <span>{money(lang, st.total, st.shop?.currency)}</span>
           </div>
           {(st.points_earned || 0) > 0 && (
-            <div className="mt-2 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800" dir="auto">
-              ⭐ +{st.points_earned} {t('pointsEarnedHere')}
+            <div className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800" dir="auto">
+              <AnimatedStar size={14} className="text-amber-500" />
+              <span>+{st.points_earned} {t('pointsEarnedHere')}</span>
             </div>
           )}
         </div>
@@ -216,13 +252,15 @@ export default function OrderStatus() {
           onClick={() => printCustomerReceipt(st, lang)}
           className="mt-4 flex w-full items-center justify-center gap-2 rounded-[18px] bg-white px-4 py-3 text-sm font-black text-stone-700 shadow-apple transition active:scale-95"
         >
-          {t('printReceipt')}
+          <AnimIcon name="printer" size={16} />
+          <span>{t('printReceipt')}</span>
         </button>
 
         {/* حالة الدفع — للطلبات المسجلة مدفوعة من شاشة POS (كاش/بطاقة) */}
         {st.payment_status === 'paid' && (
-          <p className="mt-4 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800">
-            ✓ {t('paidDone')}
+          <p className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800">
+            <AnimatedCheck variant="badge" tone="teal" size={16} />
+            <span>{t('paidDone')}</span>
           </p>
         )}
 
@@ -240,14 +278,18 @@ export default function OrderStatus() {
             rel="noopener noreferrer"
             className="mt-4 flex items-center justify-center gap-2 rounded-[18px] bg-[#25D366] px-4 py-3 text-sm font-black text-white shadow-apple"
           >
-            💬 {lang === 'ar' ? 'ابعت الطلب على واتساب المحل' : 'Send this order on WhatsApp'}
+            <SocialBrandIcon platform="whatsapp" size={18} />
+            <span>{lang === 'ar' ? 'ابعت الطلب على واتساب المحل' : 'Send this order on WhatsApp'}</span>
           </a>
         )}
 
         {/* تسجيل الهاتف للزبون الجالس — لكسب نقاط الولاء */}
         {st.table_number > 0 && !st.customer_phone && !phoneSaved && (
           <div className="mt-4 rounded-[22px] border border-black/[0.04] bg-white p-4 shadow-apple">
-            <p className="mb-2 text-sm font-extrabold text-stone-700">⭐ {t('phoneRegTitle')}</p>
+            <p className="mb-2 inline-flex items-center gap-1.5 text-sm font-extrabold text-stone-700">
+              <AnimatedStar size={15} className="text-amber-500" />
+              <span>{t('phoneRegTitle')}</span>
+            </p>
             <div className="flex gap-2">
               <input
                 value={regPhone}
@@ -276,7 +318,10 @@ export default function OrderStatus() {
           </div>
         )}
         {phoneSaved && (
-          <p className="mt-3 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800">✓ {t('phoneSaved')}</p>
+          <p className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800">
+            <AnimatedCheck variant="badge" tone="teal" size={16} />
+            <span>{t('phoneSaved')}</span>
+          </p>
         )}
 
         {/* تقييم الطلب (D6) — يظهر بعد قبول الطلب بنمط PebbleRating من UI Moments */}
@@ -312,8 +357,9 @@ export default function OrderStatus() {
           </div>
         )}
         {(rateSent || st.rating) && (
-          <p className="mt-3 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800">
-            ⭐ {t('rateThanks')}
+          <p className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800">
+            <AnimatedStar size={15} className="text-amber-500" />
+            <span>{t('rateThanks')}</span>
           </p>
         )}
       </div>
@@ -377,10 +423,10 @@ export function printCustomerReceipt(st: Status, lang: Lang) {
   <div class="sub">#${esc(st.id.slice(0, 8))} · ${new Date(st.created_at).toLocaleString(ar ? 'ar-EG' : 'en-GB')} · ${esc(where)}${st.branch_name ? ` · ${esc(st.branch_name)}` : ''}</div>
   <table>${items}</table><br/>
   <table>${rows}<tr class="total"><td>${ar ? 'الإجمالي' : 'Total'}</td><td style="text-align:left;white-space:nowrap">${m(st.total)}</td></tr></table>
-  <div class="row"><span>${ar ? 'الدفع' : 'Payment'}</span><span>${st.payment_status === 'paid' ? (ar ? 'مدفوع ✓' : 'Paid ✓') : (ar ? 'غير مدفوع — يُدفع في المحل' : 'Unpaid — pay at the shop')}</span></div>
-  ${(st.points_earned || 0) > 0 ? `<div class="row"><span>${ar ? 'نقاط مكتسبة' : 'Points earned'}</span><span>⭐ +${st.points_earned}</span></div>` : ''}
+  <div class="row"><span>${ar ? 'الدفع' : 'Payment'}</span><span>${st.payment_status === 'paid' ? (ar ? 'مدفوع' : 'Paid') : (ar ? 'غير مدفوع — يُدفع في المحل' : 'Unpaid — pay at the shop')}</span></div>
+  ${(st.points_earned || 0) > 0 ? `<div class="row"><span>${ar ? 'نقاط مكتسبة' : 'Points earned'}</span><span>+${st.points_earned}</span></div>` : ''}
   ${st.shop?.phone ? `<div class="row"><span>${ar ? 'للتواصل' : 'Contact'}</span><span dir="ltr">${esc(st.shop.phone)}</span></div>` : ''}
-  <div class="thanks">${ar ? 'شكرًا لزيارتكم — بالهنا والشفا 🎉' : 'Thanks for your visit — enjoy! 🎉'}</div>
+  <div class="thanks">${ar ? 'شكرًا لزيارتكم — بالهنا والشفا' : 'Thanks for your visit — enjoy!'}</div>
   </body></html>`);
   w.document.close();
   w.focus();

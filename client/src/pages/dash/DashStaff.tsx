@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { dashT, fmtDate } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
-import { Btn, Err, Field, Input, Spinner } from '../../components/ui';
+import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Err, Field, Input, Spinner } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 
 type Staff = { id: string; email: string; created_at: number; perms: { orders: boolean; menu: boolean; settings: boolean; prices: boolean } };
@@ -65,13 +65,22 @@ export default function DashStaff() {
   return (
     <div className="space-y-4">
       <div className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="mb-3 text-sm font-black text-stone-400">👥 {t('staffAdd')}</h3>
+        <h3 className="mb-3 inline-flex items-center gap-1.5 text-sm font-black text-stone-400">
+          <AnimIcon name="users" size={15} />
+          <span>{t('staffAdd')}</span>
+        </h3>
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-48 flex-1"><Field label={t('staffEmail')}><Input dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field></div>
           <div className="w-44"><Field label={t('staffPassword')}><Input dir="ltr" type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field></div>
-          <Btn onClick={add} disabled={busy || !email || password.length < 6}>＋ {t('staffAdd')}</Btn>
+          <Btn onClick={add} disabled={busy || !email || password.length < 6}>
+            <AnimIcon name="plus" size={14} />
+            <span>{t('staffAdd')}</span>
+          </Btn>
         </div>
-        <p className="mt-2 text-[11px] font-bold text-stone-400">ℹ️ {t('staffNote')}</p>
+        <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-stone-400">
+          <AnimIcon name="info" size={13} />
+          <span>{t('staffNote')}</span>
+        </p>
         {error && <Err error={error} />}
       </div>
 
@@ -84,18 +93,24 @@ export default function DashStaff() {
           staff.map((s) => (
             <Fragment key={s.id}>
             <div data-card className="flex items-center gap-3 border-b border-stone-100 px-3 py-2.5 last:border-0">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-100 text-xs font-black text-stone-500">👤</span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-100 text-xs font-black text-stone-500">
+                <AnimIcon name="user" size={15} />
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold text-stone-700" dir="ltr">{s.email}</p>
                 <p className="text-[11px] text-stone-400">{fmtDate(lang, s.created_at)}</p>
               </div>
               <button
                 onClick={() => setOpenPerms(openPerms === s.id ? null : s.id)}
-                className="rounded-lg px-2 py-1 text-xs font-bold text-stone-500 hover:bg-stone-100"
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-stone-500 hover:bg-stone-100"
               >
-                🔑 {t('perms')}
+                <AnimIcon name="key" size={13} />
+                <span>{t('perms')}</span>
               </button>
-              <button onClick={() => remove(s.id)} className="rounded-lg px-2 py-1 text-xs font-bold text-red-500 hover:bg-red-50">✕ {t('delete')}</button>
+              <button onClick={() => remove(s.id)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-red-500 hover:bg-red-50">
+                <AnimatedCross size={12} />
+                <span>{t('delete')}</span>
+              </button>
             </div>
             {openPerms === s.id && (
               <PermsPanel userId={s.id} perms={s.perms} lang={lang} onSaved={async () => setStaff(await api<Staff[]>('/api/shop/staff'))} />
@@ -136,17 +151,21 @@ function PermsPanel({ userId, perms, lang, onSaved }: { userId: string; perms: S
 
   return (
     <div className="border-t border-stone-100 bg-[#fafafa] px-4 py-3">
-      <p className="mb-2 text-[11px] font-bold text-stone-400">ℹ️ {t('permsHint')}</p>
+      <p className="mb-2 inline-flex items-center gap-1 text-[11px] font-bold text-stone-400">
+        <AnimIcon name="info" size={13} />
+        <span>{t('permsHint')}</span>
+      </p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {PERMS.map((p) => (
           <button
             key={p}
             onClick={() => toggle(p)}
-            className={`rounded-2xl border px-3 py-2 text-xs font-extrabold transition active:scale-95 ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-extrabold transition active:scale-95 ${
               state[p] ? 'border-teal-700 bg-teal-50 text-teal-800 shadow-sm' : 'border-stone-200 bg-white text-stone-400'
             }`}
           >
-            {state[p] ? '✓' : '×'} {t(PERM_KEYS[p])}
+            {state[p] ? <AnimatedCheck variant="stroke" tone="teal" size={13} /> : <AnimatedCross size={12} />}
+            <span>{t(PERM_KEYS[p])}</span>
           </button>
         ))}
       </div>
@@ -158,7 +177,12 @@ function PermsPanel({ userId, perms, lang, onSaved }: { userId: string; perms: S
         >
           {busy ? '…' : t('savePerms')}
         </button>
-        {ok && <span className="text-xs font-bold text-teal-700">✓ {t('saved')}</span>}
+        {ok && (
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-teal-700">
+            <AnimatedCheck variant="stroke" tone="teal" size={13} />
+            <span>{t('saved')}</span>
+          </span>
+        )}
         {err && <span className="text-xs font-bold text-red-600">{err}</span>}
       </div>
     </div>

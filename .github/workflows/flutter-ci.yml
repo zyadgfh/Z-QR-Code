@@ -34,7 +34,12 @@ jobs:
           cache: true
 
       - name: Materialize missing Gradle/Xcode wrapper scaffolding (preserves existing files)
-        run: flutter create --platforms=android,ios --org com.zqrmenu --project-name z_qr_code_mobile .
+        run: |
+          flutter create --platforms=android,ios --org com.zqrmenu --project-name z_qr_code_mobile .
+          rm -f test/widget_test.dart
+          rm -f android/build.gradle android/settings.gradle android/app/build.gradle
+          rm -rf android/app/src/main/kotlin/com/zqrmenu/z_qr_code_mobile
+          sed -i 's|gradle-[0-9.]*-all\.zip|gradle-8.10.2-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Install Dart & Flutter dependencies
         run: flutter pub get
@@ -46,4 +51,14 @@ jobs:
         run: flutter test
 
       - name: Smoke-build Android APK (CI fallback flag)
-        run: flutter build apk --release -PallowUnsignedDebugFallback=true --dart-define=ZQR_API_BASE_URL=https://z-qr-code.vercel.app
+        env:
+          ALLOW_UNSIGNED_DEBUG_FALLBACK: 'true'
+        run: |
+          set -o pipefail
+          echo "allowUnsignedDebugFallback=true" >> android/gradle.properties
+          if ! flutter build apk --release --dart-define=API_BASE_URL=https://z-qr-code.vercel.app 2>&1 | tee /tmp/apk-build.log; then
+            err_tail="$(grep -E "FAILURE:|What went wrong:|^\* |Error:|Exception|e: " /tmp/apk-build.log | tail -n 20 | tr '\n' ' ')"
+            echo "::error title=APK Build Failure::${err_tail}"
+            tail -n 60 /tmp/apk-build.log
+            exit 1
+          fi

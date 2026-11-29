@@ -39,7 +39,7 @@ export default function TaxCard() {
   if (pct === null) return null;
   return (
     <Card data-card>
-      <CardHead icon="🧾" title={t('taxTitle')} desc={t('taxDesc')} />
+      <CardHead icon="receipt" title={t('taxTitle')} desc={t('taxDesc')} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-40">
           <Field label={`${t('taxPercent')} (0-30)`}>

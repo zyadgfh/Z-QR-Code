@@ -34,7 +34,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
       status: 'pending',
       tableNumber: 4,
       total: 245,
-      createdAt: DateTime.now().subtract(const Duration(minutes: 2)),
+      createdAtMs: DateTime.now().subtract(const Duration(minutes: 2)).millisecondsSinceEpoch,
       linesSummary: const ['2 × برجر واجيو مشوي', '1 × لاتيه مثلج كراميل'],
     ),
     OrderTicket(
@@ -43,7 +43,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
       tableNumber: 7,
       etaMinutes: 15,
       total: 195,
-      createdAt: DateTime.now().subtract(const Duration(minutes: 9)),
+      createdAtMs: DateTime.now().subtract(const Duration(minutes: 9)).millisecondsSinceEpoch,
       linesSummary: const ['1 × بيتزا مارغريتا نابولي', '1 × تشيز كيك التوت'],
     ),
   ];
@@ -111,10 +111,10 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
           value: _selectedEta,
           onChanged: (v) => setState(() => _selectedEta = v),
           items: const [
-            LiquidSegmentItem(value: 10, label: '⏱ 10m'),
-            LiquidSegmentItem(value: 15, label: '⏱ 15m'),
-            LiquidSegmentItem(value: 20, label: '⏱ 20m'),
-            LiquidSegmentItem(value: 30, label: '⏱ 30m'),
+            LiquidSegmentItem(value: 10, icon: Icons.timer_outlined, label: '10m'),
+            LiquidSegmentItem(value: 15, icon: Icons.timer_outlined, label: '15m'),
+            LiquidSegmentItem(value: 20, icon: Icons.timer_outlined, label: '20m'),
+            LiquidSegmentItem(value: 30, icon: Icons.timer_outlined, label: '30m'),
           ],
         ),
         const SizedBox(height: 14),
@@ -132,7 +132,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          '#${ord.id} · ${ord.tableNumber != null ? "${s.tableLabel} ${ord.tableNumber}" : s.takeaway}',
+                          '#${ord.id} · ${ord.tableNumber > 0 ? "${s.tableLabel} ${ord.tableNumber}" : s.takeaway}',
                           style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
                         ),
                         Text(
@@ -209,7 +209,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '${s.tableLabel} ${ord.tableNumber ?? "-"} · #${ord.id}',
+                      '${s.tableLabel} ${ord.tableNumber > 0 ? ord.tableNumber : "-"} · #${ord.id}',
                       style: const TextStyle(
                         color: AppleTokens.darkTextPrimary,
                         fontWeight: FontWeight.w900,
@@ -248,7 +248,8 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
                 ),
                 const SizedBox(height: 12),
                 MorphActionPill(
-                  label: '🍳 ${s.readyBump}',
+                  leadingIcon: Icons.check_circle_outline_rounded,
+                  label: s.readyBump,
                   onPressed: () => setState(() => ord.status = 'done'),
                 ),
               ],
@@ -329,9 +330,10 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
                     OrderTicket(
                       id: 'POS-${DateTime.now().second + 100}',
                       status: 'accepted',
+                      tableNumber: 0,
                       etaMinutes: 10,
                       total: posTotal,
-                      createdAt: DateTime.now(),
+                      createdAtMs: DateTime.now().millisecondsSinceEpoch,
                       linesSummary: summary,
                     ),
                   );
@@ -389,9 +391,15 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
                         style: const TextStyle(fontSize: 12, color: AppleTokens.lightTextMuted),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        '⭐ 4.9 / 5.0',
-                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20),
+                      const Row(
+                        children: [
+                          AnimatedStarBadge(size: 20),
+                          SizedBox(width: 5),
+                          Text(
+                            '4.9 / 5.0',
+                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -439,7 +447,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
           ],
         ),
         const SizedBox(height: 6),
-        GsapMeterBar(fraction: fraction),
+        GsapMeterBar(ratio: fraction),
       ],
     );
   }

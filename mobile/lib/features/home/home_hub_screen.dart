@@ -149,9 +149,21 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
                 value: widget.themeMode,
                 onChanged: widget.onThemeModeChanged,
                 items: [
-                  LiquidSegmentItem(value: ThemeMode.light, label: s.isAr ? '☀️ فاتح' : '☀️ Light'),
-                  LiquidSegmentItem(value: ThemeMode.dark, label: s.isAr ? '🌙 داكن' : '🌙 Dark'),
-                  LiquidSegmentItem(value: ThemeMode.system, label: s.isAr ? '💻 النظام' : '💻 Auto'),
+                  LiquidSegmentItem(
+                    value: ThemeMode.light,
+                    icon: Icons.wb_sunny_rounded,
+                    label: s.isAr ? 'فاتح' : 'Light',
+                  ),
+                  LiquidSegmentItem(
+                    value: ThemeMode.dark,
+                    icon: Icons.dark_mode_rounded,
+                    label: s.isAr ? 'داكن' : 'Dark',
+                  ),
+                  LiquidSegmentItem(
+                    value: ThemeMode.system,
+                    icon: Icons.devices_rounded,
+                    label: s.isAr ? 'النظام' : 'Auto',
+                  ),
                 ],
               ),
               const SizedBox(height: 22),
@@ -214,7 +226,8 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       MorphActionPill(
-                        label: '📷  ${s.scanQr}',
+                        leadingIcon: Icons.qr_code_scanner_rounded,
+                        label: s.scanQr,
                         onPressed: _scanQr,
                       ),
                       const SizedBox(height: 14),

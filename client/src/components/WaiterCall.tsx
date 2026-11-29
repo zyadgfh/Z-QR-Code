@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { Lang, custT } from '../lib/i18n';
+import { AnimIcon, AnimatedCheck } from './ui';
 
 /**
  * نداء النادل بضغطة واحدة — زر مستقل عن المحادثة:
- * idle: زر 🙋 → الضغط يرسل النداء للكاشير.
+ * idle: زر جرس الخدمة → الضغط يرسل النداء للكاشير.
  * pending: «وصل طلبك للكاشير — النادل قادم…» مع إمكانية الإلغاء.
- * on_the_way: «النادل قادم إليك، شكرًا لصبرك 😊» حتى يضغط النادل «تم».
+ * on_the_way: «النادل قادم إليك، شكرًا لصبرك» حتى يضغط النادل «تم».
  */
 type Call = { id: string; table_number: number; status: 'pending' | 'on_the_way' };
 
@@ -70,11 +71,17 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
       <div className={`no-print fixed z-40 w-[calc(100%-2rem)] max-w-xs ${bottomClass}`} style={{ insetInlineEnd: '1rem' }}>
         {call.status === 'on_the_way' ? (
           <div className="rounded-[20px] border border-teal-200 bg-teal-50 px-4 py-3 shadow-apple">
-            <p className="text-sm font-extrabold text-teal-800" dir="auto">😊 {t('callComing')}</p>
+            <p className="inline-flex items-center gap-2 text-sm font-extrabold text-teal-800" dir="auto">
+              <AnimatedCheck variant="badge" tone="teal" size={20} />
+              <span>{t('callComing')}</span>
+            </p>
           </div>
         ) : (
           <div className="rounded-[20px] border border-amber-200 bg-amber-50 px-4 py-3 shadow-apple">
-            <p className="text-sm font-extrabold text-amber-800" dir="auto">⏳ {t('callSent')}</p>
+            <p className="inline-flex items-center gap-2 text-sm font-extrabold text-amber-800" dir="auto">
+              <AnimIcon name="hourglass" size={16} live />
+              <span>{t('callSent')}</span>
+            </p>
             <div className="mt-1 flex items-center justify-between">
               <button onClick={cancel} disabled={busy} className="text-[11px] font-bold text-stone-400 underline">
                 {t('callCancel')}
@@ -96,7 +103,11 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
         aria-label={t('callWaiter')}
         className="flex h-14 w-14 items-center justify-center rounded-full bg-teal-600 text-2xl text-white shadow-apple transition active:scale-90 disabled:opacity-60"
       >
-        {busy ? <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : '🙋'}
+        {busy ? (
+          <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+        ) : (
+          <AnimIcon name="waiter" size={24} />
+        )}
       </button>
       {error && (
         <p className="mt-1.5 w-40 rounded-xl bg-red-50 px-2 py-1.5 text-center text-[10px] font-bold text-red-700">{error}</p>

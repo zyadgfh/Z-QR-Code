@@ -4,7 +4,7 @@ import { api } from '../../lib/api';
 import { dashT } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { useAuth } from '../../stores/auth';
-import { Btn, Field, Input, Ok, Select, Spinner } from '../../components/ui';
+import { AnimIcon, Btn, Field, Input, Ok, Select, Spinner } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 
 type Style = 'classic' | 'bold' | 'minimal';
@@ -237,13 +237,21 @@ export default function DashTables() {
                   <option value="default">{t('qrSourceDefault')}</option>
                   <option value="domain">{domain}</option>
                 </Select>
-                {qrSource === 'domain' && <p className="mt-1.5 text-xs font-bold text-amber-600">⚠️ {t('qrSourceWarn')}</p>}
+                {qrSource === 'domain' && (
+                  <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-amber-600">
+                    <AnimIcon name="warning" size={13} />
+                    <span>{t('qrSourceWarn')}</span>
+                  </p>
+                )}
               </Field>
             )}
           </div>
           <Btn onClick={save} disabled={busy || count === shop.table_count}>{t('save')}</Btn>
           {saved && <Ok>{t('saved')}</Ok>}
-          <Btn variant="dark" className="ms-auto" onClick={() => window.print()}>🖨 {t('print')}</Btn>
+          <Btn variant="dark" className="ms-auto" onClick={() => window.print()}>
+            <AnimIcon name="printer" size={15} />
+            <span>{t('print')}</span>
+          </Btn>
         </div>
         <p className="mt-2 text-xs text-stone-400">{t('scanHint')}</p>
       </div>
@@ -271,9 +279,16 @@ export default function DashTables() {
             <button
               onClick={() => downloadOne(n)}
               disabled={dl !== null}
-              className="no-print mt-2 w-full rounded-xl bg-stone-100 px-2 py-1.5 text-xs font-extrabold text-stone-600 transition hover:bg-stone-200"
+              className="no-print mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-stone-100 px-2 py-1.5 text-xs font-extrabold text-stone-600 transition hover:bg-stone-200"
             >
-              {dl === n ? t('downloading') : `⬇ ${t('downloadPng')}`}
+              {dl === n ? (
+                t('downloading')
+              ) : (
+                <>
+                  <AnimIcon name="download" size={13} />
+                  <span>{t('downloadPng')}</span>
+                </>
+              )}
             </button>
           </div>
         ))}

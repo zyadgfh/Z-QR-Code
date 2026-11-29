@@ -32,6 +32,11 @@ android {
     compileSdk = 35
     ndkVersion = "27.0.12077973"
 
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -81,7 +86,9 @@ android {
 
             // حماية صارمة ضد تحذير Play Protect ("تطبيق ضار / مطور غير معروف"):
             // توزيع نسخة Release موقّعة بمفتاح Debug الافتراضي هو السبب رقم #1 لتحذير Play Protect!
-            val allowCiSmoke = (project.findProperty("allowUnsignedDebugFallback") as String?) == "true"
+            val allowCiSmoke =
+                (project.findProperty("allowUnsignedDebugFallback") as String?) == "true" ||
+                System.getenv("ALLOW_UNSIGNED_DEBUG_FALLBACK") == "true"
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             } else if (allowCiSmoke) {

@@ -6,8 +6,8 @@ const { HttpError } = require('../lib/errors');
 
 /**
  * نداء النادل بضغطة واحدة — إجراء خادمي نقي بلا أي مفاتيح خارجية:
- * الزبون على الترابيزة يضغط 🙋 → نداء يصل للكاشير («طاولة 7 تطلب النادل»)،
- * والنادل يضغط «قادم إليك ✓» فيرى الزبون رسالة الطمأنة.
+ * الزبون على الترابيزة يضغط زر نداء النادل → نداء يصل للكاشير («طاولة 7 تطلب النادل»)،
+ * والنادل يضغط «قادم إليك» فيرى الزبون رسالة الطمأنة.
  * نداء واحد نشط لكل ترابيزة، ويُحذف نهائيًا بعد إتمام الخدمة،
  * وأي نداء بلا إتمام لأكثر من CALL_IDLE_MS يُحذف تلقائيًا عند أي قراءة.
  */
@@ -82,7 +82,7 @@ async function mustShopCall(db, shopId, callId) {
   return c;
 }
 
-/** «قادم إليك ✓» — pending → on_the_way */
+/** «قادم إليك» — pending → on_the_way */
 async function acknowledge(db, shopId, callId, staffUser) {
   const c = await mustShopCall(db, shopId, callId);
   if (c.status !== 'pending') throw new HttpError(409, 'ALREADY_ACKNOWLEDGED', 'تم الإشعار بأن النادل قادم من قبل');
@@ -90,7 +90,7 @@ async function acknowledge(db, shopId, callId, staffUser) {
   return view({ ...c, status: 'on_the_way', acknowledged_at: Date.now() });
 }
 
-/** «تم ✓» — إتمام الخدمة → حذف نهائي، والترابيزة تعود للزر الطبيعي */
+/** «تمت الخدمة» — إتمام الخدمة → حذف نهائي، والترابيزة تعود للزر الطبيعي */
 async function complete(db, shopId, callId) {
   const c = await mustShopCall(db, shopId, callId);
   await db.delete('waiter_calls', callId).catch(() => {});

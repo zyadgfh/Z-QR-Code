@@ -38,7 +38,7 @@ export default function ReceiptCard() {
   if (note === null) return null;
   return (
     <Card data-card>
-      <CardHead icon="🖨" title={t('receiptTitle')} desc={t('receiptDesc')} />
+      <CardHead icon="printer" title={t('receiptTitle')} desc={t('receiptDesc')} />
       <Field label={t('receiptNote')}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value.slice(0, 300))} rows={2} placeholder={t('receiptPh')} />
       </Field>

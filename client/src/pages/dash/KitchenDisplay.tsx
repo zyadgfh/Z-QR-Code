@@ -7,14 +7,19 @@ import { useAuth } from '../../stores/auth';
 import { useOrdersLive, Order } from '../../hooks/useOrdersLive';
 import { alertBeep, ensureAudio } from '../../lib/sound';
 import { staggerCards } from '../../lib/anim';
-import { Err } from '../../components/ui';
+import { AnimIcon, AnimatedCheck, Err } from '../../components/ui';
 
 const ETA_CHIPS = [10, 15, 20, 30];
 
 function ageChip(ms: number) {
   const m = Math.max(0, Math.floor(ms / 60000));
   const tone = m < 5 ? 'bg-emerald-500/20 text-emerald-300' : m < 10 ? 'bg-amber-500/20 text-amber-300' : 'bg-red-500/20 text-red-300 animate-pulse';
-  return <span className={`rounded-full px-3 py-1 text-sm font-black ${tone}`}>⏱ {m} د</span>;
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-black ${tone}`}>
+      <AnimIcon name="timer" size={15} />
+      <span>{m} د</span>
+    </span>
+  );
 }
 
 /**
@@ -90,7 +95,9 @@ export default function KitchenDisplay() {
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-dvh bg-stone-900 p-4 text-white">
       {/* شريط علوي مصغر */}
       <header className="mb-4 flex items-center gap-3">
-        <span className="text-2xl">👨‍🍳</span>
+        <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-teal-500/20 text-teal-300">
+          <AnimIcon name="chef" size={22} />
+        </span>
         <h1 className="text-xl font-black">{t('kdsTitle')}</h1>
         <span className={`flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-extrabold ${live ? 'text-emerald-300' : 'text-stone-400'}`}>
           <span className={`h-2 w-2 rounded-full ${live ? 'animate-pulse bg-emerald-400' : 'bg-stone-500'}`} />
@@ -98,8 +105,8 @@ export default function KitchenDisplay() {
         </span>
         <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-extrabold text-stone-300" dir="ltr">{clock}</span>
         <div className="ms-auto flex items-center gap-2">
-          <button onClick={toggleSound} className={`rounded-full px-4 py-2 text-sm font-extrabold transition ${soundOn ? 'bg-teal-600 text-white' : 'bg-white/10 text-stone-300'}`}>
-            {soundOn ? '🔔' : '🔕'}
+          <button onClick={toggleSound} className={`inline-flex items-center justify-center rounded-full px-4 py-2 text-sm font-extrabold transition ${soundOn ? 'bg-teal-600 text-white' : 'bg-white/10 text-stone-300'}`} aria-label={soundOn ? t('muteSound') : t('enableSound')}>
+            <AnimIcon name={soundOn ? 'bell' : 'bell-off'} size={18} />
           </button>
           <button onClick={() => navigate('/dash')} className="rounded-full bg-white/10 px-4 py-2 text-sm font-extrabold text-stone-300 transition hover:bg-white/20">
             {t('kdsExit')}
@@ -115,7 +122,9 @@ export default function KitchenDisplay() {
 
       {active.length === 0 ? (
         <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
-          <p className="text-6xl">🍽</p>
+          <span className="inline-flex h-20 w-20 items-center justify-center rounded-3xl bg-white/5 text-stone-400">
+            <AnimIcon name="utensils" size={38} />
+          </span>
           <p className="text-lg font-extrabold text-stone-300">{t('kdsEmpty')}</p>
         </div>
       ) : (
@@ -123,7 +132,18 @@ export default function KitchenDisplay() {
           {active.map((o) => (
             <div key={o.id} data-card className="flex flex-col rounded-3xl border border-white/10 bg-stone-800/90 p-4 shadow-apple">
               <div className="mb-3 flex items-center gap-3">
-                <span className="text-4xl font-black">{o.table_number ? `🧾 ${o.table_number}` : o.service === 'delivery' ? '🛵' : '🥡'}</span>
+                <span className="inline-flex items-center gap-2 text-3xl font-black">
+                  {o.table_number ? (
+                    <>
+                      <AnimIcon name="receipt" size={26} className="text-teal-300" />
+                      <span>{o.table_number}</span>
+                    </>
+                  ) : o.service === 'delivery' ? (
+                    <AnimIcon name="delivery" size={28} className="text-sky-300" />
+                  ) : (
+                    <AnimIcon name="takeaway" size={28} className="text-amber-300" />
+                  )}
+                </span>
                 {o.customer_phone && <span className="text-sm font-bold text-stone-300" dir="ltr">{o.customer_phone}</span>}
                 {ageChip(now - o.created_at)}
                 <span className={`ms-auto rounded-full px-3 py-1 text-xs font-black ${o.status === 'pending' ? 'bg-red-500/20 text-red-300' : o.status === 'preparing' ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
@@ -142,7 +162,12 @@ export default function KitchenDisplay() {
                   </li>
                 ))}
               </ul>
-              {o.note && <p className="mb-3 rounded-2xl bg-white/5 px-3 py-2 text-sm font-bold text-amber-200">📝 {o.note}</p>}
+              {o.note && (
+                <p className="mb-3 inline-flex items-center gap-1.5 rounded-2xl bg-white/5 px-3 py-2 text-sm font-bold text-amber-200">
+                  <AnimIcon name="file" size={15} />
+                  <span>{o.note}</span>
+                </p>
+              )}
               <div className="mt-auto">
                 {o.status === 'pending' ? (
                   <div>
@@ -164,9 +189,10 @@ export default function KitchenDisplay() {
                   <button
                     disabled={busy}
                     onClick={() => stage(o, 'ready')}
-                    className="w-full rounded-2xl bg-emerald-600 py-4 text-2xl font-black transition active:scale-95 disabled:opacity-50 hover:bg-emerald-500"
+                    className="inline-flex w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-600 py-4 text-2xl font-black transition active:scale-95 disabled:opacity-50 hover:bg-emerald-500"
                   >
-                    ✅ {t('ready')}
+                    <AnimatedCheck variant="badge" tone="white" size={26} />
+                    <span>{t('ready')}</span>
                   </button>
                 ) : (
                   <button
