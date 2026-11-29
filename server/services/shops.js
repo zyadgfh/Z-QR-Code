@@ -225,7 +225,13 @@ async function updateSettings(db, shopId, patch) {
   if (patch.loyalty !== undefined) {
     const loyalty = require('./loyalty');
     const cur = await loyalty.getConfig(db, shop);
-    out.loyalty = loyalty.normalizeConfig({ ...cur, ...patch.loyalty });
+    const merged = { ...cur, ...patch.loyalty };
+    // الصيغة القديمة (earn_per) الصريحة تُحترم فوق القيمة المخزونة المحوَّلة — إلا إن أرسل الطلب points_per_unit صراحة
+    if (patch.loyalty.earn_per !== undefined && patch.loyalty.points_per_unit === undefined) {
+      merged.earn_per = patch.loyalty.earn_per;
+      delete merged.points_per_unit;
+    }
+    out.loyalty = loyalty.normalizeConfig(merged);
   }
   return db.update('shops', shopId, out);
 }

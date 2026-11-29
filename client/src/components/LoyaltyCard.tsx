@@ -4,7 +4,7 @@ import { dashT } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
 import { Btn, Card, CardHead, Err, Field, Input, Ok } from './ui';
 
-type Config = { enabled: boolean; earn_per: number; redeem_value: number; max_percent: number };
+type Config = { enabled: boolean; points_per_unit: number; redeem_value: number; max_percent: number };
 type Account = { id: string; phone: string; points: number; earned_total: number; redeemed_total: number };
 
 /** الولاء بالنقاط (F-17) — إعداد المحل + أعلى الزبائن رصيدًا؛ الاحتساب خادمي حصريًا */
@@ -21,7 +21,8 @@ export default function LoyaltyCard() {
     api<any>('/api/shop/summary')
       .then(async (s) => {
         const l = (s.shop as any).loyalty;
-        setCfg(l ? { ...l } : { enabled: false, earn_per: 50, redeem_value: 1, max_percent: 50 });
+        const ppu = l?.points_per_unit ?? (l?.earn_per ? Math.round((1 / l.earn_per) * 100) / 100 : 0.5);
+        setCfg({ ...(l || {}), points_per_unit: ppu, enabled: l?.enabled === true, redeem_value: l?.redeem_value ?? 1, max_percent: l?.max_percent ?? 50 });
       })
       .catch((e) => setError(e.message));
     api<Account[]>('/api/shop/loyalty/accounts')
@@ -61,7 +62,7 @@ export default function LoyaltyCard() {
       {cfg.enabled && (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <Field label={t('loyaltyEarnPer')}>
-            <Input type="number" min={1} step="0.5" dir="ltr" value={cfg.earn_per} onChange={(e) => setCfg({ ...cfg, earn_per: Number(e.target.value) })} />
+            <Input type="number" min={0.01} step="0.1" dir="ltr" value={cfg.points_per_unit} onChange={(e) => setCfg({ ...cfg, points_per_unit: Number(e.target.value) })} />
           </Field>
           <Field label={t('loyaltyRedeemValue')}>
             <Input type="number" min={0.1} step="0.1" dir="ltr" value={cfg.redeem_value} onChange={(e) => setCfg({ ...cfg, redeem_value: Number(e.target.value) })} />
