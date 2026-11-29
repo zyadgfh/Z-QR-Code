@@ -55,6 +55,9 @@ export default function DashSettings() {
   const [hours, setHours] = useState<Array<{ open: string; close: string } | null>>(Array(7).fill(null));
   // التوصيل
   const [deliveryFee, setDeliveryFee] = useState('');
+  // الروابط الاجتماعية + معرف مكان جوجل
+  const [social, setSocial] = useState<Record<string, string>>({});
+  const [placeId, setPlaceId] = useState('');
 
   // حالة حفظ لكل قسم — رسائل مستقلة بأسلوب iOS
   const [busy, setBusy] = useState<string | null>(null);
@@ -77,6 +80,8 @@ export default function DashSettings() {
       setTheme((s.shop as any).theme || '');
       setBrandColor((s.shop as any).brand_color || '#0f766e');
       setDeliveryFee(String((s.shop as any).delivery_fee ?? ''));
+      setSocial((s.shop as any).social || {});
+      setPlaceId((s.shop as any).google_place_id || '');
     });
   }, []);
 
@@ -174,6 +179,53 @@ export default function DashSettings() {
             {busy === 'identity' ? '…' : t('saveThisSection')}
           </Btn>
           {saved('identity')}
+        </div>
+      </Card>
+
+      {/* ---------- الروابط الاجتماعية والحضور الرقمي ---------- */}
+      <Card data-card>
+        <CardHead icon="🌐" title={t('secSocial')} desc={t('socialDesc')} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          {([
+            ['facebook', 'socialFacebook', '📘', 'https://facebook.com/yourpage'],
+            ['instagram', 'socialInstagram', '📸', 'https://instagram.com/yourshop'],
+            ['tiktok', 'socialTiktok', '🎵', 'https://tiktok.com/@yourshop'],
+            ['twitter', 'socialTwitter', '𝕏', 'https://x.com/yourshop'],
+            ['youtube', 'socialYoutube', '▶️', 'https://youtube.com/@yourshop'],
+            ['snapchat', 'socialSnapchat', '👻', 'https://snapchat.com/add/yourshop'],
+            ['whatsapp', 'socialWhatsapp', '💬', 'https://wa.me/201xxxxxxxxx'],
+          ] as const).map(([key, label, icon, ph]) => (
+            <Field key={key} label={`${icon} ${t(label)}`}>
+              <Input
+                dir="ltr"
+                value={social[key] || ''}
+                placeholder={ph}
+                onChange={(e) => setSocial({ ...social, [key]: e.target.value })}
+              />
+            </Field>
+          ))}
+          <Field label={`🗺 ${t('socialGoogleMaps')}`}>
+            <Input dir="ltr" value={social.google_maps || ''} placeholder="https://maps.app.goo.gl/…" onChange={(e) => setSocial({ ...social, google_maps: e.target.value })} />
+            <p className="mt-1 text-xs text-stone-400">{t('socialMapsHint')}</p>
+          </Field>
+          <Field label={`📍 ${t('googlePlaceId')}`}>
+            <Input dir="ltr" value={placeId} placeholder="ChIJ…" onChange={(e) => setPlaceId(e.target.value)} />
+            <p className="mt-1 text-xs text-stone-400">{t('googlePlaceIdHint')}</p>
+          </Field>
+        </div>
+        <div className="mt-4 flex items-center gap-2">
+          <Btn
+            onClick={() =>
+              saveSection('social', {
+                social: { ...social, google_maps: social.google_maps || '' },
+                google_place_id: placeId,
+              })
+            }
+            disabled={busy === 'social'}
+          >
+            {busy === 'social' ? '…' : t('saveThisSection')}
+          </Btn>
+          {saved('social')}
         </div>
       </Card>
 
