@@ -1,0 +1,489 @@
+import 'package:flutter/material.dart';
+import '../../core/api/api_client.dart';
+import '../../core/i18n/strings.dart';
+import '../../core/models/models.dart';
+import '../../core/motion/gsap_timeline.dart';
+import '../../core/theme/apple_tokens.dart';
+import '../../widgets/ui_moments/ui_moments_widgets.dart';
+
+class MerchantShellScreen extends StatefulWidget {
+  const MerchantShellScreen({
+    super.key,
+    required this.api,
+    required this.strings,
+  });
+
+  final ZQrApiClient api;
+  final AppStrings strings;
+
+  @override
+  State<MerchantShellScreen> createState() => _MerchantShellScreenState();
+}
+
+class _MerchantShellScreenState extends State<MerchantShellScreen> {
+  String _tab = 'orders';
+  int _selectedEta = 15;
+  bool _soundAlerts = true;
+  bool _onlineOrdering = true;
+  bool _autoPrintKitchen = true;
+
+  // بيانات حيّة مع تهيئة فورية لضمان تجربة سلسة
+  final List<OrderTicket> _orders = [
+    OrderTicket(
+      id: 'ORD-4091',
+      status: 'pending',
+      tableNumber: 4,
+      total: 245,
+      createdAt: DateTime.now().subtract(const Duration(minutes: 2)),
+      linesSummary: const ['2 × برجر واجيو مشوي', '1 × لاتيه مثلج كراميل'],
+    ),
+    OrderTicket(
+      id: 'ORD-4090',
+      status: 'accepted',
+      tableNumber: 7,
+      etaMinutes: 15,
+      total: 195,
+      createdAt: DateTime.now().subtract(const Duration(minutes: 9)),
+      linesSummary: const ['1 × بيتزا مارغريتا نابولي', '1 × تشيز كيك التوت'],
+    ),
+  ];
+
+  final Map<String, int> _posCart = {};
+
+  double get _todaySales =>
+      12840 + _orders.where((o) => o.status != 'pending').fold<double>(0, (s, o) => s + o.total);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.strings;
+    final demoMenu = ShopMenuPayload.demo('nile-cafe');
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s.merchantPortal, style: const TextStyle(fontWeight: FontWeight.w900)),
+        backgroundColor: Colors.transparent,
+        actions: [
+          IconButton(
+            tooltip: 'Logout',
+            onPressed: () async {
+              await widget.api.logout();
+              if (context.mounted) Navigator.of(context).pop();
+            },
+            icon: const Icon(Icons.logout_rounded),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            child: LiquidSegmented<String>(
+              value: _tab,
+              onChanged: (v) => setState(() => _tab = v),
+              items: [
+                LiquidSegmentItem(value: 'orders', label: s.liveOrders),
+                LiquidSegmentItem(value: 'kds', label: s.kitchenKds),
+                LiquidSegmentItem(value: 'pos', label: s.posCounter),
+                LiquidSegmentItem(value: 'analytics', label: s.analytics),
+                LiquidSegmentItem(value: 'settings', label: s.settings),
+              ],
+            ),
+          ),
+          Expanded(
+            child: switch (_tab) {
+              'orders' => _buildLiveOrders(s),
+              'kds' => _buildKitchenKds(s),
+              'pos' => _buildCounterPos(s, demoMenu),
+              'analytics' => _buildAnalytics(s),
+              _ => _buildSettings(s),
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveOrders(AppStrings s) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        LiquidSegmented<int>(
+          value: _selectedEta,
+          onChanged: (v) => setState(() => _selectedEta = v),
+          items: const [
+            LiquidSegmentItem(value: 10, label: '⏱ 10m'),
+            LiquidSegmentItem(value: 15, label: '⏱ 15m'),
+            LiquidSegmentItem(value: 20, label: '⏱ 20m'),
+            LiquidSegmentItem(value: 30, label: '⏱ 30m'),
+          ],
+        ),
+        const SizedBox(height: 14),
+        ..._orders.map((ord) {
+          final isPending = ord.status == 'pending';
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '#${ord.id} · ${ord.tableNumber != null ? "${s.tableLabel} ${ord.tableNumber}" : s.takeaway}',
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                        ),
+                        Text(
+                          s.money(ord.total, 'EGP'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            color: AppleTokens.lightAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ...ord.linesSummary.map(
+                      (l) => Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(l, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (isPending)
+                      SwipeConfirmTrack(
+                        label: '${s.acceptOrder} ($_selectedEta د)',
+                        onConfirm: () {
+                          setState(() {
+                            ord.status = 'accepted';
+                            ord.etaMinutes = _selectedEta;
+                          });
+                        },
+                      )
+                    else
+                      MorphActionPill(
+                        done: ord.status == 'done',
+                        doneLabel: s.completedOrder,
+                        label: s.readyBump,
+                        onPressed: () => setState(() => ord.status = 'done'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  /// شاشة المطبخ KDS عالية التباين (Operational Dark Board)
+  Widget _buildKitchenKds(AppStrings s) {
+    final active = _orders.where((o) => o.status != 'done').toList();
+    return Container(
+      color: AppleTokens.darkBg,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: active.length,
+        itemBuilder: (_, idx) {
+          final ord = active[idx];
+          return Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppleTokens.darkSurface,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: ord.status == 'pending'
+                    ? AppleTokens.lightWarning
+                    : AppleTokens.darkAccent,
+                width: 1.5,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${s.tableLabel} ${ord.tableNumber ?? "-"} · #${ord.id}',
+                      style: const TextStyle(
+                        color: AppleTokens.darkTextPrimary,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 18,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppleTokens.darkAccent.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        '${ord.etaMinutes ?? 15} min',
+                        style: const TextStyle(
+                          color: AppleTokens.darkAccent,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ...ord.linesSummary.map(
+                  (line) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      line,
+                      style: const TextStyle(
+                        color: AppleTokens.darkTextPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                MorphActionPill(
+                  label: '🍳 ${s.readyBump}',
+                  onPressed: () => setState(() => ord.status = 'done'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildCounterPos(AppStrings s, ShopMenuPayload menu) {
+    final posTotal = menu.items.fold<double>(
+      0,
+      (sum, it) => sum + (_posCart[it.id] ?? 0) * it.price,
+    );
+
+    return Column(
+      children: [
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: menu.items.length,
+            itemBuilder: (_, idx) {
+              final it = menu.items[idx];
+              final qty = _posCart[it.id] ?? 0;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                it.label(s.isAr),
+                                style: const TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                              Text(
+                                s.money(it.price, menu.currency),
+                                style: const TextStyle(
+                                  color: AppleTokens.lightAccent,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        OdometerStepper(
+                          value: qty,
+                          min: 0,
+                          max: 20,
+                          onChanged: (v) => setState(() => _posCart[it.id] = v),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        if (posTotal > 0)
+          SafeArea(
+            minimum: const EdgeInsets.all(16),
+            child: MorphActionPill(
+              label: '${s.isAr ? "تحصيل وإرسال للمطبخ" : "Charge & Send"} · ${s.money(posTotal, menu.currency)}',
+              onPressed: () {
+                final summary = menu.items
+                    .where((it) => (_posCart[it.id] ?? 0) > 0)
+                    .map((it) => '${_posCart[it.id]} × ${it.label(s.isAr)}')
+                    .toList();
+                setState(() {
+                  _orders.insert(
+                    0,
+                    OrderTicket(
+                      id: 'POS-${DateTime.now().second + 100}',
+                      status: 'accepted',
+                      etaMinutes: 10,
+                      total: posTotal,
+                      createdAt: DateTime.now(),
+                      linesSummary: summary,
+                    ),
+                  );
+                  _posCart.clear();
+                });
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildAnalytics(AppStrings s) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.isAr ? 'مبيعات اليوم' : "Today's Revenue",
+                        style: const TextStyle(fontSize: 12, color: AppleTokens.lightTextMuted),
+                      ),
+                      const SizedBox(height: 6),
+                      RollingNumberText(
+                        value: _todaySales,
+                        suffix: ' EGP',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 20,
+                          color: AppleTokens.lightAccent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.isAr ? 'متوسط التقييم' : 'Guest Rating',
+                        style: const TextStyle(fontSize: 12, color: AppleTokens.lightTextMuted),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        '⭐ 4.9 / 5.0',
+                        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.isAr ? 'الأصناف الأعلى طلبًا' : 'Top Performing Dishes',
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                ),
+                const SizedBox(height: 14),
+                _meterRow(s.isAr ? 'برجر واجيو مشوي' : 'Grilled Wagyu Burger', 0.92, '92%'),
+                const SizedBox(height: 12),
+                _meterRow(s.isAr ? 'لاتيه مثلج كراميل' : 'Iced Caramel Latte', 0.78, '78%'),
+                const SizedBox(height: 12),
+                _meterRow(s.isAr ? 'بيتزا مارغريتا نابولي' : 'Neapolitan Margherita', 0.64, '64%'),
+                const SizedBox(height: 12),
+                _meterRow(s.isAr ? 'تشيز كيك التوت' : 'Berry Basque Cheesecake', 0.49, '49%'),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _meterRow(String title, double fraction, String pct) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            Text(pct, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        GsapMeterBar(fraction: fraction),
+      ],
+    );
+  }
+
+  Widget _buildSettings(AppStrings s) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                _switchRow(
+                  s.isAr ? 'استقبال طلبات الطاولات أونلاين' : 'Accept Table QR Orders',
+                  _onlineOrdering,
+                  (v) => setState(() => _onlineOrdering = v),
+                ),
+                const Divider(height: 24),
+                _switchRow(
+                  s.isAr ? 'التنبيه الصوتي للطلبات الجديدة' : 'New Order Sound Chime',
+                  _soundAlerts,
+                  (v) => setState(() => _soundAlerts = v),
+                ),
+                const Divider(height: 24),
+                _switchRow(
+                  s.isAr ? 'إرسال تلقائي لشاشة المطبخ KDS' : 'Auto-route to Kitchen KDS',
+                  _autoPrintKitchen,
+                  (v) => setState(() => _autoPrintKitchen = v),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _switchRow(String label, bool value, ValueChanged<bool> onChanged) {
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800))),
+        StretchSwitch(value: value, onChanged: onChanged),
+      ],
+    );
+  }
+}

@@ -3,10 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, CartLine, CartOption } from '../../stores/cart';
-import { Spinner } from '../../components/ui';
+import { FluidSheet, MorphActionBtn, OdometerStepper, RollingNumber, Spinner } from '../../components/ui';
 import ChatWidget from '../../components/ChatWidget';
 import WaiterCall from '../../components/WaiterCall';
-import { revealSections, sheetIn, popIn } from '../../lib/anim';
+import { revealSections, popIn } from '../../lib/anim';
 
 type Opt = { id: string; name: string; name_en: string | null; price_delta: number };
 type Group = { id: string; name: string; name_en: string | null; selection: 'single' | 'multi'; required: boolean; options: Opt[] };
@@ -290,17 +290,24 @@ export default function CustomerMenu() {
         <Link to={`/terms?lang=${lang}`}>{t('terms')}</Link>
       </div>
 
-      {selected && (
-        <ItemSheet
-          item={selected}
-          lang={lang}
-          slug={slug}
-          table={table}
-          currency={data.shop?.currency || 'EGP'}
-          onClose={() => setSelected(null)}
-          onAdded={() => setSelected(null)}
-        />
-      )}
+      <FluidSheet
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        dir={dir}
+        maxWidthClass="max-w-lg"
+      >
+        {selected && (
+          <ItemSheet
+            key={selected.id}
+            item={selected}
+            lang={lang}
+            slug={slug}
+            table={table}
+            currency={data.shop?.currency || 'EGP'}
+            onAdded={() => setSelected(null)}
+          />
+        )}
+      </FluidSheet>
     </div>
   );
 }
@@ -432,7 +439,9 @@ function CartBar({
       >
         <span className="flex items-center gap-2">
           🛒 {custT(lang)('viewCart')}
-          <span className="rounded-full bg-teal-700 px-2 py-0.5 text-xs text-white">{count}</span>
+          <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs text-white">
+            <RollingNumber value={count} />
+          </span>
         </span>
         <span>{money(lang, Math.round(total * 100) / 100, currency)}</span>
       </button>
@@ -446,7 +455,6 @@ function ItemSheet({
   slug,
   table,
   currency = 'EGP',
-  onClose,
   onAdded,
 }: {
   item: Item;
@@ -454,12 +462,10 @@ function ItemSheet({
   slug: string;
   table: number | null;
   currency?: string;
-  onClose: () => void;
   onAdded: () => void;
 }) {
   const t = custT(lang);
   const add = useCart((s) => s.add);
-  const sheetRef = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<Record<string, string[]>>(() => {
     const init: Record<string, string[]> = {};
     for (const g of item.groups) if (g.required && g.selection === 'single') init[g.id] = [g.options[0]?.id].filter(Boolean) as string[];
@@ -467,18 +473,6 @@ function ItemSheet({
   });
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
-
-  useEffect(() => {
-    const mm = sheetIn(sheetRef.current);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      mm?.revert();
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [onClose]);
 
   const picked: CartOption[] = useMemo(() => {
     const out: CartOption[] = [];
@@ -518,83 +512,70 @@ function ItemSheet({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/40 backdrop-blur-[2px] sm:items-center sm:justify-center" onClick={onClose}>
-      <div
-        ref={sheetRef}
-        role="dialog"
-        aria-modal="true"
-        dir={lang === 'ar' ? 'rtl' : 'ltr'}
-        className="safe-bottom max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-apple sm:rounded-[28px]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-stone-300 sm:hidden" />
-        {item.photo_url && <img src={item.photo_url} alt="" className="mb-3 h-44 w-full rounded-[22px] object-cover" />}
-        <h3 className="text-[21px] font-extrabold tracking-tight text-stone-900">{lang === 'en' && item.name_en ? item.name_en : item.name}</h3>
-        {(lang === 'en' ? item.description_en || item.description : item.description) && (
-          <p className="mt-1 text-sm text-stone-500">{lang === 'en' ? item.description_en || item.description : item.description}</p>
-        )}
-        {/* مسببات الحساسية والسعرات والوزن (F-09) */}
-        {((item.allergens && item.allergens.length > 0) || item.calories || item.weight_g) && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {(item.allergens || []).map((a) => (
-              <span key={a} className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">⚠ {a}</span>
-            ))}
-            {Boolean(item.calories) && <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-600">🔥 {item.calories} kcal</span>}
-            {Boolean(item.weight_g) && <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-600">⚖ {item.weight_g} g</span>}
-          </div>
-        )}
-        {item.sold_out === true && (
-          <p className="mt-2 rounded-2xl bg-red-50 px-3 py-2 text-sm font-extrabold text-red-600">✕ {t('soldOut')}</p>
-        )}
-
-        <div className="mt-4 space-y-4">
-          {item.groups.map((g) => (
-            <div key={g.id}>
-              <p className="mb-1.5 flex items-center gap-2 text-sm font-extrabold text-stone-700">
-                {lang === 'en' && g.name_en ? g.name_en : g.name}
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${g.required ? 'bg-red-50 text-red-600' : 'bg-stone-100 text-stone-500'}`}>
-                  {g.required ? t('required') : t('optional')}
-                </span>
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {g.options.map((o) => {
-                  const isOn = (chosen[g.id] || []).includes(o.id);
-                  return (
-                    <button
-                      key={o.id}
-                      onClick={() => toggle(g, o.id)}
-                      className={`rounded-2xl border px-3 py-2 text-sm font-bold transition active:scale-95 ${
-                        isOn
-                          ? 'border-teal-700 bg-teal-50 text-teal-800 shadow-sm'
-                          : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300'
-                      }`}
-                    >
-                      {lang === 'en' && o.name_en ? o.name_en : o.name}
-                      {o.price_delta > 0 && <span className="ms-1 text-xs text-teal-700">+{money(lang, o.price_delta, currency)}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+    <div>
+      {item.photo_url && <img src={item.photo_url} alt="" className="mb-3 h-44 w-full rounded-[22px] object-cover" />}
+      <h3 className="text-[21px] font-extrabold tracking-tight text-stone-900">{lang === 'en' && item.name_en ? item.name_en : item.name}</h3>
+      {(lang === 'en' ? item.description_en || item.description : item.description) && (
+        <p className="mt-1 text-sm text-stone-500">{lang === 'en' ? item.description_en || item.description : item.description}</p>
+      )}
+      {/* مسببات الحساسية والسعرات والوزن (F-09) */}
+      {((item.allergens && item.allergens.length > 0) || item.calories || item.weight_g) && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {(item.allergens || []).map((a) => (
+            <span key={a} className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">⚠ {a}</span>
           ))}
+          {Boolean(item.calories) && <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-600">🔥 {item.calories} kcal</span>}
+          {Boolean(item.weight_g) && <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-600">⚖ {item.weight_g} g</span>}
         </div>
+      )}
+      {item.sold_out === true && (
+        <p className="mt-2 rounded-2xl bg-red-50 px-3 py-2 text-sm font-extrabold text-red-600">✕ {t('soldOut')}</p>
+      )}
 
-        <div className="mt-5 flex items-center gap-3">
-          <div className="flex items-center gap-1 rounded-2xl border border-stone-200 bg-white">
-            <button onClick={() => setQty((q) => Math.max(1, q - 1))} className="px-3 py-2 text-lg font-black text-stone-500">−</button>
-            <span className="w-6 text-center text-sm font-extrabold">{qty}</span>
-            <button onClick={() => setQty((q) => Math.min(10, q + 1))} className="px-3 py-2 text-lg font-black text-stone-500">+</button>
+      <div className="mt-4 space-y-4">
+        {item.groups.map((g) => (
+          <div key={g.id}>
+            <p className="mb-1.5 flex items-center gap-2 text-sm font-extrabold text-stone-700">
+              {lang === 'en' && g.name_en ? g.name_en : g.name}
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${g.required ? 'bg-red-50 text-red-600' : 'bg-stone-100 text-stone-500'}`}>
+                {g.required ? t('required') : t('optional')}
+              </span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {g.options.map((o) => {
+                const isOn = (chosen[g.id] || []).includes(o.id);
+                return (
+                  <button
+                    key={o.id}
+                    onClick={() => toggle(g, o.id)}
+                    className={`rounded-2xl border px-3 py-2 text-sm font-bold transition active:scale-95 ${
+                      isOn
+                        ? 'border-teal-700 bg-teal-50 text-teal-800 shadow-sm'
+                        : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300'
+                    }`}
+                  >
+                    {lang === 'en' && o.name_en ? o.name_en : o.name}
+                    {o.price_delta > 0 && <span className="ms-1 text-xs text-teal-700">+{money(lang, o.price_delta, currency)}</span>}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <button
-            onClick={onAdd}
-            disabled={Boolean(missing.length) || !table || item.sold_out === true}
-            className="flex-1 rounded-2xl bg-teal-700 px-4 py-3 font-extrabold text-white shadow-apple transition hover:bg-teal-800 active:scale-[0.98] disabled:bg-stone-300"
-          >
-            {item.sold_out === true ? `✕ ${t('soldOut')}` : added ? t('added') : `${t('add')} · ${money(lang, Math.round(unit * qty * 100) / 100, currency)}`}
-          </button>
-        </div>
-        {!table && <p className="mt-2 text-center text-xs font-bold text-amber-600">{t('needTable')}</p>}
+        ))}
       </div>
+
+      <div className="mt-5 flex items-center gap-3">
+        <OdometerStepper value={qty} min={1} max={10} onChange={setQty} />
+        <MorphActionBtn
+          onClick={onAdd}
+          done={added}
+          disabled={Boolean(missing.length) || !table || item.sold_out === true}
+          doneLabel={t('added')}
+          idleLabel={item.sold_out === true ? `✕ ${t('soldOut')}` : `${t('add')} · ${money(lang, Math.round(unit * qty * 100) / 100, currency)}`}
+          className="flex-1"
+        />
+      </div>
+      {!table && <p className="mt-2 text-center text-xs font-bold text-amber-600">{t('needTable')}</p>}
     </div>
   );
 }
@@ -622,21 +603,7 @@ function AskMenu({ slug, lang }: { slug: string; lang: Lang }) {
   const [answer, setAnswer] = useState('');
   const [asking, setAsking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
-
-  useEffect(() => {
-    if (!open) return;
-    const mm = sheetIn(panelRef.current);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      mm?.revert();
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
 
   const ask = async () => {
     if (!q.trim() || asking) return;
@@ -662,45 +629,35 @@ function AskMenu({ slug, lang }: { slug: string; lang: Lang }) {
         🤖 {t('askMenu')}
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/40 backdrop-blur-[2px] sm:items-center sm:justify-center" onClick={() => setOpen(false)}>
-          <div
-            ref={panelRef}
-            role="dialog"
-            aria-modal="true"
-            dir={dir}
-            onClick={(e) => e.stopPropagation()}
-            className="safe-bottom max-h-[80dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-apple sm:max-w-md sm:rounded-[28px]"
-          >
-            <div className="mb-1 flex items-center gap-2">
-              <span className="text-xl">🤖</span>
-              <h3 className="flex-1 text-base font-black text-stone-900">{t('askMenu')}</h3>
-              <button onClick={() => setOpen(false)} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-black text-stone-500">✕</button>
-            </div>
-            <p className="mb-3 text-[11px] font-bold text-stone-400">{t('askNote')}</p>
-            <textarea
-              value={q}
-              onChange={(e) => setQ(e.target.value.slice(0, 300))}
-              placeholder={t('askPh')}
-              rows={2}
-              className="w-full resize-none rounded-2xl border border-stone-200 p-3 text-sm outline-none focus:border-teal-600"
-            />
-            <button
-              onClick={ask}
-              disabled={asking || !q.trim()}
-              className="mt-2 w-full rounded-2xl bg-teal-700 py-3 text-sm font-extrabold text-white transition active:scale-[0.98] disabled:opacity-60"
-            >
-              {asking ? t('askThinking') : t('askSend')}
-            </button>
-            {err && <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{err}</p>}
-            {answer && (
-              <div className="mt-3 rounded-2xl bg-[#f5f5f7] p-4">
-                <p className="whitespace-pre-wrap text-sm font-semibold leading-relaxed text-stone-700" dir="auto">{answer}</p>
-              </div>
-            )}
-          </div>
+      <FluidSheet open={open} onClose={() => setOpen(false)} dir={dir} maxWidthClass="sm:max-w-md">
+        <div className="mb-1 flex items-center gap-2">
+          <span className="text-xl">🤖</span>
+          <h3 className="flex-1 text-base font-black text-stone-900">{t('askMenu')}</h3>
+          <button onClick={() => setOpen(false)} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-black text-stone-500">✕</button>
         </div>
-      )}
+        <p className="mb-3 text-[11px] font-bold text-stone-400">{t('askNote')}</p>
+        <textarea
+          value={q}
+          onChange={(e) => setQ(e.target.value.slice(0, 300))}
+          placeholder={t('askPh')}
+          rows={2}
+          className="w-full resize-none rounded-2xl border border-stone-200 p-3 text-sm outline-none focus:border-teal-600"
+        />
+        <MorphActionBtn
+          onClick={ask}
+          busy={asking}
+          disabled={!q.trim()}
+          busyLabel={t('askThinking')}
+          idleLabel={t('askSend')}
+          className="mt-2 w-full text-sm"
+        />
+        {err && <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{err}</p>}
+        {answer && (
+          <div className="mt-3 rounded-2xl bg-[#f5f5f7] p-4">
+            <p className="whitespace-pre-wrap text-sm font-semibold leading-relaxed text-stone-700" dir="auto">{answer}</p>
+          </div>
+        )}
+      </FluidSheet>
     </>
   );
 }

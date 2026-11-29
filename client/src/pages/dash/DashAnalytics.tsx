@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { dashT, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
-import { Card, CardHead, EmptyState, Err, Spinner } from '../../components/ui';
-import { staggerCards } from '../../lib/anim';
+import { Card, CardHead, EmptyState, Err, LiquidSegmented, Spinner } from '../../components/ui';
+import { animateMeterBars, staggerCards } from '../../lib/anim';
 
 type Analytics = {
   currency?: string;
@@ -33,7 +33,8 @@ export default function DashAnalytics() {
   const rootRef = useRef<HTMLDivElement>(null);
   const animTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastMM = useRef<{ revert: () => void } | null>(null);
-  useEffect(() => () => { if (animTimer.current) clearTimeout(animTimer.current); lastMM.current?.revert(); }, []);
+  const barsMM = useRef<{ revert: () => void } | null>(null);
+  useEffect(() => () => { if (animTimer.current) clearTimeout(animTimer.current); lastMM.current?.revert(); barsMM.current?.revert(); }, []);
 
   useEffect(() => {
     setData(null);
@@ -44,7 +45,9 @@ export default function DashAnalytics() {
         if (animTimer.current) clearTimeout(animTimer.current);
         animTimer.current = setTimeout(() => {
           lastMM.current?.revert();
+          barsMM.current?.revert();
           lastMM.current = staggerCards(rootRef.current);
+          barsMM.current = animateMeterBars(rootRef.current);
         }, 30);
       })
       .catch((e) => setError(e.message));
@@ -58,18 +61,13 @@ export default function DashAnalytics() {
     <div ref={rootRef} className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-black text-stone-900">📊 {t('analytics')}</h2>
-        <div className="ms-auto flex gap-1.5">
-          {[7, 30, 90].map((d) => (
-            <button
-              key={d}
-              onClick={() => setDays(d)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition active:scale-95 ${
-                days === d ? 'bg-teal-700 text-white shadow-sm' : 'bg-white text-stone-500 shadow-sm'
-              }`}
-            >
-              {d} {t('days')}
-            </button>
-          ))}
+        <div className="ms-auto">
+          <LiquidSegmented<'7' | '30' | '90'>
+            value={String(days) as '7' | '30' | '90'}
+            onChange={(v) => setDays(Number(v))}
+            size="md"
+            options={[7, 30, 90].map((d) => ({ value: String(d) as '7' | '30' | '90', label: `${d} ${t('days')}` }))}
+          />
         </div>
       </div>
 
@@ -106,7 +104,7 @@ export default function DashAnalytics() {
                       <span className="text-xs font-bold text-stone-400">{money(lang, it.revenue, data.currency)}</span>
                     </div>
                     <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
-                      <div className="h-full rounded-full bg-teal-600" style={{ width: `${Math.max(4, (it.qty / maxItem) * 100)}%` }} />
+                      <div data-bar-x className="h-full origin-left rtl:origin-right rounded-full bg-teal-600" style={{ width: `${Math.max(4, (it.qty / maxItem) * 100)}%` }} />
                     </div>
                   </li>
                 ))}
@@ -121,6 +119,7 @@ export default function DashAnalytics() {
               {data.hourly.map((v, h) => (
                 <div key={h} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${h}:00 — ${v}`}>
                   <div
+                    data-bar-y
                     className={`w-full rounded-t-md ${v > 0 ? 'bg-teal-600/85' : 'bg-stone-200'}`}
                     style={{ height: `${Math.max(v ? 6 : 2, (v / maxHour) * 100)}%` }}
                   />
@@ -159,7 +158,7 @@ export default function DashAnalytics() {
                     <li key={s} className="flex items-center gap-2 text-sm">
                       <span className="w-10 shrink-0 font-black text-amber-500">{s}★</span>
                       <div className="h-2 flex-1 overflow-hidden rounded-full bg-stone-200">
-                        <div className="h-full rounded-full bg-amber-400" style={{ width: `${Math.max(3, (c / maxDist) * 100)}%` }} />
+                        <div data-bar-x className="h-full origin-left rtl:origin-right rounded-full bg-amber-400" style={{ width: `${Math.max(3, (c / maxDist) * 100)}%` }} />
                       </div>
                       <span className="w-8 text-end text-xs font-bold text-stone-400">{c}</span>
                     </li>

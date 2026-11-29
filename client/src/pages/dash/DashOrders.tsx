@@ -4,7 +4,7 @@ import { api } from '../../lib/api';
 import { dashT, timeAgo, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { alertBeep, ensureAudio } from '../../lib/sound';
-import { Btn, Chip, Err, Input, Label, Modal, Spinner } from '../../components/ui';
+import { Btn, Chip, Err, Input, Label, LiquidSegmented, Modal, RollingNumber, Spinner } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 import { useOrdersLive, type Order } from '../../hooks/useOrdersLive';
 import { enablePush, disablePush } from '../../lib/push';
@@ -126,7 +126,7 @@ export default function DashOrders() {
           {t('live')}
         </span>
         <span className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-stone-600 shadow-sm">
-          {t('newOrders')}: <span className={pendingCount ? 'text-red-600' : ''}>{pendingCount}</span>
+          {t('newOrders')}: <span className={pendingCount ? 'text-red-600' : ''}><RollingNumber value={pendingCount} /></span>
         </span>
         <button
           onClick={togglePush}
@@ -166,12 +166,21 @@ export default function DashOrders() {
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-3xl bg-white/80 p-2 shadow-sm" role="tablist" aria-label={t('orderFilters')}>
-        {(['all', 'pending', 'preparing', 'ready', 'done'] as const).map((status) => (
-          <button key={status} role="tab" aria-selected={statusFilter === status} onClick={() => setStatusFilter(status)} className={`rounded-2xl px-3 py-2 text-xs font-black transition active:scale-[0.97] ${statusFilter === status ? 'bg-teal-700 text-white shadow-sm' : 'text-stone-500 hover:bg-stone-100'}`}>
-            {t(status === 'all' ? 'allOrders' : status === 'pending' ? 'newOrders' : status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'done')} <span className="ms-1 opacity-70">{statusCounts[status]}</span>
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-3xl bg-white/80 p-2 shadow-sm">
+        <LiquidSegmented<'all' | Order['status']>
+          value={statusFilter}
+          onChange={setStatusFilter}
+          size="md"
+          options={(['all', 'pending', 'preparing', 'ready', 'done'] as const).map((status) => ({
+            value: status,
+            label: (
+              <>
+                {t(status === 'all' ? 'allOrders' : status === 'pending' ? 'newOrders' : status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'done')}
+                <span className="ms-1 opacity-65">{statusCounts[status]}</span>
+              </>
+            ),
+          }))}
+        />
         <Chip color="teal">{t('showingOrders')}: {statusCounts[statusFilter]}</Chip>
       </div>
 

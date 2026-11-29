@@ -1,0 +1,46 @@
+# Z QR Code — Native Mobile App (Flutter · Android & iOS)
+
+تطبيق الجوال الأصلي لمنصة **Z QR Code** مبني بإطار **Flutter 3.27+ (Impeller Engine · 120Hz ProMotion)** وموحّد بالكامل مع المنصة الويب على الأسس التصميمية والحركية والأمنية الثلاثة:
+
+1. **Apple Design System (`appledesign1` / HIG)**:
+   - توكنات مطابقة للويب (`AppleTokens` في `lib/core/theme/apple_tokens.dart`) مع وضع فاتح وداكن وتلقائي كامل.
+   - طبقات **Liquid Glass** الحقيقية (`BackdropFilter` + حد زجاجي علوي مضيء + تظليل متعدد الطبقات) في العناوين العائمة وأشرطة التنقل فقط (بدون تكديس زجاج فوق زجاج).
+   - احترام كامل لاتجاه الواجهة العربي `RTL` والإنجليزي `LTR` وأهداف لمس لا تقل عن `44×44 pt`.
+2. **UI Moments Tactile Physics (`ui_moments_physics.dart` + `ui_moments_widgets.dart`)**:
+   - حل تحليلي مغلق لمعادلة الزنبرك التوافقي المخمّد من الدرجة الثانية `MomentSpring(omega, zeta)` بدون انحراف عددي وبسكون `0fps` عند الاستقرار.
+   - حفظ الحجم ثنائي الأبعاد `squashVolume(s) = (exp(s), exp(-s))` ومقاومة السحب غير الخطية `rubberBand`.
+   - 7 مكونات لمسية فيزيائية: `StretchSwitch`, `OdometerStepper`, `SwipeConfirmTrack`, `MorphActionPill`, `LiquidSegmented`, `PebbleRating`, `RollingNumberText`, و`StepTrackWidget`.
+3. **GSAP Choreography Parity (`gsap_timeline.dart`)**:
+   - سقف تتابع صارم (`<= 350ms` إجمالاً للقوائم الطويلة عبر `gsapCapStagger`) وحركات مقتصرة على خصائص الـ Compositor (`Transform` + `Opacity`) مع احترام `MediaQuery.disableAnimationsOf(context)`.
+
+---
+
+## التشغيل السريع محليًا
+
+```bash
+cd mobile
+flutter pub get
+flutter analyze
+flutter test
+
+# تشغيل التطبيق متصلاً بالخادم المحلي أو السحابي:
+flutter run --dart-define=ZQR_API_BASE_URL=https://z-qr-code.vercel.app
+```
+
+---
+
+## بناء نسخة إنتاج موثّقة (خالية 100% من تحذيرات Play Protect و Gatekeeper)
+
+راجع الدليل الكامل خطوة بخطوة في [`../docs/MOBILE_TRUST_AND_SIGNING.md`](../docs/MOBILE_TRUST_AND_SIGNING.md):
+
+```bash
+# 1) توليد مفتاح التوقيع الرسمي (مرّة واحدة فقط — مستبعد من Git)
+./scripts/generate-signing-key.sh
+
+# 2) بناء حزمة Google Play الرسمية (AAB) أو ملف APK الموقّع بـ v2/v3/v4
+flutter build appbundle --release --dart-define=ZQR_API_BASE_URL=https://z-qr-code.vercel.app
+flutter build apk --release --dart-define=ZQR_API_BASE_URL=https://z-qr-code.vercel.app
+
+# 3) بناء أرشيف iOS الرسمي لـ App Store Connect / TestFlight على macOS
+flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
+```

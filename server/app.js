@@ -47,7 +47,9 @@ function createApp(opts = {}) {
   // ترويسات أمان أساسية على كل الردود
   app.use((req, res, next) => {
     res.set('x-content-type-options', 'nosniff');
-    res.set('x-frame-options', 'SAMEORIGIN');
+    if (env.ALLOW_PREVIEW_EMBED !== '1') {
+      res.set('x-frame-options', 'SAMEORIGIN');
+    }
     res.set('referrer-policy', 'strict-origin-when-cross-origin');
     res.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
     if (req.headers['x-forwarded-proto'] === 'https' || req.secure) {
@@ -86,6 +88,65 @@ function createApp(opts = {}) {
       res.status(ping.ok ? 200 : 503).json(body);
     })
   );
+
+  // توثيق ملكية النطاق لتطبيقات الجوال (Android App Links + Play Protect & iOS Universal Links):
+  // يمنع ظهور تحذيرات «الروابط غير الموثقة / التطبيق غير معروف» عند فتح روابط QR مباشرة في التطبيق.
+  app.get('/.well-known/assetlinks.json', (req, res) => {
+    const pkg = String(env.ANDROID_PACKAGE_NAME || env.ANDROID_APP_PACKAGE || 'com.zqrmenu.app').trim();
+    const fingerprints = String(
+      env.ANDROID_SHA256_CERT_FINGERPRINTS || env.ANDROID_SHA256_FINGERPRINTS || '',
+    )
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter((s) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(s));
+    res.set('content-type', 'application/json; charset=utf-8');
+    res.set('cache-control', 'public, max-age=3600');
+    if (!fingerprints.length || !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(pkg)) {
+      return res.status(200).json([]);
+    }
+    return res.status(200).json([
+      {
+        relation: [
+          'delegate_permission/common.handle_all_urls',
+          'delegate_permission/common.get_login_creds',
+        ],
+        target: {
+          namespace: 'android_app',
+          package_name: pkg,
+          sha256_cert_fingerprints: fingerprints,
+        },
+      },
+    ]);
+  });
+
+  app.get('/.well-known/apple-app-site-association', (req, res) => {
+    const teamId = String(env.APPLE_TEAM_ID || '').trim().toUpperCase();
+    const bundleId = String(env.IOS_BUNDLE_ID || 'com.zqrmenu.app').trim();
+    res.set('content-type', 'application/json; charset=utf-8');
+    res.set('cache-control', 'public, max-age=3600');
+    const validTeam = /^[A-Z0-9]{10}$/.test(teamId);
+    const validBundle = /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$/.test(bundleId);
+    if (!validTeam || !validBundle) {
+      return res.status(200).json({ applinks: { apps: [], details: [] } });
+    }
+    const appId = `${teamId}.${bundleId}`;
+    return res.status(200).json({
+      applinks: {
+        apps: [],
+        details: [
+          {
+            appIDs: [appId],
+            components: [
+              { '/': '/*/t/*', comment: 'فتح طاولة المحل مباشرة داخل التطبيق الموثق' },
+              { '/': '/*/o/*', comment: 'متابعة حالة الطلب مباشرة داخل التطبيق الموثق' },
+              { '/': '/api/*', exclude: true },
+            ],
+          },
+        ],
+      },
+      webcredentials: { apps: [appId] },
+    });
+  });
 
   // تقديم الصور المرفوعة في وضع الذاكرة (في Firestore تُقدَّم من Firebase Storage مباشرة)
   app.get('/api/files/:id', (req, res) => {

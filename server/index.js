@@ -17,8 +17,8 @@ const { app } = createApp();
 const dist = path.join(__dirname, '..', 'client', 'dist');
 if (fs.existsSync(dist)) {
   app.use(express.static(dist, { maxAge: '1h', index: false }));
-  // SPA fallback لأي مسار ليس /api
-  app.get(/^\/(?!api\/).*/, (req, res) => {
+  // SPA fallback لأي مسار ليس /api أو /.well-known
+  app.get(/^\/(?!api\/|\.well-known\/).*/, (req, res) => {
     res.sendFile(path.join(dist, 'index.html'));
   });
 }
