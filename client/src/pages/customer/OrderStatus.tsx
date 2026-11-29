@@ -5,6 +5,7 @@ import { custT, money, Lang } from '../../lib/i18n';
 import { Spinner } from '../../components/ui';
 import { popIn, haloPulse } from '../../lib/anim';
 import ChatWidget from '../../components/ChatWidget';
+import WaiterCall from '../../components/WaiterCall';
 
 type Status = {
   id: string;
@@ -215,6 +216,9 @@ export default function OrderStatus() {
             ✓ {t('paidDone')}
           </p>
         )}
+
+        {/* نداء النادل بضغطة واحدة — فوق زر المحادثة */}
+        {st.table_number > 0 && <WaiterCall slug={slug} table={st.table_number} lang={lang} bottomClass="bottom-20" />}
 
         {/* نداء النادل — محادثة نصية حية مع الكاشير (جلسة لكل ترابيزة، طلبات متعددة) */}
         {st.table_number > 0 && <ChatWidget slug={slug} table={st.table_number} orderId={orderId} lang={lang} />}

@@ -10,6 +10,7 @@ import { useOrdersLive, type Order } from '../../hooks/useOrdersLive';
 import { enablePush, disablePush } from '../../lib/push';
 import { useAuth } from '../../stores/auth';
 import ChatSessions from '../../components/ChatSessions';
+import WaiterCalls from '../../components/WaiterCalls';
 
 export type { Order };
 export type { OrderItem } from '../../hooks/useOrdersLive';
@@ -171,7 +172,10 @@ export default function DashOrders() {
         </div>
       )}
 
-      {/* محادثات الترابيزات (نداء النادل نصيًا) — جلسة لكل ترابيزة تُحذف بعد المحاسبة */}
+      {/* نداءات النادل بضغطة واحدة — طاولة تطلب النادل وقادم إليك */}
+      <WaiterCalls />
+
+      {/* محادثات الترابيزات — جلسة لكل ترابيزة تُحذف بعد المحاسبة */}
       <ChatSessions />
 
       {orders.length === 0 && (

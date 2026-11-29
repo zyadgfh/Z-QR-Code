@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '../lib/api';
+import { dashT, timeAgo } from '../lib/i18n';
+import { useDashLang } from '../stores/dashlang';
+import { alertBeep, ensureAudio } from '../lib/sound';
+
+/**
+ * نداءات النادل بضغطة واحدة — بانر أعلى لوحة الطلبات:
+ * «طاولة 7 تطلب النادل» مع زر «قادم إليك ✓» (الزبون يرى رسالة الطمأنة فورًا)
+ * ثم «تم ✓» لإتمام الخدمة وحذف النداء نهائيًا. صفير عند نداء جديد.
+ */
+type WCall = { id: string; table_number: number; status: 'pending' | 'on_the_way'; created_at: number; acknowledged_at: number | null };
+
+export default function WaiterCalls() {
+  const { lang } = useDashLang();
+  const t = dashT(lang);
+  const [calls, setCalls] = useState<WCall[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const pendingRef = useRef(0);
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 20000);
+    return () => clearInterval(tick);
+  }, []);
+
+  const load = useCallback(async () => {
+    try {
+      const d = await api<WCall[]>('/api/shop/waiter-calls');
+      setCalls(d);
+      const pending = d.filter((c) => c.status === 'pending').length;
+      if (pending > pendingRef.current) {
+        ensureAudio();
+        alertBeep();
+      }
+      pendingRef.current = pending;
+      setError(null);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const iv = setInterval(load, 6000);
+    return () => clearInterval(iv);
+  }, [load]);
+
+  if (!calls || (!calls.length && !error)) return null;
+
+  const act = async (c: WCall, action: 'acknowledge' | 'complete') => {
+    setBusy(c.id + action);
+    setError(null);
+    try {
+      await api(`/api/shop/waiter-calls/${c.id}/${action}`, { method: 'POST' });
+      await load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+    setBusy(null);
+  };
+
+  return (
+    <div className="rounded-[22px] border border-amber-200 bg-amber-50 p-4 shadow-apple">
+      <h2 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-amber-900">
+        🙋 {t('waiterTitle')}
+        {calls.filter((c) => c.status === 'pending').length > 0 && (
+          <span className="rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-black text-white">
+            {calls.filter((c) => c.status === 'pending').length}
+          </span>
+        )}
+      </h2>
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{error}</p>}
+      <div className="space-y-2">
+        {calls.map((c) => (
+          <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3 shadow-sm">
+            <span className={`rounded-xl px-2.5 py-1 text-sm font-extrabold ${c.status === 'pending' ? 'animate-pulse bg-amber-100 text-amber-900' : 'bg-teal-50 text-teal-800'}`}>
+              {lang === 'ar' ? `طاولة ${c.table_number}` : `Table ${c.table_number}`}
+            </span>
+            {c.status === 'pending' ? (
+              <span className="text-xs font-extrabold text-amber-800">🙋 {t('waiterPending')}</span>
+            ) : (
+              <span className="text-xs font-extrabold text-teal-700">🚶 {t('waiterComing')}</span>
+            )}
+            <span className="text-[11px] font-bold text-stone-400">{timeAgo(lang, c.created_at, now)}</span>
+            {c.status === 'pending' ? (
+              <button
+                onClick={() => act(c, 'acknowledge')}
+                disabled={busy === c.id + 'acknowledge'}
+                className="ms-auto rounded-2xl bg-teal-700 px-4 py-1.5 text-xs font-extrabold text-white transition active:scale-95 disabled:opacity-50"
+              >
+                {busy === c.id + 'acknowledge' ? '…' : t('waiterAckBtn')}
+              </button>
+            ) : (
+              <button
+                onClick={() => act(c, 'complete')}
+                disabled={busy === c.id + 'complete'}
+                className="ms-auto rounded-2xl bg-stone-100 px-4 py-1.5 text-xs font-extrabold text-stone-600 transition active:scale-95 disabled:opacity-50"
+              >
+                {busy === c.id + 'complete' ? '…' : t('waiterDoneBtn')}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

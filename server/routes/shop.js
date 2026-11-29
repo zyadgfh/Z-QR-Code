@@ -19,6 +19,7 @@ const analyticsService = require('../services/analytics');
 const auditService = require('../services/audit');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
+const waiterService = require('../services/waiter');
 const { ordersCsv } = require('../lib/csv');
 
 module.exports = function shopRoutes(ctx) {
@@ -241,6 +242,37 @@ module.exports = function shopRoutes(ctx) {
       requirePerm(req, 'orders', 'لا تملك صلاحية إغلاق المحادثات');
       const out = await chatService.closeSession(db, req.member.shop_id, req.params.id);
       auditService.log(db, req.member, 'chat.close', req.params.id).catch(() => {});
+      res.json(out);
+    })
+  );
+
+  // ---------- نداءات النادل بضغطة واحدة — الموظف بصلاحية الطلبات أو المالك ----------
+  r.get(
+    '/waiter-calls',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال النداءات');
+      res.json(await waiterService.listActive(db, req.member.shop_id));
+    })
+  );
+
+  // «قادم إليك ✓» — الزبون يرى رسالة الطمأنة فورًا
+  r.post(
+    '/waiter-calls/:id/acknowledge',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال النداءات');
+      const out = await waiterService.acknowledge(db, req.member.shop_id, req.params.id, req.user);
+      auditService.log(db, req.member, 'waiter.acknowledge', `طاولة ${out.table_number}`).catch(() => {});
+      res.json(out);
+    })
+  );
+
+  // «تم ✓» — إتمام الخدمة وحذف النداء نهائيًا
+  r.post(
+    '/waiter-calls/:id/complete',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال النداءات');
+      const out = await waiterService.complete(db, req.member.shop_id, req.params.id);
+      auditService.log(db, req.member, 'waiter.complete', req.params.id).catch(() => {});
       res.json(out);
     })
   );
