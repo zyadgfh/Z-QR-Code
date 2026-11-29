@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../lib/api';
 import { Lang, custT } from '../lib/i18n';
+import { AnimIcon, AnimatedCross } from './ui';
 
 /**
  * نداء النادل — محادثة نصية حية مع الكاشير عبر المتصفح (بدون مكالمة):
@@ -113,7 +114,7 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
             {unread > 9 ? '9+' : unread}
           </span>
         )}
-        {open ? '×' : '🙋'}
+        {open ? <AnimatedCross size={20} /> : <AnimIcon name="chat" size={24} />}
       </button>
 
       <AnimatePresence>
@@ -127,14 +128,16 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
           style={{ insetInlineEnd: '1rem' }}
         >
           <div className="flex items-center gap-2 bg-amber-500 px-4 py-3 text-white">
-            <span className="text-lg">🙋</span>
+            <AnimIcon name="chat" size={18} />
             <div className="flex-1">
               <p className="text-sm font-extrabold">{t('chatTitle')}</p>
               <p className="text-[11px] font-bold opacity-80">
                 {t('table')} {table} · {closed ? t('chatClosedSession') : t('chatLiveHint')}
               </p>
             </div>
-            <button onClick={toggle} className="rounded-full bg-white/20 px-2.5 py-1 text-sm font-black">×</button>
+            <button onClick={toggle} className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-sm font-black" aria-label="close">
+              <AnimatedCross size={14} />
+            </button>
           </div>
 
           <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto bg-[#f5f5f7] p-3">

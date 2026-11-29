@@ -19,4 +19,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Interactive UI Moments Lab'), findsOneWidget);
   });
+
+  testWidgets('AnimatedStrokeCheck & KineticIcon render vector paths without emojis',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Row(
+            children: [
+              AnimatedStrokeCheck(style: CheckStyle.celebrate, size: 48),
+              KineticIcon(Icons.restaurant_rounded, preset: KineticPreset.bounce),
+              AnimatedStarBadge(size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AnimatedStrokeCheck), findsOneWidget);
+    expect(find.byType(KineticIcon), findsNWidgets(2));
+  });
 }

@@ -10,7 +10,7 @@ test('محادثة الترابيزة: إنشاء الجلسة ورسائل ال
   // الزبون على طاولة 3 يفتح المحادثة ويرسل رسالته الأولى
   const m1 = await api(base, '/api/public/shops/nile-cafe/chat/messages', {
     method: 'POST',
-    body: { table: 3, body: 'المزيد من الخبز لو سمحت 🙏' },
+    body: { table: 3, body: 'المزيد من الخبز لو سمحت ' },
   });
   assert.equal(m1.status, 201);
   assert.equal(m1.json.sender, 'customer');
@@ -34,7 +34,7 @@ test('محادثة الترابيزة: إنشاء الجلسة ورسائل ال
   assert.ok(found.last_message.body.includes('الخبز'));
 
   // رد الكاشير → الزبون يستلمه عبر since
-  const reply = await api(base, `/api/shop/chats/${sid}/reply`, { token: staffT, method: 'POST', body: { body: 'طالبك في الطريق 👌' } });
+  const reply = await api(base, `/api/shop/chats/${sid}/reply`, { token: staffT, method: 'POST', body: { body: 'طالبك في الطريق ' } });
   assert.equal(reply.status, 201);
   const since = chat.json.messages[0].created_at;
   const poll = await api(base, `/api/public/shops/nile-cafe/chat?table=3&since=${since}`);
@@ -65,7 +65,7 @@ test('طلبات متعددة في جلسة واحدة: الجلسة تدوم ع
   assert.equal(o2.status, 201);
   const m2 = await api(base, '/api/public/shops/nile-cafe/chat/messages', {
     method: 'POST',
-    body: { table: 2, body: 'زودني بشاي تاني 😅', order_id: o2.json.id },
+    body: { table: 2, body: 'زودني بشاي تاني ', order_id: o2.json.id },
   });
   assert.equal(m2.status, 201);
   const chat2 = await api(base, '/api/public/shops/nile-cafe/chat?table=2');
@@ -73,7 +73,7 @@ test('طلبات متعددة في جلسة واحدة: الجلسة تدوم ع
   assert.equal(chat2.json.session.order_ids.length, 2);
   assert.ok(chat2.json.session.order_ids.includes(o2.json.id));
 
-  // رسائل الجلسة تراكمت (2 زبون) — الجلسة الواحدة عبر طلبين ✅
+  // رسائل الجلسة تراكمت (2 زبون) — الجلسة الواحدة عبر طلبين 
   assert.equal(chat2.json.messages.length, 2);
 });
 

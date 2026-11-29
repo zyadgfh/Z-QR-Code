@@ -3,7 +3,7 @@ import { api, API_BASE } from '../lib/api';
 import { useAuth } from '../stores/auth';
 import { dashT } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
-import { Btn, Card, CardHead, Err, Ok } from './ui';
+import { AnimIcon, Btn, Card, CardHead, Err, Ok } from './ui';
 import { toast } from '../lib/toast';
 
 /** النسخة الاحتياطية (D6): تنزيل JSON كامل للمحل — مالك فقط (الاستعادة لاحقًا) */
@@ -41,9 +41,11 @@ export default function BackupCard() {
 
   return (
     <Card data-card>
-      <CardHead icon="🗄️" title={t('backupTitle')} desc={t('backupDesc')} />
+      <CardHead icon="database" title={t('backupTitle')} desc={t('backupDesc')} />
       <div className="flex items-center gap-2">
-        <Btn variant="soft" onClick={download} disabled={busy}>{busy ? '…' : `⬇ ${t('backupBtn')}`}</Btn>
+        <Btn variant="soft" onClick={download} disabled={busy}>
+          {busy ? '…' : <><AnimIcon name="download" size={15} /> {t('backupBtn')}</>}
+        </Btn>
         {done && <Ok>{t('saved')}</Ok>}
       </div>
       {error && <Err error={error} />}

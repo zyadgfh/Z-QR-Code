@@ -3,7 +3,7 @@ import { api } from '../lib/api';
 import { dashT } from '../lib/i18n';
 import { useAuth } from '../stores/auth';
 import { useDashLang } from '../stores/dashlang';
-import { Btn, Err, Field, Input, Ok } from './ui';
+import { AnimIcon, Btn, Err, Field, Input, Ok } from './ui';
 
 /** بطاقة تغيير كلمة المرور للحساب الحالي (مالك / موظف / أدمن المنصة) */
 export default function ChangePasswordCard() {
@@ -42,7 +42,10 @@ export default function ChangePasswordCard() {
 
   return (
     <div className="rounded-3xl bg-white p-5 shadow-sm">
-      <h3 className="mb-3 text-sm font-black text-stone-400">🔑 {t('changePassword')}</h3>
+      <h3 className="mb-3 inline-flex items-center gap-1.5 text-sm font-black text-stone-400">
+        <AnimIcon name="key" size={15} />
+        <span>{t('changePassword')}</span>
+      </h3>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label={t('currentPassword')}>
           <Input dir="ltr" type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />

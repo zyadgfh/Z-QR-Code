@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { dashT, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
-import { Card, CardHead, EmptyState, Err, LiquidSegmented, Spinner } from '../../components/ui';
+import { AnimIcon, AnimatedStar, Card, CardHead, EmptyState, Err, LiquidSegmented, Spinner, type AnimIconName } from '../../components/ui';
 import { animateMeterBars, staggerCards } from '../../lib/anim';
 
 type Analytics = {
@@ -60,7 +60,10 @@ export default function DashAnalytics() {
   return (
     <div ref={rootRef} className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-black text-stone-900">📊 {t('analytics')}</h2>
+        <h2 className="inline-flex items-center gap-2 text-lg font-black text-stone-900">
+          <AnimIcon name="chart" size={19} className="text-teal-700" />
+          <span>{t('analytics')}</span>
+        </h2>
         <div className="ms-auto">
           <LiquidSegmented<'7' | '30' | '90'>
             value={String(days) as '7' | '30' | '90'}
@@ -78,22 +81,22 @@ export default function DashAnalytics() {
         <>
           {/* بطاقات المقاييس */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <MetricCard icon="🧾" label={t('metricOrders')} value={String(data.orders_count)} />
-            <MetricCard icon="💰" label={t('metricRevenue')} value={money(lang, data.revenue, data.currency)} />
-            <MetricCard icon="🧺" label={t('metricBasket')} value={money(lang, data.avg_basket, data.currency)} />
+            <MetricCard icon="receipt" label={t('metricOrders')} value={String(data.orders_count)} />
+            <MetricCard icon="coins" label={t('metricRevenue')} value={money(lang, data.revenue, data.currency)} />
+            <MetricCard icon="basket" label={t('metricBasket')} value={money(lang, data.avg_basket, data.currency)} />
             <MetricCard
-              icon="⭐"
+              icon={<AnimatedStar size={14} className="text-amber-500" />}
               label={t('metricRating')}
-              value={data.ratings.avg != null ? `${data.ratings.avg} ★` : '—'}
+              value={data.ratings.avg != null ? `${data.ratings.avg} / 5` : '—'}
               sub={`${data.ratings.count} ${t('ratingsCount')}`}
             />
           </div>
 
           {/* الأكثر مبيعًا */}
           <Card data-card>
-            <CardHead icon="🏆" title={t('topItems')} />
+            <CardHead icon="trophy" title={t('topItems')} />
             {data.top_items.length === 0 ? (
-              <EmptyState icon="🏆" title={t('noData')} />
+              <EmptyState icon="trophy" title={t('noData')} />
             ) : (
               <ul className="space-y-2">
                 {data.top_items.map((it, i) => (
@@ -114,7 +117,7 @@ export default function DashAnalytics() {
 
           {/* ساعات الذروة */}
           <Card data-card>
-            <CardHead icon="🕐" title={t('hourlyTitle')} />
+            <CardHead icon="clock" title={t('hourlyTitle')} />
             <div className="flex h-32 items-end gap-[3px]">
               {data.hourly.map((v, h) => (
                 <div key={h} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${h}:00 — ${v}`}>
@@ -132,7 +135,7 @@ export default function DashAnalytics() {
           {/* أداء الفروع */}
           {data.branches.length > 0 && (
             <Card data-card>
-              <CardHead icon="🏢" title={t('branchesPerf')} />
+              <CardHead icon="building" title={t('branchesPerf')} />
               <ul className="space-y-1.5">
                 {data.branches.map((b, i) => (
                   <li key={i} data-card className="flex items-center gap-3 rounded-2xl bg-[#f5f5f7] px-3 py-2.5 text-sm">
@@ -147,16 +150,19 @@ export default function DashAnalytics() {
 
           {/* توزيع التقييمات */}
           <Card data-card>
-            <CardHead icon="⭐" title={t('ratingsDist')} />
+            <CardHead icon={<AnimatedStar size={16} className="text-amber-500" />} title={t('ratingsDist')} />
             {data.ratings.count === 0 ? (
-              <EmptyState icon="⭐" title={t('noRatings')} />
+              <EmptyState icon={<AnimatedStar size={24} className="text-stone-400" />} title={t('noRatings')} />
             ) : (
               <ul className="space-y-1.5">
-                {[5, 4, 3, 2, 1].map((s, idx) => {
+                {[5, 4, 3, 2, 1].map((s) => {
                   const c = data.ratings.dist[s - 1];
                   return (
                     <li key={s} className="flex items-center gap-2 text-sm">
-                      <span className="w-10 shrink-0 font-black text-amber-500">{s}★</span>
+                      <span className="inline-flex w-11 shrink-0 items-center gap-1 font-black text-amber-500">
+                        <span>{s}</span>
+                        <AnimatedStar size={12} />
+                      </span>
                       <div className="h-2 flex-1 overflow-hidden rounded-full bg-stone-200">
                         <div data-bar-x className="h-full origin-left rtl:origin-right rounded-full bg-amber-400" style={{ width: `${Math.max(3, (c / maxDist) * 100)}%` }} />
                       </div>
@@ -184,10 +190,13 @@ export default function DashAnalytics() {
   );
 }
 
-function MetricCard({ icon, label, value, sub }: { icon: string; label: string; value: string; sub?: string }) {
+function MetricCard({ icon, label, value, sub }: { icon: AnimIconName | React.ReactNode; label: string; value: string; sub?: string }) {
   return (
     <div data-card className="rounded-3xl border border-black/[0.04] bg-white p-4 shadow-apple">
-      <p className="text-xs font-bold text-stone-400">{icon} {label}</p>
+      <p className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-400">
+        {typeof icon === 'string' ? <AnimIcon name={icon as AnimIconName} size={14} /> : icon}
+        <span>{label}</span>
+      </p>
       <p className="mt-1.5 text-xl font-black text-stone-900" dir="auto">{value}</p>
       {sub && <p className="mt-0.5 text-[11px] font-bold text-stone-400">{sub}</p>}
     </div>

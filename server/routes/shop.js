@@ -258,7 +258,7 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
-  // «قادم إليك ✓» — الزبون يرى رسالة الطمأنة فورًا
+  // «قادم إليك» — الزبون يرى رسالة الطمأنة فورًا
   r.post(
     '/waiter-calls/:id/acknowledge',
     h(async (req, res) => {
@@ -269,7 +269,7 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
-  // «تم ✓» — إتمام الخدمة وحذف النداء نهائيًا
+  // «تمت الخدمة» — إتمام الخدمة وحذف النداء نهائيًا
   r.post(
     '/waiter-calls/:id/complete',
     h(async (req, res) => {

@@ -10,7 +10,7 @@ const BRAND = '#0f766e';
 function rtlWrap(title, bodyHtml, footer) {
   return `<!doctype html><html dir="rtl" lang="ar"><body style="margin:0;padding:24px;background:#f5f5f7;font-family:-apple-system,'Segoe UI',Tahoma,sans-serif">
 <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:18px;padding:32px;box-shadow:0 4px 24px rgba(0,0,0,.06)">
-<div style="font-size:22px;font-weight:800;color:${BRAND};margin-bottom:16px">▦ QR Menu</div>
+<div style="display:flex;align-items:center;gap:8px;font-size:20px;font-weight:800;color:${BRAND};margin-bottom:16px"><span style="display:inline-flex;width:28px;height:28px;align-items:center;justify-content:center;border-radius:8px;background:${BRAND};color:#fff"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3"/></svg></span><span>QR Menu</span></div>
 <h2 style="font-size:18px;color:#1c1917;margin:0 0 14px">${title}</h2>
 <div style="font-size:14px;line-height:1.9;color:#44403c">${bodyHtml}</div>
 <p style="font-size:11px;color:#a8a29e;margin-top:24px;border-top:1px solid #e7e5e4;padding-top:12px">${footer}</p>

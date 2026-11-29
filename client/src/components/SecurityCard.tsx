@@ -3,18 +3,18 @@ import { api } from '../lib/api';
 import { useAuth } from '../stores/auth';
 import { dashT, timeAgo } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
-import { Btn, Err, Field, Input, Ok } from './ui';
+import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Err, Field, Input, Ok, type AnimIconName } from './ui';
 import MfaGate from './MfaGate';
 
 type SessionRow = { id: string; current: boolean; ua: string; ip: string; created_at: number; last_seen: number };
 
-function deviceLabel(ua: string) {
-  if (/iphone|ipad/i.test(ua)) return '📱 iOS';
-  if (/android/i.test(ua)) return '🤖 Android';
-  if (/mac os/i.test(ua)) return '💻 macOS';
-  if (/windows/i.test(ua)) return '💻 Windows';
-  if (/linux/i.test(ua)) return '🐧 Linux';
-  return '🌐 ' + (ua.slice(0, 24) || '—');
+function deviceInfo(ua: string): { icon: AnimIconName; label: string } {
+  if (/iphone|ipad/i.test(ua)) return { icon: 'smartphone', label: 'iOS' };
+  if (/android/i.test(ua)) return { icon: 'smartphone', label: 'Android' };
+  if (/mac os/i.test(ua)) return { icon: 'laptop', label: 'macOS' };
+  if (/windows/i.test(ua)) return { icon: 'monitor', label: 'Windows' };
+  if (/linux/i.test(ua)) return { icon: 'terminal', label: 'Linux' };
+  return { icon: 'globe', label: ua.slice(0, 24) || '—' };
 }
 
 /** بطاقة الأمان (SEC-02 + SEC-03): الأجهزة النشطة + إدارة التحقق بخطوتين */
@@ -67,7 +67,10 @@ export default function SecurityCard() {
 
   return (
     <div className="rounded-3xl bg-white p-5 shadow-sm">
-      <h3 className="mb-1 text-sm font-black text-stone-400">🛡 {t('security')}</h3>
+      <h3 className="mb-1 inline-flex items-center gap-1.5 text-sm font-black text-stone-400">
+        <AnimIcon name="shield" size={15} />
+        <span>{t('security')}</span>
+      </h3>
 
       {/* الأجهزة النشطة */}
       <p className="mb-3 text-xs text-stone-400">{t('sessionsDesc')}</p>
@@ -75,27 +78,33 @@ export default function SecurityCard() {
         <p className="text-sm text-stone-400">…</p>
       ) : (
         <ul className="space-y-2">
-          {sessions.map((s) => (
-            <li key={s.id} className="flex items-center gap-3 rounded-2xl bg-[#f5f5f7] px-3 py-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-extrabold text-stone-800">
-                  {deviceLabel(s.ua)} {s.current && <span className="text-teal-700">· {t('currentDevice')}</span>}
-                </p>
-                <p className="text-[11px] text-stone-400" dir="ltr">
-                  {s.ip || '—'} · {t('lastSeen')}: {timeAgo(lang, s.last_seen)}
-                </p>
-              </div>
-              {!s.current && (
-                <button
-                  disabled={busy}
-                  onClick={() => act(() => api(`/api/auth/sessions/${s.id}`, { method: 'DELETE' }))}
-                  className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-red-600 shadow-sm transition hover:bg-red-50"
-                >
-                  {t('revokeDevice')}
-                </button>
-              )}
-            </li>
-          ))}
+          {sessions.map((s) => {
+            const dev = deviceInfo(s.ua);
+            return (
+              <li key={s.id} className="flex items-center gap-3 rounded-2xl bg-[#f5f5f7] px-3 py-2.5">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-stone-600 shadow-2xs dark:bg-stone-800 dark:text-stone-300">
+                  <AnimIcon name={dev.icon} size={15} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-extrabold text-stone-800">
+                    {dev.label} {s.current && <span className="text-teal-700">· {t('currentDevice')}</span>}
+                  </p>
+                  <p className="text-[11px] text-stone-400" dir="ltr">
+                    {s.ip || '—'} · {t('lastSeen')}: {timeAgo(lang, s.last_seen)}
+                  </p>
+                </div>
+                {!s.current && (
+                  <button
+                    disabled={busy}
+                    onClick={() => act(() => api(`/api/auth/sessions/${s.id}`, { method: 'DELETE' }))}
+                    className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-red-600 shadow-sm transition hover:bg-red-50"
+                  >
+                    {t('revokeDevice')}
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -107,7 +116,10 @@ export default function SecurityCard() {
 
       {/* التحقق بخطوتين */}
       <div className="mt-5 border-t border-black/5 pt-4">
-        <p className="text-sm font-extrabold text-stone-800">{mfaEnabled ? t('mfaOn') : t('mfaOff')}</p>
+        <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-stone-800">
+          {mfaEnabled && <AnimatedCheck variant="badge" tone="teal" size={18} />}
+          <span>{mfaEnabled ? t('mfaOn') : t('mfaOff')}</span>
+        </p>
         {mfaEnabled ? (
           <>
             {!showDisable && (
@@ -138,7 +150,9 @@ export default function SecurityCard() {
                   >
                     {t('mfaDisable')}
                   </Btn>
-                  <Btn variant="ghost" onClick={() => setShowDisable(false)}>✕</Btn>
+                  <Btn variant="ghost" onClick={() => setShowDisable(false)} aria-label={t('cancel')}>
+                    <AnimatedCross size={15} />
+                  </Btn>
                 </div>
               </div>
             )}

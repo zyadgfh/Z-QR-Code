@@ -19,7 +19,7 @@
 ## آلية المظهر
 - كلاس `.dark` على `<html>` — مخزن `client/src/lib/theme.ts` (zustand): `light|dark|system` محفوظ `qm-theme`، متابعة حية لتغير تفضيل النظام.
 - **قلب المظهر**: تجاوزات utilities (`dark .bg-white …`) كـCSS غير طبقي يتغلب على طبقات Tailwind v4 — كل الصفحات القائمة تتحول داكنة دون تعديل ملف-بملف، بلا مصدر حقيقة ثانٍ.
-- مبدّل Segmented (☀/🌙/🖥) في ترويسة اللوحة + Toast تأكيد.
+- مبدّل Segmented (فاتح / داكن / النظام) في ترويسة اللوحة + Toast تأكيد.
 
 ## الحركة (GSAP)
 - النظام القائم `lib/anim.ts`: revealSections/staggerCards/sheetIn/popIn/haloPulse/fadeInUp/shake — قواعد gsap-skills مطبقة: أهداف عبر عناصر/نطاق، حركات من-إلى قصيرة (0.5s±)، eases built-in، بلا مستمعات عائمة، وتوقف كامل تحت reduced-motion.

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { dashT } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
-import { Btn, Card, CardHead, Err, Field, Input, Ok } from './ui';
+import { AnimIcon, AnimatedCheck, Btn, Card, CardHead, Err, Field, Input, Ok } from './ui';
 import { toast } from '../lib/toast';
 
 /**
@@ -86,7 +86,7 @@ export default function DomainCard() {
   const st = state.domain_status;
   return (
     <Card data-card>
-      <CardHead icon="🌐" title={t('domainTitle')} desc={t('domainDesc')} />
+      <CardHead icon="globe" title={t('domainTitle')} desc={t('domainDesc')} />
       <Field label={t('domainLabel')}>
         <Input
           dir="ltr"
@@ -98,7 +98,10 @@ export default function DomainCard() {
       </Field>
       {st === 'verified' && (
         <div className="mt-2 flex items-center gap-2 text-sm font-bold text-green-700">
-          <span className="rounded-full bg-green-50 px-2.5 py-0.5">✓ {t('domainVerified')}</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-0.5">
+            <AnimatedCheck variant="badge" tone="emerald" size={16} />
+            <span>{t('domainVerified')}</span>
+          </span>
           <span dir="ltr" className="text-stone-500">https://{state.custom_domain}</span>
         </div>
       )}
@@ -129,7 +132,10 @@ export default function DomainCard() {
         {saved && <Ok>{t('saved')}</Ok>}
         {verified && <Ok>{t('domainVerified')}</Ok>}
       </div>
-      <p className="mt-2 text-xs font-bold text-amber-600">⚠️ {t('domainReprintWarn')}</p>
+      <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-amber-600">
+        <AnimIcon name="warning" size={14} />
+        <span>{t('domainReprintWarn')}</span>
+      </p>
       {error && <Err error={error} />}
     </Card>
   );

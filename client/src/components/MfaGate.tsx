@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../stores/auth';
 import { dashT } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
-import { Btn, Err, Field, Input, Ok } from './ui';
+import { AnimIcon, Btn, Err, Field, Input, Ok } from './ui';
 import { fadeInUp, popIn } from '../lib/anim';
 
 type Setup = { secret: string; otpauth: string };
@@ -107,7 +107,10 @@ export default function MfaGate({ variant = 'gate' }: { variant?: 'gate' | 'card
       <div className={shell}>
         {variant === 'gate' && <Ambient />}
         <div className={`${glass} w-full max-w-md`}>
-          <h2 className="text-lg font-extrabold text-stone-900">🔑 {t('mfaRecoveryTitle')}</h2>
+          <h2 className="inline-flex items-center gap-2 text-lg font-extrabold text-stone-900">
+            <AnimIcon name="key" size={18} className="text-teal-700" />
+            <span>{t('mfaRecoveryTitle')}</span>
+          </h2>
           <p className="mt-1 text-sm text-stone-500">{t('mfaRecoveryDesc')}</p>
           <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-[#f5f5f7] p-4 ring-1 ring-black/5" dir="ltr">
             {recovery.map((c) => (
@@ -116,7 +119,9 @@ export default function MfaGate({ variant = 'gate' }: { variant?: 'gate' | 'card
           </div>
           {okMsg && <div className="mt-2"><Ok>{okMsg}</Ok></div>}
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            <Btn variant="ghost" onClick={copyAll}>⧉</Btn>
+            <Btn variant="ghost" onClick={copyAll} aria-label={lang === 'ar' ? 'نسخ' : 'Copy'}>
+              <AnimIcon name="copy" size={15} />
+            </Btn>
             <label className="flex items-center gap-2 text-sm font-bold text-stone-600">
               <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="h-4 w-4 accent-teal-700" />
               {t('mfaSaved')}
@@ -137,7 +142,9 @@ export default function MfaGate({ variant = 'gate' }: { variant?: 'gate' | 'card
         <div className="mb-5 text-center">
           <div className="relative mx-auto mb-4 h-16 w-16">
             <div className="absolute inset-0 scale-125 rounded-full bg-teal-400/40 blur-lg" aria-hidden />
-            <div className="relative flex h-16 w-16 items-center justify-center rounded-[1.4rem] bg-gradient-to-br from-teal-500 to-teal-700 text-2xl text-white ring-1 ring-white/40 shadow-apple">🔐</div>
+            <div className="relative flex h-16 w-16 items-center justify-center rounded-[1.4rem] bg-gradient-to-br from-teal-500 to-teal-700 text-2xl text-white ring-1 ring-white/40 shadow-apple">
+              <AnimIcon name="shield" size={28} />
+            </div>
           </div>
           <h2 className="text-[26px] font-black tracking-tight text-stone-900">{t('mfaGateTitle')}</h2>
           <p className="mx-auto mt-1.5 max-w-xs text-sm leading-relaxed text-stone-500">{t('mfaGateDesc')}</p>

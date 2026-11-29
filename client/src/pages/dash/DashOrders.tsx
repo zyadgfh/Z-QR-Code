@@ -4,7 +4,21 @@ import { api } from '../../lib/api';
 import { dashT, timeAgo, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { alertBeep, ensureAudio } from '../../lib/sound';
-import { Btn, Chip, Err, Input, Label, LiquidSegmented, Modal, RollingNumber, Spinner } from '../../components/ui';
+import {
+  AnimIcon,
+  AnimatedCheck,
+  AnimatedStar,
+  Btn,
+  Chip,
+  Err,
+  Input,
+  Label,
+  LiquidSegmented,
+  LivePulseDot,
+  Modal,
+  RollingNumber,
+  Spinner,
+} from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 import { useOrdersLive, type Order } from '../../hooks/useOrdersLive';
 import { enablePush, disablePush } from '../../lib/push';
@@ -130,11 +144,12 @@ export default function DashOrders() {
         </span>
         <button
           onClick={togglePush}
-          className={`rounded-full px-4 py-1.5 text-xs font-extrabold shadow-sm transition ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold shadow-sm transition ${
             pushOn ? 'bg-teal-700 text-white' : 'bg-white text-stone-600 hover:bg-stone-50'
           }`}
         >
-          {pushOn ? `🔔 ${t('pushOn')}` : `🔕 ${t('pushEnable')}`}
+          <AnimIcon name={pushOn ? 'bell' : 'bell-off'} size={14} />
+          <span>{pushOn ? t('pushOn') : t('pushEnable')}</span>
         </button>
         {mem.role === 'owner' && (
           <button
@@ -151,18 +166,20 @@ export default function DashOrders() {
                 URL.revokeObjectURL(a.href);
               } catch { /* فشل التنزيل صامت */ }
             }}
-            className="rounded-full bg-white px-4 py-1.5 text-xs font-extrabold text-stone-600 shadow-sm transition hover:bg-stone-50"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-extrabold text-stone-600 shadow-sm transition hover:bg-stone-50"
           >
-            ⬇ {t('exportOrders')}
+            <AnimIcon name="download" size={14} />
+            <span>{t('exportOrders')}</span>
           </button>
         )}
         <button
           onClick={toggleSound}
-          className={`ms-auto rounded-full px-4 py-1.5 text-xs font-extrabold shadow-sm transition ${
+          className={`ms-auto inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold shadow-sm transition ${
             soundOn ? 'bg-teal-700 text-white' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'
           }`}
         >
-          {soundOn ? `🔔 ${t('muteSound')}` : `🔕 ${t('enableSound')}`}
+          <AnimIcon name={soundOn ? 'bell' : 'bell-off'} size={14} />
+          <span>{soundOn ? t('muteSound') : t('enableSound')}</span>
         </button>
       </div>
 
@@ -185,14 +202,16 @@ export default function DashOrders() {
       </div>
 
       {!soundOn && pendingCount > 0 && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-extrabold text-amber-800">
-          ⚠️ {t('soundOffWarn')}
+        <div className="inline-flex w-full items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-extrabold text-amber-800">
+          <AnimIcon name="warning" size={16} />
+          <span>{t('soundOffWarn')}</span>
         </div>
       )}
 
       {pushError && (
-        <div className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-extrabold text-red-700">
-          ⚠️ {pushError}
+        <div className="inline-flex w-full items-center gap-2 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-extrabold text-red-700">
+          <AnimIcon name="warning" size={16} />
+          <span>{pushError}</span>
         </div>
       )}
 
@@ -204,17 +223,71 @@ export default function DashOrders() {
 
       {orders.length === 0 && (
         <div className="rounded-3xl bg-white p-10 text-center shadow-sm">
-          <p className="mb-1 text-4xl">🧾</p>
+          <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-2xl bg-stone-100 text-stone-400">
+            <AnimIcon name="receipt" size={26} />
+          </div>
           <p className="text-sm font-bold text-stone-400">{t('emptyOrders')}</p>
         </div>
       )}
 
-      <Group title={`🔴 ${t('newOrders')}`} orders={visible('pending', pending)} tone="red" now={now} t={t} lang={lang} onAccept={(o) => { setAccepting(o); setEta(defaultEta); }} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
-      <Group title={`👨‍🍳 ${t('preparing')}`} orders={visible('preparing', preparing)} tone="sky" now={now} t={t} lang={lang} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
-      <Group title={`✅ ${t('ready')}`} orders={visible('ready', ready)} tone="green" now={now} t={t} lang={lang} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
+      <Group
+        title={
+          <>
+            <LivePulseDot tone="red" size={10} />
+            <span>{t('newOrders')}</span>
+          </>
+        }
+        orders={visible('pending', pending)}
+        tone="red"
+        now={now}
+        t={t}
+        lang={lang}
+        onAccept={(o) => {
+          setAccepting(o);
+          setEta(defaultEta);
+        }}
+        onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))}
+        shopName={shopName}
+        receiptNote={receiptNote}
+      />
+      <Group
+        title={
+          <>
+            <AnimIcon name="chef" size={16} live={preparing.length > 0} className="text-sky-600" />
+            <span>{t('preparing')}</span>
+          </>
+        }
+        orders={visible('preparing', preparing)}
+        tone="sky"
+        now={now}
+        t={t}
+        lang={lang}
+        onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))}
+        shopName={shopName}
+        receiptNote={receiptNote}
+      />
+      <Group
+        title={
+          <>
+            <AnimatedCheck variant="badge" tone="emerald" size={18} />
+            <span>{t('ready')}</span>
+          </>
+        }
+        orders={visible('ready', ready)}
+        tone="green"
+        now={now}
+        t={t}
+        lang={lang}
+        onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))}
+        shopName={shopName}
+        receiptNote={receiptNote}
+      />
       {visible('done', done).length > 0 && (
         <details className="rounded-3xl bg-white p-4 shadow-sm">
-          <summary className="cursor-pointer text-sm font-extrabold text-stone-500">✔️ {t('done')} ({visible('done', done).length})</summary>
+          <summary className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-extrabold text-stone-500">
+            <AnimatedCheck variant="stroke" tone="teal" size={15} />
+            <span>{t('done')} ({visible('done', done).length})</span>
+          </summary>
           <div className="mt-3 space-y-2 opacity-70">
             {visible('done', done).map((o) => <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} shopName={shopName} receiptNote={receiptNote} currency={currency} />)}
           </div>
@@ -238,7 +311,8 @@ export default function DashOrders() {
                 executeAndReload(() => api(`/api/shop/orders/${id}/accept`, { method: 'POST', body: { eta_minutes: eta } }));
               }}
             >
-              ⏱ {t('confirmAccept')}
+              <AnimIcon name="timer" size={15} />
+              <span>{t('confirmAccept')}</span>
             </Btn>
           </div>
         )}
@@ -306,7 +380,7 @@ function Group({
   receiptNote,
   currency = 'EGP',
 }: {
-  title: string;
+  title: React.ReactNode;
   orders: Order[];
   tone: 'red' | 'sky' | 'green';
   now: number;
@@ -321,7 +395,10 @@ function Group({
   if (!orders.length) return null;
   return (
     <section>
-      <h3 className="mb-2 text-sm font-extrabold text-stone-600">{title} ({orders.length})</h3>
+      <h3 className="mb-2 inline-flex items-center gap-2 text-sm font-extrabold text-stone-600">
+        {title}
+        <span>({orders.length})</span>
+      </h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {orders.map((o) => (
           <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} onAccept={onAccept} onStage={onStage} shopName={shopName} receiptNote={receiptNote} currency={currency} />
@@ -356,19 +433,54 @@ function OrderCard({
 }) {
   return (
     <div data-card className={`rounded-3xl border border-black/[0.04] bg-white p-4 shadow-apple ${tone ? TONES[tone] : ''}`}>
-      <div className="mb-2 flex items-center gap-2">
-        <span className="rounded-full bg-stone-800 px-3 py-1 text-xs font-black text-white">
-          {o.table_number ? `${t('table')} ${o.table_number}` : o.service === 'delivery' ? `🛵 ${t('serviceDelivery')}` : `🥡 ${t('serviceTakeaway')}`}
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-800 px-3 py-1 text-xs font-black text-white">
+          {o.table_number ? (
+            `${t('table')} ${o.table_number}`
+          ) : o.service === 'delivery' ? (
+            <>
+              <AnimIcon name="delivery" size={13} />
+              <span>{t('serviceDelivery')}</span>
+            </>
+          ) : (
+            <>
+              <AnimIcon name="takeaway" size={13} />
+              <span>{t('serviceTakeaway')}</span>
+            </>
+          )}
         </span>
-        <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-extrabold text-indigo-800">
-          {o.source === 'pos' ? (lang === 'ar' ? '🛒 كاشير' : '🛒 POS') : (lang === 'ar' ? '▣ QR' : '▣ QR')}
+        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-extrabold text-indigo-800">
+          {o.source === 'pos' ? (
+            <>
+              <AnimIcon name="cart" size={12} />
+              <span>{lang === 'ar' ? 'كاشير' : 'POS'}</span>
+            </>
+          ) : (
+            <>
+              <AnimIcon name="qr" size={12} />
+              <span>QR</span>
+            </>
+          )}
         </span>
-        {o.branch_name && <span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-extrabold text-teal-800">🏢 {o.branch_name}</span>}
+        {o.branch_name && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-extrabold text-teal-800">
+            <AnimIcon name="building" size={12} />
+            <span>{o.branch_name}</span>
+          </span>
+        )}
         {o.customer_phone && <span className="text-xs font-bold text-stone-400" dir="ltr">{o.customer_phone}</span>}
-        {o.loyalty_discount ? <span className="text-xs font-extrabold text-teal-700" dir="auto">⭐ −{o.loyalty_discount}</span> : null}
+        {o.loyalty_discount ? (
+          <span className="inline-flex items-center gap-1 text-xs font-extrabold text-teal-700" dir="auto">
+            <AnimatedStar size={12} className="text-amber-500" />
+            <span>−{o.loyalty_discount}</span>
+          </span>
+        ) : null}
         <span className="text-xs font-bold text-stone-400">{t('minAgo')} {Math.max(1, Math.floor((now - o.created_at) / 60000))} {t('min')}</span>
         {o.status === 'preparing' && o.eta_minutes && (
-          <span className="rounded-full bg-white px-2 py-0.5 text-xs font-extrabold text-teal-700">⏱ {o.eta_minutes} {t('min')}</span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs font-extrabold text-teal-700">
+            <AnimIcon name="timer" size={12} />
+            <span>{o.eta_minutes} {t('min')}</span>
+          </span>
         )}
         <span className="ms-auto text-sm font-black text-stone-700">{money(lang, o.total, currency)}</span>
       </div>
@@ -398,30 +510,50 @@ function OrderCard({
           </div>
         ))}
       </div>
-      {o.note && <p className="mt-2 rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800">📝 {o.note}</p>}
+      {o.note && (
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800">
+          <AnimIcon name="file" size={13} />
+          <span>{o.note}</span>
+        </p>
+      )}
       {/* تفاصيل الخصم والرسوم (F-06/F-11) */}
       {(o.discount_code || o.delivery_fee) && (
         <div className="mt-1.5 flex flex-wrap gap-2 text-[11px] font-extrabold">
           {o.discount_code && (
-            <span className="rounded-full bg-green-50 px-2 py-0.5 text-green-700">
-              🏷 {o.discount_code} −{o.discount_amount}
+            <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-green-700">
+              <AnimIcon name="tag" size={11} />
+              <span>{o.discount_code} −{o.discount_amount}</span>
             </span>
           )}
           {Boolean(o.delivery_fee) && (
-            <span className="rounded-full bg-sky-50 px-2 py-0.5 text-sky-700">🛵 +{o.delivery_fee}</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-sky-700">
+              <AnimIcon name="delivery" size={12} />
+              <span>+{o.delivery_fee}</span>
+            </span>
           )}
         </div>
       )}
       <div className="mt-3 flex gap-2">
-        <Btn variant="ghost" onClick={() => printReceipt(o, shopName, receiptNote, currency)}>🖨</Btn>
+        <Btn variant="ghost" onClick={() => printReceipt(o, shopName, receiptNote, currency)} aria-label={t('print')}>
+          <AnimIcon name="printer" size={15} />
+        </Btn>
         {o.status === 'pending' && onAccept && (
-          <Btn className="flex-1" onClick={() => onAccept(o)}>✓ {t('accept')}</Btn>
+          <Btn className="flex-1" onClick={() => onAccept(o)}>
+            <AnimatedCheck variant="stroke" tone="white" size={14} />
+            <span>{t('accept')}</span>
+          </Btn>
         )}
         {o.status === 'preparing' && onStage && (
-          <Btn variant="dark" className="flex-1" onClick={() => onStage(o, 'ready')}>🍽 {t('startReady')}</Btn>
+          <Btn variant="dark" className="flex-1" onClick={() => onStage(o, 'ready')}>
+            <AnimIcon name="utensils" size={14} />
+            <span>{t('startReady')}</span>
+          </Btn>
         )}
         {o.status === 'ready' && onStage && (
-          <Btn variant="dark" className="flex-1" onClick={() => onStage(o, 'done')}>🤝 {t('delivered')}</Btn>
+          <Btn variant="dark" className="flex-1" onClick={() => onStage(o, 'done')}>
+            <AnimIcon name="handshake" size={15} />
+            <span>{t('delivered')}</span>
+          </Btn>
         )}
       </div>
     </div>

@@ -25,7 +25,7 @@ function createNotifier(env, db, sms = null) {
   }
 
   function orderText(shop, order) {
-    return `🔔 ${shop.name}: طلب جديد #${String(order.id).slice(-4)} — طاولة ${order.table_number} — ${order.total} ج.م`;
+    return `[${shop.name}] طلب جديد #${String(order.id).slice(-4)} — طاولة ${order.table_number} — ${order.total} ج.م`;
   }
 
   async function sendTelegram(chatId, text) {
@@ -100,12 +100,12 @@ function createNotifier(env, db, sms = null) {
     const en = shop.menu_language === 'en';
     if (kind === 'ready') {
       return en
-        ? `🔔 ${shop.name}: your order #${no} is ready — enjoy! 🎉`
-        : `🔔 ${shop.name}: طلبك #${no} جاهز — بالهنا والشفا 🎉`;
+        ? `[${shop.name}] Your order #${no} is ready — enjoy!`
+        : `[${shop.name}] طلبك #${no} جاهز — بالهنا والشفا`;
     }
     return en
-      ? `✅ ${shop.name}: order #${no} accepted — it will be ready in ~${order.eta_minutes} min`
-      : `✅ ${shop.name}: تم قبول طلبك #${no} — سيكون جاهزًا خلال ${order.eta_minutes} دقيقة تقريبًا`;
+      ? `[${shop.name}] Order #${no} accepted — it will be ready in ~${order.eta_minutes} min`
+      : `[${shop.name}] تم قبول طلبك #${no} — سيكون جاهزًا خلال ${order.eta_minutes} دقيقة تقريبًا`;
   }
 
   /** إرسال حالة الطلب للزبون على هاتفه — لا يُرسل شيئًا بلا رقم مسجل */

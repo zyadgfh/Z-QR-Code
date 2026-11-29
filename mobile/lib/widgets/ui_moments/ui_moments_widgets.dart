@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../../core/motion/ui_moments_physics.dart';
 import '../../core/theme/apple_tokens.dart';
+import 'kinetic_icons.dart';
+
+export 'kinetic_icons.dart';
 
 /// حزمة مكونات UI Moments التفاعلية لـ Flutter (مطابقة لمكونات الويب ui-moments.tsx):
 /// تجمع بين فيزياء UI Moments ومهارة /appledesign1 (استجابة فورية لحظة اللمس،
@@ -111,10 +114,11 @@ class _StretchSwitchState extends State<StretchSwitch> {
 // 2) LiquidSegmented — منتقي مقاطع بمؤشر كبسولة زجاجية منزلقة
 // ============================================================================
 class LiquidSegmentItem<T> {
-  const LiquidSegmentItem({required this.value, required this.label});
+  const LiquidSegmentItem({required this.value, required this.label, this.icon});
 
   final T value;
   final String label;
+  final IconData? icon;
 }
 
 class LiquidSegmented<T> extends StatelessWidget {
@@ -172,6 +176,9 @@ class LiquidSegmented<T> extends StatelessWidget {
               Row(
                 children: items.map((item) {
                   final active = item.value == value;
+                  final fg = active
+                      ? (isDark ? Colors.white : AppleTokens.lightText)
+                      : AppleTokens.lightTextMuted;
                   return Expanded(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -182,17 +189,27 @@ class LiquidSegmented<T> extends StatelessWidget {
                         }
                       },
                       child: Center(
-                        child: Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: active
-                                ? (isDark ? Colors.white : AppleTokens.lightText)
-                                : AppleTokens.lightTextMuted,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (item.icon != null) ...[
+                              Icon(item.icon, size: 15, color: fg),
+                              const SizedBox(width: 5),
+                            ],
+                            Flexible(
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: fg,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -408,6 +425,7 @@ class MorphActionPill extends StatefulWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.leadingIcon,
     this.busy = false,
     this.done = false,
     this.doneLabel,
@@ -416,6 +434,7 @@ class MorphActionPill extends StatefulWidget {
 
   final String label;
   final VoidCallback? onPressed;
+  final IconData? leadingIcon;
   final bool busy;
   final bool done;
   final String? doneLabel;
@@ -475,14 +494,35 @@ class _MorphActionPillState extends State<MorphActionPill> {
                         valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                       ),
                     )
-                  : Text(
-                      widget.done ? '✓ ${widget.doneLabel ?? widget.label}' : widget.label,
+                  : Row(
                       key: ValueKey(widget.done ? 'done' : 'idle'),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (widget.done) ...[
+                          const AnimatedStrokeCheck(
+                            style: CheckStyle.stroke,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 7),
+                        ] else if (widget.leadingIcon != null) ...[
+                          Icon(widget.leadingIcon, size: 19, color: Colors.white),
+                          const SizedBox(width: 8),
+                        ],
+                        Flexible(
+                          child: Text(
+                            widget.done ? (widget.doneLabel ?? widget.label) : widget.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
             ),
           ),
@@ -818,14 +858,20 @@ class StepTrackWidget extends StatelessWidget {
                 color: done ? accent : const Color(0xFFD1D1D6),
                 shape: BoxShape.circle,
               ),
-              child: Text(
-                idx < activeStep ? '✓' : '${idx + 1}',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                ),
-              ),
+              child: idx < activeStep
+                  ? const AnimatedStrokeCheck(
+                      style: CheckStyle.stroke,
+                      size: 15,
+                      color: Colors.white,
+                    )
+                  : Text(
+                      '${idx + 1}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12,
+                      ),
+                    ),
             ),
             const SizedBox(height: 5),
             Text(

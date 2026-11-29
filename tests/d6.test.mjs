@@ -78,7 +78,7 @@ test('D6: التحليلات — إيراد/متوسط سلة/أصناف/ساع�
   const b = await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: { service: 'takeaway', items: [{ ...TEA, qty: 8 }] } }); // 120
   assert.equal(b.status, 201);
 
-  // تقييمات: 5★ و 4★ → متوسط 4.5
+  // تقييمات: 5 و 4 → متوسط 4.5
   assert.equal((await api(base, `/api/public/orders/${a.json.id}/rating`, { method: 'POST', body: { stars: 5 } })).status, 200);
   assert.equal((await api(base, `/api/public/orders/${b.json.id}/rating`, { method: 'POST', body: { stars: 4 } })).status, 200);
 

@@ -3,7 +3,26 @@ import { api } from '../../lib/api';
 import { dashT, fmtDate } from '../../lib/i18n';
 import { useAuth, Me } from '../../stores/auth';
 import { useDashLang, useDocDir } from '../../stores/dashlang';
-import { Btn, Card, CardHead, DataTable, type Col, Err, Field, Input, LiquidSegmented, Modal, Ok, Select, Spinner, StatusChip, Textarea } from '../../components/ui';
+import {
+  AnimIcon,
+  AnimatedStar,
+  Btn,
+  Card,
+  CardHead,
+  DataTable,
+  type Col,
+  Err,
+  Field,
+  Input,
+  LiquidSegmented,
+  Modal,
+  Ok,
+  Select,
+  Spinner,
+  StatusChip,
+  Textarea,
+  type AnimIconName,
+} from '../../components/ui';
 import { useTheme, type Theme } from '../../lib/theme';
 import ChangePasswordCard from '../../components/ChangePassword';
 import SecurityCard from '../../components/SecurityCard';
@@ -193,7 +212,12 @@ export default function AdminPanel() {
             {r.logo_url ? <img src={r.logo_url} alt={`${r.name} logo`} className="h-8 w-8 rounded-xl object-cover ring-1 ring-black/5" /> : <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-stone-100 text-xs font-black">{r.name.trim().charAt(0)}</span>}
             <p className="font-extrabold text-stone-800">
             {r.name}
-            {r.archived && <span className="ms-1 rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-black text-stone-500">🗂 {t('archivedShop')}</span>}
+            {r.archived && (
+              <span className="ms-1 inline-flex items-center gap-1 rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-black text-stone-500">
+                <AnimIcon name="archive" size={11} />
+                <span>{t('archivedShop')}</span>
+              </span>
+            )}
           </p></div>
           <p className="text-[11px] text-stone-400" dir="ltr">/{r.slug} · <a className="text-teal-700 hover:underline" href={`/${r.slug}`} target="_blank" rel="noreferrer">{lang === 'ar' ? 'فتح المنيو' : 'Open menu'}</a></p>
         </>
@@ -207,7 +231,14 @@ export default function AdminPanel() {
       key: 'status',
       label: t('status'),
       sortVal: (r) => (r.status || '') + (r.archived ? 'z' : ''),
-      render: (r) => (r.archived ? <span className="text-xs font-black text-stone-400">🗂</span> : <StatusChip status={r.status} t={t} />),
+      render: (r) =>
+        r.archived ? (
+          <span className="inline-flex items-center text-xs font-black text-stone-400">
+            <AnimIcon name="archive" size={14} />
+          </span>
+        ) : (
+          <StatusChip status={r.status} t={t} />
+        ),
     },
     {
       key: 'actions',
@@ -222,52 +253,75 @@ export default function AdminPanel() {
                 className="rounded-xl border border-stone-300 px-2 py-1.5 text-xs font-extrabold text-stone-600"
               >
                 <option value="free">{t('planFree')}</option>
-                <option value="pro">{t('planPro')} ⭐</option>
+                <option value="pro">{t('planPro')}</option>
               </select>
-              <Btn variant="soft" onClick={() => act(() => api(`/api/admin/shops/${r.id}/mark-paid`, { method: 'POST', body: { months: 1 } }))}>💳 {t('markPaid')}</Btn>
+              <Btn variant="soft" onClick={() => act(() => api(`/api/admin/shops/${r.id}/mark-paid`, { method: 'POST', body: { months: 1 } }))}>
+                <AnimIcon name="credit-card" size={14} />
+                <span>{t('markPaid')}</span>
+              </Btn>
               {r.status === 'locked' ? (
-                <Btn onClick={() => act(() => api(`/api/admin/shops/${r.id}/lock`, { method: 'POST', body: { locked: false } }))}>🔓 {t('unlock')}</Btn>
+                <Btn onClick={() => act(() => api(`/api/admin/shops/${r.id}/lock`, { method: 'POST', body: { locked: false } }))}>
+                  <AnimIcon name="unlock" size={14} />
+                  <span>{t('unlock')}</span>
+                </Btn>
               ) : (
-                <Btn variant="danger" onClick={() => act(() => api(`/api/admin/shops/${r.id}/lock`, { method: 'POST', body: { locked: true } }))}>🔒 {t('lock')}</Btn>
+                <Btn variant="danger" onClick={() => act(() => api(`/api/admin/shops/${r.id}/lock`, { method: 'POST', body: { locked: true } }))}>
+                  <AnimIcon name="lock" size={14} />
+                  <span>{t('lock')}</span>
+                </Btn>
               )}
-              <Btn variant="ghost" onClick={() => setResetPw(r)}>🔑</Btn>
-              <Btn variant="ghost" onClick={() => exportCsv(r)}>⬇ CSV</Btn>
+              <Btn variant="ghost" onClick={() => setResetPw(r)} aria-label={t('resetOwnerPassword')}>
+                <AnimIcon name="key" size={15} />
+              </Btn>
+              <Btn variant="ghost" onClick={() => exportCsv(r)}>
+                <AnimIcon name="download" size={14} />
+                <span>CSV</span>
+              </Btn>
               <Btn
                 variant="ghost"
                 onClick={() => {
                   if (window.confirm(t('archiveWarn'))) act(() => api(`/api/admin/shops/${r.id}/archive`, { method: 'POST', body: { archived: true } }));
                 }}
               >
-                🗂 {t('archive')}
+                <AnimIcon name="archive" size={14} />
+                <span>{t('archive')}</span>
               </Btn>
             </>
           )}
-          {r.archived && <Btn onClick={() => act(() => api(`/api/admin/shops/${r.id}/archive`, { method: 'POST', body: { archived: false } }))}>♻️ {t('restore')}</Btn>}
+          {r.archived && (
+            <Btn onClick={() => act(() => api(`/api/admin/shops/${r.id}/archive`, { method: 'POST', body: { archived: false } }))}>
+              <AnimIcon name="restore" size={14} />
+              <span>{t('restore')}</span>
+            </Btn>
+          )}
         </div>
       ),
     },
   ];
 
-  const tabs: Array<{ id: typeof tab; label: string; icon: string }> = [
-    { id: 'overview', label: t('tabOverview'), icon: '📊' },
-    { id: 'shops', label: t('tabShops'), icon: '🏪' },
-    { id: 'settings', label: t('tabSettings'), icon: '⚙️' },
+  const tabs: Array<{ id: typeof tab; label: string; icon: AnimIconName }> = [
+    { id: 'overview', label: t('tabOverview'), icon: 'chart' },
+    { id: 'shops', label: t('tabShops'), icon: 'store' },
+    { id: 'settings', label: t('tabSettings'), icon: 'settings' },
   ];
 
   return (
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-dvh bg-[#f5f5f7]">
       <header className="glass sticky top-0 z-30">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
-          <h1 className="text-lg font-extrabold text-stone-800 sm:text-xl">🛡 {t('adminTitle')}</h1>
+          <h1 className="inline-flex items-center gap-2 text-lg font-extrabold text-stone-800 sm:text-xl">
+            <AnimIcon name="shield" size={19} className="text-teal-700" />
+            <span>{t('adminTitle')}</span>
+          </h1>
           <span className="hidden text-xs text-stone-400 sm:inline" dir="ltr">{me?.user.email}</span>
           <div className="ms-auto flex items-center gap-2">
             <LiquidSegmented<Theme>
               value={theme}
               onChange={setTheme}
               options={[
-                { value: 'light', label: '☀️', title: lang === 'ar' ? 'فاتح' : 'Light' },
-                { value: 'dark', label: '🌙', title: lang === 'ar' ? 'داكن' : 'Dark' },
-                { value: 'system', label: '💻', title: lang === 'ar' ? 'النظام' : 'System' },
+                { value: 'light', label: <AnimIcon name="sun" size={14} />, title: lang === 'ar' ? 'فاتح' : 'Light' },
+                { value: 'dark', label: <AnimIcon name="moon" size={14} />, title: lang === 'ar' ? 'داكن' : 'Dark' },
+                { value: 'system', label: <AnimIcon name="monitor" size={14} />, title: lang === 'ar' ? 'النظام' : 'System' },
               ]}
             />
             <button onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} className="rounded-full bg-white/80 px-3 py-1.5 text-xs font-extrabold text-stone-600 shadow-sm backdrop-blur transition active:scale-95">
@@ -284,7 +338,15 @@ export default function AdminPanel() {
             value={tab}
             onChange={setTab}
             size="md"
-            options={tabs.map((x) => ({ value: x.id, label: `${x.icon} ${x.label}` }))}
+            options={tabs.map((x) => ({
+              value: x.id,
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <AnimIcon name={x.icon} size={14} />
+                  <span>{x.label}</span>
+                </span>
+              ),
+            }))}
           />
         </div>
 
@@ -293,15 +355,18 @@ export default function AdminPanel() {
         {/* ---------- نظرة عامة ---------- */}
         {tab === 'overview' && overview && (
           <div ref={cardsRef} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            <MetricCard icon="🏪" label={t('metricShops')} value={String(overview.shops_total)} sub={`${t('metricTrial')}: ${overview.shops_trial}`} />
-            <MetricCard icon="⭐" label={t('metricPro')} value={String(overview.shops_pro)} sub={`${t('planFree')}: ${overview.shops_free}`} accent />
-            <MetricCard icon="🔒" label={t('metricLocked')} value={String(overview.shops_locked)} sub={`${t('metricArchived')}: ${overview.shops_archived}`} />
-            <MetricCard icon="💰" label={t('metricMrr')} value={fmtEGP(overview.mrr_estimate)} sub={`${t('monthlyPrice')}: ${fmtEGP(overview.monthly_price)}`} accent />
-            <MetricCard icon="🧾" label={t('metricOrdersToday')} value={String(overview.orders_today)} />
-            <MetricCard icon="📅" label={t('metricOrdersMonth')} value={String(overview.orders_month)} />
-            <MetricCard icon="🍽" label={t('metricItems')} value={String(overview.items_total)} />
+            <MetricCard icon="store" label={t('metricShops')} value={String(overview.shops_total)} sub={`${t('metricTrial')}: ${overview.shops_trial}`} />
+            <MetricCard icon={<AnimatedStar size={14} />} label={t('metricPro')} value={String(overview.shops_pro)} sub={`${t('planFree')}: ${overview.shops_free}`} accent />
+            <MetricCard icon="lock" label={t('metricLocked')} value={String(overview.shops_locked)} sub={`${t('metricArchived')}: ${overview.shops_archived}`} />
+            <MetricCard icon="coins" label={t('metricMrr')} value={fmtEGP(overview.mrr_estimate)} sub={`${t('monthlyPrice')}: ${fmtEGP(overview.monthly_price)}`} accent />
+            <MetricCard icon="receipt" label={t('metricOrdersToday')} value={String(overview.orders_today)} />
+            <MetricCard icon="calendar" label={t('metricOrdersMonth')} value={String(overview.orders_month)} />
+            <MetricCard icon="utensils" label={t('metricItems')} value={String(overview.items_total)} />
             <button data-card onClick={() => setTab('settings')} className="rounded-3xl bg-white p-5 text-start shadow-sm transition hover:shadow-md">
-              <p className="text-xs font-black text-stone-400">🔐 {t('security')}</p>
+              <p className="inline-flex items-center gap-1.5 text-xs font-black text-stone-400">
+                <AnimIcon name="shield" size={14} />
+                <span>{t('security')}</span>
+              </p>
               <p className="mt-1 text-sm font-extrabold text-stone-700">{t('changePassword')} · 2FA</p>
               <p className="mt-2 text-xs font-bold text-teal-700">→ {t('tabSettings')}</p>
             </button>
@@ -320,9 +385,13 @@ export default function AdminPanel() {
                 dir="auto"
               />
               <Btn variant="soft" onClick={() => setShowArchived((v) => !v)}>
-                🗂 {showArchived ? t('tabShops') : t('metricArchived')}
+                <AnimIcon name="archive" size={14} />
+                <span>{showArchived ? t('tabShops') : t('metricArchived')}</span>
               </Btn>
-              <Btn className="ms-auto" onClick={() => setCreating(true)}>＋ {t('createShop')}</Btn>
+              <Btn className="ms-auto" onClick={() => setCreating(true)}>
+                <AnimIcon name="plus" size={14} />
+                <span>{t('createShop')}</span>
+              </Btn>
             </div>
 
             <div className="rounded-3xl bg-white p-5 shadow-sm">
@@ -348,7 +417,7 @@ export default function AdminPanel() {
             {settings && (
               <>
                 <Card data-card>
-                  <CardHead icon="🌐" title={t('platformGeneral')} desc={t('platformGeneralDesc')} />
+                  <CardHead icon="globe" title={t('platformGeneral')} desc={t('platformGeneralDesc')} />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field label={t('platformName')}>
                       <Input value={settings.platform_name ?? ''} onChange={(e) => setSettings({ ...settings, platform_name: e.target.value })} />
@@ -384,7 +453,7 @@ export default function AdminPanel() {
                 </Card>
 
                 <Card data-card>
-                  <CardHead icon="💳" title={t('settingsBilling')} desc={t('settingsBillingDesc')} />
+                  <CardHead icon="credit-card" title={t('settingsBilling')} desc={t('settingsBillingDesc')} />
                   <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
                     <Field label={t('monthlyPrice')}>
                       <Input type="number" min={1} dir="ltr" value={settings.monthly_price} onChange={(e) => setSettings({ ...settings, monthly_price: Number(e.target.value) })} />
@@ -405,7 +474,7 @@ export default function AdminPanel() {
                 </Card>
 
                 <Card data-card>
-                  <CardHead icon="🧩" title={t('settingsLimits')} desc={t('settingsLimitsDesc')} />
+                  <CardHead icon="layers" title={t('settingsLimits')} desc={t('settingsLimitsDesc')} />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field label={t('metricItems')}>
                       <Input type="number" min={1} dir="ltr" value={settings.free_item_limit ?? 50} onChange={(e) => setSettings({ ...settings, free_item_limit: Number(e.target.value) })} />
@@ -415,8 +484,9 @@ export default function AdminPanel() {
                     </Field>
                   </div>
                   {overview && (
-                    <p className="mt-3 rounded-2xl bg-[#f5f5f7] px-3.5 py-2.5 text-xs font-bold text-stone-500">
-                      📡 {t('usedNow')}: {t('metricItems')} <b dir="ltr">{overview.items_total}</b> · {t('metricOrdersMonth')} <b dir="ltr">{overview.orders_month}</b> · {t('metricMrr')} <b dir="ltr">{fmtEGP(overview.mrr_estimate)}</b>
+                    <p className="mt-3 inline-flex flex-wrap items-center gap-1.5 rounded-2xl bg-[#f5f5f7] px-3.5 py-2.5 text-xs font-bold text-stone-500">
+                      <AnimIcon name="radio" size={14} className="text-teal-700" />
+                      <span>{t('usedNow')}: {t('metricItems')} <b dir="ltr">{overview.items_total}</b> · {t('metricOrdersMonth')} <b dir="ltr">{overview.orders_month}</b> · {t('metricMrr')} <b dir="ltr">{fmtEGP(overview.mrr_estimate)}</b></span>
                     </p>
                   )}
                   <div className="mt-4 flex items-center gap-2">
@@ -462,10 +532,13 @@ export default function AdminPanel() {
   );
 }
 
-function MetricCard({ icon, label, value, sub, accent = false }: { icon: string; label: string; value: string; sub?: string; accent?: boolean }) {
+function MetricCard({ icon, label, value, sub, accent = false }: { icon: AnimIconName | React.ReactNode; label: string; value: string; sub?: string; accent?: boolean }) {
   return (
     <div data-card className={`rounded-3xl p-5 shadow-sm ${accent ? 'bg-teal-800 text-white' : 'bg-white'}`}>
-      <p className="text-xs font-black opacity-60">{icon} {label}</p>
+      <p className="inline-flex items-center gap-1.5 text-xs font-black opacity-70">
+        {typeof icon === 'string' ? <AnimIcon name={icon as AnimIconName} size={14} /> : icon}
+        <span>{label}</span>
+      </p>
       <p className={`mt-1 text-2xl font-black ${accent ? 'text-white' : 'text-stone-800'}`} dir="ltr">{value}</p>
       {sub && <p className="mt-0.5 text-[11px] font-bold opacity-50" dir="auto">{sub}</p>}
     </div>
@@ -506,7 +579,16 @@ function ResetOwnerPasswordModal({ shop, onClose, onDone }: { shop: AdminShop; o
   };
 
   return (
-    <Modal open onClose={onClose} title={`🔑 ${t('resetOwnerPassword')} — ${shop.name}`}>
+    <Modal
+      open
+      onClose={onClose}
+      title={
+        <span className="inline-flex items-center gap-2">
+          <AnimIcon name="key" size={17} className="text-teal-700" />
+          <span>{t('resetOwnerPassword')} — {shop.name}</span>
+        </span>
+      }
+    >
       {!result ? (
         <div className="space-y-3">
           <p className="text-sm leading-relaxed text-stone-500" dir="ltr">{shop.owner_email}</p>
@@ -522,12 +604,22 @@ function ResetOwnerPasswordModal({ shop, onClose, onDone }: { shop: AdminShop; o
           <p className="text-sm font-bold text-stone-600" dir="ltr">{result.email}</p>
           <div className="rounded-2xl bg-[#f5f5f7] p-4 text-center">
             <code className="font-mono text-xl font-black text-teal-800" dir="ltr">{result.password}</code>
-            {result.generated && <p className="mt-1 text-[11px] font-bold text-stone-400">✨ {t('generated')}</p>}
+            {result.generated && (
+              <p className="mt-1 inline-flex items-center justify-center gap-1 text-[11px] font-bold text-stone-400">
+                <AnimIcon name="sparkles" size={12} />
+                <span>{t('generated')}</span>
+              </p>
+            )}
           </div>
-          <p className="text-xs font-bold leading-relaxed text-amber-700">⚠️ {t('newPasswordOneTime')}</p>
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold leading-relaxed text-amber-700">
+            <AnimIcon name="warning" size={14} />
+            <span>{t('newPasswordOneTime')}</span>
+          </p>
           {copied && <Ok>{t('copied')}</Ok>}
           <div className="flex gap-2">
-            <Btn variant="soft" onClick={copy}>⧉</Btn>
+            <Btn variant="soft" onClick={copy} aria-label={lang === 'ar' ? 'نسخ' : 'Copy'}>
+              <AnimIcon name="copy" size={15} />
+            </Btn>
             <Btn className="flex-1" onClick={onDone}>{t('save')}</Btn>
           </div>
         </div>
@@ -558,7 +650,16 @@ function CreateShopModal({ onClose, onCreated }: { onClose: () => void; onCreate
   const set = (k: string, v: string | number) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
-    <Modal open onClose={onClose} title={`＋ ${t('createShop')}`}>
+    <Modal
+      open
+      onClose={onClose}
+      title={
+        <span className="inline-flex items-center gap-2">
+          <AnimIcon name="plus" size={17} className="text-teal-700" />
+          <span>{t('createShop')}</span>
+        </span>
+      }
+    >
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('shopName')}><Input value={form.name} onChange={(e) => set('name', e.target.value)} /></Field>
@@ -679,8 +780,9 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
       onSubmit={phase === 'bootstrap' ? submitBootstrap : phase === 'mfa' ? submitChallenge : submitLogin}
       className="mx-auto mt-10 w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl"
     >
-      <h2 className="mb-1 text-center text-lg font-extrabold text-stone-800">
-        🛡 {phase === 'bootstrap' ? t('setupTitle') : phase === 'mfa' ? t('mfaChallenge') : t('adminExistsTitle')}
+      <h2 className="mb-1 flex items-center justify-center gap-2 text-center text-lg font-extrabold text-stone-800">
+        <AnimIcon name="shield" size={18} className="text-teal-700" />
+        <span>{phase === 'bootstrap' ? t('setupTitle') : phase === 'mfa' ? t('mfaChallenge') : t('adminExistsTitle')}</span>
       </h2>
       {notice && <p className="mb-3 rounded-xl bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800">{notice}</p>}
       {phase === 'bootstrap' && (
@@ -716,7 +818,16 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
           )}
           {error && <Err error={error} />}
           <Btn type="submit" disabled={busy} className="w-full py-2.5">
-            {busy ? '…' : phase === 'bootstrap' ? `🛡 ${t('createAdmin')}` : t('signin')}
+            {busy ? (
+              '…'
+            ) : phase === 'bootstrap' ? (
+              <>
+                <AnimIcon name="shield" size={15} />
+                <span>{t('createAdmin')}</span>
+              </>
+            ) : (
+              t('signin')
+            )}
           </Btn>
         </div>
       )}
