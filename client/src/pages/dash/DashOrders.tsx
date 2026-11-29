@@ -9,6 +9,7 @@ import { staggerCards } from '../../lib/anim';
 import { useOrdersLive, type Order } from '../../hooks/useOrdersLive';
 import { enablePush, disablePush } from '../../lib/push';
 import { useAuth } from '../../stores/auth';
+import VoiceCalls from '../../components/VoiceCalls';
 
 export type { Order };
 export type { OrderItem } from '../../hooks/useOrdersLive';
@@ -169,6 +170,9 @@ export default function DashOrders() {
           ⚠️ {pushError}
         </div>
       )}
+
+      {/* نداءات النادل الصوتية (LiveKit) — تظهر فقط عندما تكون القناة مُعدّة */}
+      <VoiceCalls />
 
       {orders.length === 0 && (
         <div className="rounded-3xl bg-white p-10 text-center shadow-sm">

@@ -9,6 +9,8 @@ const ordersService = require('../services/orders');
 const aiService = require('../services/ai');
 const domainsService = require('../services/domains');
 const adminService = require('../services/admin');
+const shopsService = require('../services/shops');
+const livekit = require('../lib/livekit');
 
 module.exports = function publicRoutes(ctx) {
   const { db, env, notifier } = ctx;
@@ -76,6 +78,46 @@ module.exports = function publicRoutes(ctx) {
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'rate:' + (req.ip || 'x') }),
     h(async (req, res) => {
       res.json(await ordersService.rateOrder(db, req.params.id, req.body || {}));
+    })
+  );
+
+  // ---------- نداء النادل الصوتي (LiveKit WebRTC) — للزبون ----------
+  // تكوين القناة: مُفعّلة فقط بتوفير مفاتيح LiveKit في البيئة
+  r.get(
+    '/voice/config',
+    h(async (req, res) => {
+      res.json({ enabled: livekit.livekitConfigured(env) });
+    })
+  );
+
+  // إنشاء نداء ترابيزة — محدود المعدل ضد الإزعاج، ويتطلب محلًا مفتوحًا
+  r.post(
+    '/shops/:slug/call',
+    rateLimit({ windowMs: 60000, max: 6, keyFn: (req) => 'call:' + (req.ip || 'x') }),
+    h(async (req, res) => {
+      if (!livekit.livekitConfigured(env)) throw new HttpError(409, 'VOICE_CALLS_DISABLED', 'النداء الصوتي غير مُعدّ في هذه المنصة');
+      const shop = await shopsService.findBySlug(db, req.params.slug);
+      if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
+      const body = req.body || {};
+      const orderId = typeof body.order_id === 'string' && body.order_id.length >= 8 ? body.order_id : null;
+      if (orderId) {
+        const ord = await db.get('orders', orderId);
+        if (!ord || ord.shop_id !== shop.id) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+      }
+      const tableNumber = body.table !== undefined && body.table !== null && body.table !== '' ? Math.floor(Number(body.table)) || null : null;
+      const out = await livekit.createCall(db, env, shop, { tableNumber, orderId });
+      res.status(201).json(out);
+    })
+  );
+
+  // إنهاء النداء من جهة الزبون — المعرف غير قابل للتخمين، بلا مصادقة
+  r.post(
+    '/calls/:id/close',
+    rateLimit({ windowMs: 60000, max: 20, keyFn: (req) => 'callclose:' + (req.ip || 'x') }),
+    h(async (req, res) => {
+      await livekit.closeCall(db, null, req.params.id);
+      res.json({ ok: true });
     })
   );
 
