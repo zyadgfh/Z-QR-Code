@@ -4,7 +4,7 @@ import { api } from '../../lib/api';
 import { dashT, timeAgo, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { alertBeep, ensureAudio } from '../../lib/sound';
-import { Btn, Err, Input, Label, Modal, Spinner } from '../../components/ui';
+import { Btn, Chip, Err, Input, Label, Modal, Spinner } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 import { useOrdersLive, type Order } from '../../hooks/useOrdersLive';
 import { enablePush, disablePush } from '../../lib/push';
@@ -24,6 +24,8 @@ export default function DashOrders() {
   const [now, setNow] = useState(Date.now());
   const [accepting, setAccepting] = useState<Order | null>(null);
   const [eta, setEta] = useState(15);
+  const [defaultEta, setDefaultEta] = useState(15);
+  const [statusFilter, setStatusFilter] = useState<'all' | Order['status']>('all');
   const listRef = useRef<HTMLDivElement>(null);
   const lastCount = useRef<number | null>(null);
   const lastMM = useRef<{ revert: () => void } | null>(null);
@@ -37,7 +39,7 @@ export default function DashOrders() {
   const [receiptNote, setReceiptNote] = useState('');
   useEffect(() => {
     api<any>('/api/shop/settings')
-      .then((st) => setReceiptNote(String(st.receipt_note || '')))
+      .then((st) => { setReceiptNote(String(st.receipt_note || '')); if (Number.isFinite(Number(st.default_eta_minutes))) setDefaultEta(Number(st.default_eta_minutes)); })
       .catch(() => {});
   }, []);
   const shopName = useAuth((s) => s.me?.memberships[0]?.shop.name) || '';
@@ -108,6 +110,8 @@ export default function DashOrders() {
   const preparing = orders.filter((o) => o.status === 'preparing');
   const ready = orders.filter((o) => o.status === 'ready');
   const done = orders.filter((o) => o.status === 'done').slice(0, 8);
+  const statusCounts = { all: orders.length, pending: pending.length, preparing: preparing.length, ready: ready.length, done: orders.filter((o) => o.status === 'done').length } as const;
+  const visible = (status: Order['status'], rows: Order[]) => statusFilter === 'all' || statusFilter === status ? rows : [];
 
   return (
     <div ref={listRef} className="space-y-4">
@@ -161,6 +165,15 @@ export default function DashOrders() {
         </button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 rounded-3xl bg-white/80 p-2 shadow-sm" role="tablist" aria-label={t('orderFilters')}>
+        {(['all', 'pending', 'preparing', 'ready', 'done'] as const).map((status) => (
+          <button key={status} role="tab" aria-selected={statusFilter === status} onClick={() => setStatusFilter(status)} className={`rounded-2xl px-3 py-2 text-xs font-black transition active:scale-[0.97] ${statusFilter === status ? 'bg-teal-700 text-white shadow-sm' : 'text-stone-500 hover:bg-stone-100'}`}>
+            {t(status === 'all' ? 'allOrders' : status === 'pending' ? 'newOrders' : status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'done')} <span className="ms-1 opacity-70">{statusCounts[status]}</span>
+          </button>
+        ))}
+        <Chip color="teal">{t('showingOrders')}: {statusCounts[statusFilter]}</Chip>
+      </div>
+
       {!soundOn && pendingCount > 0 && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-extrabold text-amber-800">
           ⚠️ {t('soundOffWarn')}
@@ -186,14 +199,14 @@ export default function DashOrders() {
         </div>
       )}
 
-      <Group title={`🔴 ${t('newOrders')}`} orders={pending} tone="red" now={now} t={t} lang={lang} onAccept={(o) => { setAccepting(o); setEta(15); }} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
-      <Group title={`👨‍🍳 ${t('preparing')}`} orders={preparing} tone="sky" now={now} t={t} lang={lang} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
-      <Group title={`✅ ${t('ready')}`} orders={ready} tone="green" now={now} t={t} lang={lang} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
-      {done.length > 0 && (
+      <Group title={`🔴 ${t('newOrders')}`} orders={visible('pending', pending)} tone="red" now={now} t={t} lang={lang} onAccept={(o) => { setAccepting(o); setEta(defaultEta); }} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
+      <Group title={`👨‍🍳 ${t('preparing')}`} orders={visible('preparing', preparing)} tone="sky" now={now} t={t} lang={lang} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
+      <Group title={`✅ ${t('ready')}`} orders={visible('ready', ready)} tone="green" now={now} t={t} lang={lang} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
+      {visible('done', done).length > 0 && (
         <details className="rounded-3xl bg-white p-4 shadow-sm">
-          <summary className="cursor-pointer text-sm font-extrabold text-stone-500">✔️ {t('done')} ({done.length})</summary>
+          <summary className="cursor-pointer text-sm font-extrabold text-stone-500">✔️ {t('done')} ({visible('done', done).length})</summary>
           <div className="mt-3 space-y-2 opacity-70">
-            {done.map((o) => <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} shopName={shopName} receiptNote={receiptNote} currency={currency} />)}
+            {visible('done', done).map((o) => <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} shopName={shopName} receiptNote={receiptNote} currency={currency} />)}
           </div>
         </details>
       )}

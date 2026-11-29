@@ -58,6 +58,7 @@ export default function DashSettings() {
   // الروابط الاجتماعية + معرف مكان جوجل
   const [social, setSocial] = useState<Record<string, string>>({});
   const [placeId, setPlaceId] = useState('');
+  const [defaultEta, setDefaultEta] = useState(15);
 
   // حالة حفظ لكل قسم — رسائل مستقلة بأسلوب iOS
   const [busy, setBusy] = useState<string | null>(null);
@@ -82,6 +83,7 @@ export default function DashSettings() {
       setDeliveryFee(String((s.shop as any).delivery_fee ?? ''));
       setSocial((s.shop as any).social || {});
       setPlaceId((s.shop as any).google_place_id || '');
+      setDefaultEta(Number((s.shop as any).default_eta_minutes || 15));
     });
   }, []);
 
@@ -182,6 +184,19 @@ export default function DashSettings() {
         </div>
       </Card>
 
+      {/* ---------- تشغيل الطلبات ---------- */}
+      <Card data-card>
+        <CardHead icon="⏱" title={lang === 'ar' ? 'تشغيل الطلبات' : 'Order operations'} desc={lang === 'ar' ? 'قيمة افتراضية تظهر للموظف عند قبول الطلب ويمكن تعديلها لكل طلب.' : 'Default ETA shown when accepting an order; it can still be changed per order.'} />
+        <div className="max-w-xs">
+          <Field label={lang === 'ar' ? 'الوقت الافتراضي للتجهيز (دقيقة)' : 'Default preparation time (minutes)'}>
+            <Input type="number" min={1} max={300} dir="ltr" value={defaultEta} onChange={(e) => setDefaultEta(Number(e.target.value))} />
+          </Field>
+        </div>
+        <div className="mt-4 flex items-center gap-2">
+          <Btn onClick={() => saveSection('operations', { default_eta_minutes: defaultEta })} disabled={busy === 'operations'}>{busy === 'operations' ? '…' : t('saveThisSection')}</Btn>
+          {saved('operations')}
+        </div>
+      </Card>
       {/* ---------- الروابط الاجتماعية والحضور الرقمي ---------- */}
       <Card data-card>
         <CardHead icon="🌐" title={t('secSocial')} desc={t('socialDesc')} />

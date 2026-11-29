@@ -23,12 +23,14 @@ type AdminShop = {
   table_count: number;
   plan?: 'free' | 'pro';
   archived?: boolean;
+  logo_url?: string | null;
 };
 
 type PlatformSettings = { monthly_price: number; payment_instructions: string; free_item_limit?: number; free_order_limit?: number; platform_name?: string;
   platform_description?: string;
   support_email?: string;
   default_language?: 'ar' | 'en';
+  shop_creation_enabled?: boolean;
 };
 
 type Overview = {
@@ -181,11 +183,13 @@ export default function AdminPanel() {
       sortVal: (r) => r.name,
       render: (r) => (
         <>
-          <p className="font-extrabold text-stone-800">
+          <div className="flex items-center gap-2">
+            {r.logo_url ? <img src={r.logo_url} alt={`${r.name} logo`} className="h-8 w-8 rounded-xl object-cover ring-1 ring-black/5" /> : <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-stone-100 text-xs font-black">{r.name.trim().charAt(0)}</span>}
+            <p className="font-extrabold text-stone-800">
             {r.name}
             {r.archived && <span className="ms-1 rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-black text-stone-500">🗂 {t('archivedShop')}</span>}
-          </p>
-          <p className="text-[11px] text-stone-400" dir="ltr">/{r.slug}</p>
+          </p></div>
+          <p className="text-[11px] text-stone-400" dir="ltr">/{r.slug} · <a className="text-teal-700 hover:underline" href={`/${r.slug}`} target="_blank" rel="noreferrer">{lang === 'ar' ? 'فتح المنيو' : 'Open menu'}</a></p>
         </>
       ),
     },
@@ -345,10 +349,16 @@ export default function AdminPanel() {
                         <option value="en">English</option>
                       </Select>
                     </Field>
+                    <Field label={lang === 'ar' ? 'إنشاء متاجر جديدة' : 'New shop creation'}>
+                      <label className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-bold">
+                        <input type="checkbox" checked={settings.shop_creation_enabled !== false} onChange={(e) => setSettings({ ...settings, shop_creation_enabled: e.target.checked })} />
+                        {settings.shop_creation_enabled !== false ? (lang === 'ar' ? 'مفعّل' : 'Enabled') : (lang === 'ar' ? 'متوقف مؤقتًا' : 'Paused')}
+                      </label>
+                    </Field>
                   </div>
                   <div className="mt-4 flex items-center gap-2">
                     <Btn
-                      onClick={() => saveSection('general', { platform_name: settings.platform_name ?? '', platform_description: settings.platform_description ?? '', support_email: settings.support_email ?? '', default_language: settings.default_language ?? 'ar' })}
+                      onClick={() => saveSection('general', { platform_name: settings.platform_name ?? '', platform_description: settings.platform_description ?? '', support_email: settings.support_email ?? '', default_language: settings.default_language ?? 'ar', shop_creation_enabled: settings.shop_creation_enabled !== false })}
                       disabled={secBusy === 'general'}
                     >
                       {secBusy === 'general' ? '…' : t('saveThisSection')}
