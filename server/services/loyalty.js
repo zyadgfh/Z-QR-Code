@@ -6,19 +6,29 @@ const { asMoney } = require('../lib/validate');
 
 // ---------- الولاء بالنقاط (F-17) — كل الحسابات خادمية ودورة كاملة مضادة للتلاعب ----------
 // هوية الزبون برقم الموبايل (بلا حسابات)؛ الحساب لكل (shop_id, phone).
-// الكسب: عند إنشاء الطلب بنقاط floor(الإجمالي النهائي / earn_per) مرة واحدة لكل طلب.
+// الكسب: عند إنشاء الطلب بنقاط floor(الإجمالي النهائي × points_per_unit) مرة واحدة لكل طلب.
+// القاعدة الافتراضية (طلب المالك): كل وحدة عملة ينفقها الزبون = نصف نقطة (0.5).
 // الاسترداد: عند إنشاء الطلب بقيم نقاط ≤ الرصيد، ومحدودة بنسبة max_percent من الإجمالي.
 
-const DEFAULTS = { enabled: false, earn_per: 50, redeem_value: 1, max_percent: 50 };
+const DEFAULTS = { enabled: false, points_per_unit: 0.5, redeem_value: 1, max_percent: 50 };
 
 function normalizeConfig(patch) {
   const out = { ...DEFAULTS };
   if (!patch || typeof patch !== 'object') return out;
   if (patch.enabled !== undefined) out.enabled = patch.enabled === true;
+  let legacy = null;
   if (patch.earn_per !== undefined) {
+    // توافق الإعدادات القديمة (جنيه لكل نقطة): تُحقَّق دائمًا وتُحوَّل بنفس السلوك
     const v = asMoney(patch.earn_per);
     if (v === null || v < 1 || v > 10000) throw new HttpError(400, 'INVALID_LOYALTY', 'نقاط الكسب: جنيه لكل نقطة بين 1 و10000');
-    out.earn_per = v;
+    legacy = Math.round((1 / v) * 100) / 100;
+  }
+  if (patch.points_per_unit !== undefined) {
+    const v = asMoney(patch.points_per_unit);
+    if (v === null || v < 0.01 || v > 100) throw new HttpError(400, 'INVALID_LOYALTY', 'نقاط الكسب: بين 0.01 و100 نقطة لكل وحدة عملة');
+    out.points_per_unit = v;
+  } else if (legacy !== null) {
+    out.points_per_unit = legacy;
   }
   if (patch.redeem_value !== undefined) {
     const v = asMoney(patch.redeem_value);
@@ -39,9 +49,11 @@ function accountId(shopId, phone) {
 
 async function getConfig(db, shop) {
   const cfg = (shop && shop.loyalty) || {};
+  let ppu = cfg.points_per_unit;
+  if (ppu === undefined && cfg.earn_per) ppu = Math.round((1 / cfg.earn_per) * 100) / 100; // توافق المخزن القديم
   return {
     enabled: cfg.enabled === true,
-    earn_per: cfg.earn_per ?? DEFAULTS.earn_per,
+    points_per_unit: ppu ?? DEFAULTS.points_per_unit,
     redeem_value: cfg.redeem_value ?? DEFAULTS.redeem_value,
     max_percent: cfg.max_percent ?? DEFAULTS.max_percent,
   };
@@ -61,7 +73,7 @@ async function publicBalance(db, shop, phone) {
   return {
     enabled: cfg.enabled,
     points: acc.points,
-    earn_per: cfg.earn_per,
+    points_per_unit: cfg.points_per_unit,
     redeem_value: cfg.redeem_value,
     max_percent: cfg.max_percent,
   };
@@ -95,7 +107,7 @@ async function applyRedeem(db, shop, phone, pointsRequested, totalAfterDiscount)
 async function credit(db, shop, phone, finalTotal) {
   const cfg = await getConfig(db, shop);
   if (!cfg.enabled || !phone) return 0;
-  const pts = Math.floor(finalTotal / cfg.earn_per);
+  const pts = Math.floor(finalTotal * cfg.points_per_unit);
   if (pts <= 0) return 0;
   const id = accountId(shop.id, phone);
   const acc = await db.get('loyalty_accounts', id);
