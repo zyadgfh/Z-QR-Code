@@ -9,6 +9,8 @@ const PAID_DAYS = 30;
 const MENU_LANGS = ['ar', 'en'];
 // العملات المدعومة (عملة العرض لكل محل — المبالغ نفسها أرقام لا تتغير)
 const CURRENCIES = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'JOD', 'USD', 'EUR'];
+// روابط الحضور الرقمي — صاحب المحل يضيفها ويعدلها بنفسه (كل محل بحضوره الخاص)
+const SOCIAL_FIELDS = ['facebook', 'instagram', 'tiktok', 'twitter', 'youtube', 'snapchat', 'whatsapp', 'website', 'google_maps'];
 
 function statusOf(shop, now = Date.now()) {
   if (shop.locked) return 'locked';
@@ -177,6 +179,29 @@ async function updateSettings(db, shopId, patch) {
     if (!CURRENCIES.includes(v)) throw new HttpError(400, 'INVALID_CURRENCY', 'العملة غير مدعومة');
     out.currency = v;
   }
+  // روابط التواصل الاجتماعي (الحضور الرقمي): روابط http/https فقط — '' يحذف الحقل
+  if (patch.social !== undefined) {
+    if (patch.social === null) {
+      out.social = null;
+    } else {
+      if (typeof patch.social !== 'object' || Array.isArray(patch.social)) throw new HttpError(400, 'INVALID_SOCIAL', 'الروابط غير صالحة');
+      const clean = {};
+      for (const [k, v] of Object.entries(patch.social)) {
+        if (!SOCIAL_FIELDS.includes(k)) throw new HttpError(400, 'INVALID_SOCIAL', `حقل غير معروف: ${k}`);
+        if (v === null || v === '') continue; // حذف الحقل
+        const s = String(v).trim();
+        if (s.length > 300 || !/^https?:\/\/.+/i.test(s)) throw new HttpError(400, 'INVALID_SOCIAL', `رابط غير صالح: ${k}`);
+        clean[k] = s;
+      }
+      out.social = Object.keys(clean).length ? clean : null;
+    }
+  }
+  // معرف مكان جوجل (لجلب التقييم تلقائيًا عند توفر مفتاح Google Places — بلا مفتاح يبقى التعطيل صامتًا)
+  if (patch.google_place_id !== undefined) {
+    const v = patch.google_place_id === null ? '' : asStr(patch.google_place_id, { max: 200 });
+    if (v === null) throw new HttpError(400, 'INVALID_PLACE_ID', 'معرف مكان جوجل غير صالح');
+    out.google_place_id = v || '';
+  }
   // الضريبة (D8): نسبة 0..30% تُطبق خادميًا على القيمة الخاضعة للضريبة
   if (patch.tax_percent !== undefined) {
     const v = Number(patch.tax_percent);
@@ -342,6 +367,7 @@ module.exports = {
   PAID_DAYS,
   MENU_LANGS,
   CURRENCIES,
+  SOCIAL_FIELDS,
   statusOf,
   isOpen,
   isOpenNow,
