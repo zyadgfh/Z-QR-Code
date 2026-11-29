@@ -50,7 +50,9 @@ export default function KitchenDisplay() {
 
   // دخول متدرج + صفير فوري عند طلب جديد
   useEffect(() => {
-    if (active.length) staggerCards(boardRef.current);
+    if (!active.length) return;
+    const mm = staggerCards(boardRef.current);
+    return () => mm?.revert();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders?.length]);
 
@@ -71,7 +73,7 @@ export default function KitchenDisplay() {
     setBusy(true);
     setActError(null);
     try {
-      await fn;
+      await fn();
       await load();
     } catch (e: any) {
       setActError(e.message);
@@ -119,7 +121,7 @@ export default function KitchenDisplay() {
       ) : (
         <div ref={boardRef} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {active.map((o) => (
-            <div key={o.id} className="data-card flex flex-col rounded-3xl border border-white/10 bg-stone-800/90 p-4 shadow-apple">
+            <div key={o.id} data-card className="flex flex-col rounded-3xl border border-white/10 bg-stone-800/90 p-4 shadow-apple">
               <div className="mb-3 flex items-center gap-3">
                 <span className="text-4xl font-black">{o.table_number ? `🧾 ${o.table_number}` : o.service === 'delivery' ? '🛵' : '🥡'}</span>
                 {o.customer_phone && <span className="text-sm font-bold text-stone-300" dir="ltr">{o.customer_phone}</span>}

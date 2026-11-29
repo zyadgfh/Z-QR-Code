@@ -111,7 +111,9 @@ export default function CustomerMenu() {
 
   // حركات الظهور عند كل تحميل للمنيو
   useEffect(() => {
-    if (data?.open) revealSections(rootRef.current);
+    if (!data?.open) return;
+    const mm = revealSections(rootRef.current);
+    return () => mm?.revert();
   }, [data]);
 
   if (notFound)
@@ -412,13 +414,16 @@ function CartBar({
   const wasVisible = useRef(false);
 
   useEffect(() => {
-    if (count > 0 && !wasVisible.current) popIn(barRef.current);
+    const firstShow = count > 0 && !wasVisible.current;
     wasVisible.current = count > 0;
+    if (!firstShow) return;
+    const mm = popIn(barRef.current);
+    return () => mm?.revert();
   }, [count]);
 
   if (count === 0) return null;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-lg p-3">
+    <div className="safe-bottom fixed inset-x-0 bottom-0 z-40 mx-auto max-w-lg px-3 pt-3">
       <button
         ref={barRef}
         onClick={onOpen}
@@ -464,8 +469,16 @@ function ItemSheet({
   const [added, setAdded] = useState(false);
 
   useEffect(() => {
-    sheetIn(sheetRef.current);
-  }, []);
+    const mm = sheetIn(sheetRef.current);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      mm?.revert();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
 
   const picked: CartOption[] = useMemo(() => {
     const out: CartOption[] = [];
@@ -508,8 +521,10 @@ function ItemSheet({
     <div className="fixed inset-0 z-50 flex items-end bg-black/40 backdrop-blur-[2px] sm:items-center sm:justify-center" onClick={onClose}>
       <div
         ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
         dir={lang === 'ar' ? 'rtl' : 'ltr'}
-        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-apple sm:rounded-[28px]"
+        className="safe-bottom max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-apple sm:rounded-[28px]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-stone-300 sm:hidden" />
@@ -611,7 +626,16 @@ function AskMenu({ slug, lang }: { slug: string; lang: Lang }) {
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
 
   useEffect(() => {
-    if (open) sheetIn(panelRef.current);
+    if (!open) return;
+    const mm = sheetIn(panelRef.current);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      mm?.revert();
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   const ask = async () => {
@@ -642,9 +666,11 @@ function AskMenu({ slug, lang }: { slug: string; lang: Lang }) {
         <div className="fixed inset-0 z-50 flex items-end bg-black/40 backdrop-blur-[2px] sm:items-center sm:justify-center" onClick={() => setOpen(false)}>
           <div
             ref={panelRef}
+            role="dialog"
+            aria-modal="true"
             dir={dir}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[80dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-apple sm:max-w-md sm:rounded-[28px]"
+            className="safe-bottom max-h-[80dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-apple sm:max-w-md sm:rounded-[28px]"
           >
             <div className="mb-1 flex items-center gap-2">
               <span className="text-xl">🤖</span>

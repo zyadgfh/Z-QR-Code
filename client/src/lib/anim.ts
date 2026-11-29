@@ -22,6 +22,8 @@ export function revealSections(root: HTMLElement | null) {
     root.querySelectorAll('[data-reveal]').forEach((el) => {
       gsap.fromTo(el, { opacity: 0, y: 20 }, {
         opacity: 1, y: 0, duration: 0.55, ease: 'power2.out',
+        overwrite: 'auto',
+        clearProps: 'transform,opacity',
         scrollTrigger: { trigger: el, start: 'top 94%', once: true },
       });
     });
@@ -38,6 +40,7 @@ export function staggerCards(container: HTMLElement | null) {
   mm.add(MOTION_OK, () => {
     gsap.fromTo(cards, { opacity: 0, y: 14, scale: 0.985 }, {
       opacity: 1, y: 0, scale: 1, duration: 0.45, ease: 'power2.out', stagger: 0.05,
+      overwrite: 'auto',
       clearProps: 'transform,opacity',
     });
   });
@@ -50,7 +53,7 @@ export function sheetIn(el: HTMLElement | null) {
   const mm = gsap.matchMedia();
   mm.add(MOTION_OK, () => {
     gsap.fromTo(el, { opacity: 0, y: 30, scale: 0.96 },
-      { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: 'back.out(1.55)' });
+      { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: 'back.out(1.55)', overwrite: 'auto', clearProps: 'transform,opacity' });
   });
   return mm;
 }
@@ -61,7 +64,18 @@ export function popIn(el: HTMLElement | null) {
   const mm = gsap.matchMedia();
   mm.add(MOTION_OK, () => {
     gsap.fromTo(el, { scale: 0.5, opacity: 0 },
-      { scale: 1, opacity: 1, duration: 0.6, ease: 'elastic.out(1, 0.5)', clearProps: 'transform,opacity' });
+      { scale: 1, opacity: 1, duration: 0.6, ease: 'elastic.out(1, 0.5)', overwrite: 'auto', clearProps: 'transform,opacity' });
+  });
+  return mm;
+}
+
+/** دخول إشعار فوري هادئ على طبقة الـ Compositor دون ارتداد مفرط */
+export function toastIn(el: HTMLElement | null) {
+  if (!el) return null;
+  const mm = gsap.matchMedia();
+  mm.add(MOTION_OK, () => {
+    gsap.fromTo(el, { opacity: 0, y: -8, scale: 0.96 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.24, ease: 'power2.out', overwrite: 'auto', clearProps: 'transform,opacity' });
   });
   return mm;
 }
@@ -83,6 +97,8 @@ export function shake(el: HTMLElement | null) {
   mm.add(MOTION_OK, () => {
     gsap.fromTo(el, { x: 0 }, {
       x: 0, duration: 0.45, ease: 'power1.out',
+      overwrite: 'auto',
+      clearProps: 'transform',
       keyframes: [{ x: -7 }, { x: 6 }, { x: -4 }, { x: 2 }, { x: 0 }],
     });
   });
@@ -94,7 +110,7 @@ export function fadeInUp(el: HTMLElement | null) {
   if (!el) return null;
   const mm = gsap.matchMedia();
   mm.add(MOTION_OK, () => {
-    gsap.fromTo(el, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out', clearProps: 'transform,opacity' });
+    gsap.fromTo(el, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out', overwrite: 'auto', clearProps: 'transform,opacity' });
   });
   return mm;
 }

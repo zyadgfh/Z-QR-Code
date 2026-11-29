@@ -46,6 +46,7 @@ export default function DashSettings() {
   const [menuLang, setMenuLang] = useState<'ar' | 'en'>('ar');
   const [currency, setCurrency] = useState('EGP');
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const logoRef = useRef<HTMLImageElement | null>(null);
   const [uploading, setUploading] = useState(false);
   // المظهر
   const [theme, setTheme] = useState<string>('');
@@ -92,6 +93,12 @@ export default function DashSettings() {
     const mm = staggerCards(wrapRef.current);
     return () => mm?.revert();
   }, [summary]);
+
+  useEffect(() => {
+    if (!logoUrl) return;
+    const mm = popIn(logoRef.current);
+    return () => mm?.revert();
+  }, [logoUrl]);
 
   if (!summary) return <Spinner label={t('loading')} />;
   const shop = summary.shop;
@@ -163,7 +170,7 @@ export default function DashSettings() {
             <div className="flex items-center gap-3">
               {logoUrl && (
                 <img
-                  ref={(el) => el && popIn(el)}
+                  ref={logoRef}
                   src={logoUrl}
                   alt=""
                   className="h-12 w-12 rounded-2xl border border-stone-100 object-cover shadow-sm"
@@ -253,7 +260,7 @@ export default function DashSettings() {
               <button
                 key={th.id}
                 onClick={() => setTheme(th.id)}
-                className={`flex flex-col items-center gap-1 rounded-2xl border px-2 py-3 text-xl transition-all duration-200 active:scale-95 ${
+                className={`flex flex-col items-center gap-1 rounded-2xl border px-2 py-3 text-xl transition-[transform,border-color,background-color,box-shadow] duration-200 active:scale-95 ${
                   theme === th.id ? 'border-teal-600 bg-teal-50 shadow-sm ring-2 ring-teal-600/20' : 'border-stone-200 hover:border-stone-300'
                 }`}
               >
