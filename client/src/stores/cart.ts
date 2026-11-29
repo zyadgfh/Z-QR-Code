@@ -22,8 +22,10 @@ export type CartLine = {
 
 type CartState = {
   bySlug: Record<string, CartLine[]>;
+  currencyBySlug: Record<string, string>;
   branchBySlug: Record<string, string>;
   branchesBySlug: Record<string, CartBranch[]>;
+  setCurrency: (slug: string, currency: string) => void;
   setBranches: (slug: string, branches: CartBranch[]) => void;
   setBranch: (slug: string, branchId: string) => void;
   add: (slug: string, line: CartLine) => void;
@@ -63,6 +65,8 @@ export const lineTotal = (l: CartLine) =>
 
 export const useCart = create<CartState>((set, get) => ({
   bySlug: load(),
+  currencyBySlug: {},
+  setCurrency: (slug, currency) => set({ currencyBySlug: { ...get().currencyBySlug, [slug]: currency } }),
   branchBySlug: loadBranches(),
   branchesBySlug: {},
   setBranches: (slug, branches) => {

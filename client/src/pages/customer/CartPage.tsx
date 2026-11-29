@@ -12,6 +12,7 @@ export default function CartPage() {
   const navigate = useNavigate();
 
   const lines = useCart((s) => s.bySlug[slug] || []);
+  const currency = useCart((s) => s.currencyBySlug[slug] || 'EGP');
   const setQty = useCart((s) => s.setQty);
   const remove = useCart((s) => s.remove);
   const clear = useCart((s) => s.clear);
@@ -116,7 +117,7 @@ export default function CartPage() {
                     {l.options.map((o) => `${lang === 'en' && o.name_en ? o.name_en : o.option_name}${o.price_delta ? ` +${o.price_delta}` : ''}`).join(' · ')}
                   </p>
                 )}
-                <p className="mt-1 text-sm font-extrabold text-teal-700">{money(lang, l.unit_price)}</p>
+                <p className="mt-1 text-sm font-extrabold text-teal-700">{money(lang, l.unit_price, currency)}</p>
               </div>
               <div className="flex shrink-0 items-center gap-1 rounded-2xl border border-stone-200">
                 <button onClick={() => setQty(slug, l.key, l.qty - 1)} className="px-2.5 py-1.5 font-black text-stone-500">−</button>
@@ -126,7 +127,7 @@ export default function CartPage() {
             </div>
             <div className="mt-2 flex items-center justify-between">
               <button onClick={() => remove(slug, l.key)} className="text-xs font-bold text-red-500">✕ {lang === 'ar' ? 'إزالة' : 'Remove'}</button>
-              <span className="text-sm font-extrabold text-stone-700">{money(lang, lineTotal(l))}</span>
+              <span className="text-sm font-extrabold text-stone-700">{money(lang, lineTotal(l), currency)}</span>
             </div>
           </div>
         ))}
@@ -249,7 +250,7 @@ export default function CartPage() {
 
             <div className="flex items-center justify-between rounded-[22px] bg-white px-4 py-3 shadow-apple">
               <span className="font-extrabold text-stone-900">{t('total')}</span>
-              <span className="text-lg font-black text-teal-700">{money(lang, Math.round((total + tip) * 100) / 100)}</span>
+              <span className="text-lg font-black text-teal-700">{money(lang, Math.round((total + tip) * 100) / 100, currency)}</span>
             </div>
             {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{error}</p>}
           </>
@@ -263,7 +264,7 @@ export default function CartPage() {
             disabled={sending}
             className="glass-float w-full rounded-[22px] border border-white/60 py-4 text-lg font-extrabold text-teal-800 shadow-apple transition active:scale-[0.98] disabled:opacity-60"
           >
-            {sending ? t('sending') : `${t('send')} · ${money(lang, Math.round((total + tip) * 100) / 100)}`}
+            {sending ? t('sending') : `${t('send')} · ${money(lang, Math.round((total + tip) * 100) / 100, currency)}`}
           </button>
         </div>
       )}

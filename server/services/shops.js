@@ -7,6 +7,8 @@ const { asStr, asInt, asMoney, isEmail, isSlug } = require('../lib/validate');
 const TRIAL_DAYS = 13;
 const PAID_DAYS = 30;
 const MENU_LANGS = ['ar', 'en'];
+// العملات المدعومة (عملة العرض لكل محل — المبالغ نفسها أرقام لا تتغير)
+const CURRENCIES = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'JOD', 'USD', 'EUR'];
 
 function statusOf(shop, now = Date.now()) {
   if (shop.locked) return 'locked';
@@ -47,7 +49,7 @@ async function emailTaken(db, email) {
  */
 async function createShop(
   db,
-  { name, slug, phone, menu_language = 'ar', table_count = 5, owner_email, owner_password }
+  { name, slug, phone, menu_language = 'ar', table_count = 5, owner_email, owner_password, currency = 'EGP' }
 ) {
   const sName = asStr(name, { max: 60, min: 2 });
   const sSlug = asStr(slug, { max: 40, min: 3 }).toLowerCase();
@@ -79,6 +81,7 @@ async function createShop(
     logo_url: null,
     owner_email: sEmail,
     plan: 'free',
+    currency: currency && CURRENCIES.includes(currency) ? currency : 'EGP',
     created_at: now,
     trial_ends_at: now + TRIAL_DAYS * 86400000,
     paid_until: null,
@@ -167,6 +170,12 @@ async function updateSettings(db, shopId, patch) {
       if (v === null || !v) throw new HttpError(400, 'INVALID_NOTE', 'ملاحظة الإيصال حتى 300 حرف');
       out.receipt_note = v;
     }
+  }
+  // عملة العرض (عملات متعددة): من القائمة المدعومة — المبالغ أرقام والرمز للعرض فقط
+  if (patch.currency !== undefined) {
+    const v = String(patch.currency || '').toUpperCase();
+    if (!CURRENCIES.includes(v)) throw new HttpError(400, 'INVALID_CURRENCY', 'العملة غير مدعومة');
+    out.currency = v;
   }
   // الضريبة (D8): نسبة 0..30% تُطبق خادميًا على القيمة الخاضعة للضريبة
   if (patch.tax_percent !== undefined) {
@@ -332,6 +341,7 @@ module.exports = {
   TRIAL_DAYS,
   PAID_DAYS,
   MENU_LANGS,
+  CURRENCIES,
   statusOf,
   isOpen,
   isOpenNow,

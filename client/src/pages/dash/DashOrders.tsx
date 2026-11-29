@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { api } from '../../lib/api';
-import { dashT, timeAgo } from '../../lib/i18n';
+import { dashT, timeAgo, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { alertBeep, ensureAudio } from '../../lib/sound';
 import { Btn, Err, Input, Label, Modal, Spinner } from '../../components/ui';
@@ -41,6 +41,7 @@ export default function DashOrders() {
       .catch(() => {});
   }, []);
   const shopName = useAuth((s) => s.me?.memberships[0]?.shop.name) || '';
+  const currency = useAuth((s) => s.me?.memberships[0]?.shop.currency) || 'EGP';
   const prevPending = useRef<number | null>(null);
 
   // دخول متدرج للبطاقات عند أول تحميل وكل وصول دفعة طلبات جديدة
@@ -192,7 +193,7 @@ export default function DashOrders() {
         <details className="rounded-3xl bg-white p-4 shadow-sm">
           <summary className="cursor-pointer text-sm font-extrabold text-stone-500">✔️ {t('done')} ({done.length})</summary>
           <div className="mt-3 space-y-2 opacity-70">
-            {done.map((o) => <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} shopName={shopName} receiptNote={receiptNote} />)}
+            {done.map((o) => <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} shopName={shopName} receiptNote={receiptNote} currency={currency} />)}
           </div>
         </details>
       )}
@@ -230,7 +231,7 @@ const TONES: Record<string, string> = {
 };
 
 /** طباعة إيصال الطلب (الطور 5) — نافذة طباعة معزولة بتنسيق إيصال */
-function printReceipt(o: Order, shopName: string, note: string) {
+function printReceipt(o: Order, shopName: string, note: string, currency = 'EGP') {
   const esc = (v: unknown) => String(v ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c] as string));
   const L = o.items
     .map(
@@ -261,7 +262,7 @@ function printReceipt(o: Order, shopName: string, note: string) {
   <h2>${esc(shopName)}</h2>
   <div class="sub">#${esc(o.id.slice(0, 8))} · ${new Date(o.created_at).toLocaleString('ar-EG')}${o.table_number ? ` · ترابيزة ${o.table_number}` : ''}${o.branch_name ? ` · ${esc(o.branch_name)}` : ''}</div>
   <table>${L}</table><br/>
-  <table>${rows}<tr class="total"><td>الإجمالي</td><td style="text-align:left">${o.total} ج.م</td></tr></table>
+  <table>${rows}<tr class="total"><td>الإجمالي</td><td style="text-align:left">${o.total} ${currency === 'EGP' ? 'ج.م' : currency}</td></tr></table>
   ${note ? `<div class="note">${esc(note)}</div>` : ''}
   </body></html>`);
   w.document.close();
@@ -280,6 +281,7 @@ function Group({
   onStage,
   shopName,
   receiptNote,
+  currency = 'EGP',
 }: {
   title: string;
   orders: Order[];
@@ -291,6 +293,7 @@ function Group({
   onStage: (o: Order, stage: 'ready' | 'done') => void;
   shopName: string;
   receiptNote: string;
+  currency?: string;
 }) {
   if (!orders.length) return null;
   return (
@@ -298,7 +301,7 @@ function Group({
       <h3 className="mb-2 text-sm font-extrabold text-stone-600">{title} ({orders.length})</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {orders.map((o) => (
-          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} onAccept={onAccept} onStage={onStage} shopName={shopName} receiptNote={receiptNote} />
+          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} onAccept={onAccept} onStage={onStage} shopName={shopName} receiptNote={receiptNote} currency={currency} />
         ))}
       </div>
     </section>
@@ -315,6 +318,7 @@ function OrderCard({
   onStage,
   shopName,
   receiptNote,
+  currency = 'EGP',
 }: {
   o: Order;
   now: number;
@@ -325,6 +329,7 @@ function OrderCard({
   onStage?: (o: Order, stage: 'ready' | 'done') => void;
   shopName: string;
   receiptNote: string;
+  currency?: string;
 }) {
   return (
     <div data-card className={`rounded-3xl border border-black/[0.04] bg-white p-4 shadow-apple ${tone ? TONES[tone] : ''}`}>
@@ -342,7 +347,7 @@ function OrderCard({
         {o.status === 'preparing' && o.eta_minutes && (
           <span className="rounded-full bg-white px-2 py-0.5 text-xs font-extrabold text-teal-700">⏱ {o.eta_minutes} {t('min')}</span>
         )}
-        <span className="ms-auto text-sm font-black text-stone-700">{o.total} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
+        <span className="ms-auto text-sm font-black text-stone-700">{money(lang, o.total, currency)}</span>
       </div>
       {(o.payment_method || o.payment_status) && (
         <div className="mb-2 flex flex-wrap gap-2 text-[11px] font-extrabold">
@@ -385,7 +390,7 @@ function OrderCard({
         </div>
       )}
       <div className="mt-3 flex gap-2">
-        <Btn variant="ghost" onClick={() => printReceipt(o, shopName, receiptNote)}>🖨</Btn>
+        <Btn variant="ghost" onClick={() => printReceipt(o, shopName, receiptNote, currency)}>🖨</Btn>
         {o.status === 'pending' && onAccept && (
           <Btn className="flex-1" onClick={() => onAccept(o)}>✓ {t('accept')}</Btn>
         )}

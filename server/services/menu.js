@@ -327,6 +327,7 @@ async function publicMenu(db, slug) {
       slug: shop.slug,
       name: shop.name,
       menu_language: shop.menu_language,
+      currency: shop.currency || 'EGP',
       logo_url: shop.logo_url,
       table_count: shop.table_count,
       theme: shop.theme || null,

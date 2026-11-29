@@ -49,6 +49,7 @@ module.exports = function adminRoutes(ctx) {
         table_count: b.table_count,
         owner_email: b.owner_email,
         owner_password: b.owner_password,
+        currency: b.currency,
       });
       res.status(201).json(shop);
     })
