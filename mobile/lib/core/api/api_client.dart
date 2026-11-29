@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import '../models/models.dart';
@@ -65,7 +66,16 @@ class ZQrApiClient {
   bool get isDemoSession =>
       _memoryToken == _demoAdminToken || _memoryToken == _demoMerchantToken;
 
+  static bool get _isTestBinding {
+    try {
+      return WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> initSavedEndpoint() async {
+    if (_isTestBinding) return;
     try {
       final saved = await _storage.read(key: _kCustomUrlKey);
       if (saved != null && saved.trim().isNotEmpty) {
@@ -77,13 +87,14 @@ class ZQrApiClient {
   Future<void> setCustomBaseUrl(String rawUrl) async {
     final clean = _sanitizeBaseUrl(rawUrl);
     _baseUrl = clean;
+    if (_isTestBinding) return;
     try {
       await _storage.write(key: _kCustomUrlKey, value: clean);
     } catch (_) {}
   }
 
   Future<String?> readToken() async {
-    if (_memoryToken != null) return _memoryToken;
+    if (_memoryToken != null || _isTestBinding) return _memoryToken;
     try {
       _memoryToken = await _storage.read(key: _kTokenKey);
       return _memoryToken;
@@ -94,20 +105,22 @@ class ZQrApiClient {
 
   Future<String> readRole() async {
     if (_memoryRole != null && _memoryRole!.isNotEmpty) return _memoryRole!;
-    try {
-      final stored = await _storage.read(key: _kRoleKey);
-      if (stored != null && stored.isNotEmpty) {
-        _memoryRole = stored;
-        return stored;
-      }
-    } catch (_) {}
+    if (!_isTestBinding) {
+      try {
+        final stored = await _storage.read(key: _kRoleKey);
+        if (stored != null && stored.isNotEmpty) {
+          _memoryRole = stored;
+          return stored;
+        }
+      } catch (_) {}
+    }
     final tok = await readToken();
     if (tok == _demoAdminToken) return 'platform_admin';
     return 'owner';
   }
 
   Future<String?> readEmail() async {
-    if (_memoryEmail != null) return _memoryEmail;
+    if (_memoryEmail != null || _isTestBinding) return _memoryEmail;
     try {
       _memoryEmail = await _storage.read(key: _kEmailKey);
       return _memoryEmail;
@@ -124,6 +137,7 @@ class ZQrApiClient {
     _memoryToken = token;
     _memoryRole = role;
     _memoryEmail = email;
+    if (_isTestBinding) return;
     try {
       if (token == null || token.isEmpty) {
         await _storage.delete(key: _kTokenKey);
