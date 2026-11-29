@@ -18,6 +18,8 @@ const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
 const auditService = require('../services/audit');
 const domainsService = require('../services/domains');
+const chatService = require('../services/chat');
+const waiterService = require('../services/waiter');
 const { ordersCsv } = require('../lib/csv');
 
 module.exports = function shopRoutes(ctx) {
@@ -193,6 +195,85 @@ module.exports = function shopRoutes(ctx) {
         if (shopDoc) ctx.notifier.orderReady(shopDoc, updated).catch(() => {});
       }
       res.json(updated);
+    })
+  );
+
+  // ---------- محادثات الترابيزات (نداء النادل نصيًا) — الموظف بصلاحية الطلبات أو المالك ----------
+  r.get(
+    '/chats',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال المحادثات');
+      res.json(await chatService.listOpen(db, req.member.shop_id));
+    })
+  );
+
+  r.get(
+    '/chats/:id/messages',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال المحادثات');
+      const s = await db.get('chat_sessions', req.params.id);
+      if (!s || s.shop_id !== req.member.shop_id) throw new HttpError(404, 'NOT_FOUND', 'المحادثة غير موجودة');
+      const msgs = await chatService.messagesSince(db, req.params.id, req.query.since);
+      res.json({ session: chatService.viewSession(s), messages: msgs });
+    })
+  );
+
+  r.post(
+    '/chats/:id/reply',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية الرد على المحادثات');
+      const msg = await chatService.sendStaffMessage(db, req.member.shop_id, req.params.id, req.user, req.body && req.body.body);
+      res.status(201).json(msg);
+    })
+  );
+
+  r.post(
+    '/chats/:id/seen',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال المحادثات');
+      res.json(await chatService.markSeen(db, req.member.shop_id, req.params.id));
+    })
+  );
+
+  // إغلاق الجلسة بعد محاسبة الزبون ومغادرته — حذف نهائي للجلسة ورسائلها، والتالية تبدأ جديدة
+  r.post(
+    '/chats/:id/close',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية إغلاق المحادثات');
+      const out = await chatService.closeSession(db, req.member.shop_id, req.params.id);
+      auditService.log(db, req.member, 'chat.close', req.params.id).catch(() => {});
+      res.json(out);
+    })
+  );
+
+  // ---------- نداءات النادل بضغطة واحدة — الموظف بصلاحية الطلبات أو المالك ----------
+  r.get(
+    '/waiter-calls',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال النداءات');
+      res.json(await waiterService.listActive(db, req.member.shop_id));
+    })
+  );
+
+  // «قادم إليك ✓» — الزبون يرى رسالة الطمأنة فورًا
+  r.post(
+    '/waiter-calls/:id/acknowledge',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال النداءات');
+      const out = await waiterService.acknowledge(db, req.member.shop_id, req.params.id, req.user);
+      auditService.log(db, req.member, 'waiter.acknowledge', `طاولة ${out.table_number}`).catch(() => {});
+      res.json(out);
+    })
+  );
+
+  // «تم ✓» — إتمام الخدمة وحذف النداء نهائيًا
+  r.post(
+    '/waiter-calls/:id/complete',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال النداءات');
+      const out = await waiterService.complete(db, req.member.shop_id, req.params.id);
+      auditService.log(db, req.member, 'waiter.complete', req.params.id).catch(() => {});
+      res.json(out);
     })
   );
 
