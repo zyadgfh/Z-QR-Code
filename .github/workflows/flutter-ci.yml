@@ -34,7 +34,10 @@ jobs:
           cache: true
 
       - name: Materialize missing Gradle/Xcode wrapper scaffolding (preserves existing files)
-        run: flutter create --platforms=android,ios --org com.zqrmenu --project-name z_qr_code_mobile .
+        run: |
+          flutter create --platforms=android,ios --org com.zqrmenu --project-name z_qr_code_mobile .
+          rm -f test/widget_test.dart
+          rm -rf android/app/src/main/kotlin/com/zqrmenu/z_qr_code_mobile
 
       - name: Install Dart & Flutter dependencies
         run: flutter pub get
@@ -46,4 +49,6 @@ jobs:
         run: flutter test
 
       - name: Smoke-build Android APK (CI fallback flag)
-        run: flutter build apk --release -PallowUnsignedDebugFallback=true --dart-define=ZQR_API_BASE_URL=https://z-qr-code.vercel.app
+        env:
+          ALLOW_UNSIGNED_DEBUG_FALLBACK: 'true'
+        run: flutter build apk --release --dart-define=API_BASE_URL=https://z-qr-code.vercel.app
