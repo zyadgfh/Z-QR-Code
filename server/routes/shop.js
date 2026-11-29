@@ -18,7 +18,6 @@ const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
 const auditService = require('../services/audit');
 const domainsService = require('../services/domains');
-const paymentsService = require('../services/payments');
 const { ordersCsv } = require('../lib/csv');
 
 module.exports = function shopRoutes(ctx) {
@@ -116,45 +115,8 @@ module.exports = function shopRoutes(ctx) {
       if (req.member.role === 'owner') {
         const settings = await adminService.getSettings(db);
         out.subscription = settings;
-        out.payments = { provider: ctx.payments.provider, online: ctx.payments.online };
       }
       res.json(out);
-    })
-  );
-
-  // ---------- الدفع الأونلاين للاشتراك (توسعة BIZ-01) — للمالك ----------
-  // ينشئ نية دفع بمبلغ محسوم من إعدادات المنصة ثم جلسة دفع لدى المزوّد المُعدّ.
-  // التفعيل لا يحدث هنا — يُنفَّذ حصرًا من ويب هوك موقّع بعد مطابقة المبلغ.
-  r.post(
-    '/subscription/checkout',
-    h(async (req, res) => {
-      ownerOnly(req);
-      if (!ctx.payments.online) throw new HttpError(409, 'ONLINE_PAYMENTS_DISABLED', 'الدفع الأونلاين غير مُعدّ — استخدم التحويل اليدوي وتفعيل الأدمن');
-      const months = Math.max(1, Math.min(12, Number(req.body && req.body.months) || 1));
-      const shop = await shopsService.byId(db, req.member.shop_id);
-      if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-      const settings = await adminService.getSettings(db);
-      const amount = Math.round(settings.monthly_price * months);
-      const base = paymentsService.baseUrlOf(req, env);
-      const intent = await paymentsService.createIntent(db, {
-        kind: 'subscription',
-        shopId: shop.id,
-        months,
-        amount,
-        provider: ctx.payments.provider,
-      });
-      const checkout = await ctx.payments.createCheckout({
-        amount,
-        currency: 'EGP',
-        description: `اشتراك ${months} شهر — ${shop.name}`.slice(0, 100),
-        reference: intent.id,
-        successUrl: `${base}/dash?payment=ok&ref=${intent.id}`,
-        cancelUrl: `${base}/dash?payment=cancel`,
-        billing: { first_name: shop.name, phone: shop.phone, email: shop.owner_email },
-      });
-      await db.update('payment_intents', intent.id, { checkout_url: checkout.checkout_url, provider_ref: checkout.provider_ref || null });
-      auditService.log(db, { shop_id: shop.id, user_id: req.user.id, email: req.user.email, role: 'owner' }, 'payment.checkout_created', `اشتراك ${months} شهر عبر ${checkout.provider} — ${intent.id}`).catch(() => {});
-      res.json({ checkout_url: checkout.checkout_url, ref: intent.id, months, amount, provider: checkout.provider });
     })
   );
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { custT, money, Lang } from '../../lib/i18n';
 import { Spinner } from '../../components/ui';
@@ -31,14 +31,9 @@ type Status = {
  *  وبعد 3 دقائق بلا قبول تظهر رسالة الانشغال برقم المحل (الطلب يظل صالحًا). */
 export default function OrderStatus() {
   const { slug = '', orderId = '' } = useParams();
-  const [search] = useSearchParams();
   const [st, setSt] = useState<Status | null>(null);
   const [gone, setGone] = useState(false);
   const [now, setNow] = useState(Date.now());
-  // الدفع الأونلاين (توسعة FoodScan) — يظهر فقط إذا كانت البوابة مُعدّة
-  const [payOnline, setPayOnline] = useState(false);
-  const [paying, setPaying] = useState(false);
-  const [payErr, setPayErr] = useState<string | null>(null);
   // تسجيل هاتف الزبون الجالس (F-17) لكسب النقاط
   const [regPhone, setRegPhone] = useState('');
   const [phoneSaved, setPhoneSaved] = useState(false);
@@ -70,27 +65,12 @@ export default function OrderStatus() {
     load();
     const poll = setInterval(load, 5000);
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    api<{ online: boolean }>('/api/public/payments/config')
-      .then((d) => alive && setPayOnline(Boolean(d.online)))
-      .catch(() => {});
     return () => {
       alive = false;
       clearInterval(poll);
       clearInterval(tick);
     };
   }, [orderId]);
-
-  const payNow = async () => {
-    setPaying(true);
-    setPayErr(null);
-    try {
-      const d = await api<{ checkout_url: string }>(`/api/public/orders/${orderId}/pay`, { method: 'POST' });
-      window.location.assign(d.checkout_url);
-    } catch (e: any) {
-      setPayErr(e.message || 'تعذر بدء الدفع');
-      setPaying(false);
-    }
-  };
 
   const elapsedSec = Math.floor((now - (st?.created_at || now)) / 1000);
   const showBusy = st?.state === 'waiting' && elapsedSec >= 180;
@@ -220,28 +200,11 @@ export default function OrderStatus() {
           )}
         </div>
 
-        {/* الدفع الإلكتروني (توسعة FoodScan) — للطلبات غير المدفوعة عندما تكون البوابة مُعدّة */}
+        {/* حالة الدفع — للطلبات المسجلة مدفوعة من شاشة POS (كاش/بطاقة) */}
         {st.payment_status === 'paid' && (
           <p className="mt-4 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800">
             ✓ {t('paidDone')}
           </p>
-        )}
-        {search.get('payment') === 'ok' && (
-          <p className="mt-4 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800">
-            💳 {t('paymentOk')}
-          </p>
-        )}
-        {payOnline && st.payment_status !== 'paid' && (
-          <div className="mt-4">
-            {payErr && <p className="mb-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{payErr}</p>}
-            <button
-              onClick={payNow}
-              disabled={paying}
-              className="flex w-full items-center justify-center gap-2 rounded-[18px] bg-teal-700 px-4 py-3 text-sm font-black text-white shadow-apple transition active:scale-95 disabled:opacity-60"
-            >
-              💳 {paying ? t('payRedirecting') : t('payOnline')}
-            </button>
-          </div>
         )}
 
         {/* إرسال الطلب على واتساب المحل — مجاني بدون عمولة */}
