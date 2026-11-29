@@ -20,6 +20,7 @@ type Summary = {
   shop: Shop;
   my_role: string;
   subscription?: { monthly_price: number; payment_instructions: string };
+  payments?: { provider: string; online: boolean };
 };
 
 const THEMES = [
@@ -59,6 +60,9 @@ export default function DashSettings() {
   const [busy, setBusy] = useState<string | null>(null);
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // الدفع الإلكتروني للاشتراك (توسعة BIZ-01) — للمالك فقط
+  const [payMonths, setPayMonths] = useState(1);
+  const [paying, setPaying] = useState(false);
 
   useEffect(() => {
     api<Summary>('/api/shop/summary').then((s) => {
@@ -103,6 +107,22 @@ export default function DashSettings() {
       setError(e.message);
     }
     setBusy(null);
+  };
+
+  // جلسة دفع إلكتروني للاشتراك — التفعيل يتم تلقائيًا بعد ويب هوك المزوّد
+  const startSubscriptionCheckout = async () => {
+    setPaying(true);
+    setError(null);
+    try {
+      const d = await api<{ checkout_url: string }>('/api/shop/subscription/checkout', {
+        method: 'POST',
+        body: { months: payMonths },
+      });
+      window.location.assign(d.checkout_url);
+    } catch (e: any) {
+      setError(e.message);
+      setPaying(false);
+    }
   };
 
   const uploadLogo = async (file: File) => {
@@ -309,6 +329,34 @@ export default function DashSettings() {
                 {summary.subscription.payment_instructions}
               </p>
             </>
+          )}
+          {/* تجديد إلكتروني فوري (توسعة BIZ-01) — للمالك فقط عندما تكون البوابة مُعدّة */}
+          {summary.payments?.online && summary.subscription && (
+            <div className="rounded-2xl border border-teal-100 bg-teal-50/60 p-3.5 sm:col-span-2">
+              <p className="mb-2 text-xs font-bold text-stone-500">{t('payOnlineNote')}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={payMonths}
+                  onChange={(e) => setPayMonths(Number(e.target.value))}
+                  className="rounded-2xl border border-stone-200 bg-white px-3 py-2 text-sm font-bold text-stone-700 outline-none focus:border-teal-600"
+                >
+                  <option value={1}>{lang === 'ar' ? 'شهر واحد' : '1 month'}</option>
+                  <option value={3}>{lang === 'ar' ? '3 أشهر' : '3 months'}</option>
+                  <option value={6}>{lang === 'ar' ? '6 أشهر' : '6 months'}</option>
+                  <option value={12}>{lang === 'ar' ? 'سنة كاملة' : '12 months'}</option>
+                </select>
+                <span className="text-sm font-extrabold text-stone-700">
+                  {summary.subscription.monthly_price * payMonths} {lang === 'ar' ? 'ج.م' : 'EGP'}
+                </span>
+                <button
+                  onClick={startSubscriptionCheckout}
+                  disabled={paying}
+                  className="rounded-2xl bg-teal-700 px-4 py-2 text-sm font-extrabold text-white transition active:scale-95 disabled:opacity-60"
+                >
+                  💳 {paying ? t('payRedirecting') : t('payOnlineBtn')}
+                </button>
+              </div>
+            </div>
           )}
         </div>
       </Card>
