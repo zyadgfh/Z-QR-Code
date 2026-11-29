@@ -29,4 +29,6 @@ mobile/ios/Flutter/ephemeral/
 *.keystore
 *.p12
 *.mobileprovision
+*.apk
+releases/
 
