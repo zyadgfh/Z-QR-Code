@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { startServer, api, login, NILE_OWNER } from './helpers.mjs';
+import { startServer, api, login, NILE_OWNER, NILE_STAFF } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const { createSms } = require('../server/lib/sms');
@@ -86,6 +86,68 @@ test('SMS: عند إنشاء طلب جديد يصل تنبيه SMS للمحل (t
   await new Promise((r) => setTimeout(r, 300));
   restore();
   assert.ok(calls.some((u) => u.includes('api.twilio.com')));
+});
+
+// ---------- إشعارات الزبون بحالة الطلب ----------
+
+test('حالة الطلب للزبون: القبول يرسل SMS على رقم الزبون بالصيغة الدولية، والجاهزية يرسل مرة ثانية، وبدون رقم لا شيء', async () => {
+  const { base } = await startServer({
+    env: { SMS_PROVIDER: 'twilio', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 'tk', TWILIO_FROM_NUMBER: '+15550001' },
+  });
+  const bodies = [];
+  const restore = stubFetch(async (url, opts) => {
+    if (String(url).includes('api.twilio.com')) {
+      bodies.push(String((opts && opts.body) || ''));
+      return { ok: true, status: 201, json: async () => ({}) };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  });
+
+  // طلب برقم هاتف الزبون
+  const ord = await api(base, '/api/public/shops/nile-cafe/orders', {
+    method: 'POST',
+    body: { table: 3, items: [TEA], customer_phone: '01223334445' },
+  });
+  assert.equal(ord.status, 201);
+
+  const staffT = await login(base, NILE_STAFF.email, NILE_STAFF.password);
+  const acc = await api(base, `/api/shop/orders/${ord.json.id}/accept`, { token: staffT, method: 'POST', body: { eta_minutes: 12 } });
+  assert.equal(acc.status, 200);
+  await new Promise((r) => setTimeout(r, 300));
+  const acceptCount = bodies.length;
+  assert.ok(acceptCount >= 1);
+  // الرقم المحلي 012… حُوّل لصيغة دولية مصرية +2012…
+  assert.ok(bodies.some((b) => b.includes('To=%2B201223334445')));
+  // الرسالة بالعربية وتذكر آخر 4 خانات من معرف الطلب ووقت التحضير
+  const decode = (b) => decodeURIComponent(b.replace(/\+/g, ' '));
+  assert.ok(bodies.map(decode).some((b) => b.includes('تم قبول طلبك') && b.includes('12')));
+
+  // الجاهزية → رسالة ثانية «طلبك جاهز»
+  const stg = await api(base, `/api/shop/orders/${ord.json.id}/stage`, { token: staffT, method: 'POST', body: { stage: 'ready' } });
+  assert.equal(stg.status, 200);
+  await new Promise((r) => setTimeout(r, 300));
+  const readyCount = bodies.length;
+  assert.ok(readyCount > acceptCount);
+  assert.ok(bodies.map(decode).slice(acceptCount).some((b) => b.includes('جاهز')));
+
+  // طلب بلا رقم هاتف → لا رسائل زبون إطلاقًا
+  const ord2 = await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: { table: 4, items: [TEA] } });
+  assert.equal(ord2.status, 201);
+  const before = bodies.length;
+  await api(base, `/api/shop/orders/${ord2.json.id}/accept`, { token: staffT, method: 'POST', body: { eta_minutes: 10 } });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(bodies.length, before); // لا رسالة زبون جديدة
+  restore();
+});
+
+test('toE164: تحويل الأرقام المحلية والدولية لصيغة E.164 موحدة', async () => {
+  const { toE164 } = require('../server/lib/sms');
+  assert.equal(toE164('+201223334445'), '+201223334445');
+  assert.equal(toE164('00 20 122 333 4445'), '+201223334445');
+  assert.equal(toE164('0122-333-4445'), '+201223334445'); // مصر غيابًا
+  assert.equal(toE164('01223334445', '966'), '+9661223334445');
+  assert.equal(toE164('201223334445'), '+201223334445');
+  assert.equal(toE164(''), '');
 });
 
 // ---------- الدفع: تحويلات يدوية وتفعيل يدوي حصرًا ----------
