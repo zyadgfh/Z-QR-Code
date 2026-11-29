@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect } from 'react';
+import Landing from './pages/Landing';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { api } from './lib/api';
 import CustomerMenu from './pages/customer/CustomerMenu';
@@ -8,6 +9,7 @@ const DashTables = lazy(() => import('./pages/dash/DashTables'));
 const DashSettings = lazy(() => import('./pages/dash/DashSettings'));
 const DashStaff = lazy(() => import('./pages/dash/DashStaff'));
 const DashAnalytics = lazy(() => import('./pages/dash/DashAnalytics'));
+const DashPOS = lazy(() => import('./pages/dash/DashPOS'));
 const KitchenDisplay = lazy(() => import('./pages/dash/KitchenDisplay'));
 const AdminPanel = lazy(() => import('./pages/admin/AdminPanel'));
 import CartPage from './pages/customer/CartPage';
@@ -37,11 +39,12 @@ export default function App() {
       }
     >
     <Routes>
-      <Route path="/" element={<Navigate to="/dash" replace />} />
+      <Route path="/" element={<Landing />} />
       <Route path="/dash/login" element={<DashLogin />} />
       <Route path="/dash/kds" element={<KitchenDisplay />} />
       <Route path="/dash" element={<DashLayout />}>
         <Route index element={<DashOrders />} />
+        <Route path="pos" element={<DashPOS />} />
         <Route path="menu" element={<DashMenu />} />
         <Route path="tables" element={<DashTables />} />
         <Route path="settings" element={<DashSettings />} />

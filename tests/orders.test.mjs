@@ -145,3 +145,55 @@ test('طلب غير موجود برقم عشوائي → 404', async () => {
   const status = await api(base, '/api/public/orders/ffffffff-ffff-ffff-ffff-ffffffffffff');
   assert.equal(status.status, 404);
 });
+
+test('POS: موظف مصادق ينشئ طلبًا بأسعار الخادم ويخصم المخزون مرة واحدة', async () => {
+  const { base } = await startServer();
+  const ownerT = await login(base, NILE_OWNER.email, NILE_OWNER.password);
+  const staffT = await login(base, NILE_STAFF.email, NILE_STAFF.password);
+
+  const setStock = await api(base, '/api/shop/items/nit_tea', {
+    token: ownerT,
+    method: 'PUT',
+    body: { stock_qty: 2 },
+  });
+  assert.equal(setStock.status, 200);
+
+  const menu = await api(base, '/api/shop/pos/menu', { token: staffT });
+  assert.equal(menu.status, 200);
+  assert.ok(menu.json.items.some((item) => item.id === 'nit_tea'));
+
+  const created = await api(base, '/api/shop/orders/pos', {
+    token: staffT,
+    method: 'POST',
+    body: {
+      service: 'pos',
+      payment_method: 'card',
+      items: [{ item_id: 'nit_tea', qty: 2, option_ids: [], price: 0.01, total: 0.01 }],
+    },
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.json.total, 30);
+  assert.equal(created.json.source, 'pos');
+  assert.equal(created.json.payment_method, 'card');
+  assert.equal(created.json.payment_status, 'paid');
+
+  const after = await api(base, '/api/shop/menu', { token: ownerT });
+  assert.equal(after.status, 200);
+  assert.equal(after.json.items.find((item) => item.id === 'nit_tea').stock_qty, 0);
+});
+
+test('POS: الطلب العام لا يستطيع إنشاء POS وطريقة الدفع غير الصحيحة مرفوضة', async () => {
+  const { base } = await startServer();
+  const publicPos = await postOrder(base, { service: 'pos', items: [{ item_id: 'nit_tea', qty: 1, option_ids: [] }] });
+  assert.equal(publicPos.status, 400);
+  assert.equal(publicPos.json.error.code, 'INVALID_SERVICE');
+
+  const staffT = await login(base, NILE_STAFF.email, NILE_STAFF.password);
+  const invalidPayment = await api(base, '/api/shop/orders/pos', {
+    token: staffT,
+    method: 'POST',
+    body: { payment_method: 'bitcoin', items: [{ item_id: 'nit_tea', qty: 1, option_ids: [] }] },
+  });
+  assert.equal(invalidPayment.status, 400);
+  assert.equal(invalidPayment.json.error.code, 'INVALID_PAYMENT_METHOD');
+});

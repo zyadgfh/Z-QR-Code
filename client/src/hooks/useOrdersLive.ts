@@ -14,7 +14,10 @@ export type OrderItem = {
 export type Order = {
   id: string;
   table_number: number | null;
-  service?: 'dine_in' | 'takeaway' | 'delivery';
+  service?: 'dine_in' | 'takeaway' | 'delivery' | 'pos';
+  source?: 'qr' | 'pos';
+  payment_method?: 'cash' | 'card' | 'instapay' | 'wallet' | 'unpaid';
+  payment_status?: 'paid' | 'unpaid';
   branch_name?: string | null;
   loyalty_points_used?: number;
   loyalty_discount?: number;

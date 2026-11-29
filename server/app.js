@@ -16,6 +16,16 @@ const adminRoutes = require('./routes/admin');
 
 function createApp(opts = {}) {
   const env = opts.env || process.env;
+  // حماية الإنتاج: ممنوع التشغيل بسر جلسات افتراضي أو ببيانات ديمو مكشوفة
+  if (env.NODE_ENV === 'production' && !opts.allowInsecure) {
+    const sec = env.JWT_SECRET || '';
+    if (sec.length < 24 || /change-me|dev-secret/i.test(sec)) {
+      throw new Error('JWT_SECRET ضعيف أو غير مضبوط. ولّد واحد: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"');
+    }
+    if ((env.DB_ADAPTER || 'memory') === 'memory' && env.ALLOW_DEMO_IN_PRODUCTION !== '1') {
+      throw new Error('DB_ADAPTER=memory فيه حسابات ديمو معروفة وبيانات بتضيع. استخدم DB_ADAPTER=firestore (أو ALLOW_DEMO_IN_PRODUCTION=1 لعرض تجريبي فقط).');
+    }
+  }
   const db = opts.db || createDB(env);
 
   // وضع الذاكرة يبدأ دائمًا ببيانات الديمو.

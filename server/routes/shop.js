@@ -128,6 +128,21 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
+  // ---------- نقطة البيع الداخلية (مستوحاة من Foodscan POS) ----------
+  // الموظف يحتاج قراءة المنيو لإنشاء طلب، دون منحه صلاحية تعديلها.
+  r.get('/pos/menu', h(async (req, res) => {
+    requirePerm(req, 'orders', 'لا تملك صلاحية إنشاء طلبات');
+    res.json(await menuService.listFull(db, req.member.shop_id));
+  }));
+  r.post('/orders/pos', h(async (req, res) => {
+    requirePerm(req, 'orders', 'لا تملك صلاحية إنشاء طلبات');
+    const body = { ...(req.body || {}) };
+    body.service = body.service === 'takeaway' ? 'takeaway' : 'pos';
+    const created = await ordersService.createShopOrder(db, req.member.shop_id, body);
+    auditService.log(db, req.member, 'order.pos_create', `${created.id}:${created.total}`).catch(() => {});
+    res.status(201).json(created);
+  }));
+
   // ---------- Web Push (NOTIF-01): المفتاح العام + تسجيل/إلغاء اشتراك جهاز ----------
   r.get('/push/key', h(async (req, res) => {
     res.json({ enabled: !!ctx.notifier?.pushEnabled, key: ctx.notifier?.publicKey || null });

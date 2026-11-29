@@ -199,6 +199,18 @@ export default function OrderStatus() {
           )}
         </div>
 
+        {/* إرسال الطلب على واتساب المحل — مجاني بدون عمولة */}
+        {st.shop?.phone && (
+          <a
+            href={waLink(st, lang)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 flex items-center justify-center gap-2 rounded-[18px] bg-[#25D366] px-4 py-3 text-sm font-black text-white shadow-apple"
+          >
+            💬 {lang === 'ar' ? 'ابعت الطلب على واتساب المحل' : 'Send this order on WhatsApp'}
+          </a>
+        )}
+
         {/* تسجيل الهاتف للزبون الجالس — لكسب نقاط الولاء */}
         {st.table_number > 0 && !st.customer_phone && !phoneSaved && (
           <div className="mt-4 rounded-[22px] border border-black/[0.04] bg-white p-4 shadow-apple">
@@ -290,4 +302,28 @@ export default function OrderStatus() {
 /** مجموع الأسطر قبل الخصومات — لعرض صف المجموع الجزئي عند وجود خصم/رسوم */
 function lineSum(st: Status) {
   return Math.round(st.items.reduce((s, i) => s + i.line_total, 0) * 100) / 100;
+}
+
+
+/** رقم دولي لواتساب: 01xxxxxxxxx (مصر) → 201xxxxxxxxx */
+export function waNumber(raw: string): string {
+  let d = (raw || '').replace(/[^\d+]/g, '');
+  if (d.startsWith('+')) return d.slice(1);
+  if (d.startsWith('00')) return d.slice(2);
+  if (d.startsWith('0')) return '20' + d.slice(1);
+  return d;
+}
+
+function waLink(st: Status, lang: Lang): string {
+  const ar = lang === 'ar';
+  const lines = st.items.map((i) => `• ${i.qty}× ${ar ? i.name : i.name_en || i.name}${i.options.length ? ' (' + i.options.map((o) => o.option_name).join('، ') + ')' : ''}`);
+  const where = st.table_number > 0 ? (ar ? `ترابيزة ${st.table_number}` : `Table ${st.table_number}`) : st.service === 'delivery' ? (ar ? 'دليفري' : 'Delivery') : ar ? 'تيك أواي' : 'Takeaway';
+  const text = [
+    ar ? `طلب جديد من المنيو (${where})` : `New order from the menu (${where})`,
+    ...lines,
+    st.note ? (ar ? `ملاحظة: ${st.note}` : `Note: ${st.note}`) : '',
+    `${ar ? 'الإجمالي' : 'Total'}: ${st.total}`,
+    `#${st.id.slice(-6)}`,
+  ].filter(Boolean).join('\n');
+  return `https://wa.me/${waNumber(st.shop!.phone)}?text=${encodeURIComponent(text)}`;
 }

@@ -324,6 +324,9 @@ function OrderCard({
         <span className="rounded-full bg-stone-800 px-3 py-1 text-xs font-black text-white">
           {o.table_number ? `${t('table')} ${o.table_number}` : o.service === 'delivery' ? `🛵 ${t('serviceDelivery')}` : `🥡 ${t('serviceTakeaway')}`}
         </span>
+        <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-extrabold text-indigo-800">
+          {o.source === 'pos' ? (lang === 'ar' ? '🛒 كاشير' : '🛒 POS') : (lang === 'ar' ? '▣ QR' : '▣ QR')}
+        </span>
         {o.branch_name && <span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-extrabold text-teal-800">🏢 {o.branch_name}</span>}
         {o.customer_phone && <span className="text-xs font-bold text-stone-400" dir="ltr">{o.customer_phone}</span>}
         {o.loyalty_discount ? <span className="text-xs font-extrabold text-teal-700" dir="auto">⭐ −{o.loyalty_discount}</span> : null}
@@ -333,6 +336,17 @@ function OrderCard({
         )}
         <span className="ms-auto text-sm font-black text-stone-700">{o.total} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
       </div>
+      {(o.payment_method || o.payment_status) && (
+        <div className="mb-2 flex flex-wrap gap-2 text-[11px] font-extrabold">
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
+            {lang === 'ar' ? 'الدفع: ' : 'Payment: '}
+            {o.payment_method === 'cash' ? (lang === 'ar' ? 'نقدي' : 'Cash') : o.payment_method === 'card' ? (lang === 'ar' ? 'بطاقة' : 'Card') : o.payment_method === 'instapay' ? 'InstaPay' : o.payment_method === 'wallet' ? (lang === 'ar' ? 'محفظة' : 'Wallet') : (lang === 'ar' ? 'غير مدفوع' : 'Unpaid')}
+          </span>
+          <span className={`rounded-full px-2.5 py-1 ${o.payment_status === 'paid' ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'}`}>
+            {o.payment_status === 'paid' ? (lang === 'ar' ? 'مدفوع' : 'Paid') : (lang === 'ar' ? 'غير مدفوع' : 'Unpaid')}
+          </span>
+        </div>
+      )}
       <div className="space-y-1 text-sm">
         {o.items.map((it, i) => (
           <div key={i} className="flex items-start justify-between gap-2">
