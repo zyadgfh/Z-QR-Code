@@ -4,6 +4,8 @@ import { api } from '../../lib/api';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, CartLine, CartOption } from '../../stores/cart';
 import { Spinner } from '../../components/ui';
+import ChatWidget from '../../components/ChatWidget';
+import WaiterCall from '../../components/WaiterCall';
 import { revealSections, sheetIn, popIn } from '../../lib/anim';
 
 type Opt = { id: string; name: string; name_en: string | null; price_delta: number };
@@ -265,6 +267,12 @@ export default function CustomerMenu() {
 
       {/* اسأل المنيو (D6) — زر عائم + ورقة إجابة */}
       {data?.open && <AskMenu slug={slug} lang={lang} />}
+
+      {/* نداء النادل بضغطة واحدة — فوق زر اسأل المنيو */}
+      {data?.open && !!table && <WaiterCall slug={slug} table={table} lang={lang} bottomClass="bottom-[9.75rem]" />}
+
+      {/* نداء النادل — محادثة نصية مع الكاشير (للترابيزات فقط، جلسة للزيارة كاملة) */}
+      {data?.open && !!table && <ChatWidget slug={slug} table={table} lang={lang} />}
       
       {/* روابط قانونية (D6) */}
       <div className="mt-10 flex justify-center gap-4 pb-2 text-[11px] font-bold text-stone-400" dir={dir}>

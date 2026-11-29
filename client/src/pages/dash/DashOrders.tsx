@@ -9,6 +9,8 @@ import { staggerCards } from '../../lib/anim';
 import { useOrdersLive, type Order } from '../../hooks/useOrdersLive';
 import { enablePush, disablePush } from '../../lib/push';
 import { useAuth } from '../../stores/auth';
+import ChatSessions from '../../components/ChatSessions';
+import WaiterCalls from '../../components/WaiterCalls';
 
 export type { Order };
 export type { OrderItem } from '../../hooks/useOrdersLive';
@@ -169,6 +171,12 @@ export default function DashOrders() {
           ⚠️ {pushError}
         </div>
       )}
+
+      {/* نداءات النادل بضغطة واحدة — طاولة تطلب النادل وقادم إليك */}
+      <WaiterCalls />
+
+      {/* محادثات الترابيزات — جلسة لكل ترابيزة تُحذف بعد المحاسبة */}
+      <ChatSessions />
 
       {orders.length === 0 && (
         <div className="rounded-3xl bg-white p-10 text-center shadow-sm">
