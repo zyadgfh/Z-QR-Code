@@ -18,7 +18,7 @@ const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
 const auditService = require('../services/audit');
 const domainsService = require('../services/domains');
-const livekit = require('../lib/livekit');
+const chatService = require('../services/chat');
 const { ordersCsv } = require('../lib/csv');
 
 module.exports = function shopRoutes(ctx) {
@@ -197,39 +197,51 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
-  // ---------- نداء النادل الصوتي (LiveKit) — الموظف بصلاحية الطلبات أو المالك ----------
+  // ---------- محادثات الترابيزات (نداء النادل نصيًا) — الموظف بصلاحية الطلبات أو المالك ----------
   r.get(
-    '/calls',
+    '/chats',
     h(async (req, res) => {
-      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال النداءات');
-      res.json(await livekit.listActive(db, req.member.shop_id));
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال المحادثات');
+      res.json(await chatService.listOpen(db, req.member.shop_id));
+    })
+  );
+
+  r.get(
+    '/chats/:id/messages',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال المحادثات');
+      const s = await db.get('chat_sessions', req.params.id);
+      if (!s || s.shop_id !== req.member.shop_id) throw new HttpError(404, 'NOT_FOUND', 'المحادثة غير موجودة');
+      const msgs = await chatService.messagesSince(db, req.params.id, req.query.since);
+      res.json({ session: chatService.viewSession(s), messages: msgs });
     })
   );
 
   r.post(
-    '/calls/:id/answer',
+    '/chats/:id/reply',
     h(async (req, res) => {
-      requirePerm(req, 'orders', 'لا تملك صلاحية الرد على النداءات');
-      if (!livekit.livekitConfigured(env)) throw new HttpError(409, 'VOICE_CALLS_DISABLED', 'النداء الصوتي غير مُعدّ في هذه المنصة');
-      try {
-        const out = await livekit.answerCall(db, env, req.member.shop_id, req.params.id, req.user);
-        auditService.log(db, req.member, 'call.answer', `${out.room}${out.table_number ? ' — طاولة ' + out.table_number : ''}`).catch(() => {});
-        res.json(out);
-      } catch (e) {
-        if (e.message === 'NOT_FOUND') throw new HttpError(404, 'NOT_FOUND', 'النداء غير موجود');
-        if (e.message === 'CALL_CLOSED') throw new HttpError(409, 'CALL_CLOSED', 'تم إنهاء هذا النداء من قبل');
-        if (e.message === 'CALL_EXPIRED') throw new HttpError(409, 'CALL_EXPIRED', 'انتهى وقت هذا النداء');
-        throw e;
-      }
+      requirePerm(req, 'orders', 'لا تملك صلاحية الرد على المحادثات');
+      const msg = await chatService.sendStaffMessage(db, req.member.shop_id, req.params.id, req.user, req.body && req.body.body);
+      res.status(201).json(msg);
     })
   );
 
   r.post(
-    '/calls/:id/close',
+    '/chats/:id/seen',
     h(async (req, res) => {
-      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال النداءات');
-      await livekit.closeCall(db, req.member.shop_id, req.params.id);
-      res.json({ ok: true });
+      requirePerm(req, 'orders', 'لا تملك صلاحية استقبال المحادثات');
+      res.json(await chatService.markSeen(db, req.member.shop_id, req.params.id));
+    })
+  );
+
+  // إغلاق الجلسة بعد محاسبة الزبون ومغادرته — حذف نهائي للجلسة ورسائلها، والتالية تبدأ جديدة
+  r.post(
+    '/chats/:id/close',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية إغلاق المحادثات');
+      const out = await chatService.closeSession(db, req.member.shop_id, req.params.id);
+      auditService.log(db, req.member, 'chat.close', req.params.id).catch(() => {});
+      res.json(out);
     })
   );
 
