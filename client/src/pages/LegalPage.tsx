@@ -1,18 +1,25 @@
 import { Link, useLocation } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import type { Lang } from '../lib/i18n';
+import { fadeInUp } from '../lib/anim';
 
 /** صفحات قانونية عامة (D6): سياسة الخصوصية + الشروط والأحكام — عربي/إنجليزي */
 export default function LegalPage() {
   const loc = useLocation();
   const kind: 'privacy' | 'terms' = loc.pathname.includes('terms') ? 'terms' : 'privacy';
   const [lang, setLang] = useState<Lang>((new URLSearchParams(loc.search).get('lang') as Lang) || 'ar');
+  const rootRef = useRef<HTMLDivElement>(null);
   // هوية المنصة الحية من إعدادات المنصة (D7) — بلا نصوص مقحرة
   const [platform, setPlatform] = useState<{ name: string; description: string } | null>(null);
   useEffect(() => {
     api<{ name: string; description: string }>('/api/public/platform').then(setPlatform).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const mm = fadeInUp(rootRef.current);
+    return () => mm?.revert();
+  }, [kind, lang]);
 
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -23,20 +30,21 @@ export default function LegalPage() {
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
 
   return (
-    <div dir={dir} className="mx-auto min-h-dvh max-w-2xl bg-[#f5f5f7] px-5 py-8">
-      <div className="mb-6 flex items-center gap-2">
-        <Link to={`/?lang=${lang}`} className="rounded-full bg-white px-3.5 py-1.5 text-sm font-bold text-stone-600 shadow-sm transition active:scale-95">
+    <div ref={rootRef} dir={dir} className="mx-auto min-h-dvh max-w-2xl bg-[#f5f5f7] pb-10">
+      <header className="glass sticky top-0 z-20 mb-6 flex items-center gap-2 px-5 py-3">
+        <Link to={`/?lang=${lang}`} className="rounded-full bg-white/85 px-3.5 py-1.5 text-sm font-bold text-stone-600 shadow-sm backdrop-blur transition active:scale-95">
           ‹ {c.back}
         </Link>
         <h1 className="flex-1 text-lg font-black text-stone-900">{c.title}</h1>
         <button
           onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
-          className="rounded-full bg-white px-3.5 py-1.5 text-sm font-extrabold text-stone-600 shadow-sm transition active:scale-95"
+          className="rounded-full bg-white/85 px-3.5 py-1.5 text-sm font-extrabold text-stone-600 shadow-sm backdrop-blur transition active:scale-95"
         >
           {lang === 'ar' ? 'EN' : 'ع'}
         </button>
-      </div>
+      </header>
 
+      <div className="px-5">
       <p className="mb-5 text-xs font-bold text-stone-400">{c.updated}</p>
 
       <div className="space-y-3">
@@ -53,6 +61,7 @@ export default function LegalPage() {
       <p className="mt-6 text-center text-xs font-bold text-stone-400" dir="auto">
         {platform ? `${platform.name} · ${platform.description || (lang === 'ar' ? 'منصة قوائم المطاعم برمز QR' : 'QR menu platform')}` : lang === 'ar' ? 'منصة قوائم المطاعم برمز QR' : 'QR menu platform'}
       </p>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,39 @@
+name: z_qr_code_mobile
+description: >-
+  تطبيق Z-QR-Code الرسمي الموثّق لنظامي Android وiOS — قوائم مطاعم وكافيهات برمز QR،
+  طلبات لحظية، شاشة مطبخ، ونقطة بيع بلغة تصميم Apple Liquid Glass وفيزياء UI Moments.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.24.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # مكتبات الحركة والانتقالات الموصى بها (متوافقة مع Impeller 120Hz وآمنة لـ Play Protect)
+  flutter_animate: ^4.5.2
+  animations: ^2.0.11
+  sprung: ^3.0.1
+  shimmer: ^3.0.0
+
+  # مسح رمز QR والروابط العميقة الموثقة (Android App Links + iOS Universal Links)
+  mobile_scanner: ^6.0.2
+  app_links: ^6.3.2
+
+  # أمان الجلسات والشبكة والخطوط
+  flutter_secure_storage: ^9.2.2
+  http: ^1.2.2
+  google_fonts: ^6.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

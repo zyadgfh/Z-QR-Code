@@ -80,3 +80,9 @@
 - **Craft**: حقل كود 2FA بنمط iOS (توسيط + tracking واسع) · كاشف إظهار/إخفاء كلمة المرور (Agency — إجراء حقيقي) بحقول دخول وإعادة التعيين · QR الماسح داخل إطار أبيض مقروء دائمًا مع حلقة hairline.
 - **إصلاح نسخ حقيقي**: زر استعادة كلمة المرور كان يقول «دخول» ووصف شاشة الاستعادة كان يعيد نص «أرسلنا الكود» قبل الإرسال — صارا «إرسال كود الاستعادة» ووصفًا صحيحًا (مفاتيح forgotDesc/sendReset جديدة ar/en).
 - **الحركة**: انتقال ناعم بين الوضعات الأربعة عبر fadeInUp بسياق gsap.matchMedia يُنظف في cleanup (النمط الموحد) — صفر منطق جديد، كل التدفقات الأمنية كما هي (challenge/recovery/reset).
+
+## ترقية المهارات الثلاث (Apple HIG + GSAP + UI Moments) وبناء تطبيق الجوال الموثّق (2026-11-29)
+- **تطبيق UI Moments عبر الويب والجوال**: بناء محرك الفيزياء التحليلي `client/src/lib/ui-moments.ts` ومقابله `mobile/lib/core/motion/ui_moments_physics.dart`، ودمج مكونات `OdometerStepper`, `StretchSwitch`, `SwipeConfirm`, `MorphActionBtn`, `LiquidSegmented`, `RollingNumber`, `PebbleRating`, `FluidSheet`, و`StepTrack` في صفحات المنيو والسلة وحالة الطلب ولوحة الطلبات وشاشة المطبخ ونقطة البيع والتحليلات والإعدادات.
+- **إصلاح الوضع الداكن بـ Liquid Glass**: تحويل الشريط العلوي وبطاقات الهبوط وشريط الفئات اللاصق وودجت الدردشة وأشرطة التبويب السفلية من `bg-white` ثابت إلى أسطح توكنز متكيفة مع `.dark`.
+- **أداء الحزم وحركات GSAP**: تسجيل `ScrollTrigger` و`Flip` وإضافة `capStagger` (بسقف `<= 0.35s`) و`animateMeterBars` (`scaleX` على الـ compositor)، وتقسيم حزم Vite إلى `vendor-gsap` و`vendor-motion` و`vendor-react` (حزمة التطبيق الرئيسية `214 KB` / `66.6 KB gzip` بصفر تحذيرات).
+- **تطبيق Flutter الأصلي (`mobile/`) وحماية الثقة (Play Protect / Gatekeeper)**: بناء تطبيق موحّد للزبون والتاجر والمطبخ ونقطة البيع مدعوم بـ `/.well-known/assetlinks.json` و`/.well-known/apple-app-site-association`، وحذف قسري للأذونات الخطرة عبر `tools:node="remove"`، ومنع البناء غير الموقّع للإنتاج، وتضمين `PrivacyInfo.xcprivacy`.
