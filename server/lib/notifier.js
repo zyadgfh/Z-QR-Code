@@ -7,7 +7,8 @@
  * - Telegram: بوت — الربط عبر /start {slug} في ويب هوك.
  * - WhatsApp Cloud API: يُرسل لرقم المحل المسجل (shop.phone بصيغة دولية).
  */
-function createNotifier(env, db) {
+function createNotifier(env, db, sms = null) {
+  const smsGateway = sms || require('./sms').createSms(env);
   const telegramToken = env.TELEGRAM_BOT_TOKEN || '';
   const waToken = env.WHATSAPP_TOKEN || '';
   const waPhoneId = env.WHATSAPP_PHONE_ID || '';
@@ -74,12 +75,18 @@ function createNotifier(env, db) {
     );
   }
 
+  async function sendSms(to, text) {
+    if (!to) return;
+    await smsGateway.send(to, text).catch(() => {});
+  }
+
   /** إشعار «طلب جديد» لكل القنوات المتاحة — fire and forget */
   async function orderCreated(shop, order) {
     const text = orderText(shop, order);
     await Promise.allSettled([
       sendTelegram(shop.notify_telegram_chat_id, text),
       sendWhatsapp(shop.phone, text),
+      sendSms(shop.phone, text),
       sendPush(shop.id, { title: shop.name, body: text, tag: `order:${order.id}`, url: '/dash' }),
     ]);
   }
@@ -87,7 +94,9 @@ function createNotifier(env, db) {
   return {
     orderCreated,
     sendTelegram,
+    sendSms,
     pushEnabled: !!vapid,
+    smsEnabled: !!smsGateway.provider,
     publicKey: env.VAPID_PUBLIC_KEY || null,
   };
 }
