@@ -107,6 +107,7 @@ module.exports = function shopRoutes(ctx) {
           menu_language: shop.menu_language,
           table_count: shop.table_count,
           logo_url: shop.logo_url,
+          currency: shop.currency || 'EGP',
           trial_ends_at: shop.trial_ends_at,
           paid_until: shop.paid_until,
           status,
@@ -474,7 +475,11 @@ module.exports = function shopRoutes(ctx) {
   // ---------- التحليلات (D6) — مالك فقط (بيانات مالية وتشغيلية) ----------
   r.get('/analytics', h(async (req, res) => {
     ownerOnly(req);
-    res.json(await analyticsService.shopAnalytics(db, req.member.shop_id, req.query.days));
+    const [data, shop] = await Promise.all([
+      analyticsService.shopAnalytics(db, req.member.shop_id, req.query.days),
+      shopsService.byId(db, req.member.shop_id),
+    ]);
+    res.json({ ...data, currency: (shop && shop.currency) || 'EGP' });
   }));
 
   // ---------- نسخة احتياطية JSON (D6) — مالك فقط ----------

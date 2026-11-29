@@ -412,6 +412,7 @@ module.exports = function authRoutes(ctx) {
                   phone: shop.phone,
                   menu_language: shop.menu_language,
                   table_count: shop.table_count,
+                  currency: shop.currency || 'EGP',
                   logo_url: shop.logo_url,
                   status: shops.statusOf(shop),
                   trial_ends_at: shop.trial_ends_at,

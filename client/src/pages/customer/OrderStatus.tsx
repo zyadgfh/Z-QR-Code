@@ -26,7 +26,7 @@ type Status = {
   payment_status?: 'paid' | 'unpaid';
   items: { name: string; name_en: string | null; qty: number; unit_price: number; options: { group_name: string; option_name: string; price_delta: number }[]; line_total: number }[];
   note: string;
-  shop: { name: string; phone: string; menu_language: Lang } | null;
+  shop: { name: string; phone: string; menu_language: Lang; currency?: string } | null;
 };
 
 /** متابعة حالة الطلب — العميل يرى الانتظار أو القبول بالوقت المتوقع فقط،
@@ -162,7 +162,7 @@ export default function OrderStatus() {
                     </span>
                   )}
                 </span>
-                <span className="shrink-0 font-bold text-stone-600">{money(lang, it.line_total)}</span>
+                <span className="shrink-0 font-bold text-stone-600">{money(lang, it.line_total, st.shop?.currency)}</span>
               </div>
             ))}
           </div>
@@ -170,30 +170,30 @@ export default function OrderStatus() {
           {st.loyalty_discount > 0 && (
             <div className="mt-2 flex justify-between text-sm font-bold text-teal-700">
               <span>⭐ {t('loyaltyDiscount')}</span>
-              <span>− {money(lang, st.loyalty_discount)}</span>
+              <span>− {money(lang, st.loyalty_discount, st.shop?.currency)}</span>
             </div>
           )}
           {st.tax_total > 0 && (
             <div className="mt-2 flex justify-between text-sm font-bold text-stone-500">
               <span>🧾 {t('taxRow')} ({st.tax_percent}%)</span>
-              <span>{money(lang, st.tax_total)}</span>
+              <span>{money(lang, st.tax_total, st.shop?.currency)}</span>
             </div>
           )}
           {st.tip > 0 && (
             <div className="mt-2 flex justify-between text-sm font-bold text-stone-500">
               <span>💖 {t('tipTitle')}</span>
-              <span>{money(lang, st.tip)}</span>
+              <span>{money(lang, st.tip, st.shop?.currency)}</span>
             </div>
           )}
           {st.total !== lineSum(st) && (
             <div className="mt-2 flex justify-between text-sm font-bold text-stone-500">
               <span>{t('subtotalRow')}</span>
-              <span>{money(lang, lineSum(st))}</span>
+              <span>{money(lang, lineSum(st), st.shop?.currency)}</span>
             </div>
           )}
           <div className="mt-3 flex justify-between border-t border-stone-100 pt-2 font-extrabold text-stone-900">
             <span>{t('total')}</span>
-            <span>{money(lang, st.total)}</span>
+            <span>{money(lang, st.total, st.shop?.currency)}</span>
           </div>
           {(st.points_earned || 0) > 0 && (
             <div className="mt-2 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800" dir="auto">
@@ -343,7 +343,7 @@ export function printCustomerReceipt(st: Status, lang: Lang) {
   const ar = lang === 'ar';
   const esc = (v: unknown) =>
     String(v ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c] as string));
-  const m = (n: number) => (ar ? `${n} ج.م` : `EGP ${n}`);
+  const m = (n: number) => money(lang, n, st.shop?.currency || 'EGP');
   const items = st.items
     .map(
       (i) => `<tr>
