@@ -58,6 +58,12 @@ class MemoryDB {
     return out;
   }
 
+  async queryPaged(c, filters = [], { limit = 50, offset = 0, orderBy, direction = 'desc' } = {}) {
+    const rows = await this.query(c, filters);
+    if (orderBy) rows.sort((a, b) => ((b[orderBy] || 0) - (a[orderBy] || 0)) * (direction === 'asc' ? -1 : 1));
+    return { items: rows.slice(offset, offset + limit), total: rows.length };
+  }
+
   async set(c, id, doc) {
     const full = { ...doc, id };
     this.col(c).set(id, full);

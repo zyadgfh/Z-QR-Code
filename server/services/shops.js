@@ -326,8 +326,10 @@ async function setStaffPerms(db, shopId, userId, patch) {
     { field: 'role', value: 'staff' },
   ]);
   if (!mems.length) throw new HttpError(404, 'NOT_FOUND', 'الموظف غير موجود');
+  const unknown = Object.keys(patch || {}).filter((key) => !STAFF_PERMS.includes(key));
+  if (unknown.length) throw new HttpError(400, 'UNKNOWN_PERMISSION', `صلاحية غير مسموحة: ${unknown[0]}`);
   const cur = mems[0].perms || { orders: true, menu: false, settings: false, prices: false };
-  const out = { ...cur };
+  const out = Object.fromEntries(STAFF_PERMS.map((key) => [key, cur[key] === true]));
   for (const k of STAFF_PERMS) {
     if (patch && patch[k] !== undefined) out[k] = patch[k] === true;
   }

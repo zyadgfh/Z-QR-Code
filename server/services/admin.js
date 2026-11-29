@@ -50,6 +50,114 @@ async function listShops(db, { q, archived } = {}) {
     .sort((a, b) => b.created_at - a.created_at);
 }
 
+const SHOP_DETAIL_FIELDS = new Set([
+  'name',
+  'phone',
+  'menu_language',
+  'table_count',
+  'logo_url',
+  'default_eta_minutes',
+  'delivery_fee',
+  'hours',
+  'theme',
+  'receipt_note',
+  'currency',
+  'social',
+  'google_place_id',
+  'tax_percent',
+  'brand_color',
+  'loyalty',
+]);
+
+async function getShopDetails(db, shopId) {
+  const shop = await shops.byId(db, shopId);
+  if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  return {
+    id: shop.id,
+    slug: shop.slug,
+    name: shop.name,
+    phone: shop.phone,
+    owner_email: shop.owner_email || null,
+    menu_language: shop.menu_language,
+    table_count: shop.table_count,
+    logo_url: shop.logo_url || null,
+    currency: shop.currency || 'EGP',
+    plan: shop.plan || 'free',
+    status: shops.statusOf(shop),
+    archived: shop.archived === true,
+    trial_ends_at: shop.trial_ends_at,
+    paid_until: shop.paid_until || null,
+    settings: {
+      default_eta_minutes: shop.default_eta_minutes || null,
+      delivery_fee: shop.delivery_fee || 0,
+      hours: shop.hours || null,
+      theme: shop.theme || null,
+      receipt_note: shop.receipt_note || '',
+      social: shop.social || null,
+      google_place_id: shop.google_place_id || '',
+      tax_percent: shop.tax_percent || 0,
+      brand_color: shop.brand_color || null,
+      loyalty: shop.loyalty || null,
+    },
+  };
+}
+
+async function updateShopDetails(db, shopId, patch = {}) {
+  const unknown = Object.keys(patch).filter((key) => !SHOP_DETAIL_FIELDS.has(key));
+  if (unknown.length) throw new HttpError(400, 'UNKNOWN_SHOP_FIELD', `حقل متجر غير مسموح: ${unknown[0]}`);
+  const shop = await shops.byId(db, shopId);
+  if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  await shops.updateSettings(db, shopId, patch);
+  return getShopDetails(db, shopId);
+}
+
+async function listStaff(db, shopId) {
+  const shop = await shops.byId(db, shopId);
+  if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  return shops.listStaff(db, shopId);
+}
+
+async function addStaff(db, shopId, body) {
+  return shops.addStaff(db, shopId, body);
+}
+
+async function setStaffPerms(db, shopId, userId, patch) {
+  await listStaff(db, shopId);
+  return shops.setStaffPerms(db, shopId, userId, patch);
+}
+
+async function removeStaff(db, shopId, userId) {
+  await listStaff(db, shopId);
+  return shops.removeStaff(db, shopId, userId);
+}
+
+async function listOrders(db, shopId, { status, limit = 50, offset = 0 } = {}) {
+  const shop = await shops.byId(db, shopId);
+  if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  const allowedStatuses = new Set(['pending', 'preparing', 'ready', 'done']);
+  if (status && !allowedStatuses.has(status)) throw new HttpError(400, 'INVALID_STATUS', 'حالة الطلب غير صحيحة');
+  const parsedLimit = Number(limit);
+  const safeLimit = limit === undefined || limit === null || limit === ''
+    ? 50
+    : Math.min(100, Math.max(1, Number.isFinite(parsedLimit) ? parsedLimit : 50));
+  const safeOffset = Math.max(0, Number(offset) || 0);
+  const filters = [{ field: 'shop_id', value: shopId }];
+  if (status) filters.push({ field: 'status', value: status });
+  if (typeof db.queryPaged === 'function') {
+    const page = await db.queryPaged('orders', filters, { limit: safeLimit, offset: safeOffset, orderBy: 'created_at', direction: 'desc' });
+    return { items: page.items, total: page.total, limit: safeLimit, offset: safeOffset };
+  }
+  let rows = await db.query('orders', filters);
+  rows = rows.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+  return { items: rows.slice(safeOffset, safeOffset + safeLimit), total: rows.length, limit: safeLimit, offset: safeOffset };
+}
+
+async function getOrder(db, shopId, orderId) {
+  const order = await db.get('orders', orderId);
+  if (!order || order.shop_id !== shopId) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+  return order;
+}
+
 /** «تم الدفع»: يمد الاشتراك شهرًا من الأقصى بين الآن وتاريخ الانتهاء الحالي */
 async function markPaid(db, shopId, { months = 1, invoice } = {}) {
   const shop = await shops.byId(db, shopId);
@@ -244,4 +352,22 @@ async function updateSettings(db, patch = {}) {
   return out;
 }
 
-module.exports = { listShops, markPaid, setLocked, setPlan, setArchived, overview, resetOwnerPassword, getSettings, updateSettings };
+module.exports = {
+  listShops,
+  getShopDetails,
+  updateShopDetails,
+  listStaff,
+  addStaff,
+  setStaffPerms,
+  removeStaff,
+  listOrders,
+  getOrder,
+  markPaid,
+  setLocked,
+  setPlan,
+  setArchived,
+  overview,
+  resetOwnerPassword,
+  getSettings,
+  updateSettings,
+};

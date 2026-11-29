@@ -86,12 +86,12 @@ export default function DashLayout() {
   const navItems = rawNavItems.filter((n) => n.show);
 
   return (
-    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-dvh bg-[#f5f5f7]">
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="dashboard-shell min-h-dvh">
       {/* شريط علوي زجاجي */}
-      <header className="glass no-print sticky top-0 z-30">
-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2.5">
+      <header className="dashboard-header glass no-print sticky top-0 z-30">
+        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-teal-800 text-sm font-black text-white shadow-apple">
+            <div className="brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-teal-800 text-sm font-black text-white shadow-apple">
               {shop.name.trim().charAt(0)}
             </div>
             <div className="min-w-0">
@@ -113,9 +113,9 @@ export default function DashLayout() {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-5xl gap-4 p-4">
+      <div className="dashboard-frame mx-auto flex max-w-6xl gap-5 p-4 sm:p-6">
         {/* تنقل جانبي بأسلوب macOS */}
-        <nav className="no-print sticky top-20 hidden h-fit w-48 shrink-0 flex-col gap-1 rounded-3xl border border-black/[0.04] bg-white/80 p-2 shadow-apple backdrop-blur sm:flex">
+        <nav aria-label={lang === 'ar' ? 'تنقل لوحة التحكم' : 'Dashboard navigation'} className="dashboard-sidebar no-print sticky top-24 hidden h-fit w-52 shrink-0 flex-col gap-1 rounded-[26px] p-2 sm:flex">
           {navItems.map((n) => (
             <NavLink
               key={n.to}
@@ -135,19 +135,19 @@ export default function DashLayout() {
           ))}
         </nav>
 
-        <main ref={mainRef} className="min-w-0 flex-1">
+        <main ref={mainRef} className="dashboard-content min-w-0 flex-1">
           {/* تنقل سفلي (موبايل) */}
-          <nav className="no-print mb-3 flex gap-1.5 overflow-x-auto sm:hidden">
+          <nav aria-label={lang === 'ar' ? 'تنقل سريع' : 'Quick navigation'} className="dashboard-mobile-tabs glass-float no-print fixed inset-x-3 bottom-3 z-40 flex gap-1 overflow-x-auto rounded-[24px] p-1.5 shadow-apple sm:hidden safe-bottom">
             {navItems.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
                 end={n.to === '/dash'}
                 className={({ isActive }) =>
-                  `inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-extrabold transition ${
+                  `inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[18px] px-3.5 py-2 text-xs font-extrabold transition ${
                     isActive
-                      ? 'bg-teal-700 text-white shadow-apple'
-                      : 'border border-black/[0.05] bg-white/80 text-stone-600 backdrop-blur'
+                      ? 'bg-teal-700 text-white shadow-sm'
+                      : 'text-stone-600 hover:bg-black/5 dark:text-stone-300'
                   }`
                 }
               >

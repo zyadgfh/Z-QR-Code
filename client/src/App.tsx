@@ -19,6 +19,7 @@ import DashLogin from './pages/dash/DashLogin';
 import DashLayout from './pages/dash/DashLayout';
 import DashOrders from './pages/dash/DashOrders';
 import LegalPage from './pages/LegalPage';
+import { useAuth } from './stores/auth';
 
 export default function App() {
   // الدومين المخصص (MKT-02): الزبون يمسح QR على cafe.example.com فيصل للجذر —
@@ -31,6 +32,17 @@ export default function App() {
       })
       .catch(() => {});
   }, []);
+
+  // منع قائمة الزر الأيمن للموقع كله، مع استثناء مالك المنصة فقط.
+  // هذا إجراء واجهة وليس حدًا أمنيًا؛ المحتوى المحمي يظل معتمدًا على الخادم.
+  useEffect(() => {
+    const handleContextMenu = (event: MouseEvent) => {
+      if (useAuth.getState().me?.user.role !== 'platform_admin') event.preventDefault();
+    };
+    window.addEventListener('contextmenu', handleContextMenu);
+    return () => window.removeEventListener('contextmenu', handleContextMenu);
+  }, []);
+
   return (
     <Suspense
       fallback={

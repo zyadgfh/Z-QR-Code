@@ -290,8 +290,91 @@ html.dark {
 /* تقليل الحركة — احترام تفضيل المستخدم (HIG + gsap matchMedia) */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
-    animation-duration: 0.01ms !important;
+    animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ============================================================
+   QR Menu dashboard shell — grouped surfaces مستوحاة من Mizan
+   السطح الزجاجي هنا طبقة تنقل عائمة فقط؛ المحتوى نفسه يبقى واضحًا ومقروءًا.
+   ============================================================ */
+.dashboard-shell {
+  background:
+    radial-gradient(55rem 26rem at 100% -8%, rgba(45, 212, 191, 0.09), transparent 62%),
+    var(--bg);
+  color: var(--text);
+}
+
+.surface-card {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-apple);
+}
+
+.surface-card:focus-within {
+  border-color: var(--ring);
+}
+
+.dashboard-header {
+  border-bottom-color: var(--glass-border);
+  background: color-mix(in srgb, var(--glass-bg) 92%, transparent);
+}
+
+.dashboard-frame {
+  align-items: flex-start;
+}
+
+.dashboard-sidebar {
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  box-shadow: var(--shadow-apple);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+
+.dashboard-sidebar a {
+  min-height: 44px;
+}
+
+.dashboard-content {
+  min-height: calc(100dvh - 5rem);
+  padding-bottom: 1rem;
+}
+
+.dashboard-mobile-tabs {
+  scrollbar-width: none;
+  border: 1px solid var(--glass-border);
+  background: color-mix(in srgb, var(--glass-float-bg) 94%, transparent);
+}
+
+.dashboard-mobile-tabs::-webkit-scrollbar { display: none; }
+
+.dashboard-mobile-tabs a {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 639px) {
+  .dashboard-content {
+    padding-bottom: max(5.5rem, calc(4.75rem + env(safe-area-inset-bottom)));
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dashboard-header,
+  .dashboard-sidebar,
+  .dashboard-mobile-tabs {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .dashboard-sidebar,
+  .dashboard-mobile-tabs {
+    border: 1px solid CanvasText;
+    box-shadow: none;
   }
 }

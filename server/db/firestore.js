@@ -55,6 +55,15 @@ class FirestoreDB {
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
 
+  async queryPaged(c, filters = [], { limit = 50, offset = 0, orderBy, direction = 'desc' } = {}) {
+    let q = this.db.collection(c);
+    for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
+    const countSnap = await q.count().get();
+    if (orderBy) q = q.orderBy(orderBy, direction);
+    const snap = await q.offset(offset).limit(limit).get();
+    return { items: snap.docs.map((d) => ({ id: d.id, ...d.data() })), total: countSnap.data().count };
+  }
+
   async set(c, id, doc) {
     const full = { ...doc, id };
     await this.db.collection(c).doc(id).set(full);

@@ -35,9 +35,9 @@ function rawGet(base, path, token, etag) {
 
 function openStream(base, token) {
   return new Promise((resolve, reject) => {
-    const u = new URL(base + '/api/shop/orders/stream?t=' + encodeURIComponent(token));
+    const u = new URL(base + '/api/shop/orders/stream');
     const req = http.request(
-      { hostname: u.hostname, port: u.port, path: u.pathname + u.search, method: 'GET', headers: { accept: 'text/event-stream' } },
+      { hostname: u.hostname, port: u.port, path: u.pathname, method: 'GET', headers: { accept: 'text/event-stream', authorization: `Bearer ${token}` } },
       (res) => {
         let buf = '';
         res.on('data', (c) => (buf += c));
@@ -87,6 +87,25 @@ test('SSE: طلب عام جديد يبث «changed» للمشترك خلال ث�
 
   await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: ORDER_BODY });
   await waitFor(() => stream.buf().includes('data: changed'));
+  stream.req.destroy();
+});
+
+test('SSE: التوكن في Authorization فقط، وتمريره في query مرفوض', async () => {
+  const { base } = await startServer();
+  const token = await loginOwner(base);
+  const u = new URL(base + '/api/shop/orders/stream?t=' + encodeURIComponent(token));
+  const denied = await new Promise((resolve, reject) => {
+    const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method: 'GET' }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(denied, 401);
+
+  const stream = await openStream(base, token);
+  assert.equal(stream.status, 200);
   stream.req.destroy();
 });
 

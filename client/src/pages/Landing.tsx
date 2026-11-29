@@ -187,7 +187,7 @@ export default function Landing() {
           <div
             key={title}
             data-reveal
-            className="rounded-[24px] border border-black/[0.04] bg-white p-5 shadow-apple transition-transform duration-200 hover:-translate-y-0.5"
+            className="surface-card rounded-[24px] p-5 transition-transform duration-200 hover:-translate-y-0.5"
           >
             <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
               <AnimIcon name={icon} size={21} />
@@ -200,7 +200,7 @@ export default function Landing() {
 
       {/* التسعير الواضح */}
       <section data-reveal className="relative z-10 mx-auto mt-10 max-w-4xl px-5">
-        <div className="rounded-[28px] border border-black/[0.04] bg-white p-7 text-center shadow-apple">
+        <div className="surface-card rounded-[28px] p-7 text-center">
           <h2 className="text-2xl font-black tracking-tight">سعر واحد واضح</h2>
           <p className="mt-2 text-5xl font-black text-teal-700">
             <RollingNumber value={numericPrice} /> <span className="text-lg">ج.م / شهر</span>
@@ -218,7 +218,7 @@ export default function Landing() {
           {faqs.map(([q, a], idx) => {
             const isOpen = openFaq === idx;
             return (
-              <div key={q} className="overflow-hidden rounded-2xl border border-black/[0.04] bg-white shadow-apple">
+              <div key={q} className="surface-card overflow-hidden rounded-2xl">
                 <button
                   type="button"
                   aria-expanded={isOpen}
