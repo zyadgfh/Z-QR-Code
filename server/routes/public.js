@@ -10,7 +10,7 @@ const aiService = require('../services/ai');
 const domainsService = require('../services/domains');
 const adminService = require('../services/admin');
 const shopsService = require('../services/shops');
-const livekit = require('../lib/livekit');
+const chatService = require('../services/chat');
 
 module.exports = function publicRoutes(ctx) {
   const { db, env, notifier } = ctx;
@@ -81,43 +81,35 @@ module.exports = function publicRoutes(ctx) {
     })
   );
 
-  // ---------- نداء النادل الصوتي (LiveKit WebRTC) — للزبون ----------
-  // تكوين القناة: مُفعّلة فقط بتوفير مفاتيح LiveKit في البيئة
+  // ---------- محادثة الترابيزة (نداء النادل نصيًا) — للزبون ----------
+  // جلسة لكل ترابيزة تعيش الزيارة كاملة (طلبات متعددة) وتُحذف بعد المحاسبة من اللوحة.
   r.get(
-    '/voice/config',
+    '/shops/:slug/chat',
     h(async (req, res) => {
-      res.json({ enabled: livekit.livekitConfigured(env) });
-    })
-  );
-
-  // إنشاء نداء ترابيزة — محدود المعدل ضد الإزعاج، ويتطلب محلًا مفتوحًا
-  r.post(
-    '/shops/:slug/call',
-    rateLimit({ windowMs: 60000, max: 6, keyFn: (req) => 'call:' + (req.ip || 'x') }),
-    h(async (req, res) => {
-      if (!livekit.livekitConfigured(env)) throw new HttpError(409, 'VOICE_CALLS_DISABLED', 'النداء الصوتي غير مُعدّ في هذه المنصة');
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
       if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
-      const body = req.body || {};
-      const orderId = typeof body.order_id === 'string' && body.order_id.length >= 8 ? body.order_id : null;
-      if (orderId) {
-        const ord = await db.get('orders', orderId);
-        if (!ord || ord.shop_id !== shop.id) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
-      }
-      const tableNumber = body.table !== undefined && body.table !== null && body.table !== '' ? Math.floor(Number(body.table)) || null : null;
-      const out = await livekit.createCall(db, env, shop, { tableNumber, orderId });
-      res.status(201).json(out);
+      const table = Math.floor(Number(req.query.table)) || 0;
+      const session = await chatService.getOrCreateSession(db, shop, table);
+      const msgs = await chatService.messagesSince(db, session.id, req.query.since);
+      res.json({ session: chatService.viewSession(session), messages: msgs });
     })
   );
 
-  // إنهاء النداء من جهة الزبون — المعرف غير قابل للتخمين، بلا مصادقة
   r.post(
-    '/calls/:id/close',
-    rateLimit({ windowMs: 60000, max: 20, keyFn: (req) => 'callclose:' + (req.ip || 'x') }),
+    '/shops/:slug/chat/messages',
+    rateLimit({ windowMs: 60000, max: 20, keyFn: (req) => 'chat:' + (req.ip || 'x') }),
     h(async (req, res) => {
-      await livekit.closeCall(db, null, req.params.id);
-      res.json({ ok: true });
+      const shop = await shopsService.findBySlug(db, req.params.slug);
+      if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
+      const b = req.body || {};
+      const msg = await chatService.sendCustomerMessage(db, shop, {
+        tableNumber: Math.floor(Number(b.table)) || 0,
+        body: b.body,
+        orderId: typeof b.order_id === 'string' && b.order_id.length >= 8 ? b.order_id : null,
+      });
+      res.status(201).json(msg);
     })
   );
 

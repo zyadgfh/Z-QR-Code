@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { Room } from 'livekit-client';
 import { api } from '../../lib/api';
 import { custT, money, Lang } from '../../lib/i18n';
 import { Spinner } from '../../components/ui';
 import { popIn, haloPulse } from '../../lib/anim';
-import { connectVoice } from '../../lib/voice';
+import ChatWidget from '../../components/ChatWidget';
 
 type Status = {
   id: string;
@@ -44,12 +43,6 @@ export default function OrderStatus() {
   const [comment, setComment] = useState('');
   const [rateSent, setRateSent] = useState(false);
   const [rateErr, setRateErr] = useState<string | null>(null);
-  // نداء النادل الصوتي (LiveKit) — يتاح عندما تكون القناة مُعدّة على الخادم
-  const [voiceOn, setVoiceOn] = useState(false);
-  const [callState, setCallState] = useState<'idle' | 'connecting' | 'ringing' | 'live' | 'ended'>('idle');
-  const [callErr, setCallErr] = useState<string | null>(null);
-  const callRoomRef = useRef<Room | null>(null);
-  const callIdRef = useRef<string | null>(null);
 
   const checkRef = useRef<HTMLParagraphElement>(null);
   const busyRef = useRef<HTMLDivElement>(null);
@@ -73,56 +66,12 @@ export default function OrderStatus() {
     load();
     const poll = setInterval(load, 5000);
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    api<{ enabled: boolean }>('/api/public/voice/config')
-      .then((d) => alive && setVoiceOn(Boolean(d.enabled)))
-      .catch(() => {});
     return () => {
       alive = false;
       clearInterval(poll);
       clearInterval(tick);
     };
   }, [orderId]);
-
-  // إنهاء النداء — قطع الغرفة وإبلاغ الخادم
-  const endCall = async () => {
-    try {
-      await callRoomRef.current?.disconnect();
-    } catch { /* مقفول بالفعل */ }
-    callRoomRef.current = null;
-    if (callIdRef.current) api(`/api/public/calls/${callIdRef.current}/close`, { method: 'POST' }).catch(() => {});
-    setCallState((s) => (s === 'idle' ? 'idle' : 'ended'));
-  };
-  useEffect(() => () => {
-    // تنظيف عند مغادرة الصفحة — قطع الغرفة وإنهاء النداء
-    callRoomRef.current?.disconnect().catch(() => {});
-    if (callIdRef.current) api(`/api/public/calls/${callIdRef.current}/close`, { method: 'POST' }).catch(() => {});
-  }, []);
-
-  // بدء نداء النادل — إنشاء غرفة وربط الميكروفون وانتظار رد الكاشير
-  const startCall = async () => {
-    if (!st || callState === 'connecting' || callState === 'ringing' || callState === 'live') return;
-    setCallErr(null);
-    setCallState('connecting');
-    try {
-      const d = await api<{ id: string; room: string; token: string; ws_url: string }>(`/api/public/shops/${slug}/call`, {
-        method: 'POST',
-        body: { table: st.table_number || undefined, order_id: orderId },
-      });
-      callIdRef.current = d.id;
-      const room = await connectVoice(d.ws_url, d.token, {
-        onPeerJoined: () => setCallState('live'),
-        onDisconnected: () => {
-          callRoomRef.current = null;
-          setCallState((s) => (s === 'live' || s === 'ringing' || s === 'connecting' ? 'ended' : s));
-        },
-      });
-      callRoomRef.current = room;
-      setCallState('ringing');
-    } catch (e: any) {
-      setCallErr(e.message || t('callFail'));
-      setCallState('idle');
-    }
-  };
 
   const elapsedSec = Math.floor((now - (st?.created_at || now)) / 1000);
   const showBusy = st?.state === 'waiting' && elapsedSec >= 180;
@@ -267,52 +216,8 @@ export default function OrderStatus() {
           </p>
         )}
 
-        {/* نداء النادل الصوتي (LiveKit) — زر واحد ومكالمة حية مع الكاشير */}
-        {voiceOn && (
-          <div className="mt-4 rounded-[22px] border border-black/[0.04] bg-white p-4 shadow-apple">
-            {callState === 'idle' && (
-              <>
-                <button
-                  onClick={startCall}
-                  className="flex w-full items-center justify-center gap-2 rounded-[18px] bg-amber-500 px-4 py-3 text-sm font-black text-white shadow-apple transition active:scale-95"
-                >
-                  {t('callWaiter')}
-                </button>
-                {callErr && <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{callErr}</p>}
-                <p className="mt-1.5 text-[11px] font-bold text-stone-400">{t('callMicHint')}</p>
-              </>
-            )}
-            {(callState === 'connecting' || callState === 'ringing') && (
-              <div className="flex items-center justify-center gap-3 py-2">
-                <span className="inline-block h-8 w-8 animate-spin rounded-full border-[3px] border-stone-200 border-t-amber-500" />
-                <p className="text-sm font-extrabold text-stone-700">{callState === 'connecting' ? t('callConnecting') : t('callRinging')}</p>
-                <button onClick={endCall} className="rounded-2xl bg-stone-100 px-3 py-1.5 text-xs font-extrabold text-stone-600">
-                  {t('callEnd')}
-                </button>
-              </div>
-            )}
-            {callState === 'live' && (
-              <div className="flex items-center justify-center gap-3 py-2">
-                <span className="relative flex h-3 w-3">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-500 opacity-75" />
-                  <span className="relative inline-flex h-3 w-3 rounded-full bg-teal-600" />
-                </span>
-                <p className="text-sm font-extrabold text-teal-700">{t('callLive')}</p>
-                <button onClick={endCall} className="rounded-2xl bg-red-50 px-3 py-1.5 text-xs font-extrabold text-red-600">
-                  {t('callEnd')}
-                </button>
-              </div>
-            )}
-            {callState === 'ended' && (
-              <div className="flex items-center justify-center gap-3 py-2">
-                <p className="text-sm font-extrabold text-stone-500">{t('callEnded')}</p>
-                <button onClick={() => setCallState('idle')} className="rounded-2xl bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-700">
-                  {t('callWaiter')}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        {/* نداء النادل — محادثة نصية حية مع الكاشير (جلسة لكل ترابيزة، طلبات متعددة) */}
+        {st.table_number > 0 && <ChatWidget slug={slug} table={st.table_number} orderId={orderId} lang={lang} />}
 
         {/* إرسال الطلب على واتساب المحل — مجاني بدون عمولة */}
         {st.shop?.phone && (
