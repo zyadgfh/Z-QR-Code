@@ -29,6 +29,7 @@ class _ZQrCodeAppState extends State<ZQrCodeApp> {
   void initState() {
     super.initState();
     _api = widget._injectedApi ?? ZQrApiClient();
+    _api.initSavedEndpoint();
     _initVerifiedAppLinks();
   }
 

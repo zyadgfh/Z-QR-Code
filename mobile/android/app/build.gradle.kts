@@ -25,7 +25,7 @@ val hasReleaseSigning =
 val appLinksHost: String =
     (project.findProperty("applinksHost") as String?)
         ?: System.getenv("APPLINKS_HOST")
-        ?: "z-qr-code.vercel.app"
+        ?: "qr-menu-psi-two.vercel.app"
 
 android {
     namespace = "com.zqrmenu.app"
