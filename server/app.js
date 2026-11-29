@@ -14,7 +14,6 @@ const authRoutes = require('./routes/auth');
 const publicRoutes = require('./routes/public');
 const shopRoutes = require('./routes/shop');
 const adminRoutes = require('./routes/admin');
-const paymentRoutes = require('./routes/payments');
 
 function createApp(opts = {}) {
   const env = opts.env || process.env;
@@ -42,8 +41,8 @@ function createApp(opts = {}) {
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // خلف بروكسي Render/Vercel ليعمل req.ip
   app.set('qm_app_id', require('crypto').randomUUID()); // هوية النسخة لعزل عدّادات تحديد المعدل
-  // الجسم الخام محفوظ على الطلب — يلزم للتحقق من توقيع ويب هوك بوابات الدفع
-  app.use(express.json({ limit: '4mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
+  // الجسم الخام محفوظ على الطلب (كان للتحقق من توقيع بوابات الدفع — أُلغي بالتحويلات اليدوية)
+  app.use(express.json({ limit: '4mb' }));
 
   // ترويسات أمان أساسية على كل الردود
   app.use((req, res, next) => {
@@ -102,7 +101,6 @@ function createApp(opts = {}) {
   app.use('/api/public', publicRoutes(ctx));
   app.use('/api/shop', shopRoutes(ctx));
   app.use('/api/admin', adminRoutes(ctx));
-  app.use('/api/payments', paymentRoutes(ctx));
   app.use('/api', (req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'الصفحة غير موجودة' } });
   });

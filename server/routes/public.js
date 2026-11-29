@@ -9,8 +9,6 @@ const ordersService = require('../services/orders');
 const aiService = require('../services/ai');
 const domainsService = require('../services/domains');
 const adminService = require('../services/admin');
-const shopsService = require('../services/shops');
-const paymentsService = require('../services/payments');
 
 module.exports = function publicRoutes(ctx) {
   const { db, env, notifier } = ctx;
@@ -69,51 +67,6 @@ module.exports = function publicRoutes(ctx) {
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'ophone:' + (req.ip || 'x') }),
     h(async (req, res) => {
       res.json(await ordersService.setPhone(db, req.params.id, req.body?.phone));
-    })
-  );
-
-  // ---------- الدفع الأونلاين (توسعة FoodScan: الدفع من الترابيزة) ----------
-  // تكوين الدفع للواجهة: هل البوابة مُعدّة؟ — يُخفي زر الدفع عند غياب المفاتيح
-  r.get(
-    '/payments/config',
-    h(async (req, res) => {
-      res.json({ online: ctx.payments.online, provider: ctx.payments.online ? ctx.payments.provider : 'manual' });
-    })
-  );
-
-  // جلسة دفع لطلب موجود — المبلغ من قاعدة البيانات حصريًا، والتنفيذ من الويب هوك فقط
-  r.post(
-    '/orders/:id/pay',
-    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'pay:' + (req.ip || 'x') }),
-    h(async (req, res) => {
-      if (!ctx.payments.online) throw new HttpError(409, 'ONLINE_PAYMENTS_DISABLED', 'الدفع الأونلاين غير مُعدّ في هذه المنصة');
-      const id = String(req.params.id || '');
-      if (id.length < 8) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
-      const order = await db.get('orders', id);
-      if (!order) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
-      if (order.payment_status === 'paid') throw new HttpError(409, 'ALREADY_PAID', 'تم دفع هذا الطلب من قبل');
-      const shop = await db.get('shops', order.shop_id);
-      if (!shop || shop.archived === true || shopsService.statusOf(shop) === 'locked')
-        throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
-      const base = paymentsService.baseUrlOf(req, env);
-      const intent = await paymentsService.createIntent(db, {
-        kind: 'order',
-        shopId: order.shop_id,
-        orderId: order.id,
-        amount: order.total,
-        provider: ctx.payments.provider,
-      });
-      const checkout = await ctx.payments.createCheckout({
-        amount: order.total,
-        currency: 'EGP',
-        description: `طلب #${order.id.slice(-6)} — ${shop.name}`.slice(0, 100),
-        reference: intent.id,
-        successUrl: `${base}/${shop.slug}/o/${order.id}?payment=ok`,
-        cancelUrl: `${base}/${shop.slug}/o/${order.id}?payment=cancel`,
-        billing: { first_name: shop.name, phone: order.customer_phone || shop.phone },
-      });
-      await db.update('payment_intents', intent.id, { checkout_url: checkout.checkout_url, provider_ref: checkout.provider_ref || null });
-      res.json({ checkout_url: checkout.checkout_url, ref: intent.id, amount: order.total, provider: checkout.provider });
     })
   );
 
