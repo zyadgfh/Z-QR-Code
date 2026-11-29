@@ -63,7 +63,9 @@ export default function MfaGate({ variant = 'gate' }: { variant?: 'gate' | 'card
   }, []);
 
   useEffect(() => {
-    if (qr) popIn(qrRef.current);
+    if (!qr) return;
+    const mm = popIn(qrRef.current);
+    return () => mm?.revert();
   }, [qr]);
 
   const verify = async () => {

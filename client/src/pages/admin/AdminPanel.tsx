@@ -73,8 +73,12 @@ export default function AdminPanel() {
 
   // دخول متدرج للبطاقات وصفوف الجدول عند كل تحديث
   useEffect(() => {
-    if (tab === 'overview' && overview) staggerCards(cardsRef.current);
-    if (tab === 'shops' && shops) staggerCards(tableRef.current);
+    const mm1 = tab === 'overview' && overview ? staggerCards(cardsRef.current) : null;
+    const mm2 = tab === 'shops' && shops ? staggerCards(tableRef.current) : null;
+    return () => {
+      mm1?.revert();
+      mm2?.revert();
+    };
   }, [tab, shops, overview]);
 
   const isAdmin = me?.user.role === 'platform_admin';
@@ -137,7 +141,7 @@ export default function AdminPanel() {
   const act = async (fn: () => Promise<unknown>) => {
     setError(null);
     try {
-      await fn;
+      await fn();
       await load();
     } catch (e: any) {
       setError(e.message);

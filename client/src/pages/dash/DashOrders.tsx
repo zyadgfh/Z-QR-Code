@@ -50,6 +50,7 @@ export default function DashOrders() {
   useEffect(() => {
     if (orders && orders.length && orders.length !== lastCount.current) {
       lastCount.current = orders.length;
+      lastMM.current?.revert();
       lastMM.current = staggerCards(listRef.current);
     }
   }, [orders]);

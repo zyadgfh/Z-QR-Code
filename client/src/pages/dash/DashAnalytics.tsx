@@ -41,7 +41,11 @@ export default function DashAnalytics() {
     api<Analytics>(`/api/shop/analytics?days=${days}`)
       .then((d) => {
         setData(d);
-        animTimer.current = setTimeout(() => { lastMM.current = staggerCards(rootRef.current); }, 30);
+        if (animTimer.current) clearTimeout(animTimer.current);
+        animTimer.current = setTimeout(() => {
+          lastMM.current?.revert();
+          lastMM.current = staggerCards(rootRef.current);
+        }, 30);
       })
       .catch((e) => setError(e.message));
   }, [days]);

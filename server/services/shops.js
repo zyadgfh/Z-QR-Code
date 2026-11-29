@@ -1,5 +1,7 @@
 'use strict';
 
+const crypto = require('crypto');
+
 const { HttpError } = require('../lib/errors');
 const { hashPassword } = require('../lib/auth');
 const { asStr, asInt, asMoney, isEmail, isSlug } = require('../lib/validate');
@@ -255,8 +257,8 @@ function isOpenNow(shop, now = Date.now()) {
     const openM = toMin(e.open);
     const closeM = toMin(e.close);
     if (openM === null || closeM === null) return true; // قيمة تالفة → فتح بأمان
-    if (openM === closeM) return true; // 24 ساعة
-    if (openM < closeM) return cur >= openM && cur < closeM;
+    if (openM === closeM) return part === 'start'; // 24 ساعة تخص اليوم نفسه فقط
+    if (openM < closeM) return part === 'start' && cur >= openM && cur < closeM;
     return part === 'start' ? cur >= openM : cur < closeM;
   };
   const cur = d.getHours() * 60 + d.getMinutes();
