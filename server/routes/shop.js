@@ -176,6 +176,9 @@ module.exports = function shopRoutes(ctx) {
     '/orders/:id/accept',
     h(async (req, res) => {
       const updated = await ordersService.accept(db, req.member.shop_id, req.params.id, req.body && req.body.eta_minutes);
+      // إشعار الزبون «تم قبول طلبك بالوقت المتوقع» (SMS/واتساب على رقمه إن سجّله) — fire and forget
+      const shopDoc = await db.get('shops', req.member.shop_id);
+      if (shopDoc) ctx.notifier.orderAccepted(shopDoc, updated).catch(() => {});
       res.json(updated);
     })
   );
@@ -184,6 +187,11 @@ module.exports = function shopRoutes(ctx) {
     '/orders/:id/stage',
     h(async (req, res) => {
       const updated = await ordersService.setStage(db, req.member.shop_id, req.params.id, req.body && req.body.stage);
+      // إشعار الزبون «طلبك جاهز» عند وصول المرحلة للجاهز — fire and forget
+      if (updated.status === 'ready') {
+        const shopDoc = await db.get('shops', req.member.shop_id);
+        if (shopDoc) ctx.notifier.orderReady(shopDoc, updated).catch(() => {});
+      }
       res.json(updated);
     })
   );

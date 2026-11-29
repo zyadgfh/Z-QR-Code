@@ -200,6 +200,14 @@ export default function OrderStatus() {
           )}
         </div>
 
+        {/* إيصال الزبون — طباعة أو حفظ PDF من المتصفح */}
+        <button
+          onClick={() => printCustomerReceipt(st, lang)}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-[18px] bg-white px-4 py-3 text-sm font-black text-stone-700 shadow-apple transition active:scale-95"
+        >
+          {t('printReceipt')}
+        </button>
+
         {/* حالة الدفع — للطلبات المسجلة مدفوعة من شاشة POS (كاش/بطاقة) */}
         {st.payment_status === 'paid' && (
           <p className="mt-4 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800">
@@ -321,6 +329,58 @@ export function waNumber(raw: string): string {
   if (d.startsWith('0')) return '20' + d.slice(1);
   return d;
 }
+
+/** إيصال الزبون — نافذة طباعة نظيفة (تصلح للحفظ PDF) بنفس نمط إيصال الكاشير */
+export function printCustomerReceipt(st: Status, lang: Lang) {
+  const ar = lang === 'ar';
+  const esc = (v: unknown) =>
+    String(v ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c] as string));
+  const m = (n: number) => (ar ? `${n} ج.م` : `EGP ${n}`);
+  const items = st.items
+    .map(
+      (i) => `<tr>
+        <td>${esc(i.qty)} × ${esc(ar ? i.name : i.name_en || i.name)}</td>
+        <td style="text-align:left;white-space:nowrap">${m(i.line_total)}</td>
+      </tr>${i.options.length ? `<tr><td colspan="2" style="font-size:10px;color:#555">+ ${i.options.map((x) => esc(x.option_name)).join(' · ')}</td></tr>` : ''}`
+    )
+    .join('');
+  const rows = [
+    st.loyalty_discount ? `<tr><td>${ar ? 'خصم النقاط' : 'Points discount'}</td><td style="text-align:left">− ${m(st.loyalty_discount)}</td></tr>` : '',
+    st.tax_total ? `<tr><td>${ar ? 'الضريبة' : 'Tax'} (${st.tax_percent}%)</td><td style="text-align:left">${m(st.tax_total)}</td></tr>` : '',
+    st.tip ? `<tr><td>${ar ? 'إكرامية' : 'Tip'}</td><td style="text-align:left">${m(st.tip)}</td></tr>` : '',
+  ].join('');
+  const where = st.table_number
+    ? `${ar ? 'ترابيزة' : 'Table'} ${st.table_number}`
+    : st.service === 'delivery'
+      ? ar ? 'دليفري' : 'Delivery'
+      : st.service === 'takeaway'
+        ? ar ? 'تيك أواي' : 'Takeaway'
+        : ar ? 'جلوس' : 'Dine-in';
+  const w = window.open('', '_blank', 'width=380,height=560');
+  if (!w) return;
+  w.document.write(`<!doctype html><html dir="${ar ? 'rtl' : 'ltr'}" lang="${lang}"><head><meta charset="utf-8"><title>${esc(st.shop?.name || '')} — ${ar ? 'إيصال' : 'Receipt'}</title>
+  <style>
+    body{font-family:system-ui,'Cairo',sans-serif;max-width:320px;margin:16px auto;color:#111}
+    h2{margin:0 0 2px;text-align:center} .sub{text-align:center;color:#555;font-size:12px;margin-bottom:10px}
+    table{width:100%;border-collapse:collapse;font-size:13px} td{padding:3px 0}
+    .total td{font-weight:900;border-top:1px dashed #999;padding-top:6px;font-size:15px}
+    .row{display:flex;justify-content:space-between;font-size:12px;margin-top:8px;color:#333}
+    .thanks{margin-top:12px;text-align:center;font-size:13px;font-weight:700}
+  </style></head><body>
+  <h2>${esc(st.shop?.name || '')}</h2>
+  <div class="sub">#${esc(st.id.slice(0, 8))} · ${new Date(st.created_at).toLocaleString(ar ? 'ar-EG' : 'en-GB')} · ${esc(where)}${st.branch_name ? ` · ${esc(st.branch_name)}` : ''}</div>
+  <table>${items}</table><br/>
+  <table>${rows}<tr class="total"><td>${ar ? 'الإجمالي' : 'Total'}</td><td style="text-align:left;white-space:nowrap">${m(st.total)}</td></tr></table>
+  <div class="row"><span>${ar ? 'الدفع' : 'Payment'}</span><span>${st.payment_status === 'paid' ? (ar ? 'مدفوع ✓' : 'Paid ✓') : (ar ? 'غير مدفوع — يُدفع في المحل' : 'Unpaid — pay at the shop')}</span></div>
+  ${(st.points_earned || 0) > 0 ? `<div class="row"><span>${ar ? 'نقاط مكتسبة' : 'Points earned'}</span><span>⭐ +${st.points_earned}</span></div>` : ''}
+  ${st.shop?.phone ? `<div class="row"><span>${ar ? 'للتواصل' : 'Contact'}</span><span dir="ltr">${esc(st.shop.phone)}</span></div>` : ''}
+  <div class="thanks">${ar ? 'شكرًا لزيارتكم — بالهنا والشفا 🎉' : 'Thanks for your visit — enjoy! 🎉'}</div>
+  </body></html>`);
+  w.document.close();
+  w.focus();
+  w.print();
+}
+
 
 function waLink(st: Status, lang: Lang): string {
   const ar = lang === 'ar';

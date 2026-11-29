@@ -10,8 +10,23 @@
  * (+20…) لضمان القبول عند المزوّدين.
  */
 
+/** تنظيف الفواصل فقط — يبقى الشكل كما أُدخل */
 function normalizePhone(raw) {
   return String(raw || '').replace(/[\s\-()]/g, '');
+}
+
+/**
+ * تحويل الرقم لصيغة دولية E.164 يفهمها كل المزوّدين:
+ * +20… تبقى كما هي · 00… تُستبدل بـ + · أرقام محلية تبدأ بـ 0 تُسبق برمز
+ * الدولة الافتراضي (DEFAULT_COUNTRY_CODE — مصر 20 غيابًا).
+ */
+function toE164(raw, fallbackCountry = '20') {
+  let d = normalizePhone(raw);
+  if (!d) return '';
+  if (d.startsWith('+')) return d;
+  if (d.startsWith('00')) return '+' + d.slice(2);
+  if (d.startsWith('0')) return '+' + String(fallbackCountry || '20').replace(/^\+/, '') + d.slice(1);
+  return '+' + d;
 }
 
 function createSms(env = {}) {
@@ -29,11 +44,13 @@ function createSms(env = {}) {
   async function send(to, text) {
     if (!configured) return { sent: false, provider: null, reason: 'NOT_CONFIGURED' };
     if (!to || !text) return { sent: false, provider, reason: 'NO_RECIPIENT' };
+    const dest = toE164(to, env.DEFAULT_COUNTRY_CODE || '20');
+    if (!dest) return { sent: false, provider, reason: 'NO_RECIPIENT' };
     try {
-      if (provider === 'twilio') return await sendTwilio(to, text);
-      if (provider === 'vonage') return await sendVonage(to, text);
-      if (provider === 'msg91') return await sendMsg91(to, text);
-      if (provider === 'generic') return await sendGeneric(to, text);
+      if (provider === 'twilio') return await sendTwilio(dest, text);
+      if (provider === 'vonage') return await sendVonage(dest, text);
+      if (provider === 'msg91') return await sendMsg91(dest, text);
+      if (provider === 'generic') return await sendGeneric(dest, text);
       return { sent: false, provider: null, reason: 'UNKNOWN_PROVIDER' };
     } catch (e) {
       console.error('[sms]', e.message);
@@ -102,4 +119,4 @@ function createSms(env = {}) {
   return { provider: configured ? provider : null, send };
 }
 
-module.exports = { createSms, normalizePhone };
+module.exports = { createSms, normalizePhone, toE164 };
