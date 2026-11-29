@@ -157,7 +157,7 @@ export default function CustomerMenu() {
       <header className="glass sticky top-0 z-30">
         <div className="flex items-center gap-3 px-4 py-3">
           {data.shop?.logo_url ? (
-            <img src={data.shop.logo_url} alt="" className="h-11 w-11 rounded-full object-cover ring-1 ring-black/10" />
+            <img src={data.shop.logo_url} alt={data.shop?.name ? `${data.shop.name} logo` : 'Shop logo'} className="h-11 w-11 rounded-full object-cover ring-1 ring-black/10" />
           ) : (
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-teal-600 to-teal-800 text-lg font-black text-white shadow-apple">
               {(data.shop?.name || 'M').trim().charAt(0)}
@@ -380,7 +380,7 @@ export function Unavailable({ lang, name, logo, reason }: { lang: Lang; name: st
   return (
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#f5f5f7] p-6 text-center">
       {logo ? (
-        <img src={logo} alt="" className="h-20 w-20 rounded-full object-cover opacity-60" />
+        <img src={logo} alt={name ? `${name} logo` : 'Shop logo'} className="h-20 w-20 rounded-full object-cover opacity-60" />
       ) : (
         <div className="flex h-20 w-20 items-center justify-center rounded-full bg-stone-300 text-3xl">🍽️</div>
       )}

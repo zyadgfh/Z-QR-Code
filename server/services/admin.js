@@ -34,6 +34,7 @@ async function listShops(db, { q, archived } = {}) {
       slug: s.slug,
       name: s.name,
       phone: s.phone,
+      logo_url: s.logo_url || null,
       menu_language: s.menu_language,
       table_count: s.table_count,
       currency: s.currency || 'EGP',
@@ -171,6 +172,7 @@ const DEFAULT_SETTINGS = {
   platform_description: 'منصة قوائم المطاعم برمز QR — منيو وطلبات وفروع وولاء للمحلات',
   support_email: '',
   default_language: 'ar',
+  shop_creation_enabled: true,
 };
 
 async function getSettings(db) {
@@ -189,6 +191,7 @@ async function getSettings(db) {
     platform_description: s.platform_description ?? DEFAULT_SETTINGS.platform_description,
     support_email: s.support_email ?? '',
     default_language: s.default_language ?? DEFAULT_SETTINGS.default_language,
+    shop_creation_enabled: s.shop_creation_enabled !== false,
   };
 }
 
@@ -229,6 +232,9 @@ async function updateSettings(db, patch = {}) {
     const v = typeof patch.support_email === 'string' ? patch.support_email.trim().slice(0, 120) : '';
     if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new HttpError(400, 'INVALID_EMAIL', 'بريد الدعم غير صحيح');
     out.support_email = v;
+  }
+  if (patch.shop_creation_enabled !== undefined) {
+    out.shop_creation_enabled = patch.shop_creation_enabled === true;
   }
   if (patch.default_language !== undefined) {
     if (!['ar', 'en'].includes(patch.default_language)) throw new HttpError(400, 'INVALID_LANGUAGE', 'اللغة الافتراضية يجب أن تكون ar أو en');

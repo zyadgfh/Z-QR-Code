@@ -132,6 +132,11 @@ async function updateSettings(db, shopId, patch) {
   if (patch.logo_url !== undefined) {
     out.logo_url = patch.logo_url === null ? null : asStr(patch.logo_url, { max: 500 });
   }
+  if (patch.default_eta_minutes !== undefined) {
+    const v = asInt(patch.default_eta_minutes, { min: 1, max: 300 });
+    if (!v) throw new HttpError(400, 'INVALID_ETA', 'الوقت الافتراضي بين 1 و300 دقيقة');
+    out.default_eta_minutes = v;
+  }
   // رسوم التوصيل (F-11): اختيارية ≥0 — تُطبق على طلبات التوصيل فقط
   if (patch.delivery_fee !== undefined) {
     if (patch.delivery_fee === null || patch.delivery_fee === '') out.delivery_fee = 0;

@@ -41,6 +41,8 @@ module.exports = function adminRoutes(ctx) {
     '/shops',
     h(async (req, res) => {
       const b = req.body || {};
+      const settings = await adminService.getSettings(db);
+      if (settings.shop_creation_enabled === false) throw new HttpError(423, 'SHOP_CREATION_DISABLED', 'إنشاء المتاجر معطل مؤقتًا من إعدادات المنصة');
       const shop = await shopsService.createShop(db, {
         name: b.name,
         slug: b.slug,
