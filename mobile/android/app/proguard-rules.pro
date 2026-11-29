@@ -9,10 +9,15 @@
 # تشفير الجلسات الآمن (Google Tink / Android Keystore في flutter_secure_storage)
 -keep class com.google.crypto.tink.** { *; }
 -dontwarn com.google.crypto.tink.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**
 
 # ماسح الكاميرا لرموز QR فقط (MLKit Barcode Scanning)
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.internal.mlkit_vision_barcode.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.odml.**
 
 # إزالة سجلات التصحيح الحساسة في نسخة الإنتاج
 -assumenosideeffects class android.util.Log {
