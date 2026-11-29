@@ -6,8 +6,10 @@ import '../../core/motion/gsap_timeline.dart';
 import '../../core/theme/apple_tokens.dart';
 import '../../core/theme/liquid_glass.dart';
 import '../../widgets/ui_moments/ui_moments_widgets.dart';
+import '../admin/platform_admin_shell_screen.dart';
 import '../customer/customer_menu_screen.dart';
 import '../merchant/merchant_login_screen.dart';
+import '../merchant/merchant_shell_screen.dart';
 import 'qr_scanner_sheet.dart';
 
 class HomeHubScreen extends StatefulWidget {
@@ -78,13 +80,35 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
     }
   }
 
-  void _openMerchant() {
-    Navigator.of(context).push(
-      PageRouteBuilder<void>(
-        pageBuilder: (_, __, ___) => MerchantLoginScreen(
+  Future<void> _openPortal(String targetRole) async {
+    final existingToken = await widget.api.readToken();
+    final existingRole = await widget.api.readRole();
+    if (!mounted) return;
+
+    Widget page;
+    if (existingToken != null && existingToken.isNotEmpty) {
+      if (targetRole == 'platform_admin' && existingRole == 'platform_admin') {
+        page = PlatformAdminShellScreen(api: widget.api, strings: widget.strings);
+      } else if (targetRole != 'platform_admin' && existingRole != 'platform_admin') {
+        page = MerchantShellScreen(api: widget.api, strings: widget.strings);
+      } else {
+        page = MerchantLoginScreen(
           api: widget.api,
           strings: widget.strings,
-        ),
+          initialRole: targetRole,
+        );
+      }
+    } else {
+      page = MerchantLoginScreen(
+        api: widget.api,
+        strings: widget.strings,
+        initialRole: targetRole,
+      );
+    }
+
+    Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        pageBuilder: (_, __, ___) => page,
         transitionsBuilder: (_, anim, secAnim, child) => SharedAxisTransition(
           animation: anim,
           secondaryAnimation: secAnim,
@@ -366,7 +390,37 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
                     style: const TextStyle(fontSize: 12),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: _openMerchant,
+                  onTap: () => _openPortal('merchant'),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // بوابة مالك المنصة (Super Admin / platform_admin)
+              Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                  leading: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0EA5E9).withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.admin_panel_settings_rounded,
+                      color: Color(0xFF0EA5E9),
+                    ),
+                  ),
+                  title: Text(
+                    s.platformOwnerPortal,
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  subtitle: Text(
+                    s.platformOwnerSubtitle,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _openPortal('platform_admin'),
                 ),
               ),
             ],

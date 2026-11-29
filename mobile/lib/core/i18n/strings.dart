@@ -13,6 +13,11 @@ class AppStrings {
   String get scanQr => isAr ? 'امسح رمز QR الطاولة' : 'Scan Table QR Code';
   String get openDemoMenu => isAr ? 'جرّب منيو كافيه النيل' : 'Try Nile Cafe Demo';
   String get merchantPortal => isAr ? 'لوحة التاجر والمطبخ' : 'Merchant & Kitchen Portal';
+  String get platformOwnerPortal =>
+      isAr ? 'لوحة مالك المنصة (Super Admin)' : 'Platform Owner Portal (Super Admin)';
+  String get platformOwnerSubtitle => isAr
+      ? 'إدارة المتاجر · تفعيل الاشتراكات · الخطط · إعدادات المنصة'
+      : 'Manage Shops · Subscriptions · Plans · Platform Settings';
   String get enterSlugHint => isAr ? 'معرّف المحل (مثال: nile-cafe)' : 'Shop slug (e.g. nile-cafe)';
   String get tableNumberHint => isAr ? 'رقم الطاولة' : 'Table #';
   String get openMenu => isAr ? 'فتح المنيو' : 'Open Menu';
@@ -44,23 +49,31 @@ class AppStrings {
       isAr ? 'تم إشعار النادل — قادم إليك' : 'Waiter notified — on the way';
   String get askMenuAi => isAr ? 'اسأل المنيو بالذكاء الاصطناعي' : 'Ask Menu AI';
 
-  // التاجر وشاشة المطبخ ونقطة البيع
+  // التاجر ومالك المنصة والدخول الموحّد
   String get loginTitle => isAr ? 'دخول لوحة المحل' : 'Merchant Sign In';
+  String get platformLoginTitle => isAr ? 'دخول مالك المنصة' : 'Platform Owner Sign In';
   String get loginSubtitle =>
       isAr ? 'قوائم QR وطلبات لحظية لمحلك بواجهة Liquid Glass' : 'Live QR menus & instant orders with Liquid Glass';
+  String get roleMerchantTab => isAr ? 'تاجر / كاشير' : 'Merchant / Staff';
+  String get rolePlatformTab => isAr ? 'مالك المنصة' : 'Platform Owner';
   String get email => isAr ? 'البريد الإلكتروني' : 'Email';
   String get password => isAr ? 'كلمة المرور' : 'Password';
   String get signIn => isAr ? 'تسجيل الدخول' : 'Sign In';
-  String get mfaCode => isAr ? 'رمز التحقق بخطوتين (6 أرقام)' : '2FA Verification Code (6 digits)';
+  String get mfaCode =>
+      isAr ? 'رمز التحقق بخطوتين (6 أرقام أو كود استرداد)' : '2FA Code (6 digits or recovery code)';
   String get twoFactorCode => mfaCode;
   String get verify => isAr ? 'تحقق ومتابعة' : 'Verify & Continue';
-  String get demoOwnerFill => isAr ? 'تعبئة حساب تجريبي سريع' : 'Fill Demo Owner Account';
+  String get demoOwnerFill => isAr ? 'دخول تجريبي سريع كصاحب محل' : 'Quick Demo Merchant Login';
   String get demoFillOwner => demoOwnerFill;
+  String get demoPlatformFill =>
+      isAr ? 'دخول تجريبي سريع كمالك المنصة' : 'Quick Demo Platform Owner Login';
   String get ordersTab => isAr ? 'الطلبات' : 'Orders';
   String get kdsTab => isAr ? 'المطبخ' : 'Kitchen';
   String get posTab => isAr ? 'نقطة البيع' : 'POS';
   String get analyticsTab => isAr ? 'التحليلات' : 'Analytics';
   String get settingsTab => isAr ? 'الإعدادات' : 'Settings';
+  String get overviewTab => isAr ? 'نظرة عامة' : 'Overview';
+  String get shopsTab => isAr ? 'المتاجر' : 'Shops';
   String get liveOrders => ordersTab;
   String get kitchenKds => kdsTab;
   String get posCounter => posTab;
