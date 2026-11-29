@@ -3,7 +3,8 @@ import { api } from '../../lib/api';
 import { dashT, fmtDate } from '../../lib/i18n';
 import { useAuth, Me } from '../../stores/auth';
 import { useDashLang, useDocDir } from '../../stores/dashlang';
-import { Btn, Card, CardHead, DataTable, type Col, Err, Field, Input, Modal, Ok, Select, Spinner, StatusChip, Textarea } from '../../components/ui';
+import { Btn, Card, CardHead, DataTable, type Col, Err, Field, Input, LiquidSegmented, Modal, Ok, Select, Spinner, StatusChip, Textarea } from '../../components/ui';
+import { useTheme, type Theme } from '../../lib/theme';
 import ChangePasswordCard from '../../components/ChangePassword';
 import SecurityCard from '../../components/SecurityCard';
 import MfaGate from '../../components/MfaGate';
@@ -53,6 +54,7 @@ const fmtEGP = (n: number) => `${n.toLocaleString('en-US')} EGP`;
 export default function AdminPanel() {
   const { token, me, loadMe } = useAuth();
   const { lang, set: setLang } = useDashLang();
+  const { theme, setTheme } = useTheme();
   const t = dashT(lang);
   useDocDir(lang);
 
@@ -253,27 +255,37 @@ export default function AdminPanel() {
   ];
 
   return (
-    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-dvh bg-stone-100 p-4">
-      <div className="mx-auto max-w-6xl space-y-4">
-        <header className="flex items-center gap-3">
-          <h1 className="text-xl font-extrabold text-stone-800">🛡 {t('adminTitle')}</h1>
-          <span className="text-xs text-stone-400" dir="ltr">{me?.user.email}</span>
-          <button onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} className="ms-auto rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-stone-600 shadow-sm">
-            {lang === 'ar' ? 'EN' : 'ع'}
-          </button>
-        </header>
-
-        {/* التبويبات */}
-        <div className="flex gap-2 rounded-2xl bg-white p-1.5 shadow-sm">
-          {tabs.map((x) => (
-            <button
-              key={x.id}
-              onClick={() => setTab(x.id)}
-              className={`flex-1 rounded-xl px-3 py-2 text-sm font-extrabold transition ${tab === x.id ? 'bg-teal-700 text-white shadow-sm' : 'text-stone-500 hover:bg-stone-100'}`}
-            >
-              {x.icon} {x.label}
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-dvh bg-[#f5f5f7]">
+      <header className="glass sticky top-0 z-30">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+          <h1 className="text-lg font-extrabold text-stone-800 sm:text-xl">🛡 {t('adminTitle')}</h1>
+          <span className="hidden text-xs text-stone-400 sm:inline" dir="ltr">{me?.user.email}</span>
+          <div className="ms-auto flex items-center gap-2">
+            <LiquidSegmented<Theme>
+              value={theme}
+              onChange={setTheme}
+              options={[
+                { value: 'light', label: '☀️', title: lang === 'ar' ? 'فاتح' : 'Light' },
+                { value: 'dark', label: '🌙', title: lang === 'ar' ? 'داكن' : 'Dark' },
+                { value: 'system', label: '💻', title: lang === 'ar' ? 'النظام' : 'System' },
+              ]}
+            />
+            <button onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} className="rounded-full bg-white/80 px-3 py-1.5 text-xs font-extrabold text-stone-600 shadow-sm backdrop-blur transition active:scale-95">
+              {lang === 'ar' ? 'EN' : 'ع'}
             </button>
-          ))}
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-6xl space-y-4 p-4">
+        {/* التبويبات بمؤشر كبسولة زجاجية منزلقة */}
+        <div className="flex justify-center sm:justify-start">
+          <LiquidSegmented<typeof tab>
+            value={tab}
+            onChange={setTab}
+            size="md"
+            options={tabs.map((x) => ({ value: x.id, label: `${x.icon} ${x.label}` }))}
+          />
         </div>
 
         {error && <Err error={error} />}

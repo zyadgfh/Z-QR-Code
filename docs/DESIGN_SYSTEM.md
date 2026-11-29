@@ -25,11 +25,19 @@
 - النظام القائم `lib/anim.ts`: revealSections/staggerCards/sheetIn/popIn/haloPulse/fadeInUp/shake — قواعد gsap-skills مطبقة: أهداف عبر عناصر/نطاق، حركات من-إلى قصيرة (0.5s±)، eases built-in، بلا مستمعات عائمة، وتوقف كامل تحت reduced-motion.
 - مقترح الترقية: `gsap.matchMedia()` بدل الفحص اليدوي (gsap-core).
 
-## المكوّنات المعيارية (ui.tsx)
-Btn · Input · Select · Textarea · Field/Label · Card/CardHead · Modal (sheetIn) · Chip · StatusChip · Spinner · **+D7**: Switch (iOS-style, aria switch) · Segmented · EmptyState · Skeleton · Toaster (toast store — ردود عالمية فوق الطبقات).
+## المكوّنات المعيارية (ui.tsx + ui-moments.tsx)
+Btn · Input · Select · Textarea · Field/Label · Card/CardHead · Modal (sheetIn) · Chip · StatusChip · Spinner · Switch (iOS-style, aria switch) · Segmented · EmptyState · Skeleton · Toaster (toast store — ردود عالمية فوق الطبقات).
+**+ مكونات UI Moments الفيزيائية (`client/src/components/ui-moments.tsx` & `mobile/lib/widgets/ui_moments/ui_moments_widgets.dart`)**:
+- محرك الفيزياء التحليلي المغلق `MomentSpring(omega, zeta)` (دون انحراف عددي وبسكون `0fps` عند الاستقرار) عبر 5 مواد حركية: `mechanical`, `rubber`, `taut`, `viscous`, `fluid`، مع دالة حفظ الحجم `squash(s) = [exp(s), exp(-s)]` ومقاومة السحب `rubberBand`.
+- المكونات المطبّقة عبر الويب والجوال: `OdometerStepper` · `StretchSwitch` · `SwipeConfirm` (`SwipeConfirmTrack`) · `MorphActionBtn` (`MorphActionPill`) · `LiquidSegmented` · `RollingNumber` (`RollingNumberText`) · `PebbleRating` · `FluidSheet` · `StepTrack`.
+
+## التوحيد الكامل بين الويب (`client/`) وتطبيق الجوال (`mobile/`)
+- تطابق كامل للتوكنات اللونية والزجاجية (`AppleTokens` + `LiquidGlassSurface`) مع إصلاح التباين الزجاجي للوضع الداكن (`.glass-bar`، أشرطة الجوال السفلية، الفلاتر، وودجت المساعد الذكي).
+- حركات GSAP (`gsap.matchMedia()` + `ScrollTrigger` + `Flip` + `animateMeterBars` + `capStagger` بسقف إجمالي `<= 350ms`) على الويب وما يقابلها على Flutter عبر `gsap_timeline.dart` بمعدل 120Hz (Impeller).
+- توثيق وأمان كامل لتطبيق الجوال (راجع `docs/MOBILE_TRUST_AND_SIGNING.md`): نقاط `/.well-known/assetlinks.json` و`/.well-known/apple-app-site-association` وتوقيع إصدار أندرويد v2/v3/v4 وحماية Play Protect وPrivacyInfo لآبل.
 
 ## الحالات الموحدة
 default/hover/active/focus-visible(حلقة `--ring`)/disabled/loading(Spinner/Skeleton)/success(Ok/toast)/error(Err هزة).
 
-## ما هو نافذ لاحقًا (مقترح، غير منفذ)
-Lazy-loading اللوحات · ترحيل تدريجي لأصناف token صريحة · الرسوم البيانية بمكتبة خفيفة بثيمين.
+## ما تم إنجازه من المقترحات السابقة
+تم تفعيل تقسيم الحزم (`manualChunks`: `vendor-gsap`, `vendor-motion`, `vendor-react`) وتطبيق `gsap.matchMedia()` وتعميم توكنات الوضع الداكن عبر كل الشاشات.

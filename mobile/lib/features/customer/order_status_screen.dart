@@ -1,0 +1,198 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../../core/api/api_client.dart';
+import '../../core/i18n/strings.dart';
+import '../../core/models/models.dart';
+import '../../core/theme/apple_tokens.dart';
+import '../../widgets/ui_moments/ui_moments_widgets.dart';
+
+class OrderStatusScreen extends StatefulWidget {
+  const OrderStatusScreen({
+    super.key,
+    required this.api,
+    required this.strings,
+    required this.currency,
+    required this.initialTicket,
+  });
+
+  final ZQrApiClient api;
+  final AppStrings strings;
+  final String currency;
+  final OrderTicket initialTicket;
+
+  @override
+  State<OrderStatusScreen> createState() => _OrderStatusScreenState();
+}
+
+class _OrderStatusScreenState extends State<OrderStatusScreen> {
+  late OrderTicket _ticket;
+  Timer? _pollTimer;
+  int _stars = 0;
+  bool _ratingSent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticket = widget.initialTicket;
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+  }
+
+  Future<void> _refresh() async {
+    final next = await widget.api.fetchOrderStatus(_ticket.id, _ticket);
+    if (mounted) setState(() => _ticket = next);
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  bool get _isAccepted => _ticket.status != 'pending' && _ticket.status != 'waiting';
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.strings;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('#${_ticket.id}', style: const TextStyle(fontWeight: FontWeight.w900)),
+        backgroundColor: Colors.transparent,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              gradient: _isAccepted
+                  ? const LinearGradient(colors: [Color(0xFF0D9488), Color(0xFF115E59)])
+                  : null,
+              color: _isAccepted ? null : Theme.of(context).cardTheme.color,
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: AppleTokens.shadowApple(Theme.of(context).brightness == Brightness.dark),
+            ),
+            child: Column(
+              children: [
+                if (!_isAccepted)
+                  const SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: CircularProgressIndicator(strokeWidth: 3),
+                  )
+                else
+                  const Icon(Icons.check_circle_rounded, color: Colors.white, size: 46),
+                const SizedBox(height: 12),
+                Text(
+                  _isAccepted
+                      ? s.acceptedEta(_ticket.etaMinutes ?? 15)
+                      : s.waitingApproval,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 17,
+                    color: _isAccepted ? Colors.white : null,
+                  ),
+                ),
+                if (!_isAccepted) ...[
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _ticket.status = 'accepted';
+                        _ticket.etaMinutes = 12;
+                      });
+                    },
+                    child: Text(
+                      s.isAr ? 'محاكاة قبول الكاشير فورًا (معاينة)' : 'Simulate instant cashier accept',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: StepTrackWidget(
+                activeStep: _isAccepted ? 1 : 0,
+                labels: s.isAr
+                    ? const ['تم الإرسال', 'مقبول ويُحضّر', 'التقديم']
+                    : const ['Sent', 'Preparing', 'Serving'],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ..._ticket.linesSummary.map(
+                    (line) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(line, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                  const Divider(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(s.total, style: const TextStyle(fontWeight: FontWeight.w900)),
+                      Text(
+                        s.money(_ticket.total, widget.currency),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          color: AppleTokens.lightAccent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_isAccepted) ...[
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: _ratingSent
+                    ? Center(
+                        child: Text(
+                          '⭐ ${s.thanksRating}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            color: AppleTokens.lightAccent,
+                          ),
+                        ),
+                      )
+                    : Column(
+                        children: [
+                          Text(s.rateOrder, style: const TextStyle(fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 12),
+                          PebbleRating(
+                            value: _stars,
+                            onChanged: (v) => setState(() => _stars = v),
+                          ),
+                          const SizedBox(height: 14),
+                          MorphActionPill(
+                            label: s.submitRating,
+                            enabled: _stars > 0,
+                            onPressed: () async {
+                              await widget.api.submitRating(_ticket.id, _stars, '');
+                              if (mounted) setState(() => _ratingSent = true);
+                            },
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
