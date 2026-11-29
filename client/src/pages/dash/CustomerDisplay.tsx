@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../../lib/api';
 import { dashT, money } from '../../lib/i18n';
 import { useDashLang, useDocDir } from '../../stores/dashlang';
@@ -31,6 +32,7 @@ export default function CustomerDisplay() {
   const { orders, error } = useOrdersLive();
   const [now, setNow] = useState(Date.now());
   const boardRef = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     if (!token) navigate('/dash/login', { replace: true });
@@ -47,7 +49,14 @@ export default function CustomerDisplay() {
   const empty = orders && orders.length === 0;
 
   const Card = ({ o, tone, title }: { o: Order; tone: string; title: string }) => (
-    <div className={`flex min-w-[280px] flex-1 flex-col gap-2 rounded-[26px] p-5 ${tone}`}>
+    <motion.div
+      layout
+      initial={reduced ? { opacity: 1 } : { opacity: 0, y: 14, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+      transition={reduced ? { duration: 0.1 } : { type: 'spring', bounce: 0, duration: 0.34 }}
+      className={`flex min-w-[280px] flex-1 flex-col gap-2 rounded-[26px] p-5 ${tone}`}
+    >
       <div className="flex items-center justify-between">
         <p className="text-2xl font-black tracking-tight">
           {o.table_number ? `🪑 ${t('table')} ${o.table_number}` : o.service === 'delivery' ? '🛵' : o.service === 'takeaway' ? '🥡' : '🛒'}
@@ -60,7 +69,7 @@ export default function CustomerDisplay() {
         <p className="text-3xl font-black">⏳ {o.eta_minutes} {lang === 'ar' ? 'دقيقة' : 'min'}</p>
       ) : null}
       <p className="mt-auto text-xl font-black opacity-90">{money(lang, o.total, currency)}</p>
-    </div>
+    </motion.div>
   );
 
   return (
@@ -78,21 +87,27 @@ export default function CustomerDisplay() {
       <div ref={boardRef} className="grid gap-5 md:grid-cols-3">
         <div className="flex flex-col gap-3">
           <h2 className="text-lg font-black text-amber-300">🆕 {t('displayWaiting')} ({pending.length})</h2>
-          {pending.map((o) => (
-            <Card key={o.id} o={o} tone="bg-stone-900 border border-amber-500/30" title={`🙋 ${t('displayWaiting')}`} />
-          ))}
+          <AnimatePresence mode="popLayout">
+            {pending.map((o) => (
+              <Card key={o.id} o={o} tone="bg-stone-900 border border-amber-500/30" title={`🙋 ${t('displayWaiting')}`} />
+            ))}
+          </AnimatePresence>
         </div>
         <div className="flex flex-col gap-3">
           <h2 className="text-lg font-black text-sky-300">👨‍🍳 {t('displayPreparing')} ({preparing.length})</h2>
-          {preparing.map((o) => (
-            <Card key={o.id} o={o} tone="bg-stone-900 border border-sky-500/30" title={`👨‍🍳 ${t('displayPreparing')}`} />
-          ))}
+          <AnimatePresence mode="popLayout">
+            {preparing.map((o) => (
+              <Card key={o.id} o={o} tone="bg-stone-900 border border-sky-500/30" title={`👨‍🍳 ${t('displayPreparing')}`} />
+            ))}
+          </AnimatePresence>
         </div>
         <div className="flex flex-col gap-3">
           <h2 className="text-lg font-black text-emerald-300">✅ {t('displayReady')} ({ready.length})</h2>
-          {ready.map((o) => (
-            <Card key={o.id} o={o} tone="bg-emerald-950 border border-emerald-500/40" title={t('displayReady')} />
-          ))}
+          <AnimatePresence mode="popLayout">
+            {ready.map((o) => (
+              <Card key={o.id} o={o} tone="bg-emerald-950 border border-emerald-500/40" title={t('displayReady')} />
+            ))}
+          </AnimatePresence>
         </div>
       </div>
     </div>

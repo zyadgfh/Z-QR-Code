@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../../lib/api';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, lineTotal } from '../../stores/cart';
 import { staggerCards } from '../../lib/anim';
+import { OdometerStepper, SwipeConfirmTrack } from '../../components/ui';
 
 export default function CartPage() {
   const { slug = '' } = useParams();
@@ -36,6 +38,7 @@ export default function CartPage() {
 
   const lang = (new URLSearchParams(location.search).get('lang') as Lang) || 'ar';
   const t = custT(lang);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     const mm = staggerCards(listRef.current);
@@ -106,8 +109,18 @@ export default function CartPage() {
 
       <div ref={listRef} className="space-y-3 p-4">
         {!lines.length && <p className="rounded-[22px] bg-white p-6 text-center text-sm font-bold text-stone-400 shadow-apple">{t('emptyCart')}</p>}
+        <AnimatePresence mode="popLayout" initial={false}>
         {lines.map((l) => (
-          <div key={l.key} data-card className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple">
+          <motion.div
+            key={l.key}
+            layout
+            initial={reduced ? { opacity: 1 } : { opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: -8 }}
+            transition={reduced ? { duration: 0.1 } : { type: 'spring', bounce: 0, duration: 0.3 }}
+            data-card
+            className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple"
+          >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-bold text-stone-900">{lang === 'en' && l.name_en ? l.name_en : l.name}</p>
@@ -118,18 +131,15 @@ export default function CartPage() {
                 )}
                 <p className="mt-1 text-sm font-extrabold text-teal-700">{money(lang, l.unit_price, currency)}</p>
               </div>
-              <div className="flex shrink-0 items-center gap-1 rounded-2xl border border-stone-200">
-                <button onClick={() => setQty(slug, l.key, l.qty - 1)} className="px-2.5 py-1.5 font-black text-stone-500">−</button>
-                <span className="w-5 text-center text-sm font-extrabold">{l.qty}</span>
-                <button onClick={() => setQty(slug, l.key, Math.min(10, l.qty + 1))} className="px-2.5 py-1.5 font-black text-stone-500">+</button>
-              </div>
+              <OdometerStepper value={l.qty} min={0} max={10} size="sm" onChange={(next) => setQty(slug, l.key, next)} />
             </div>
             <div className="mt-2 flex items-center justify-between">
-              <button onClick={() => remove(slug, l.key)} className="text-xs font-bold text-red-500">✕ {lang === 'ar' ? 'إزالة' : 'Remove'}</button>
-              <span className="text-sm font-extrabold text-stone-700">{money(lang, lineTotal(l), currency)}</span>
+              <button onClick={() => remove(slug, l.key)} className="text-xs font-bold text-red-500 transition active:scale-95">✕ {lang === 'ar' ? 'إزالة' : 'Remove'}</button>
+              <span className="text-sm font-extrabold tabular-nums text-stone-700">{money(lang, lineTotal(l), currency)}</span>
             </div>
-          </div>
+          </motion.div>
         ))}
+        </AnimatePresence>
 
         {lines.length > 0 && (
           <>
@@ -257,14 +267,14 @@ export default function CartPage() {
       </div>
 
       {lines.length > 0 && canSend && (
-        <div className="safe-bottom fixed inset-x-0 bottom-0 mx-auto max-w-lg px-3 pt-3">
-          <button
-            onClick={send}
-            disabled={sending}
-            className="glass-float w-full rounded-[22px] border border-white/60 py-4 text-lg font-extrabold text-teal-800 shadow-apple transition active:scale-[0.98] disabled:opacity-60"
-          >
-            {sending ? t('sending') : `${t('send')} · ${money(lang, Math.round((total + tip) * 100) / 100, currency)}`}
-          </button>
+        <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg px-3 pt-3">
+          <SwipeConfirmTrack
+            busy={sending}
+            disabled={!canSend}
+            onConfirm={send}
+            busyLabel={t('sending')}
+            label={`${t('send')} · ${money(lang, Math.round((total + tip) * 100) / 100, currency)}`}
+          />
         </div>
       )}
     </div>

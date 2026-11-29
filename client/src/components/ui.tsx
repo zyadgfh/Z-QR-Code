@@ -1,6 +1,30 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { shake, sheetIn, toastIn } from '../lib/anim';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { shake } from '../lib/anim';
 import { useToasts, Toast } from '../lib/toast';
+import {
+  FluidSheet,
+  LiquidSegmented,
+  MorphActionBtn,
+  OdometerStepper,
+  PebbleRating,
+  RollingNumber,
+  StepTrack,
+  StretchSwitch,
+  SwipeConfirmTrack,
+} from './ui-moments';
+
+export {
+  FluidSheet,
+  LiquidSegmented,
+  MorphActionBtn,
+  OdometerStepper,
+  PebbleRating,
+  RollingNumber,
+  StepTrack,
+  StretchSwitch,
+  SwipeConfirmTrack,
+};
 
 /**
  * نظام مكونات واجهة بلغة تصميم آبل: أسطح بيضاء بظل ناعم، ضغطة زر مرنة،
@@ -109,46 +133,25 @@ export function Modal({
   children: React.ReactNode;
   wide?: boolean;
 }) {
-  const panelRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    const mm = sheetIn(panelRef.current);
-    return () => mm?.revert();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onClick={onClose}>
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={`safe-bottom max-h-[92vh] w-full overflow-y-auto rounded-t-[2rem] bg-white p-5 shadow-apple sm:rounded-[2rem] ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h3 id={titleId} className="text-lg font-black tracking-tight text-stone-800">{title}</h3>
-          <button onClick={onClose} className="rounded-full bg-stone-100 p-2 text-stone-500 transition hover:bg-stone-200 active:scale-90" aria-label="close">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-        {children}
+    <FluidSheet
+      open={open}
+      onClose={onClose}
+      ariaLabelledBy={titleId}
+      maxWidthClass={wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}
+      roundedClass="rounded-t-[2rem] sm:rounded-[2rem]"
+    >
+      <div className="mb-4 flex items-center justify-between">
+        <h3 id={titleId} className="text-lg font-black tracking-tight text-stone-800">{title}</h3>
+        <button onClick={onClose} className="rounded-full bg-stone-100 p-2 text-stone-500 transition hover:bg-stone-200 active:scale-90" aria-label="close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
       </div>
-    </div>
+      {children}
+    </FluidSheet>
   );
 }
 
@@ -203,47 +206,14 @@ export function Ok({ children }: { children: React.ReactNode }) {
 
 // ================= مكونات نظام التصميم المضافة (D7) =================
 
-/** مفتاح تبديل بنمط iOS — حالات كاملة: تركيز/تعطيل/انتقال على الـ Compositor مع دعم RTL/LTR */
+/** مفتاح تبديل بنمط iOS + UI Moments StretchToggle — تمدد مطاطي ناعم ودعم RTL/LTR كامل */
 export function Switch({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-teal-600 disabled:opacity-50 ${checked ? 'bg-teal-600' : 'bg-stone-300'}`}
-    >
-      <span
-        className={`absolute top-0.5 start-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${
-          checked ? 'ltr:translate-x-5 rtl:-translate-x-5' : 'translate-x-0'
-        }`}
-      />
-    </button>
-  );
+  return <StretchSwitch checked={checked} onChange={onChange} disabled={disabled} label={label} />;
 }
 
-/** منتقي مقاطع بنمط macOS — للمظهر: فاتح/داكن/النظام */
+/** منتقي مقاطع بنمط macOS + مؤشر كبسولة زجاجية منزلقة — للمظهر: فاتح/داكن/النظام */
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string; title?: string }[]; onChange: (v: T) => void }) {
-  return (
-    <div className="flex gap-0.5 rounded-full bg-stone-200/70 p-0.5" role="tablist">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          role="tab"
-          aria-selected={value === o.value}
-          title={o.title || o.label}
-          onClick={() => onChange(o.value)}
-          className={`rounded-full px-2.5 py-1 text-xs font-extrabold transition-[transform,background-color,color,box-shadow] duration-150 active:scale-95 ${
-            value === o.value ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-700'
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <LiquidSegmented value={value} options={options} onChange={onChange} />;
 }
 
 /** حالة فراغ بهيكل واضح — بديل الجُمل الرمادية المتناثرة */
@@ -262,18 +232,28 @@ export function Skeleton({ className = '' }: { className?: string }) {
   return <div className={`animate-pulse rounded-2xl bg-stone-200/80 ${className}`} />;
 }
 
-function ToastItem({ item, onDismiss }: { item: Toast; onDismiss: (id: number) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const mm = toastIn(ref.current);
-    return () => mm?.revert();
-  }, []);
+const ToastItem = React.forwardRef<HTMLDivElement, { item: Toast; onDismiss: (id: number) => void }>(function ToastItem(
+  { item, onDismiss },
+  ref
+) {
+  const reduced = useReducedMotion();
   return (
-    <div
+    <motion.div
       ref={ref}
+      layout
       role="status"
       aria-live="polite"
+      drag={reduced ? false : 'y'}
+      dragConstraints={{ top: -80, bottom: 0 }}
+      dragElastic={0.2}
+      onDragEnd={(_, info) => {
+        if (info.offset.y < -28 || info.velocity.y < -260) onDismiss(item.id);
+      }}
       onClick={() => onDismiss(item.id)}
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: -14, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={reduced ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.96 }}
+      transition={reduced ? { duration: 0.12 } : { type: 'spring', bounce: 0.08, duration: 0.3 }}
       className={`pointer-events-auto flex w-full cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-extrabold shadow-apple backdrop-blur ${
         item.kind === 'error' ? 'bg-red-600/95 text-white' : item.kind === 'info' ? 'bg-stone-800/95 text-white' : 'bg-teal-700/95 text-white'
       }`}
@@ -281,20 +261,21 @@ function ToastItem({ item, onDismiss }: { item: Toast; onDismiss: (id: number) =
     >
       <span>{item.kind === 'error' ? '⚠️' : item.kind === 'info' ? 'ℹ️' : '✓'}</span>
       <span className="min-w-0 flex-1">{item.msg}</span>
-    </div>
+    </motion.div>
   );
-}
+});
 
-/** حاوية الإشعارات الفورية — تُركَّب مرة واحدة في الجذر */
+/** حاوية الإشعارات الفورية — تطبق popLayout من choreograph وسحب للأعلى للإغلاق على نفس محور الدخول */
 export function Toaster() {
   const items = useToasts((s) => s.items);
   const dismiss = useToasts((s) => s.dismiss);
-  if (items.length === 0) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 top-3 z-[80] mx-auto flex max-w-md flex-col items-center gap-2 px-4">
-      {items.map((t) => (
-        <ToastItem key={t.id} item={t} onDismiss={dismiss} />
-      ))}
+      <AnimatePresence mode="popLayout">
+        {items.map((t) => (
+          <ToastItem key={t.id} item={t} onDismiss={dismiss} />
+        ))}
+      </AnimatePresence>
     </div>
   );
 }

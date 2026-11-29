@@ -228,7 +228,9 @@ html.dark {
 
 /* ---------- قلب المظهر: تجاوزات utilities تحت .dark ---------- */
 .dark .bg-white { background-color: var(--surface); }
+.dark .bg-white\/80, .dark .bg-white\/85 { background-color: var(--glass-float-bg); }
 .dark .bg-\[\#f5f5f7\] { background-color: var(--bg); }
+.dark .bg-\[\#fafafa\] { background-color: var(--surface-2); }
 .dark .bg-stone-50 { background-color: var(--surface-2); }
 .dark .bg-stone-100 { background-color: var(--surface-3); }
 .dark .bg-stone-200 { background-color: var(--surface-3); }

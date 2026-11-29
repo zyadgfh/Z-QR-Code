@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../../lib/api';
 import { useDashLang } from '../../stores/dashlang';
 import { dashT, money } from '../../lib/i18n';
 import { useAuth } from '../../stores/auth';
-import { Btn, Err, Input, Spinner } from '../../components/ui';
+import { Err, Input, MorphActionBtn, OdometerStepper, Select, Spinner } from '../../components/ui';
+import { staggerCards } from '../../lib/anim';
 
 type Item = { id: string; name: string; name_en?: string | null; price: number; category_id: string; available: boolean; sold_out?: boolean };
 type Category = { id: string; name: string; name_en?: string | null };
@@ -24,10 +26,18 @@ export default function DashPOS() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     api<Menu>('/api/shop/pos/menu').then(setMenu).catch(setError);
   }, []);
+
+  useEffect(() => {
+    if (!menu) return;
+    const mm = staggerCards(rootRef.current);
+    return () => mm?.revert();
+  }, [menu]);
 
   const lines = Object.values(cart);
   const total = useMemo(() => lines.reduce((sum, line) => sum + line.item.price * line.qty, 0), [lines]);
@@ -65,7 +75,7 @@ export default function DashPOS() {
   if (!menu) return <Spinner label={t('loading')} />;
 
   return (
-    <div className="space-y-4">
+    <div ref={rootRef} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-2xl font-black text-stone-900">{ar ? 'نقطة البيع' : 'Point of sale'}</h1><p className="text-sm font-semibold text-stone-400">{ar ? 'أنشئ طلبًا من الكاشير بنفس قائمة الأسعار والمخزون' : 'Create counter orders using the same server-side prices and stock'}</p></div>
         <span className="rounded-full bg-teal-50 px-3 py-1.5 text-xs font-extrabold text-teal-800">{ar ? 'متصل بالمطبخ' : 'Kitchen connected'}</span>
@@ -74,12 +84,12 @@ export default function DashPOS() {
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
         <section className="space-y-4">
           {(menu.categories.length ? menu.categories : [{ id: '', name: ar ? 'الأصناف' : 'Items' }]).map((cat) => (
-            <div key={cat.id} className="rounded-3xl border border-black/[0.04] bg-white p-4 shadow-apple">
+            <div key={cat.id} data-card className="rounded-3xl border border-black/[0.04] bg-white p-4 shadow-apple">
               <h2 className="mb-3 text-base font-black text-stone-800">{ar ? cat.name : (cat.name_en || cat.name)}</h2>
               <div className="grid gap-2 sm:grid-cols-2">
                 {menu.items.filter((item) => !cat.id || item.category_id === cat.id).map((item) => {
                   const disabled = item.available === false || item.sold_out === true;
-                  return <button key={item.id} disabled={disabled} onClick={() => add(item)} className="flex items-center justify-between gap-3 rounded-2xl border border-black/[0.05] bg-[#fafafa] px-3 py-3 text-start transition hover:-translate-y-0.5 hover:border-teal-300 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-40">
+                  return <button key={item.id} disabled={disabled} onClick={() => add(item)} className="flex items-center justify-between gap-3 rounded-2xl border border-black/[0.05] bg-[#fafafa] px-3 py-3 text-start transition hover:-translate-y-0.5 hover:border-teal-300 hover:bg-teal-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40">
                     <span className="min-w-0"><span className="block truncate text-sm font-extrabold text-stone-800">{ar ? item.name : (item.name_en || item.name)}</span>{disabled && <span className="text-[11px] font-bold text-red-500">{ar ? 'غير متاح' : 'Unavailable'}</span>}</span>
                     <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-black text-teal-800 shadow-sm">{money(lang, item.price, currency)}</span>
                   </button>;
@@ -92,16 +102,44 @@ export default function DashPOS() {
           <h2 className="mb-3 text-lg font-black text-stone-900">{ar ? 'طلب جديد' : 'New order'}</h2>
           <div className="mb-3 space-y-2">
             {!lines.length && <p className="rounded-2xl bg-[#f5f5f7] p-4 text-center text-sm font-bold text-stone-400">{ar ? 'اضغط على صنف لإضافته' : 'Tap an item to add it'}</p>}
-            {lines.map((line) => <div key={line.item.id} className="flex items-center gap-2 rounded-2xl bg-[#f5f5f7] p-2"><span className="min-w-0 flex-1 truncate text-sm font-bold">{ar ? line.item.name : (line.item.name_en || line.item.name)}</span><button className="h-8 w-8 rounded-full bg-white font-black" onClick={() => change(line.item.id, -1)}>−</button><span className="w-5 text-center text-sm font-black">{line.qty}</span><button className="h-8 w-8 rounded-full bg-teal-700 text-white font-black" onClick={() => change(line.item.id, 1)}>+</button></div>)}
+            <AnimatePresence mode="popLayout" initial={false}>
+              {lines.map((line) => (
+                <motion.div
+                  key={line.item.id}
+                  layout
+                  initial={reduced ? { opacity: 1 } : { opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: -6 }}
+                  transition={reduced ? { duration: 0.08 } : { type: 'spring', bounce: 0, duration: 0.28 }}
+                  className="flex items-center gap-2 rounded-2xl bg-[#f5f5f7] p-2"
+                >
+                  <span className="min-w-0 flex-1 truncate text-sm font-bold">{ar ? line.item.name : (line.item.name_en || line.item.name)}</span>
+                  <OdometerStepper
+                    value={line.qty}
+                    min={0}
+                    max={10}
+                    size="sm"
+                    onChange={(next) => change(line.item.id, next - line.qty)}
+                  />
+                </motion.div>
+              ))}
+            </AnimatePresence>
           </div>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-            <select value={service} onChange={(e) => setService(e.target.value as 'pos' | 'takeaway')} className="rounded-2xl border border-black/10 bg-white px-3 py-2.5 text-sm font-bold"><option value="pos">{ar ? 'طلب كاشير' : 'Counter order'}</option><option value="takeaway">{ar ? 'تيك أواي' : 'Takeaway'}</option></select>
-            <select value={payment} onChange={(e) => setPayment(e.target.value)} className="rounded-2xl border border-black/10 bg-white px-3 py-2.5 text-sm font-bold"><option value="cash">{ar ? 'نقدي' : 'Cash'}</option><option value="card">{ar ? 'بطاقة' : 'Card'}</option><option value="instapay">InstaPay</option><option value="wallet">{ar ? 'محفظة' : 'Wallet'}</option><option value="unpaid">{ar ? 'آجل / غير مدفوع' : 'Unpaid'}</option></select>
+            <Select value={service} onChange={(e) => setService(e.target.value as 'pos' | 'takeaway')}><option value="pos">{ar ? 'طلب كاشير' : 'Counter order'}</option><option value="takeaway">{ar ? 'تيك أواي' : 'Takeaway'}</option></Select>
+            <Select value={payment} onChange={(e) => setPayment(e.target.value)}><option value="cash">{ar ? 'نقدي' : 'Cash'}</option><option value="card">{ar ? 'بطاقة' : 'Card'}</option><option value="instapay">InstaPay</option><option value="wallet">{ar ? 'محفظة' : 'Wallet'}</option><option value="unpaid">{ar ? 'آجل / غير مدفوع' : 'Unpaid'}</option></Select>
             <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={ar ? 'هاتف العميل (اختياري)' : 'Customer phone (optional)'} dir="ltr" />
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={ar ? 'ملاحظة الطلب (اختياري)' : 'Order note (optional)'} />
           </div>
-          <div className="mt-4 flex items-center justify-between border-t border-black/5 pt-3"><span className="text-sm font-bold text-stone-500">{ar ? 'الإجمالي' : 'Total'}</span><strong className="text-xl font-black text-teal-800">{money(lang, total, currency)}</strong></div>
-          <Btn className="mt-3 w-full py-3" disabled={!lines.length || busy} onClick={submit}>{busy ? '…' : (ar ? 'إرسال للمطبخ' : 'Send to kitchen')}</Btn>
+          <div className="mt-4 flex items-center justify-between border-t border-black/5 pt-3"><span className="text-sm font-bold text-stone-500">{ar ? 'الإجمالي' : 'Total'}</span><strong className="text-xl font-black tabular-nums text-teal-800">{money(lang, total, currency)}</strong></div>
+          <MorphActionBtn
+            className="mt-3 w-full text-sm"
+            busy={busy}
+            disabled={!lines.length}
+            onClick={submit}
+            busyLabel={ar ? 'جارٍ الإرسال…' : 'Sending…'}
+            idleLabel={ar ? 'إرسال للمطبخ' : 'Send to kitchen'}
+          />
         </aside>
       </div>
     </div>

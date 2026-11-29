@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../lib/api';
 import { Lang, custT } from '../lib/i18n';
 
@@ -21,6 +22,7 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
   const [error, setError] = useState<string | null>(null);
   const [unread, setUnread] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
   const sinceRef = useRef(0);
   const openRef = useRef(false);
   const lastSeenId = useRef<string | null>(null);
@@ -114,9 +116,14 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
         {open ? '×' : '🙋'}
       </button>
 
+      <AnimatePresence>
       {open && (
-        <div
-          className="no-print fixed bottom-20 z-40 flex max-h-[70dvh] w-[calc(100%-2rem)] max-w-sm flex-col overflow-hidden rounded-[24px] border border-black/[0.06] bg-white shadow-apple"
+        <motion.div
+          initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: 10 }}
+          transition={reduced ? { duration: 0.12 } : { type: 'spring', bounce: 0.08, duration: 0.32 }}
+          className="no-print fixed bottom-20 z-40 flex max-h-[70dvh] w-[calc(100%-2rem)] max-w-sm flex-col overflow-hidden rounded-[24px] border border-black/[0.06] bg-white shadow-apple ltr:origin-bottom-right rtl:origin-bottom-left"
           style={{ insetInlineEnd: '1rem' }}
         >
           <div className="flex items-center gap-2 bg-amber-500 px-4 py-3 text-white">
@@ -170,8 +177,9 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
             </button>
           </div>
           <p className="bg-white px-4 pb-2.5 text-center text-[10px] font-bold text-stone-400">{t('chatSessionNote')}</p>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </>
   );
 }

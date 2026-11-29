@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { custT, money, Lang } from '../../lib/i18n';
-import { Spinner } from '../../components/ui';
+import { PebbleRating, Spinner, StepTrack } from '../../components/ui';
 import { popIn, haloPulse } from '../../lib/anim';
 import ChatWidget from '../../components/ChatWidget';
 import WaiterCall from '../../components/WaiterCall';
@@ -146,6 +146,15 @@ export default function OrderStatus() {
           )}
         </div>
 
+        <StepTrack
+          activeStep={st.state === 'waiting' ? 0 : 1}
+          labels={
+            lang === 'ar'
+              ? ['تم الإرسال', 'مقبول ويُحضّر', 'تقديم الطلب']
+              : ['Order sent', 'Preparing', 'Serving']
+          }
+        />
+
         {/* ملخص الطلب */}
         <div className="mt-4 rounded-[22px] border border-black/[0.04] bg-white p-4 shadow-apple">
           <h2 className="mb-2 text-sm font-extrabold text-stone-500">{t('yourOrder')}</h2>
@@ -270,22 +279,11 @@ export default function OrderStatus() {
           <p className="mt-3 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800">✓ {t('phoneSaved')}</p>
         )}
 
-        {/* تقييم الطلب (D6) — يظهر بعد قبول الطلب */}
+        {/* تقييم الطلب (D6) — يظهر بعد قبول الطلب بنمط PebbleRating من UI Moments */}
         {st.state === 'accepted' && !st.rating && !rateSent && (
           <div className="mt-4 rounded-[22px] border border-black/[0.04] bg-white p-4 shadow-apple">
-            <p className="mb-2 text-sm font-extrabold text-stone-700">{t('rateTitle')}</p>
-            <div className="flex gap-1.5">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  onClick={() => setStars(n)}
-                  className={`text-2xl transition active:scale-90 ${n <= stars ? 'text-amber-400' : 'text-stone-200'}`}
-                  aria-label={`${n}★`}
-                >
-                  ★
-                </button>
-              ))}
-            </div>
+            <p className="mb-2.5 text-sm font-extrabold text-stone-700">{t('rateTitle')}</p>
+            <PebbleRating value={stars} onChange={setStars} />
             <input
               value={comment}
               onChange={(e) => setComment(e.target.value.slice(0, 300))}

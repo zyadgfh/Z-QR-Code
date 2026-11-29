@@ -1,0 +1,7 @@
+# انسخ هذا الملف إلى mobile/android/key.properties (مستبعد من Git في .gitignore)
+# لتوليد مفتاح توقيع إنتاج آمن RSA-4096 متوافق مع Google Play App Signing:
+#   bash mobile/scripts/generate-signing-key.sh
+storePassword=CHANGE_ME_STRONG_STORE_PASSWORD
+keyPassword=CHANGE_ME_STRONG_KEY_PASSWORD
+keyAlias=zqr_upload
+storeFile=../app/upload-keystore.jks
