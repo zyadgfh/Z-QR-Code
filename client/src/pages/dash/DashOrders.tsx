@@ -96,8 +96,8 @@ export default function DashOrders() {
     }
   };
 
-  const act = async (fn: () => Promise<unknown>) => {
-    await fn;
+  const executeAndReload = async (request: () => Promise<unknown>) => {
+    await request();
     await load();
   };
 
@@ -186,9 +186,9 @@ export default function DashOrders() {
         </div>
       )}
 
-      <Group title={`🔴 ${t('newOrders')}`} orders={pending} tone="red" now={now} t={t} lang={lang} onAccept={(o) => { setAccepting(o); setEta(15); }} onStage={(o, s) => act(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
-      <Group title={`👨‍🍳 ${t('preparing')}`} orders={preparing} tone="sky" now={now} t={t} lang={lang} onStage={(o, s) => act(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
-      <Group title={`✅ ${t('ready')}`} orders={ready} tone="green" now={now} t={t} lang={lang} onStage={(o, s) => act(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
+      <Group title={`🔴 ${t('newOrders')}`} orders={pending} tone="red" now={now} t={t} lang={lang} onAccept={(o) => { setAccepting(o); setEta(15); }} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
+      <Group title={`👨‍🍳 ${t('preparing')}`} orders={preparing} tone="sky" now={now} t={t} lang={lang} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
+      <Group title={`✅ ${t('ready')}`} orders={ready} tone="green" now={now} t={t} lang={lang} onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))} shopName={shopName} receiptNote={receiptNote} />
       {done.length > 0 && (
         <details className="rounded-3xl bg-white p-4 shadow-sm">
           <summary className="cursor-pointer text-sm font-extrabold text-stone-500">✔️ {t('done')} ({done.length})</summary>
@@ -212,7 +212,7 @@ export default function DashOrders() {
               onClick={() => {
                 const id = accepting.id;
                 setAccepting(null);
-                act(() => api(`/api/shop/orders/${id}/accept`, { method: 'POST', body: { eta_minutes: eta } }));
+                executeAndReload(() => api(`/api/shop/orders/${id}/accept`, { method: 'POST', body: { eta_minutes: eta } }));
               }}
             >
               ⏱ {t('confirmAccept')}
