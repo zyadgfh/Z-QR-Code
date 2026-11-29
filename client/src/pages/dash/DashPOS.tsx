@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { useDashLang } from '../../stores/dashlang';
-import { dashT } from '../../lib/i18n';
+import { dashT, money } from '../../lib/i18n';
+import { useAuth } from '../../stores/auth';
 import { Btn, Err, Input, Spinner } from '../../components/ui';
 
 type Item = { id: string; name: string; name_en?: string | null; price: number; category_id: string; available: boolean; sold_out?: boolean };
@@ -11,6 +12,7 @@ type CartLine = { item: Item; qty: number };
 
 export default function DashPOS() {
   const { lang } = useDashLang();
+  const currency = useAuth((st) => st.me?.memberships[0]?.shop.currency) || 'EGP';
   const t = dashT(lang);
   const ar = lang === 'ar';
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -79,7 +81,7 @@ export default function DashPOS() {
                   const disabled = item.available === false || item.sold_out === true;
                   return <button key={item.id} disabled={disabled} onClick={() => add(item)} className="flex items-center justify-between gap-3 rounded-2xl border border-black/[0.05] bg-[#fafafa] px-3 py-3 text-start transition hover:-translate-y-0.5 hover:border-teal-300 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-40">
                     <span className="min-w-0"><span className="block truncate text-sm font-extrabold text-stone-800">{ar ? item.name : (item.name_en || item.name)}</span>{disabled && <span className="text-[11px] font-bold text-red-500">{ar ? 'غير متاح' : 'Unavailable'}</span>}</span>
-                    <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-black text-teal-800 shadow-sm">{item.price} {ar ? 'ج.م' : 'EGP'}</span>
+                    <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-black text-teal-800 shadow-sm">{money(lang, item.price, currency)}</span>
                   </button>;
                 })}
               </div>
@@ -98,7 +100,7 @@ export default function DashPOS() {
             <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={ar ? 'هاتف العميل (اختياري)' : 'Customer phone (optional)'} dir="ltr" />
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={ar ? 'ملاحظة الطلب (اختياري)' : 'Order note (optional)'} />
           </div>
-          <div className="mt-4 flex items-center justify-between border-t border-black/5 pt-3"><span className="text-sm font-bold text-stone-500">{ar ? 'الإجمالي' : 'Total'}</span><strong className="text-xl font-black text-teal-800">{total.toFixed(2)} {ar ? 'ج.م' : 'EGP'}</strong></div>
+          <div className="mt-4 flex items-center justify-between border-t border-black/5 pt-3"><span className="text-sm font-bold text-stone-500">{ar ? 'الإجمالي' : 'Total'}</span><strong className="text-xl font-black text-teal-800">{money(lang, total, currency)}</strong></div>
           <Btn className="mt-3 w-full py-3" disabled={!lines.length || busy} onClick={submit}>{busy ? '…' : (ar ? 'إرسال للمطبخ' : 'Send to kitchen')}</Btn>
         </aside>
       </div>

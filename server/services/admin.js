@@ -36,6 +36,7 @@ async function listShops(db, { q, archived } = {}) {
       phone: s.phone,
       menu_language: s.menu_language,
       table_count: s.table_count,
+      currency: s.currency || 'EGP',
       plan: s.plan || 'free',
       owner_email: s.owner_email || ownerByShop.get(s.id) || null,
       created_at: s.created_at,

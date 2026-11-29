@@ -6,6 +6,7 @@ import { Card, CardHead, EmptyState, Err, Spinner } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 
 type Analytics = {
+  currency?: string;
   days: number;
   orders_count: number;
   revenue: number;
@@ -76,8 +77,8 @@ export default function DashAnalytics() {
           {/* بطاقات المقاييس */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <MetricCard icon="🧾" label={t('metricOrders')} value={String(data.orders_count)} />
-            <MetricCard icon="💰" label={t('metricRevenue')} value={money(lang, data.revenue)} />
-            <MetricCard icon="🧺" label={t('metricBasket')} value={money(lang, data.avg_basket)} />
+            <MetricCard icon="💰" label={t('metricRevenue')} value={money(lang, data.revenue, data.currency)} />
+            <MetricCard icon="🧺" label={t('metricBasket')} value={money(lang, data.avg_basket, data.currency)} />
             <MetricCard
               icon="⭐"
               label={t('metricRating')}
@@ -98,7 +99,7 @@ export default function DashAnalytics() {
                     <div className="flex items-center gap-2 text-sm">
                       <span className="font-extrabold text-stone-700">{it.name}</span>
                       <span className="ms-auto text-xs font-black text-teal-700" dir="ltr">×{it.qty}</span>
-                      <span className="text-xs font-bold text-stone-400">{money(lang, it.revenue)}</span>
+                      <span className="text-xs font-bold text-stone-400">{money(lang, it.revenue, data.currency)}</span>
                     </div>
                     <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
                       <div className="h-full rounded-full bg-teal-600" style={{ width: `${Math.max(4, (it.qty / maxItem) * 100)}%` }} />
@@ -134,7 +135,7 @@ export default function DashAnalytics() {
                   <li key={i} data-card className="flex items-center gap-3 rounded-2xl bg-[#f5f5f7] px-3 py-2.5 text-sm">
                     <span className="font-extrabold text-stone-700">{b.name || t('branchMain')}</span>
                     <span className="text-xs font-bold text-stone-400">{b.orders} {t('metricOrders')}</span>
-                    <span className="ms-auto font-black text-teal-700">{money(lang, b.revenue)}</span>
+                    <span className="ms-auto font-black text-teal-700">{money(lang, b.revenue, data.currency)}</span>
                   </li>
                 ))}
               </ul>
@@ -167,10 +168,10 @@ export default function DashAnalytics() {
           {/* أرقام إضافية */}
           <Card data-card>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <MiniStat label={t('tipsTotal')} value={money(lang, data.tips_total)} />
-              <MiniStat label={t('discountTotal')} value={money(lang, data.discount_total)} />
-              <MiniStat label={t('taxTotal')} value={money(lang, data.tax_total)} />
-              <MiniStat label={t('loyaltyDiscountTotal')} value={money(lang, data.loyalty_discount_total)} />
+              <MiniStat label={t('tipsTotal')} value={money(lang, data.tips_total, data.currency)} />
+              <MiniStat label={t('discountTotal')} value={money(lang, data.discount_total, data.currency)} />
+              <MiniStat label={t('taxTotal')} value={money(lang, data.tax_total, data.currency)} />
+              <MiniStat label={t('loyaltyDiscountTotal')} value={money(lang, data.loyalty_discount_total, data.currency)} />
               <MiniStat label={t('pointsTotal')} value={String(data.points_earned_total)} />
             </div>
           </Card>

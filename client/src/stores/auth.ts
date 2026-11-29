@@ -7,6 +7,7 @@ export type Shop = {
   phone: string;
   menu_language: 'ar' | 'en';
   table_count: number;
+  currency: string;
   logo_url: string | null;
   theme?: string | null;
   brand_color?: string | null;

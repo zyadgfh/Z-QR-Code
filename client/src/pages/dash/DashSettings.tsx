@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { dashT, fmtDate } from '../../lib/i18n';
+import { dashT, fmtDate, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { useAuth, Shop } from '../../stores/auth';
 import { compressImage } from '../../lib/img';
@@ -17,7 +17,7 @@ import LoyaltyCard from '../../components/LoyaltyCard';
 import { popIn, staggerCards } from '../../lib/anim';
 
 type Summary = {
-  shop: Shop;
+  shop: Shop & { currency?: string };
   my_role: string;
   subscription?: { monthly_price: number; payment_instructions: string };
 };
@@ -44,6 +44,7 @@ export default function DashSettings() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [menuLang, setMenuLang] = useState<'ar' | 'en'>('ar');
+  const [currency, setCurrency] = useState('EGP');
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   // المظهر
@@ -66,6 +67,7 @@ export default function DashSettings() {
       setName(s.shop.name);
       setPhone(s.shop.phone);
       setMenuLang(s.shop.menu_language);
+      setCurrency((s.shop as any).currency || 'EGP');
       setLogoUrl(s.shop.logo_url);
       const h = (s.shop as any).hours as Array<{ open: string; close: string } | null> | null;
       if (Array.isArray(h) && h.length === 7) {
@@ -130,6 +132,20 @@ export default function DashSettings() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('shopName')}><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label={t('phone')}><Input dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01xxxxxxxxx" /></Field>
+          <Field label={t('currency')}>
+            <Select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+              <option value="EGP">EGP — ج.م</option>
+              <option value="SAR">SAR — ر.س</option>
+              <option value="AED">AED — د.إ</option>
+              <option value="KWD">KWD — د.ك</option>
+              <option value="QAR">QAR — ر.ق</option>
+              <option value="BHD">BHD — د.ب</option>
+              <option value="OMR">OMR — ر.ع</option>
+              <option value="JOD">JOD — د.أ</option>
+              <option value="USD">USD — $</option>
+              <option value="EUR">EUR — €</option>
+            </Select>
+          </Field>
           <Field label={t('menuLanguage')}>
             <Select value={menuLang} onChange={(e) => setMenuLang(e.target.value as 'ar' | 'en')}>
               <option value="ar">العربية (RTL)</option>
@@ -154,7 +170,7 @@ export default function DashSettings() {
           </Field>
         </div>
         <div className="mt-4 flex items-center gap-2">
-          <Btn onClick={() => saveSection('identity', { name, phone, menu_language: menuLang, logo_url: logoUrl })} disabled={busy === 'identity'}>
+          <Btn onClick={() => saveSection('identity', { name, phone, menu_language: menuLang, currency, logo_url: logoUrl })} disabled={busy === 'identity'}>
             {busy === 'identity' ? '…' : t('saveThisSection')}
           </Btn>
           {saved('identity')}
@@ -278,7 +294,7 @@ export default function DashSettings() {
               placeholder="0"
               dir="ltr"
             />
-            <span className="text-sm font-black text-stone-400">{lang === 'ar' ? 'ج.م' : 'EGP'}</span>
+            <span className="text-sm font-black text-stone-400">{money(lang, Number(deliveryFee) || 0, currency)}</span>
           </div>
         </Field>
         <div className="mt-4 flex items-center gap-2">
