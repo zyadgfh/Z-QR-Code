@@ -332,6 +332,7 @@ async function publicMenu(db, slug) {
       table_count: shop.table_count,
       theme: shop.theme || null,
       brand_color: shop.brand_color || null,
+      social: shop.social || null,
       hours: shop.hours || null,
       // الولاء (F-17): الإعداد العام للعرض — الاحتساب خادمي حصريًا
       loyalty: (await require('./loyalty').getConfig(db, shop)) || null,
