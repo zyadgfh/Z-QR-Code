@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { useTheme, type Theme } from '../../lib/theme';
-import { Segmented } from '../../components/ui';
+import { AnimIcon, Btn, Segmented, Spinner, StatusChip, type AnimIconName } from '../../components/ui';
 import { toast } from '../../lib/toast';
 import { useAuth, Membership } from '../../stores/auth';
 import { useDashLang, useDocDir } from '../../stores/dashlang';
 import { dashT } from '../../lib/i18n';
-import { Btn, Spinner, StatusChip } from '../../components/ui';
 import { fadeInUp } from '../../lib/anim';
 import MfaGate from '../../components/MfaGate';
 import { useIdleLogout } from '../../components/useIdleLogout';
@@ -73,17 +72,18 @@ export default function DashLayout() {
   const warnText =
     shop.status === 'trial' ? t('trialBanner', { n: shop.days_left }) : t('paidBanner', { n: shop.days_left });
 
-  const navItems = [
-    { to: '/dash', label: t('orders'), icon: '🧾', show: true },
-    { to: '/dash/pos', label: lang === 'ar' ? 'نقطة البيع' : 'POS', icon: '🛒', show: true },
-    { to: '/dash/kds', label: t('kdsTitle'), icon: '👨‍🍳', show: true },
-    { to: '/dash/display', label: t('displayTitle'), icon: '🖥', show: true },
-    { to: '/dash/analytics', label: t('analytics'), icon: '📊', show: role === 'owner' },
-    { to: '/dash/menu', label: t('menu'), icon: '📋', show: role === 'owner' },
-    { to: '/dash/tables', label: t('tables'), icon: '▦', show: role === 'owner' },
-    { to: '/dash/staff', label: t('staff'), icon: '👥', show: role === 'owner' },
-    { to: '/dash/settings', label: t('settings'), icon: '⚙️', show: role === 'owner' },
-  ].filter((n) => n.show);
+  const rawNavItems: Array<{ to: string; label: string; icon: AnimIconName; show: boolean }> = [
+    { to: '/dash', label: t('orders'), icon: 'receipt', show: true },
+    { to: '/dash/pos', label: lang === 'ar' ? 'نقطة البيع' : 'POS', icon: 'cart', show: true },
+    { to: '/dash/kds', label: t('kdsTitle'), icon: 'chef', show: true },
+    { to: '/dash/display', label: t('displayTitle'), icon: 'monitor', show: true },
+    { to: '/dash/analytics', label: t('analytics'), icon: 'chart', show: role === 'owner' },
+    { to: '/dash/menu', label: t('menu'), icon: 'menu', show: role === 'owner' },
+    { to: '/dash/tables', label: t('tables'), icon: 'qr', show: role === 'owner' },
+    { to: '/dash/staff', label: t('staff'), icon: 'users', show: role === 'owner' },
+    { to: '/dash/settings', label: t('settings'), icon: 'settings', show: role === 'owner' },
+  ];
+  const navItems = rawNavItems.filter((n) => n.show);
 
   return (
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-dvh bg-[#f5f5f7]">
@@ -129,8 +129,8 @@ export default function DashLayout() {
                 }`
               }
             >
-              <span>{n.icon}</span>
-              {n.label}
+              <AnimIcon name={n.icon} size={16} />
+              <span>{n.label}</span>
             </NavLink>
           ))}
         </nav>
@@ -144,22 +144,24 @@ export default function DashLayout() {
                 to={n.to}
                 end={n.to === '/dash'}
                 className={({ isActive }) =>
-                  `shrink-0 rounded-full px-3.5 py-2 text-xs font-extrabold transition ${
+                  `inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-extrabold transition ${
                     isActive
                       ? 'bg-teal-700 text-white shadow-apple'
                       : 'border border-black/[0.05] bg-white/80 text-stone-600 backdrop-blur'
                   }`
                 }
               >
-                {n.icon} {n.label}
+                <AnimIcon name={n.icon} size={14} />
+                <span>{n.label}</span>
               </NavLink>
             ))}
           </nav>
 
           {/* تنبيه التجربة/الاشتراك */}
           {warnDays && (
-            <div className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-extrabold text-amber-800">
-              ⏳ {warnText}
+            <div className="mb-3 inline-flex w-full items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-extrabold text-amber-800">
+              <AnimIcon name="hourglass" size={16} live />
+              <span>{warnText}</span>
             </div>
           )}
 
@@ -169,7 +171,9 @@ export default function DashLayout() {
               <RenewCard mem={mem} />
             ) : (
               <div className="rounded-3xl border border-black/[0.04] bg-white p-8 text-center shadow-apple">
-                <p className="mb-1 text-4xl">🔒</p>
+                <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-2xl bg-stone-100 text-stone-500">
+                  <AnimIcon name="lock" size={26} />
+                </div>
                 <p className="text-lg font-extrabold text-stone-700">الاشتراك منتهي</p>
                 <p className="mt-1 text-sm text-stone-500">تواصل مع صاحب المحل لتفعيل الاشتراك</p>
               </div>
@@ -197,7 +201,9 @@ function RenewCard({ mem }: { mem: Membership }) {
 
   return (
     <div className="mx-auto max-w-lg rounded-3xl border border-black/[0.04] bg-white p-7 text-center shadow-apple">
-      <p className="mb-2 text-5xl">🔒</p>
+      <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-stone-100 text-stone-500">
+        <AnimIcon name="lock" size={30} />
+      </div>
       <h2 className="text-xl font-extrabold text-stone-900">{t('renewTitle')}</h2>
       <p className="mt-2 text-sm text-stone-500">{t('renewBody')}</p>
       {details && (
@@ -230,9 +236,9 @@ function ThemeSwitcher({ lang }: { lang: 'ar' | 'en' }) {
         toast(lang === 'ar' ? (t === 'dark' ? 'الوضع الداكن مفعّل' : t === 'light' ? 'الوضع الفاتح مفعّل' : 'حسب إعداد نظامك') : (t === 'dark' ? 'Dark mode on' : t === 'light' ? 'Light mode on' : 'Following your system'));
       }}
       options={[
-        { value: 'light', label: '☀', title: lang === 'ar' ? 'فاتح' : 'Light' },
-        { value: 'dark', label: '🌙', title: lang === 'ar' ? 'داكن' : 'Dark' },
-        { value: 'system', label: '🖥', title: lang === 'ar' ? 'حسب النظام' : 'System' },
+        { value: 'light', label: <AnimIcon name="sun" size={14} />, title: lang === 'ar' ? 'فاتح' : 'Light' },
+        { value: 'dark', label: <AnimIcon name="moon" size={14} />, title: lang === 'ar' ? 'داكن' : 'Dark' },
+        { value: 'system', label: <AnimIcon name="monitor" size={14} />, title: lang === 'ar' ? 'حسب النظام' : 'System' },
       ]}
     />
   );

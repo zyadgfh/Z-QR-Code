@@ -3,6 +3,18 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { shake } from '../lib/anim';
 import { useToasts, Toast } from '../lib/toast';
 import {
+  AnimIcon,
+  AnimatedCheck,
+  AnimatedCross,
+  AnimatedStar,
+  CATEGORY_ICON_CYCLE,
+  LivePulseDot,
+  SocialBrandIcon,
+  isAnimIconName,
+  type AnimIconName,
+  type SocialPlatform,
+} from './anim-icons';
+import {
   FluidSheet,
   LiquidSegmented,
   MorphActionBtn,
@@ -15,15 +27,24 @@ import {
 } from './ui-moments';
 
 export {
+  AnimIcon,
+  AnimatedCheck,
+  AnimatedCross,
+  AnimatedStar,
+  CATEGORY_ICON_CYCLE,
   FluidSheet,
   LiquidSegmented,
+  LivePulseDot,
   MorphActionBtn,
   OdometerStepper,
   PebbleRating,
   RollingNumber,
+  SocialBrandIcon,
   StepTrack,
   StretchSwitch,
   SwipeConfirmTrack,
+  type AnimIconName,
+  type SocialPlatform,
 };
 
 /**
@@ -104,14 +125,31 @@ export function Card({ children, className = '', ...rest }: React.HTMLAttributes
   );
 }
 
-/** رأس قسم داخل بطاقة: أيقونة + عنوان وصف */
-export function CardHead({ icon, title, desc, action }: { icon: string; title: string; desc?: string; action?: React.ReactNode }) {
+/** رأس قسم داخل بطاقة: أيقونة متجهية متحركة + عنوان ووصف */
+export function CardHead({
+  icon,
+  title,
+  desc,
+  action,
+}: {
+  icon?: AnimIconName | React.ReactNode;
+  title: string;
+  desc?: string;
+  action?: React.ReactNode;
+}) {
   return (
     <div className="mb-4 flex items-start justify-between gap-3">
       <div>
-        <h3 className="text-base font-black tracking-tight text-stone-800">
-          <span className="me-1.5">{icon}</span>
-          {title}
+        <h3 className="inline-flex items-center gap-2 text-base font-black tracking-tight text-stone-800">
+          {icon &&
+            (isAnimIconName(icon) ? (
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+                <AnimIcon name={icon} size={15} />
+              </span>
+            ) : (
+              <span className="inline-flex shrink-0 items-center">{icon}</span>
+            ))}
+          <span>{title}</span>
         </h3>
         {desc && <p className="mt-0.5 text-xs font-bold text-stone-400">{desc}</p>}
       </div>
@@ -197,8 +235,8 @@ export function Err({ error }: { error: unknown }) {
 
 export function Ok({ children }: { children: React.ReactNode }) {
   return (
-    <div role="status" className="inline-flex items-center gap-1.5 rounded-2xl bg-green-50 px-3.5 py-2.5 text-sm font-bold text-green-700">
-      <span className="text-green-600">✓</span>
+    <div role="status" className="inline-flex items-center gap-2 rounded-2xl bg-green-50 px-3.5 py-2.5 text-sm font-bold text-green-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+      <AnimatedCheck variant="badge" tone="emerald" size={18} />
       {children}
     </div>
   );
@@ -212,15 +250,21 @@ export function Switch({ checked, onChange, disabled, label }: { checked: boolea
 }
 
 /** منتقي مقاطع بنمط macOS + مؤشر كبسولة زجاجية منزلقة — للمظهر: فاتح/داكن/النظام */
-export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string; title?: string }[]; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: React.ReactNode; title?: string }[]; onChange: (v: T) => void }) {
   return <LiquidSegmented value={value} options={options} onChange={onChange} />;
 }
 
-/** حالة فراغ بهيكل واضح — بديل الجُمل الرمادية المتناثرة */
-export function EmptyState({ icon, title, desc }: { icon: string; title: string; desc?: string }) {
+/** حالة فراغ بهيكل واضح وأيقونة متجهية نابضة */
+export function EmptyState({ icon, title, desc }: { icon: AnimIconName | React.ReactNode; title: string; desc?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-1.5 py-10 text-center">
-      <span className="text-3xl opacity-70">{icon}</span>
+    <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+      {isAnimIconName(icon) ? (
+        <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-100 text-stone-400 dark:bg-stone-800 dark:text-stone-500">
+          <AnimIcon name={icon} size={22} />
+        </span>
+      ) : (
+        <span className="inline-flex items-center justify-center opacity-75">{icon}</span>
+      )}
       <p className="text-sm font-extrabold text-stone-600">{title}</p>
       {desc && <p className="max-w-xs text-xs font-bold text-stone-400">{desc}</p>}
     </div>
@@ -259,7 +303,15 @@ const ToastItem = React.forwardRef<HTMLDivElement, { item: Toast; onDismiss: (id
       }`}
       dir="auto"
     >
-      <span>{item.kind === 'error' ? '⚠️' : item.kind === 'info' ? 'ℹ️' : '✓'}</span>
+      <span>
+        {item.kind === 'error' ? (
+          <AnimIcon name="warning" size={17} />
+        ) : item.kind === 'info' ? (
+          <AnimIcon name="info" size={17} />
+        ) : (
+          <AnimatedCheck variant="badge" tone="white" size={19} />
+        )}
+      </span>
       <span className="min-w-0 flex-1">{item.msg}</span>
     </motion.div>
   );
@@ -344,9 +396,10 @@ export function DataTable<T extends { id: string }>({
         <div className="relative ms-auto">
           <button
             onClick={() => setColsOpen((v) => !v)}
-            className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs font-extrabold text-stone-500 transition hover:bg-stone-100"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs font-extrabold text-stone-500 transition hover:bg-stone-100"
           >
-            ⚙ {cols.length - hidden.size}/{cols.length}
+            <AnimIcon name="sliders" size={13} />
+            <span>{cols.length - hidden.size}/{cols.length}</span>
           </button>
           {colsOpen && (
             <div className="absolute end-0 z-20 mt-1 w-44 rounded-2xl bg-white p-2 shadow-apple">
@@ -374,7 +427,7 @@ export function DataTable<T extends { id: string }>({
       </div>
 
       {slice.length === 0 ? (
-        <EmptyState icon="📭" title={emptyText} />
+        <EmptyState icon="inbox" title={emptyText} />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">
@@ -384,8 +437,18 @@ export function DataTable<T extends { id: string }>({
                   <th key={c.key} className={`p-2 text-start ${c.className || ''}`}>
                     {c.sortVal ? (
                       <button onClick={() => toggleSort(c.key)} className="inline-flex items-center gap-1 font-extrabold transition hover:text-stone-600">
-                        {c.label}
-                        <span className="text-[10px]">{sortKey === c.key ? (dir === 1 ? '▲' : '▼') : '⇅'}</span>
+                        <span>{c.label}</span>
+                        <span className="inline-flex items-center opacity-75">
+                          {sortKey === c.key ? (
+                            <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              {dir === 1 ? <path d="M2.5 7.5 6 4l3.5 3.5" /> : <path d="M2.5 4.5 6 8l3.5-3.5" />}
+                            </svg>
+                          ) : (
+                            <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="opacity-50">
+                              <path d="M3.5 4.5 6 2l2.5 2.5M3.5 7.5 6 10l2.5-2.5" />
+                            </svg>
+                          )}
+                        </span>
                       </button>
                     ) : (
                       c.label

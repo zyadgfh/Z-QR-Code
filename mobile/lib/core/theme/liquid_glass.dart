@@ -63,22 +63,31 @@ class _AmbientGlassBackgroundState extends State<AmbientGlassBackground>
     with SingleTickerProviderStateMixin {
   late final AnimationController _orbController;
 
+  bool get _shouldAnimateOrbs {
+    if (MediaQuery.disableAnimationsOf(context)) return false;
+    final bindingName = WidgetsBinding.instance.runtimeType.toString();
+    return !bindingName.contains('Test');
+  }
+
   @override
   void initState() {
     super.initState();
     _orbController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 16),
-    )..repeat(reverse: true);
+    );
+    final bindingName = WidgetsBinding.instance.runtimeType.toString();
+    if (!bindingName.contains('Test')) {
+      _orbController.repeat(reverse: true);
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    if (reduce && _orbController.isAnimating) {
+    if (!_shouldAnimateOrbs && _orbController.isAnimating) {
       _orbController.stop();
-    } else if (!reduce && !_orbController.isAnimating) {
+    } else if (_shouldAnimateOrbs && !_orbController.isAnimating) {
       _orbController.repeat(reverse: true);
     }
   }

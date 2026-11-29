@@ -3,7 +3,16 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { heroWave, revealSections } from '../lib/anim';
 import { useTheme, type Theme } from '../lib/theme';
-import { LiquidSegmented, OdometerStepper, PebbleRating, RollingNumber, StretchSwitch } from '../components/ui';
+import {
+  AnimIcon,
+  LiquidSegmented,
+  OdometerStepper,
+  PebbleRating,
+  RollingNumber,
+  SocialBrandIcon,
+  StretchSwitch,
+  type AnimIconName,
+} from '../components/ui';
 
 /** صفحة هبوط لأصحاب الكافيهات والمحلات — الرقم والأسعار من متغيرات VITE_ (انظر README) */
 const SALES_WA = ((import.meta.env.VITE_SALES_WHATSAPP as string | undefined) || '').replace(/\D/g, '');
@@ -11,14 +20,14 @@ const PRICE = (import.meta.env.VITE_MONTHLY_PRICE as string | undefined) || '150
 const DEMO = (import.meta.env.VITE_DEMO_SLUG as string | undefined) || 'nile-cafe';
 const BRAND = (import.meta.env.VITE_BRAND as string | undefined) || 'QR Menu';
 
-const features = [
-  ['💬', 'طلب من الترابيزة وواتساب', 'الزبون يمسح الكود، يختار، ويبعت الطلب. نسخة كمان تروح على واتساب المحل.'],
-  ['🚫', 'من غير عمولة', 'اشتراك شهري ثابت. مفيش نسبة على أي طلب ولا وسيط بينك وبين زبونك.'],
-  ['📱', 'ويب وتطبيق أندرويد وآيفون موثّق', 'لوحة تحكم حية بـ Liquid Glass وتطبيق جوال موقّع وموثّق لمتابعة الطلبات بصوت تنبيه فوري.'],
-  ['🖨️', 'كود QR جاهز للطباعة', 'كود لكل ترابيزة بملف طباعة، وتعديل المنيو يظهر فورًا من غير ما تطبع تاني.'],
-  ['🌐', 'عربي بالكامل', 'واجهة RTL وأسعار بالجنيه، وإنجليزي للسياح لو عايز.'],
-  ['⭐', 'نقاط ولاء وكودات خصم', 'رجّع زباينك بنقاط وخصومات من غير ما تدفع لحد.'],
-] as const;
+const features: ReadonlyArray<readonly [AnimIconName, string, string]> = [
+  ['chat', 'طلب من الترابيزة وواتساب', 'الزبون يمسح الكود، يختار، ويبعت الطلب. نسخة كمان تروح على واتساب المحل.'],
+  ['ban', 'من غير عمولة', 'اشتراك شهري ثابت. مفيش نسبة على أي طلب ولا وسيط بينك وبين زبونك.'],
+  ['smartphone', 'ويب وتطبيق أندرويد وآيفون موثّق', 'لوحة تحكم حية بـ Liquid Glass وتطبيق جوال موقّع وموثّق لمتابعة الطلبات بصوت تنبيه فوري.'],
+  ['qr', 'كود QR جاهز للطباعة', 'كود لكل ترابيزة بملف طباعة، وتعديل المنيو يظهر فورًا من غير ما تطبع تاني.'],
+  ['globe', 'عربي بالكامل', 'واجهة RTL وأسعار بالجنيه، وإنجليزي للسياح لو عايز.'],
+  ['trophy', 'نقاط ولاء وكودات خصم', 'رجّع زباينك بنقاط وخصومات من غير ما تدفع لحد.'],
+];
 
 const faqs = [
   ['محتاج أجهزة أو برنامج؟', 'لا. اللوحة بتفتح من أي موبايل أو تابلت، وكمان متاح تطبيق موثّق للأندرويد والآيفون.'],
@@ -75,9 +84,9 @@ export default function Landing() {
               value={theme}
               onChange={setTheme}
               options={[
-                { value: 'light', label: '☀️', title: 'فاتح' },
-                { value: 'dark', label: '🌙', title: 'داكن' },
-                { value: 'system', label: '💻', title: 'تلقائي' },
+                { value: 'light', label: <AnimIcon name="sun" size={15} />, title: 'فاتح' },
+                { value: 'dark', label: <AnimIcon name="moon" size={15} />, title: 'داكن' },
+                { value: 'system', label: <AnimIcon name="monitor" size={15} />, title: 'تلقائي' },
               ]}
             />
             <Link
@@ -96,7 +105,8 @@ export default function Landing() {
           data-hero-badge
           className="inline-flex items-center gap-1.5 rounded-full border border-teal-700/15 bg-white/80 px-3.5 py-1 text-xs font-black text-teal-800 shadow-xs backdrop-blur"
         >
-          ✨ تصميم Liquid Glass · بدون عمولة · أندرويد وآيفون موثّق
+          <AnimIcon name="sparkles" size={14} />
+          <span>تصميم Liquid Glass · بدون عمولة · أندرويد وآيفون موثّق</span>
         </span>
         <h1 data-hero-lead className="mt-4 text-3xl font-black leading-tight tracking-tight sm:text-5xl">
           منيو QR لكافيهك. طلبات على واتساب. من غير عمولة.
@@ -109,15 +119,17 @@ export default function Landing() {
             href={cta}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-full bg-[#25D366] px-6 py-3.5 text-sm font-black text-white shadow-apple transition hover:brightness-95 active:scale-[0.97] sm:text-base"
+            className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-6 py-3.5 text-sm font-black text-white shadow-apple transition hover:brightness-95 active:scale-[0.97] sm:text-base"
           >
-            💬 ابدأ تجربة مجانية على واتساب
+            <SocialBrandIcon platform="whatsapp" size={18} />
+            <span>ابدأ تجربة مجانية على واتساب</span>
           </a>
           <Link
             to={`/${DEMO}/t/3`}
-            className="glass-float rounded-full border border-white/60 px-6 py-3.5 text-sm font-black text-stone-900 shadow-apple transition hover:bg-white active:scale-[0.97] sm:text-base"
+            className="glass-float inline-flex items-center gap-2 rounded-full border border-white/60 px-6 py-3.5 text-sm font-black text-stone-900 shadow-apple transition hover:bg-white active:scale-[0.97] sm:text-base"
           >
-            🍽️ جرّب منيو ديمو حي
+            <AnimIcon name="utensils" size={17} />
+            <span>جرّب منيو ديمو حي</span>
           </Link>
         </div>
         {!SALES_WA && (
@@ -133,7 +145,9 @@ export default function Landing() {
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] pb-3.5 dark:border-white/10">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-teal-700 text-lg text-white shadow-xs">☕</span>
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-teal-700 text-lg text-white shadow-xs">
+                <AnimIcon name="coffee" size={20} />
+              </span>
               <div>
                 <p className="text-sm font-black text-stone-900">معاينة تفاعلية حية — كافيه النيل</p>
                 <p className="text-xs font-bold text-stone-400">جرّب اللمسات الفيزيائية بنفسك الآن</p>
@@ -147,7 +161,9 @@ export default function Landing() {
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-100 text-2xl dark:bg-stone-800">🧋</span>
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-100 text-teal-700 dark:bg-stone-800 dark:text-teal-300">
+                <AnimIcon name="drink" size={22} />
+              </span>
               <div>
                 <p className="text-sm font-black text-stone-900">لاتيه مثلج كراميل</p>
                 <p className="text-xs font-extrabold text-teal-700">
@@ -173,8 +189,10 @@ export default function Landing() {
             data-reveal
             className="rounded-[24px] border border-black/[0.04] bg-white p-5 shadow-apple transition-transform duration-200 hover:-translate-y-0.5"
           >
-            <p className="text-3xl">{icon}</p>
-            <h3 className="mt-2.5 text-base font-black tracking-tight text-stone-900">{title}</h3>
+            <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+              <AnimIcon name={icon} size={21} />
+            </span>
+            <h3 className="mt-3 text-base font-black tracking-tight text-stone-900">{title}</h3>
             <p className="mt-1 text-sm font-semibold leading-relaxed text-stone-600">{desc}</p>
           </div>
         ))}
@@ -211,9 +229,9 @@ export default function Landing() {
                   <motion.span
                     animate={{ rotate: isOpen ? 180 : 0 }}
                     transition={reduced ? { duration: 0 } : { type: 'spring', bounce: 0, duration: 0.25 }}
-                    className="text-xs text-stone-400"
+                    className="inline-flex text-stone-400"
                   >
-                    ▼
+                    <AnimIcon name="chevron-down" size={16} />
                   </motion.span>
                 </button>
                 <AnimatePresence initial={false}>

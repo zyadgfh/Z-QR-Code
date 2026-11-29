@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { dashT } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
-import { Btn, Card, CardHead, Err, Field, Input, Ok } from './ui';
+import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Card, CardHead, Err, Field, Input, Ok } from './ui';
 
 type Branch = {
   id: string;
@@ -81,7 +81,7 @@ export default function BranchesCard() {
 
   return (
     <Card data-card>
-      <CardHead icon="🏢" title={t('branches')} desc={t('branchesDesc')} />
+      <CardHead icon="building" title={t('branches')} desc={t('branchesDesc')} />
       {error && <Err error={error} />}
       {list === null ? (
         <p className="text-sm font-bold text-stone-400">…</p>
@@ -95,12 +95,15 @@ export default function BranchesCard() {
               {b.address && <span className="text-xs font-bold text-stone-400">{b.address}</span>}
               <button
                 onClick={() => patch(b.id, { active: !b.active }, `act-${b.id}`)}
-                className={`rounded-full px-3 py-1 text-xs font-extrabold transition active:scale-95 ${b.active ? 'bg-teal-700 text-white' : 'bg-white text-stone-400 shadow-sm'}`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold transition active:scale-95 ${b.active ? 'bg-teal-700 text-white' : 'bg-white text-stone-400 shadow-sm'}`}
               >
-                {b.active ? '✓' : '×'} {t('branchActive')}
+                {b.active ? <AnimatedCheck variant="stroke" size={14} /> : <AnimatedCross size={13} />}
+                <span>{t('branchActive')}</span>
               </button>
               {savedKey === `act-${b.id}` && <Ok>{t('saved')}</Ok>}
-              <Btn variant="ghost" className="ms-auto !px-2" onClick={() => remove(b.id)}>🗑</Btn>
+              <Btn variant="ghost" className="ms-auto !px-2 text-stone-400 hover:text-red-500" onClick={() => remove(b.id)} aria-label={t('delete')}>
+                <AnimIcon name="trash" size={15} />
+              </Btn>
             </li>
           ))}
         </ul>
@@ -112,7 +115,16 @@ export default function BranchesCard() {
         <Field label={t('branchPhone')}><Input dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
       </div>
       <div className="mt-3 flex items-center gap-2">
-        <Btn onClick={add} disabled={busy || name.trim().length < 2}>{busy ? '…' : `＋ ${t('addBranch')}`}</Btn>
+        <Btn onClick={add} disabled={busy || name.trim().length < 2}>
+          {busy ? (
+            '…'
+          ) : (
+            <>
+              <AnimIcon name="plus" size={14} />
+              <span>{t('addBranch')}</span>
+            </>
+          )}
+        </Btn>
         {savedKey === 'add' && <Ok>{t('saved')}</Ok>}
       </div>
     </Card>

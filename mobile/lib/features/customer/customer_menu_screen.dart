@@ -104,7 +104,21 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
     if (!mounted) return;
     setState(() => _waiterNotified = true);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(widget.strings.waiterCalled)),
+      SnackBar(
+        content: Row(
+          children: [
+            const KineticIcon(
+              Icons.directions_walk_rounded,
+              size: 18,
+              color: Colors.white,
+              preset: KineticPreset.glide,
+              mirrorInRtl: true,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(widget.strings.waiterCalled)),
+          ],
+        ),
+      ),
     );
   }
 
@@ -270,7 +284,12 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                                             color: AppleTokens.lightAccent.withValues(alpha: 0.1),
                                             borderRadius: BorderRadius.circular(18),
                                           ),
-                                          child: const Text('🍽️', style: TextStyle(fontSize: 26)),
+                                          child: const KineticIcon(
+                                            Icons.restaurant_rounded,
+                                            size: 26,
+                                            color: AppleTokens.lightAccent,
+                                            preset: KineticPreset.pop,
+                                          ),
                                         ),
                                         const SizedBox(width: 12),
                                         Expanded(
@@ -367,9 +386,16 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                         ),
                       ),
                       const SizedBox(width: 10),
+                      const KineticIcon(
+                        Icons.shopping_bag_rounded,
+                        size: 18,
+                        color: AppleTokens.lightAccent,
+                        preset: KineticPreset.bounce,
+                      ),
+                      const SizedBox(width: 7),
                       Expanded(
                         child: Text(
-                          '🛒 ${s.viewCart}',
+                          s.viewCart,
                           style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
                         ),
                       ),
@@ -476,8 +502,25 @@ class _ItemCustomizeSheetState extends State<_ItemCustomizeSheet> {
               runSpacing: 6,
               children: [
                 if (item.calories != null)
-                  Chip(label: Text('🔥 ${item.calories} kcal')),
-                ...item.allergens.map((a) => Chip(label: Text('⚠️ $a'))),
+                  Chip(
+                    avatar: const KineticIcon(
+                      Icons.local_fire_department_rounded,
+                      size: 16,
+                      color: Color(0xFFF97316),
+                    ),
+                    label: Text('${item.calories} kcal'),
+                  ),
+                ...item.allergens.map(
+                  (a) => Chip(
+                    avatar: const KineticIcon(
+                      Icons.warning_amber_rounded,
+                      size: 16,
+                      color: Color(0xFFD97706),
+                      preset: KineticPreset.ring,
+                    ),
+                    label: Text(a),
+                  ),
+                ),
               ],
             ),
           ],

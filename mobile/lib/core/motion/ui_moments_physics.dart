@@ -59,6 +59,41 @@ class AppleSprings {
   return (sx: math.exp(strain), sy: math.exp(-strain));
 }
 
+({double sx, double sy}) squashVolume(double strain) => squash(strain);
+
+/// معاين تحليلي ثابت (Immutable Analytical Sampler) للاستعلام المباشر عند زمن t
+class SpringSampler {
+  const SpringSampler({required this.omega, required this.zeta});
+
+  final double omega;
+  final double zeta;
+
+  ({double position, double velocity, bool settled}) sample(
+    double t, {
+    double x0 = 1.0,
+    double v0 = 0.0,
+  }) {
+    if (t <= 0) {
+      final done = x0.abs() <= 1e-4 && v0.abs() <= 1e-3;
+      return (position: done ? 0.0 : x0, velocity: done ? 0.0 : v0, settled: done);
+    }
+    final s = MomentSpring(0, custom: SpringParams(omega: omega, zeta: zeta))
+      ..x = x0
+      ..v = v0
+      ..target = 0.0;
+    const stepDt = 0.016;
+    var rem = t;
+    while (rem > 0) {
+      final dt = math.min(stepDt, rem);
+      final moving = s.step(dt, epsPos: 1e-4, epsVel: 1e-3);
+      rem -= dt;
+      if (!moving) break;
+    }
+    final settled = s.x == 0.0 && s.v == 0.0;
+    return (position: s.x, velocity: s.v, settled: settled);
+  }
+}
+
 /// مقاومة الحواف المطاطية الرسمية من آبل (Rubber-banding — WWDC 2018)
 double rubberBand(double overshoot, double dimension, {double constant = 0.55}) {
   if (dimension <= 0 || overshoot == 0) return 0;
@@ -83,6 +118,12 @@ class MomentSpring {
         v = 0.0,
         omega = (custom ?? kMomentMaterials[material]!).omega,
         zeta = (custom ?? kMomentMaterials[material]!).zeta;
+
+  static const SpringSampler mechanical = SpringSampler(omega: 38, zeta: 0.62);
+  static const SpringSampler rubber = SpringSampler(omega: 18, zeta: 0.34);
+  static const SpringSampler taut = SpringSampler(omega: 34, zeta: 0.22);
+  static const SpringSampler viscous = SpringSampler(omega: 14, zeta: 0.52);
+  static const SpringSampler fluid = SpringSampler(omega: 12, zeta: 0.38);
 
   double x;
   double v;

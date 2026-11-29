@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { dashT, money } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
-import { Btn, Err, Field, Input, Select } from './ui';
+import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Err, Field, Input, Select } from './ui';
 import { fadeInUp, staggerCards } from '../lib/anim';
 
 type Discount = {
@@ -94,8 +94,14 @@ export default function DiscountsCard({ currency = 'EGP' }: { currency?: string 
   return (
     <div ref={cardRef} className="rounded-3xl bg-white p-5 shadow-sm">
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-sm font-black text-stone-400">🏷 {t('discounts')}</h3>
-        <Btn variant="soft" onClick={() => setOpen((v) => !v)}>＋ {t('addDiscount')}</Btn>
+        <h3 className="inline-flex items-center gap-1.5 text-sm font-black text-stone-400">
+          <AnimIcon name="tag" size={15} />
+          <span>{t('discounts')}</span>
+        </h3>
+        <Btn variant="soft" onClick={() => setOpen((v) => !v)}>
+          <AnimIcon name="plus" size={14} />
+          <span>{t('addDiscount')}</span>
+        </Btn>
       </div>
 
       {open && (
@@ -122,8 +128,13 @@ export default function DiscountsCard({ currency = 'EGP' }: { currency?: string 
             <Input type="number" min={1} value={expiryDays} onChange={(e) => setExpiryDays(e.target.value)} placeholder="∞" />
           </Field>
           <div className="flex items-end gap-2 sm:col-span-3">
-            <Btn onClick={create} disabled={busy || code.trim().length < 3}>✓ {t('save')}</Btn>
-            <Btn variant="ghost" onClick={() => setOpen(false)}>✕</Btn>
+            <Btn onClick={create} disabled={busy || code.trim().length < 3}>
+              <AnimatedCheck variant="stroke" size={15} />
+              <span>{t('save')}</span>
+            </Btn>
+            <Btn variant="ghost" onClick={() => setOpen(false)} aria-label={t('cancel')}>
+              <AnimatedCross size={15} />
+            </Btn>
           </div>
         </div>
       )}
@@ -146,9 +157,13 @@ export default function DiscountsCard({ currency = 'EGP' }: { currency?: string 
                 {t('usedCount')}: {d.used_count}{d.max_uses ? `/${d.max_uses}` : ''}
               </span>
               {d.expires_at && d.expires_at < Date.now() && (
-                <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-600">⌛</span>
+                <span className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-600">
+                  <AnimIcon name="hourglass" size={13} />
+                </span>
               )}
-              <button onClick={() => remove(d.id)} className="ms-auto rounded-lg p-1.5 text-stone-300 hover:bg-red-50 hover:text-red-500">✕</button>
+              <button onClick={() => remove(d.id)} className="ms-auto rounded-lg p-1.5 text-stone-300 hover:bg-red-50 hover:text-red-500" aria-label={t('delete')}>
+                <AnimatedCross size={14} />
+              </button>
             </li>
           ))}
         </ul>

@@ -29,7 +29,7 @@ async function shopAnalytics(db, shopId, days) {
   const hourly = new Array(24).fill(0);
   const branchMap = new Map();
   const itemMap = new Map();
-  const dist = [0, 0, 0, 0, 0]; // ★1..★5
+  const dist = [0, 0, 0, 0, 0]; // 1..5 stars
   let rated = 0;
   let ratingSum = 0;
 

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../stores/auth';
 import { useDashLang, useDocDir } from '../../stores/dashlang';
 import { dashT } from '../../lib/i18n';
-import { Btn, Err, Field, Input, Ok } from '../../components/ui';
+import { AnimIcon, Btn, Err, Field, Input, Ok } from '../../components/ui';
 import { fadeInUp } from '../../lib/anim';
 
 type LoginRes = {
@@ -198,8 +198,8 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
         <div className="mb-7 text-center">
           <div className="relative mx-auto mb-4 h-16 w-16">
             <div className="absolute inset-0 scale-125 rounded-full bg-teal-400/40 blur-lg" aria-hidden />
-            <div className="relative flex h-16 w-16 items-center justify-center rounded-[1.4rem] bg-gradient-to-br from-teal-500 to-teal-700 text-[26px] text-white ring-1 ring-white/40 shadow-apple">
-              ▦
+            <div className="relative flex h-16 w-16 items-center justify-center rounded-[1.4rem] bg-gradient-to-br from-teal-500 to-teal-700 text-white ring-1 ring-white/40 shadow-apple">
+              <AnimIcon name="qr" size={30} />
             </div>
           </div>
           <h1 className="text-[26px] font-black tracking-tight text-stone-900">{title}</h1>

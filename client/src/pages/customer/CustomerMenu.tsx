@@ -3,7 +3,19 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, CartLine, CartOption } from '../../stores/cart';
-import { FluidSheet, MorphActionBtn, OdometerStepper, RollingNumber, Spinner } from '../../components/ui';
+import {
+  AnimIcon,
+  AnimatedCross,
+  AnimatedStar,
+  CATEGORY_ICON_CYCLE,
+  FluidSheet,
+  MorphActionBtn,
+  OdometerStepper,
+  RollingNumber,
+  SocialBrandIcon,
+  Spinner,
+  type SocialPlatform,
+} from '../../components/ui';
 import ChatWidget from '../../components/ChatWidget';
 import WaiterCall from '../../components/WaiterCall';
 import { revealSections, popIn } from '../../lib/anim';
@@ -35,8 +47,6 @@ type MenuData = {
   categories?: { id: string; name: string; name_en: string | null }[];
   items?: Item[];
 };
-
-const EMOJIS = ['🍽️', '☕', '🥤', '🍰', '🍔', '🍕', '🧁', '🍹'];
 
 export default function CustomerMenu() {
   const { slug = '', table: tableParam } = useParams();
@@ -186,9 +196,12 @@ export default function CustomerMenu() {
             <a
               key={c.id}
               href={`#cat-${c.id}`}
-              className="shrink-0 rounded-full border border-black/5 bg-white/80 px-3.5 py-1.5 text-sm font-bold text-stone-700 shadow-sm backdrop-blur transition hover:bg-white hover:text-teal-800 active:scale-95"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-black/5 bg-white/80 px-3.5 py-1.5 text-sm font-bold text-stone-700 shadow-sm backdrop-blur transition hover:bg-white hover:text-teal-800 active:scale-95"
             >
-              {lang === 'en' && c.name_en ? c.name_en : c.name} <span className="text-stone-400">{EMOJIS[i % EMOJIS.length]}</span>
+              <span>{lang === 'en' && c.name_en ? c.name_en : c.name}</span>
+              <span className="text-stone-400">
+                <AnimIcon name={CATEGORY_ICON_CYCLE[i % CATEGORY_ICON_CYCLE.length]} size={14} />
+              </span>
             </a>
           ))}
         </nav>
@@ -216,7 +229,10 @@ export default function CustomerMenu() {
           to={`/${slug}/o/${activeOrder}`}
           className="mx-4 mt-3 flex items-center justify-between rounded-2xl bg-gradient-to-r from-teal-600 to-teal-700 px-4 py-3 text-sm font-bold text-white shadow-apple"
         >
-          <span>🔔 {t('activeOrder')}</span>
+          <span className="inline-flex items-center gap-2">
+            <AnimIcon name="bell" size={16} live />
+            <span>{t('activeOrder')}</span>
+          </span>
           <span>›</span>
         </Link>
       )}
@@ -232,6 +248,7 @@ export default function CustomerMenu() {
               {(itemsByCat.get(c.id) || []).filter(matches).map((it) => {
                 const sold = it.sold_out === true;
                 const desc = lang === 'en' && it.description_en ? it.description_en : it.description;
+                const catIdx = Math.max(0, (data.categories || []).indexOf(c));
                 return (
                   <button
                     key={it.id}
@@ -241,8 +258,8 @@ export default function CustomerMenu() {
                     {it.photo_url ? (
                       <img src={it.photo_url} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-2xl object-cover" />
                     ) : (
-                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-stone-100 text-2xl">
-                        {EMOJIS[(data.categories || []).indexOf(c) % EMOJIS.length]}
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-stone-100 text-teal-700 dark:bg-stone-800 dark:text-teal-300">
+                        <AnimIcon name={CATEGORY_ICON_CYCLE[catIdx % CATEGORY_ICON_CYCLE.length]} size={24} />
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
@@ -327,15 +344,15 @@ function SocialFooter({ slug, lang, social }: { slug: string; lang: Lang; social
       .catch(() => {});
   }, [slug]);
 
-  const chips: Array<[string, string]> = [
-    ['facebook', '📘'],
-    ['instagram', '📸'],
-    ['tiktok', '🎵'],
-    ['twitter', '𝕏'],
-    ['youtube', '▶️'],
-    ['snapchat', '👻'],
-    ['whatsapp', '💬'],
-    ['website', '🌐'],
+  const chips: Array<[string, SocialPlatform]> = [
+    ['facebook', 'facebook'],
+    ['instagram', 'instagram'],
+    ['tiktok', 'tiktok'],
+    ['twitter', 'website'],
+    ['youtube', 'website'],
+    ['snapchat', 'snapchat'],
+    ['whatsapp', 'whatsapp'],
+    ['website', 'website'],
   ];
   const links = chips.filter(([k]) => social?.[k]);
   const maps = social?.google_maps;
@@ -350,22 +367,23 @@ function SocialFooter({ slug, lang, social }: { slug: string; lang: Lang; social
           rel="noopener noreferrer"
           className="flex items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-sm font-black text-amber-700 shadow-apple"
         >
-          ⭐ {rating.rating}
+          <AnimatedStar size={15} className="text-amber-500" />
+          <span>{rating.rating}</span>
           {rating.reviews ? <span className="font-bold opacity-70">· {t('googleReviews', { n: rating.reviews })}</span> : null}
         </a>
       )}
       {links.length > 0 && (
         <div className="flex flex-wrap items-center justify-center gap-2">
-          {links.map(([k, icon]) => (
+          {links.map(([k, platform]) => (
             <a
               key={k}
               href={social![k]}
               target="_blank"
               rel="noopener noreferrer"
               title={k}
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-xl shadow-apple transition active:scale-90"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-stone-700 shadow-apple transition hover:text-teal-700 active:scale-90"
             >
-              {icon}
+              <SocialBrandIcon platform={platform} size={18} />
             </a>
           ))}
         </div>
@@ -375,9 +393,10 @@ function SocialFooter({ slug, lang, social }: { slug: string; lang: Lang; social
           href={maps}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-full bg-white px-6 py-3 text-sm font-black text-teal-700 shadow-apple transition active:scale-95"
+          className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-black text-teal-700 shadow-apple transition active:scale-95"
         >
-          {t('rateUs')}
+          <AnimatedStar size={15} className="text-amber-500" />
+          <span>{t('rateUs')}</span>
         </a>
       )}
     </footer>
@@ -391,7 +410,9 @@ export function Unavailable({ lang, name, logo, reason }: { lang: Lang; name: st
       {logo ? (
         <img src={logo} alt={name ? `${name} logo` : 'Shop logo'} className="h-20 w-20 rounded-full object-cover opacity-60" />
       ) : (
-        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-stone-300 text-3xl">🍽️</div>
+        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-stone-200 text-stone-500">
+          <AnimIcon name="utensils-crossed" size={30} />
+        </div>
       )}
       <h1 className="text-xl font-extrabold text-stone-700">{name}</h1>
       <p className="rounded-2xl bg-white px-5 py-4 text-lg font-bold text-stone-600 shadow-apple">
@@ -438,7 +459,8 @@ function CartBar({
         className="glass-float flex w-full items-center justify-between rounded-[22px] border border-white/60 px-5 py-3.5 font-extrabold text-stone-900 shadow-apple transition hover:bg-white active:scale-[0.98] disabled:opacity-50"
       >
         <span className="flex items-center gap-2">
-          🛒 {custT(lang)('viewCart')}
+          <AnimIcon name="cart" size={18} className="text-teal-700" />
+          <span>{custT(lang)('viewCart')}</span>
           <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs text-white">
             <RollingNumber value={count} />
           </span>
@@ -522,14 +544,30 @@ function ItemSheet({
       {((item.allergens && item.allergens.length > 0) || item.calories || item.weight_g) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {(item.allergens || []).map((a) => (
-            <span key={a} className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">⚠ {a}</span>
+            <span key={a} className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+              <AnimIcon name="warning" size={12} />
+              <span>{a}</span>
+            </span>
           ))}
-          {Boolean(item.calories) && <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-600">🔥 {item.calories} kcal</span>}
-          {Boolean(item.weight_g) && <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-600">⚖ {item.weight_g} g</span>}
+          {Boolean(item.calories) && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-600">
+              <AnimIcon name="flame" size={12} className="text-orange-500" />
+              <span>{item.calories} kcal</span>
+            </span>
+          )}
+          {Boolean(item.weight_g) && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-600">
+              <AnimIcon name="scale" size={12} />
+              <span>{item.weight_g} g</span>
+            </span>
+          )}
         </div>
       )}
       {item.sold_out === true && (
-        <p className="mt-2 rounded-2xl bg-red-50 px-3 py-2 text-sm font-extrabold text-red-600">✕ {t('soldOut')}</p>
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-2xl bg-red-50 px-3 py-2 text-sm font-extrabold text-red-600">
+          <AnimIcon name="ban" size={15} />
+          <span>{t('soldOut')}</span>
+        </p>
       )}
 
       <div className="mt-4 space-y-4">
@@ -571,7 +609,16 @@ function ItemSheet({
           done={added}
           disabled={Boolean(missing.length) || !table || item.sold_out === true}
           doneLabel={t('added')}
-          idleLabel={item.sold_out === true ? `✕ ${t('soldOut')}` : `${t('add')} · ${money(lang, Math.round(unit * qty * 100) / 100, currency)}`}
+          idleLabel={
+            item.sold_out === true ? (
+              <span className="inline-flex items-center gap-1.5">
+                <AnimIcon name="ban" size={15} />
+                <span>{t('soldOut')}</span>
+              </span>
+            ) : (
+              `${t('add')} · ${money(lang, Math.round(unit * qty * 100) / 100, currency)}`
+            )
+          }
           className="flex-1"
         />
       </div>
@@ -589,7 +636,10 @@ function BranchChip({ slug, id, name, address }: { slug: string; id: string; nam
       onClick={() => setBranch(slug, id)}
       className={`shrink-0 rounded-2xl border px-3 py-1.5 text-start transition active:scale-95 ${active ? 'border-teal-600 bg-teal-50 shadow-sm' : 'border-stone-200 bg-white'}`}
     >
-      <p className={`text-xs font-black ${active ? 'text-teal-800' : 'text-stone-600'}`}>🏢 {name}</p>
+      <p className={`inline-flex items-center gap-1 text-xs font-black ${active ? 'text-teal-800' : 'text-stone-600'}`}>
+        <AnimIcon name="building" size={13} />
+        <span>{name}</span>
+      </p>
       {address && <p className="text-[10px] font-bold text-stone-400">{address}</p>}
     </button>
   );
@@ -623,17 +673,22 @@ function AskMenu({ slug, lang }: { slug: string; lang: Lang }) {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="glass-float fixed bottom-24 z-40 rounded-[22px] border border-white/60 px-4 py-2.5 text-sm font-extrabold text-stone-900 shadow-apple transition active:scale-95"
+        className="glass-float fixed bottom-24 z-40 inline-flex items-center gap-2 rounded-[22px] border border-white/60 px-4 py-2.5 text-sm font-extrabold text-stone-900 shadow-apple transition active:scale-95"
         style={{ insetInlineStart: '1rem' }}
       >
-        🤖 {t('askMenu')}
+        <AnimIcon name="sparkles" size={16} className="text-teal-700" />
+        <span>{t('askMenu')}</span>
       </button>
 
       <FluidSheet open={open} onClose={() => setOpen(false)} dir={dir} maxWidthClass="sm:max-w-md">
         <div className="mb-1 flex items-center gap-2">
-          <span className="text-xl">🤖</span>
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+            <AnimIcon name="sparkles" size={16} />
+          </span>
           <h3 className="flex-1 text-base font-black text-stone-900">{t('askMenu')}</h3>
-          <button onClick={() => setOpen(false)} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-black text-stone-500">✕</button>
+          <button onClick={() => setOpen(false)} className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-xs font-black text-stone-500" aria-label="close">
+            <AnimatedCross size={14} />
+          </button>
         </div>
         <p className="mb-3 text-[11px] font-bold text-stone-400">{t('askNote')}</p>
         <textarea

@@ -4,7 +4,23 @@ import { dashT, fmtDate, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { useAuth, Shop } from '../../stores/auth';
 import { compressImage } from '../../lib/img';
-import { Btn, Card, CardHead, Err, Field, Input, Ok, Select, Spinner, StatusChip } from '../../components/ui';
+import {
+  AnimIcon,
+  AnimatedCheck,
+  Btn,
+  Card,
+  CardHead,
+  Err,
+  Field,
+  Input,
+  Ok,
+  Select,
+  SocialBrandIcon,
+  Spinner,
+  StatusChip,
+  type AnimIconName,
+  type SocialPlatform,
+} from '../../components/ui';
 import ChangePasswordCard from '../../components/ChangePassword';
 import DiscountsCard from '../../components/DiscountsCard';
 import BackupCard from '../../components/BackupCard';
@@ -22,12 +38,12 @@ type Summary = {
   subscription?: { monthly_price: number; payment_instructions: string };
 };
 
-const THEMES = [
-  { id: '', emoji: '◻️' },
-  { id: 'dark', emoji: '🌙' },
-  { id: 'neon', emoji: '✨' },
-  { id: 'sunset', emoji: '🌅' },
-  { id: 'mono', emoji: '⬜' },
+const THEMES: Array<{ id: string; icon: AnimIconName }> = [
+  { id: '', icon: 'sun' },
+  { id: 'dark', icon: 'moon' },
+  { id: 'neon', icon: 'sparkles' },
+  { id: 'sunset', icon: 'sunset' },
+  { id: 'mono', icon: 'contrast' },
 ];
 
 const DAY_DATE = new Date(2024, 0, 7);
@@ -142,7 +158,7 @@ export default function DashSettings() {
 
       {/* ---------- هوية المحل ---------- */}
       <Card data-card>
-        <CardHead icon="🏪" title={t('secIdentity')} desc={t('identityDesc')} />
+        <CardHead icon="store" title={t('secIdentity')} desc={t('identityDesc')} />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('shopName')}><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label={t('phone')}><Input dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01xxxxxxxxx" /></Field>
@@ -176,8 +192,9 @@ export default function DashSettings() {
                   className="h-12 w-12 rounded-2xl border border-stone-100 object-cover shadow-sm"
                 />
               )}
-              <label className="cursor-pointer rounded-2xl border border-stone-200 px-3.5 py-2.5 text-sm font-bold text-stone-600 transition hover:bg-stone-50 active:scale-[0.97]">
-                {uploading ? t('uploading') : `🖼 ${t('uploadPhoto')}`}
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl border border-stone-200 px-3.5 py-2.5 text-sm font-bold text-stone-600 transition hover:bg-stone-50 active:scale-[0.97]">
+                <AnimIcon name="image" size={15} />
+                <span>{uploading ? t('uploading') : t('uploadPhoto')}</span>
                 <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && uploadLogo(e.target.files[0])} />
               </label>
             </div>
@@ -193,7 +210,7 @@ export default function DashSettings() {
 
       {/* ---------- تشغيل الطلبات ---------- */}
       <Card data-card>
-        <CardHead icon="⏱" title={lang === 'ar' ? 'تشغيل الطلبات' : 'Order operations'} desc={lang === 'ar' ? 'قيمة افتراضية تظهر للموظف عند قبول الطلب ويمكن تعديلها لكل طلب.' : 'Default ETA shown when accepting an order; it can still be changed per order.'} />
+        <CardHead icon="timer" title={lang === 'ar' ? 'تشغيل الطلبات' : 'Order operations'} desc={lang === 'ar' ? 'قيمة افتراضية تظهر للموظف عند قبول الطلب ويمكن تعديلها لكل طلب.' : 'Default ETA shown when accepting an order; it can still be changed per order.'} />
         <div className="max-w-xs">
           <Field label={lang === 'ar' ? 'الوقت الافتراضي للتجهيز (دقيقة)' : 'Default preparation time (minutes)'}>
             <Input type="number" min={1} max={300} dir="ltr" value={defaultEta} onChange={(e) => setDefaultEta(Number(e.target.value))} />
@@ -206,18 +223,26 @@ export default function DashSettings() {
       </Card>
       {/* ---------- الروابط الاجتماعية والحضور الرقمي ---------- */}
       <Card data-card>
-        <CardHead icon="🌐" title={t('secSocial')} desc={t('socialDesc')} />
+        <CardHead icon="globe" title={t('secSocial')} desc={t('socialDesc')} />
         <div className="grid gap-4 sm:grid-cols-2">
           {([
-            ['facebook', 'socialFacebook', '📘', 'https://facebook.com/yourpage'],
-            ['instagram', 'socialInstagram', '📸', 'https://instagram.com/yourshop'],
-            ['tiktok', 'socialTiktok', '🎵', 'https://tiktok.com/@yourshop'],
-            ['twitter', 'socialTwitter', '𝕏', 'https://x.com/yourshop'],
-            ['youtube', 'socialYoutube', '▶️', 'https://youtube.com/@yourshop'],
-            ['snapchat', 'socialSnapchat', '👻', 'https://snapchat.com/add/yourshop'],
-            ['whatsapp', 'socialWhatsapp', '💬', 'https://wa.me/201xxxxxxxxx'],
-          ] as const).map(([key, label, icon, ph]) => (
-            <Field key={key} label={`${icon} ${t(label)}`}>
+            ['facebook', 'socialFacebook', 'https://facebook.com/yourpage'],
+            ['instagram', 'socialInstagram', 'https://instagram.com/yourshop'],
+            ['tiktok', 'socialTiktok', 'https://tiktok.com/@yourshop'],
+            ['twitter', 'socialTwitter', 'https://x.com/yourshop'],
+            ['youtube', 'socialYoutube', 'https://youtube.com/@yourshop'],
+            ['snapchat', 'socialSnapchat', 'https://snapchat.com/add/yourshop'],
+            ['whatsapp', 'socialWhatsapp', 'https://wa.me/201xxxxxxxxx'],
+          ] as Array<[SocialPlatform, string, string]>).map(([key, label, ph]) => (
+            <Field
+              key={key}
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <SocialBrandIcon platform={key} size={13} />
+                  <span>{t(label as any)}</span>
+                </span>
+              }
+            >
               <Input
                 dir="ltr"
                 value={social[key] || ''}
@@ -226,11 +251,25 @@ export default function DashSettings() {
               />
             </Field>
           ))}
-          <Field label={`🗺 ${t('socialGoogleMaps')}`}>
+          <Field
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                <AnimIcon name="map" size={13} />
+                <span>{t('socialGoogleMaps')}</span>
+              </span>
+            }
+          >
             <Input dir="ltr" value={social.google_maps || ''} placeholder="https://maps.app.goo.gl/…" onChange={(e) => setSocial({ ...social, google_maps: e.target.value })} />
             <p className="mt-1 text-xs text-stone-400">{t('socialMapsHint')}</p>
           </Field>
-          <Field label={`📍 ${t('googlePlaceId')}`}>
+          <Field
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                <AnimIcon name="map-pin" size={13} />
+                <span>{t('googlePlaceId')}</span>
+              </span>
+            }
+          >
             <Input dir="ltr" value={placeId} placeholder="ChIJ…" onChange={(e) => setPlaceId(e.target.value)} />
             <p className="mt-1 text-xs text-stone-400">{t('googlePlaceIdHint')}</p>
           </Field>
@@ -253,18 +292,18 @@ export default function DashSettings() {
 
       {/* ---------- المظهر ---------- */}
       <Card data-card>
-        <CardHead icon="🎨" title={t('secAppearance')} desc={t('appearanceDesc')} />
+        <CardHead icon="palette" title={t('secAppearance')} desc={t('appearanceDesc')} />
         <Field label={t('themeMenu')}>
           <div className="grid grid-cols-5 gap-2">
             {THEMES.map((th) => (
               <button
                 key={th.id}
                 onClick={() => setTheme(th.id)}
-                className={`flex flex-col items-center gap-1 rounded-2xl border px-2 py-3 text-xl transition-[transform,border-color,background-color,box-shadow] duration-200 active:scale-95 ${
-                  theme === th.id ? 'border-teal-600 bg-teal-50 shadow-sm ring-2 ring-teal-600/20' : 'border-stone-200 hover:border-stone-300'
+                className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 transition-[transform,border-color,background-color,box-shadow] duration-200 active:scale-95 ${
+                  theme === th.id ? 'border-teal-600 bg-teal-50 text-teal-700 shadow-sm ring-2 ring-teal-600/20' : 'border-stone-200 text-stone-500 hover:border-stone-300'
                 }`}
               >
-                <span>{th.emoji}</span>
+                <AnimIcon name={th.icon} size={20} />
                 <span className={`text-[10px] font-black ${theme === th.id ? 'text-teal-800' : 'text-stone-400'}`}>{th.id || 'default'}</span>
               </button>
             ))}
@@ -304,7 +343,7 @@ export default function DashSettings() {
 
       {/* ---------- مواعيد العمل ---------- */}
       <Card data-card>
-        <CardHead icon="⏰" title={t('secHours')} desc={t('hoursDesc')} />
+        <CardHead icon="clock" title={t('secHours')} desc={t('hoursDesc')} />
         <label className="flex cursor-pointer items-center gap-2 text-sm font-extrabold text-stone-700">
           <input type="checkbox" checked={hoursOn} onChange={(e) => setHoursOn(e.target.checked)} className="h-4 w-4 accent-teal-700" />
           {t('hoursEnabled')}
@@ -318,9 +357,16 @@ export default function DashSettings() {
                   <span className="w-24 shrink-0 text-sm font-extrabold text-stone-600">{dayName}</span>
                   <button
                     onClick={() => setHours((hs) => hs.map((x, xi) => (xi === i ? (x ? null : { open: '09:00', close: '23:00' }) : x)))}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-extrabold transition active:scale-95 ${d ? 'bg-teal-700 text-white' : 'bg-white text-stone-400 shadow-sm'}`}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-extrabold transition active:scale-95 ${d ? 'bg-teal-700 text-white' : 'bg-white text-stone-400 shadow-sm'}`}
                   >
-                    {d ? '✓ مفتوح' : 'مغلق'}
+                    {d ? (
+                      <>
+                        <AnimatedCheck variant="stroke" tone="white" size={12} />
+                        <span>مفتوح</span>
+                      </>
+                    ) : (
+                      'مغلق'
+                    )}
                   </button>
                   {d && (
                     <>
@@ -356,7 +402,7 @@ export default function DashSettings() {
 
       {/* ---------- التوصيل ---------- */}
       <Card data-card>
-        <CardHead icon="🛵" title={t('secDelivery')} desc={t('deliveryFeeHint')} />
+        <CardHead icon="delivery" title={t('secDelivery')} desc={t('deliveryFeeHint')} />
         <Field label={t('deliveryFee')}>
           <div className="flex items-center gap-2 sm:max-w-xs">
             <Input
@@ -382,7 +428,7 @@ export default function DashSettings() {
       {/* ---------- الاشتراك ---------- */}
       <Card data-card>
         <CardHead
-          icon="💳"
+          icon="credit-card"
           title={t('subscription')}
           action={<StatusChip status={shop.status} t={t} />}
         />

@@ -3,11 +3,12 @@ import { api } from '../lib/api';
 import { dashT, timeAgo } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
 import { alertBeep, ensureAudio } from '../lib/sound';
+import { AnimIcon, AnimatedCheck } from './ui';
 
 /**
  * نداءات النادل بضغطة واحدة — بانر أعلى لوحة الطلبات:
- * «طاولة 7 تطلب النادل» مع زر «قادم إليك ✓» (الزبون يرى رسالة الطمأنة فورًا)
- * ثم «تم ✓» لإتمام الخدمة وحذف النداء نهائيًا. صفير عند نداء جديد.
+ * «طاولة 7 تطلب النادل» مع زر «قادم إليك» (الزبون يرى رسالة الطمأنة فورًا)
+ * ثم «تم» لإتمام الخدمة وحذف النداء نهائيًا. صفير عند نداء جديد.
  */
 type WCall = { id: string; table_number: number; status: 'pending' | 'on_the_way'; created_at: number; acknowledged_at: number | null };
 
@@ -64,7 +65,8 @@ export default function WaiterCalls() {
   return (
     <div className="rounded-[22px] border border-amber-200 bg-amber-50 p-4 shadow-apple">
       <h2 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-amber-900">
-        🙋 {t('waiterTitle')}
+        <AnimIcon name="waiter" size={16} live={calls.some((c) => c.status === 'pending')} />
+        <span>{t('waiterTitle')}</span>
         {calls.filter((c) => c.status === 'pending').length > 0 && (
           <span className="rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-black text-white">
             {calls.filter((c) => c.status === 'pending').length}
@@ -79,26 +81,46 @@ export default function WaiterCalls() {
               {lang === 'ar' ? `طاولة ${c.table_number}` : `Table ${c.table_number}`}
             </span>
             {c.status === 'pending' ? (
-              <span className="text-xs font-extrabold text-amber-800">🙋 {t('waiterPending')}</span>
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800">
+                <AnimIcon name="waiter" size={14} live />
+                <span>{t('waiterPending')}</span>
+              </span>
             ) : (
-              <span className="text-xs font-extrabold text-teal-700">🚶 {t('waiterComing')}</span>
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-teal-700">
+                <AnimIcon name="footprints" size={14} />
+                <span>{t('waiterComing')}</span>
+              </span>
             )}
             <span className="text-[11px] font-bold text-stone-400">{timeAgo(lang, c.created_at, now)}</span>
             {c.status === 'pending' ? (
               <button
                 onClick={() => act(c, 'acknowledge')}
                 disabled={busy === c.id + 'acknowledge'}
-                className="ms-auto rounded-2xl bg-teal-700 px-4 py-1.5 text-xs font-extrabold text-white transition active:scale-95 disabled:opacity-50"
+                className="ms-auto inline-flex items-center gap-1.5 rounded-2xl bg-teal-700 px-4 py-1.5 text-xs font-extrabold text-white transition active:scale-95 disabled:opacity-50"
               >
-                {busy === c.id + 'acknowledge' ? '…' : t('waiterAckBtn')}
+                {busy === c.id + 'acknowledge' ? (
+                  '…'
+                ) : (
+                  <>
+                    <AnimatedCheck variant="stroke" size={14} />
+                    <span>{t('waiterAckBtn')}</span>
+                  </>
+                )}
               </button>
             ) : (
               <button
                 onClick={() => act(c, 'complete')}
                 disabled={busy === c.id + 'complete'}
-                className="ms-auto rounded-2xl bg-stone-100 px-4 py-1.5 text-xs font-extrabold text-stone-600 transition active:scale-95 disabled:opacity-50"
+                className="ms-auto inline-flex items-center gap-1.5 rounded-2xl bg-stone-100 px-4 py-1.5 text-xs font-extrabold text-stone-600 transition active:scale-95 disabled:opacity-50"
               >
-                {busy === c.id + 'complete' ? '…' : t('waiterDoneBtn')}
+                {busy === c.id + 'complete' ? (
+                  '…'
+                ) : (
+                  <>
+                    <AnimatedCheck variant="stroke" size={14} />
+                    <span>{t('waiterDoneBtn')}</span>
+                  </>
+                )}
               </button>
             )}
           </div>

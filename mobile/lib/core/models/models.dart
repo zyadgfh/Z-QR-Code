@@ -154,6 +154,65 @@ class ShopMenuPayload {
   final String currency;
   final List<MenuCategory> categories;
   final List<MenuItemModel> items;
+
+  static ShopMenuPayload demo(String slug) {
+    return ShopMenuPayload(
+      open: true,
+      slug: slug,
+      shopName: slug == 'nile-cafe' ? 'كافيه النيل المختص' : slug,
+      currency: 'EGP',
+      categories: const [
+        MenuCategory(id: 'cat_coffee', name: 'القهوة المختصة', nameEn: 'Specialty Coffee'),
+        MenuCategory(id: 'cat_iced', name: 'مشروبات باردة', nameEn: 'Iced Drinks'),
+        MenuCategory(id: 'cat_bakery', name: 'مخبوزات وحلويات', nameEn: 'Bakery & Desserts'),
+      ],
+      items: const [
+        MenuItemModel(
+          id: 'it_v60',
+          categoryId: 'cat_coffee',
+          name: 'قهوة مقطرة V60 إثيوبي',
+          nameEn: 'Ethiopian V60 Pour Over',
+          description: 'إيحاءات الياسمين والخوخ الأبيض، تحميص فاتح متوازن',
+          descriptionEn: 'Jasmine & white peach notes, balanced light roast',
+          price: 75,
+          calories: 5,
+        ),
+        MenuItemModel(
+          id: 'it_latte',
+          categoryId: 'cat_iced',
+          name: 'لاتيه مثلج كراميل مملح',
+          nameEn: 'Iced Salted Caramel Latte',
+          description: 'إسبريسو مزدوج مع حليب مخملي وصوص كراميل طبيعي',
+          descriptionEn: 'Double espresso with velvety milk & house salted caramel',
+          price: 65,
+          calories: 210,
+          allergens: ['حليب'],
+        ),
+        MenuItemModel(
+          id: 'it_matcha',
+          categoryId: 'cat_iced',
+          name: 'ماتشا لاتيه احتفالية',
+          nameEn: 'Ceremonial Matcha Latte',
+          description: 'ماتشا يابانية أصلية من أوجي مخفوقة يدويًا',
+          descriptionEn: 'Authentic Uji ceremonial grade matcha whisked to order',
+          price: 95,
+          calories: 160,
+          allergens: ['حليب'],
+        ),
+        MenuItemModel(
+          id: 'it_cheesecake',
+          categoryId: 'cat_bakery',
+          name: 'سان سيباستيان تشيز كيك',
+          nameEn: 'San Sebastian Cheesecake',
+          description: 'قوام كريمي غني يقدم مع صوص الشوكولاتة البلجيكية',
+          descriptionEn: 'Creamy Basque cheesecake served with Belgian chocolate',
+          price: 85,
+          calories: 420,
+          allergens: ['حليب', 'بيض'],
+        ),
+      ],
+    );
+  }
 }
 
 class CartLineModel {
