@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import NumberFlow, { type Format } from '@number-flow/react';
 import clsx from 'clsx';
+import { AnimatedCheck, AnimatedStar, AnimIcon } from './anim-icons';
 import {
   APPLE_SPRINGS,
   MomentSpring,
@@ -348,7 +349,7 @@ export function MorphActionBtn({
             transition={reduced ? { duration: 0 } : APPLE_SPRINGS.taut}
             className="inline-flex items-center gap-1.5"
           >
-            <span>✓</span>
+            <AnimatedCheck variant="stroke" size={16} />
             <span>{doneLabel || idleLabel}</span>
           </motion.span>
         )}
@@ -558,7 +559,7 @@ export function SwipeConfirmTrack({
         {busy ? (
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/35 border-t-white" />
         ) : (
-          <span className="rtl:rotate-180">➜</span>
+          <AnimIcon name="arrow-right" size={20} strokeWidth={2.5} />
         )}
       </button>
 
@@ -600,7 +601,7 @@ export function PebbleRating({
             type="button"
             role="radio"
             aria-checked={value === n}
-            aria-label={`${n}★`}
+            aria-label={`${n} / 5`}
             onPointerEnter={(e) => {
               if (e.pointerType === 'mouse') setHoverVal(n);
             }}
@@ -627,13 +628,13 @@ export function PebbleRating({
                   }
             }
             className={clsx(
-              'flex h-11 w-11 items-center justify-center rounded-2xl border text-2xl transition-colors duration-150',
+              'flex h-11 w-11 items-center justify-center rounded-2xl border transition-colors duration-150',
               lit
                 ? 'border-amber-300/80 bg-amber-50 text-amber-400 shadow-xs dark:border-amber-400/30 dark:bg-amber-500/15'
                 : 'border-stone-200/80 bg-stone-50 text-stone-300 hover:border-stone-300 dark:border-white/10 dark:bg-stone-800 dark:text-stone-600'
             )}
           >
-            ★
+            <AnimatedStar size={20} filled={lit} />
           </motion.button>
         );
       })}
@@ -682,7 +683,7 @@ export function StepTrack({
                       : 'bg-stone-200 text-stone-500 dark:bg-stone-700 dark:text-stone-400'
                   )}
                 >
-                  {idx < activeStep ? '✓' : idx + 1}
+                  {idx < activeStep ? <AnimatedCheck variant="stroke" size={14} /> : idx + 1}
                 </motion.div>
                 <span
                   className={clsx(

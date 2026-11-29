@@ -81,7 +81,12 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> {
                     child: CircularProgressIndicator(strokeWidth: 3),
                   )
                 else
-                  const Icon(Icons.check_circle_rounded, color: Colors.white, size: 46),
+                  const AnimatedStrokeCheck(
+                    style: CheckStyle.celebrate,
+                    size: 56,
+                    color: Colors.white,
+                    strokeColor: Color(0xFF0F766E),
+                  ),
                 const SizedBox(height: 12),
                 Text(
                   _isAccepted
@@ -161,12 +166,21 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> {
                 padding: const EdgeInsets.all(18),
                 child: _ratingSent
                     ? Center(
-                        child: Text(
-                          '⭐ ${s.thanksRating}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            color: AppleTokens.lightAccent,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const AnimatedStarBadge(size: 20),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                s.thanksRating,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  color: AppleTokens.lightAccent,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       )
                     : Column(

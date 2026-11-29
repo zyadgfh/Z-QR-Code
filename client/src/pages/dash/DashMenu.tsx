@@ -4,7 +4,7 @@ import { dashT, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { useAuth } from '../../stores/auth';
 import { compressImage } from '../../lib/img';
-import { Btn, Chip, Err, Field, Input, Label, Modal, Ok, Select, Spinner } from '../../components/ui';
+import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Chip, Err, Field, Input, Label, Modal, Ok, Select, Spinner } from '../../components/ui';
 import { fadeInUp, popIn } from '../../lib/anim';
 import ImportCsv from './ImportCsv';
 import { toast } from '../../lib/toast';
@@ -112,20 +112,35 @@ export default function DashMenu() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Btn onClick={() => setEditing({ item: null, open: true })} disabled={!selCat}>＋ {t('addItem')}</Btn>
-        <Btn variant="soft" onClick={() => setCsvOpen(true)}>📥 {t('menuImport')}</Btn>
-        <Btn variant="soft" onClick={() => setAiOpen(true)}>✨ {t('aiImport')}</Btn>
-        <Btn variant="soft" onClick={() => setTrOpen(true)}>🌐 {t('translate')}</Btn>
-        <Btn variant="ghost" onClick={addCategory}>＋ {t('addCategory')}</Btn>
+        <Btn onClick={() => setEditing({ item: null, open: true })} disabled={!selCat}>
+          <AnimIcon name="plus" size={15} />
+          <span>{t('addItem')}</span>
+        </Btn>
+        <Btn variant="soft" onClick={() => setCsvOpen(true)}>
+          <AnimIcon name="upload" size={15} />
+          <span>{t('menuImport')}</span>
+        </Btn>
+        <Btn variant="soft" onClick={() => setAiOpen(true)}>
+          <AnimIcon name="sparkles" size={15} />
+          <span>{t('aiImport')}</span>
+        </Btn>
+        <Btn variant="soft" onClick={() => setTrOpen(true)}>
+          <AnimIcon name="globe" size={15} />
+          <span>{t('translate')}</span>
+        </Btn>
+        <Btn variant="ghost" onClick={addCategory}>
+          <AnimIcon name="plus" size={15} />
+          <span>{t('addCategory')}</span>
+        </Btn>
       </div>
 
       {/* حدود الخطة المجانية (BIZ-02) */}
       {usage && usage.plan !== 'pro' && (
         <div ref={usageRef} className="rounded-3xl border border-amber-200 bg-amber-50 p-3.5">
           <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-extrabold text-amber-800">
-            <span>🧩 {t('itemsUsed')}: {usage.items_used}/{usage.item_limit}</span>
-            <span>🧾 {t('ordersThisMonth')}: {usage.orders_this_month}/{usage.order_limit}</span>
-            <span className="ms-auto text-amber-700">⬆ {t('upgradeHint')}</span>
+            <span className="inline-flex items-center gap-1"><AnimIcon name="layers" size={14} /><span>{t('itemsUsed')}: {usage.items_used}/{usage.item_limit}</span></span>
+            <span className="inline-flex items-center gap-1"><AnimIcon name="receipt" size={14} /><span>{t('ordersThisMonth')}: {usage.orders_this_month}/{usage.order_limit}</span></span>
+            <span className="ms-auto inline-flex items-center gap-1 text-amber-700"><AnimIcon name="arrow-up" size={14} /><span>{t('upgradeHint')}</span></span>
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-amber-200">
             <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.min(100, Math.round((usage.items_used / usage.item_limit) * 100))}%` }} />
@@ -136,11 +151,23 @@ export default function DashMenu() {
       {/* معالج الإعداد (ADMIN-02) — يظهر حتى اكتمال الأساس */}
       {data && (data.categories.length === 0 || data.items.length === 0) && (
         <div ref={wizardRef} className="rounded-3xl border border-teal-200 bg-teal-50 p-4">
-          <h3 className="mb-2 text-sm font-black text-teal-900">🚀 {t('wizardTitle')}</h3>
-          <ul className="space-y-1.5 text-sm font-bold text-teal-800">
-            <li>{data.categories.length > 0 ? '✅' : '⬜'} {t('wizardStep1')}</li>
-            <li>{data.items.length > 0 ? '✅' : '⬜'} {t('wizardStep2')}</li>
-            <li>⬜ {t('wizardStep3')} <span className="text-teal-600">← {t('settings')}</span></li>
+          <h3 className="mb-2 inline-flex items-center gap-2 text-sm font-black text-teal-900">
+            <AnimIcon name="rocket" size={16} />
+            <span>{t('wizardTitle')}</span>
+          </h3>
+          <ul className="space-y-2 text-sm font-bold text-teal-800">
+            <li className="flex items-center gap-2">
+              <AnimatedCheck variant="checkbox" checked={data.categories.length > 0} size={18} />
+              <span>{t('wizardStep1')}</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <AnimatedCheck variant="checkbox" checked={data.items.length > 0} size={18} />
+              <span>{t('wizardStep2')}</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <AnimatedCheck variant="checkbox" checked={false} size={18} />
+              <span>{t('wizardStep3')} <span className="text-teal-600">← {t('settings')}</span></span>
+            </li>
           </ul>
         </div>
       )}
@@ -160,7 +187,9 @@ export default function DashMenu() {
                 >
                   {c.name}
                 </button>
-                <button onClick={() => deleteCategory(c.id)} className="rounded-lg p-1.5 text-stone-300 hover:bg-red-50 hover:text-red-500">✕</button>
+                <button onClick={() => deleteCategory(c.id)} className="rounded-lg p-1.5 text-stone-300 hover:bg-red-50 hover:text-red-500" aria-label={t('delete')}>
+                  <AnimatedCross size={13} />
+                </button>
               </div>
             ))}
             {!data.categories.length && <p className="px-1 py-2 text-xs text-stone-400">—</p>}
@@ -175,7 +204,9 @@ export default function DashMenu() {
               {it.photo_url ? (
                 <img src={it.photo_url} alt="" className="h-14 w-14 shrink-0 rounded-2xl object-cover" />
               ) : (
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-stone-100 text-xl">🍽️</div>
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-stone-100 text-stone-500">
+                  <AnimIcon name="utensils" size={22} />
+                </div>
               )}
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 truncate font-extrabold text-stone-800">
@@ -184,7 +215,8 @@ export default function DashMenu() {
                   {it.available && it.sold_out && <Chip color="amber">{t('soldOut')}</Chip>}
                   {it.stock_qty !== null && it.stock_qty !== undefined && (
                     <Chip color={it.stock_qty <= 0 ? 'red' : it.stock_qty <= (it.low_stock_threshold ?? 5) ? 'amber' : 'stone'}>
-                      📦 {t('stockOnHand')} {it.stock_qty}
+                      <AnimIcon name="package" size={12} className="me-1" />
+                      <span>{t('stockOnHand')} {it.stock_qty}</span>
                     </Chip>
                   )}
                 </p>
@@ -193,6 +225,7 @@ export default function DashMenu() {
               </div>
               <Btn
                 variant="ghost"
+                aria-label={it.sold_out ? t('markAvailable') : t('markSoldOut')}
                 onClick={async () => {
                   try {
                     await api(`/api/shop/items/${it.id}`, { method: 'PUT', body: { name: it.name, price: it.price, sold_out: !it.sold_out } });
@@ -202,9 +235,11 @@ export default function DashMenu() {
                   }
                 }}
               >
-                {it.sold_out ? '✅' : '🚫'}
+                {it.sold_out ? <AnimatedCheck variant="badge" tone="emerald" size={18} /> : <AnimIcon name="ban" size={17} className="text-amber-600" />}
               </Btn>
-              <Btn variant="ghost" onClick={() => setEditing({ item: it, open: true })}>✏️</Btn>
+              <Btn variant="ghost" onClick={() => setEditing({ item: it, open: true })} aria-label={t('edit')}>
+                <AnimIcon name="pencil" size={16} />
+              </Btn>
             </div>
           ))}
         </section>
@@ -394,20 +429,31 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
           <Field label={t('available')}>
             <button
               onClick={() => setAvailable((a) => !a)}
-              className={`w-full rounded-xl px-3 py-2 text-sm font-extrabold ${available ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-600 border border-red-200'}`}
+              className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-extrabold ${available ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-600 border border-red-200'}`}
             >
-              {available ? `✓ ${t('available')}` : `✕ ${t('hidden')}`}
+              {available ? <AnimatedCheck variant="stroke" tone="emerald" size={14} /> : <AnimatedCross size={14} />}
+              <span>{available ? t('available') : t('hidden')}</span>
             </button>
           </Field>
         </div>
         {/* نفد اليوم: يظهر معتيمًا للزبون ويُرفض من الخادم — بلا حذف */}
         <button
           onClick={() => setSoldOut((v) => !v)}
-          className={`w-full rounded-xl px-3 py-2 text-sm font-extrabold transition ${
+          className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-extrabold transition ${
             soldOut ? 'bg-orange-100 text-orange-700 border border-orange-300' : 'bg-stone-100 text-stone-500 border border-stone-200 hover:bg-stone-200'
           }`}
         >
-          {soldOut ? `🚫 ${t('markSoldOut')} — اضغط للإلغاء` : `🍽 ${t('markAvailable')}`}
+          {soldOut ? (
+            <>
+              <AnimIcon name="ban" size={15} />
+              <span>{t('markSoldOut')} — اضغط للإلغاء</span>
+            </>
+          ) : (
+            <>
+              <AnimIcon name="utensils" size={15} />
+              <span>{t('markAvailable')}</span>
+            </>
+          )}
         </button>
         <Field label={t('description')}><Input value={desc} onChange={(e) => setDesc(e.target.value)} /></Field>
         <Field label={t('descEn')}><Input dir="ltr" value={descEn} onChange={(e) => setDescEn(e.target.value)} /></Field>
@@ -431,17 +477,19 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
         <p className="text-xs text-stone-400">{t('allergensHint')}</p>
         <div className="flex items-end gap-3">
           {photoUrl && <img src={photoUrl} alt="" className="h-16 w-16 rounded-2xl object-cover" />}
-          <label className="cursor-pointer rounded-xl border border-stone-300 px-3 py-2 text-sm font-bold text-stone-600 hover:bg-stone-50">
-            {uploading ? t('uploading') : `🖼 ${t('uploadPhoto')}`}
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-stone-300 px-3 py-2 text-sm font-bold text-stone-600 hover:bg-stone-50">
+            <AnimIcon name="image" size={15} />
+            <span>{uploading ? t('uploading') : t('uploadPhoto')}</span>
             <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           </label>
           <button
             type="button"
             onClick={generateImage}
             disabled={genBusy || !name.trim()}
-            className="rounded-xl border border-teal-600 bg-teal-50 px-3 py-2 text-sm font-extrabold text-teal-800 transition hover:bg-teal-100 active:scale-95 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-600 bg-teal-50 px-3 py-2 text-sm font-extrabold text-teal-800 transition hover:bg-teal-100 active:scale-95 disabled:opacity-60"
           >
-            {genBusy ? `⏳ ${t('aiPhotoBusy')}` : `✨ ${t('aiPhoto')}`}
+            {genBusy ? <AnimIcon name="hourglass" size={15} live /> : <AnimIcon name="sparkles" size={15} />}
+            <span>{genBusy ? t('aiPhotoBusy') : t('aiPhoto')}</span>
           </button>
         </div>
 
@@ -451,7 +499,8 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
           <div className="mb-2 flex items-center justify-between">
             <Label>{t('optionGroups')}</Label>
             <Btn variant="soft" onClick={() => { setGroups((gs) => [...gs, { id: null, name: '', name_en: '', selection: 'single', required: true, options: [{ name: '', name_en: '', price_delta: 0 }] }]); setGroupEdit(groups.length); }}>
-              ＋ {t('addGroup')}
+              <AnimIcon name="plus" size={14} />
+              <span>{t('addGroup')}</span>
             </Btn>
           </div>
           <div className="space-y-2">
@@ -463,8 +512,12 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
                   <Chip color={g.required ? 'red' : 'stone'}>{g.required ? t('required') : t('optional')}</Chip>
                   <span className="text-xs text-stone-400">{g.options.length} {t('options')}</span>
                   <span className="ms-auto flex gap-1">
-                    <button onClick={() => setGroupEdit(groupEdit === gi ? null : gi)} className="rounded-lg p-1.5 hover:bg-stone-100">✏️</button>
-                    <button onClick={() => deleteGroup(gi)} className="rounded-lg p-1.5 text-stone-300 hover:bg-red-50 hover:text-red-500">✕</button>
+                    <button onClick={() => setGroupEdit(groupEdit === gi ? null : gi)} className="rounded-lg p-1.5 hover:bg-stone-100" aria-label={t('edit')}>
+                      <AnimIcon name="pencil" size={14} />
+                    </button>
+                    <button onClick={() => deleteGroup(gi)} className="rounded-lg p-1.5 text-stone-300 hover:bg-red-50 hover:text-red-500" aria-label={t('delete')}>
+                      <AnimatedCross size={13} />
+                    </button>
                   </span>
                 </div>
                 {groupEdit === gi && (
@@ -490,11 +543,16 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
                         <Input placeholder={lang === 'ar' ? 'الاسم' : 'Name'} value={o.name} onChange={(e) => setGroups((gs) => gs.map((x, i) => (i === gi ? { ...x, options: x.options.map((y, yi) => (yi === oi ? { ...y, name: e.target.value } : y)) } : x)))} />
                         <Input dir="ltr" placeholder="EN" className="!w-24" value={o.name_en} onChange={(e) => setGroups((gs) => gs.map((x, i) => (i === gi ? { ...x, options: x.options.map((y, yi) => (yi === oi ? { ...y, name_en: e.target.value } : y)) } : x)))} />
                         <Input type="number" step="0.5" min={0} className="!w-28" value={o.price_delta} onChange={(e) => setGroups((gs) => gs.map((x, i) => (i === gi ? { ...x, options: x.options.map((y, yi) => (yi === oi ? { ...y, price_delta: Number(e.target.value) } : y)) } : x)))} />
-                        <button onClick={() => setGroups((gs) => gs.map((x, i) => (i === gi ? { ...x, options: x.options.filter((_, yi) => yi !== oi) } : x)))} className="p-1 text-stone-300 hover:text-red-500">✕</button>
+                        <button onClick={() => setGroups((gs) => gs.map((x, i) => (i === gi ? { ...x, options: x.options.filter((_, yi) => yi !== oi) } : x)))} className="p-1 text-stone-300 hover:text-red-500" aria-label={t('delete')}>
+                          <AnimatedCross size={13} />
+                        </button>
                       </div>
                     ))}
                     <div className="flex gap-2">
-                      <Btn variant="ghost" onClick={() => setGroups((gs) => gs.map((x, i) => (i === gi ? { ...x, options: [...x.options, { name: '', name_en: '', price_delta: 0 }] } : x)))}>＋ {t('addOption')}</Btn>
+                      <Btn variant="ghost" onClick={() => setGroups((gs) => gs.map((x, i) => (i === gi ? { ...x, options: [...x.options, { name: '', name_en: '', price_delta: 0 }] } : x)))}>
+                        <AnimIcon name="plus" size={14} />
+                        <span>{t('addOption')}</span>
+                      </Btn>
                       <Btn onClick={() => saveSingleGroup(gi)}>{t('save')}</Btn>
                     </div>
                   </div>
@@ -596,23 +654,40 @@ function AiImportModal({ onClose, onPublished }: { onClose: () => void; onPublis
   };
 
   return (
-    <Modal open onClose={onClose} title={`✨ ${t('aiImport')}`} wide>
+    <Modal
+      open
+      onClose={onClose}
+      title={
+        <span className="inline-flex items-center gap-2">
+          <AnimIcon name="sparkles" size={18} className="text-teal-700" />
+          <span>{t('aiImport')}</span>
+        </span>
+      }
+      wide
+    >
       {phase === 'pick' && (
         <div className="space-y-3">
           <p className="text-sm text-stone-500">{t('aiHint')}</p>
-          <label className="block cursor-pointer rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/50 px-4 py-8 text-center text-sm font-bold text-teal-700 hover:bg-teal-50">
-            🖼 {t('uploadPhoto')} (1-3)
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/50 px-4 py-8 text-center text-sm font-bold text-teal-700 hover:bg-teal-50">
+            <AnimIcon name="image" size={18} />
+            <span>{t('uploadPhoto')} (1-3)</span>
             <input type="file" accept="image/*" multiple hidden onChange={(e) => setFiles(Array.from(e.target.files || []))} />
           </label>
           {files.length > 0 && <p className="text-xs font-bold text-stone-500">{files.map((f) => f.name).join(' · ')}</p>}
           {error && <Err error={error} />}
-          <Btn className="w-full py-2.5" onClick={extract} disabled={!files.length}>✨ {t('aiExtract')}</Btn>
+          <Btn className="w-full py-2.5" onClick={extract} disabled={!files.length}>
+            <AnimIcon name="sparkles" size={16} />
+            <span>{t('aiExtract')}</span>
+          </Btn>
         </div>
       )}
 
       {phase === 'review' && draft && (
         <div className="space-y-3">
-          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-800">⚠️ {t('aiReview')}</p>
+          <p className="inline-flex w-full items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-800">
+            <AnimIcon name="warning" size={14} />
+            <span>{t('aiReview')}</span>
+          </p>
           {error && <Err error={error} />}
           {draft.categories.map((c, ci) => (
             <div key={ci} className="rounded-2xl border border-stone-200 p-3">
@@ -639,7 +714,10 @@ function AiImportModal({ onClose, onPublished }: { onClose: () => void; onPublis
             </div>
           ))}
           <p className="text-[11px] text-stone-400">{t('aiSizesHint')}</p>
-          <Btn className="w-full py-2.5" onClick={publish}>🚀 {t('aiPublish')}</Btn>
+          <Btn className="w-full py-2.5" onClick={publish}>
+            <AnimIcon name="rocket" size={16} />
+            <span>{t('aiPublish')}</span>
+          </Btn>
         </div>
       )}
 
@@ -715,9 +793,26 @@ function TranslateModal({ onClose, onApplied }: { onClose: () => void; onApplied
   };
 
   return (
-    <Modal open onClose={onClose} title={`🌐 ${busy ? t('translating') : t('translate')}`} wide>
+    <Modal
+      open
+      onClose={onClose}
+      title={
+        <span className="inline-flex items-center gap-2">
+          <AnimIcon name="globe" size={18} className="text-teal-700" />
+          <span>{busy ? t('translating') : t('translate')}</span>
+        </span>
+      }
+      wide
+    >
       {busy && <Spinner label={t('translating')} />}
-      {!busy && error && !proposal && <div className="space-y-3"><Err error={error} /><Btn onClick={run}>↻</Btn></div>}
+      {!busy && error && !proposal && (
+        <div className="space-y-3">
+          <Err error={error} />
+          <Btn onClick={run} aria-label={lang === 'ar' ? 'إعادة المحاولة' : 'Retry'}>
+            <AnimIcon name="refresh" size={15} />
+          </Btn>
+        </div>
+      )}
       {proposal && (
         <div className="space-y-3">
           <p className="rounded-xl bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800">{t('translateHint')}</p>
@@ -730,14 +825,16 @@ function TranslateModal({ onClose, onApplied }: { onClose: () => void; onApplied
             ))}
             {proposal.categories.map((p) => (
               <div key={p.id} className="rounded-2xl bg-stone-50 px-3 py-2 text-sm font-bold text-stone-600" dir="ltr">
-                ▸ {p.name_en}
+                {p.name_en}
               </div>
             ))}
           </div>
           {done && <Ok>{t('applied')}</Ok>}
           {error && <Err error={error} />}
           <div className="flex justify-end gap-2">
-            <Btn variant="ghost" onClick={onClose}>✕</Btn>
+            <Btn variant="ghost" onClick={onClose} aria-label={t('cancel')}>
+              <AnimatedCross size={14} />
+            </Btn>
             <Btn onClick={apply} disabled={applying || done}>{applying ? '…' : t('applyAll')}</Btn>
           </div>
         </div>

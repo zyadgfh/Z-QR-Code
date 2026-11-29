@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { dashT } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
 import { alertBeep, ensureAudio } from '../lib/sound';
+import { AnimIcon } from './ui';
 
 /**
  * محادثات الترابيزات (نداء النادل نصيًا) — بانر أعلى لوحة الطلبات:
@@ -110,7 +111,8 @@ export default function ChatSessions() {
   return (
     <div className="rounded-[22px] border border-amber-200 bg-amber-50 p-4 shadow-apple">
       <h2 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-amber-900">
-        💬 {lang === 'ar' ? 'محادثات الترابيزات' : 'Table chats'}
+        <AnimIcon name="chat" size={16} />
+        <span>{lang === 'ar' ? 'محادثات الترابيزات' : 'Table chats'}</span>
         <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-black text-amber-900">{sessions.length}</span>
       </h2>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{error}</p>}
@@ -132,14 +134,24 @@ export default function ChatSessions() {
                 {s.unread_staff ? (
                   <span className="rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-black text-white">{s.unread_staff}</span>
                 ) : null}
-                <span className="min-w-0 flex-1 truncate text-xs font-bold text-stone-500">
-                  {s.last_message ? `${s.last_message.sender === 'customer' ? '🙋' : '🖥'} ${s.last_message.body}` : '…'}
+                <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 truncate text-xs font-bold text-stone-500">
+                  {s.last_message ? (
+                    <>
+                      <AnimIcon name={s.last_message.sender === 'customer' ? 'user' : 'monitor'} size={13} />
+                      <span className="truncate">{s.last_message.body}</span>
+                    </>
+                  ) : (
+                    '…'
+                  )}
                 </span>
                 <span className="text-[11px] font-bold text-stone-400">
                   {new Date(s.last_message_at || s.created_at).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}
                 </span>
                 {s.order_ids.length > 0 && (
-                  <span className="text-[11px] font-bold text-teal-700">🧾 {s.order_ids.length}</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700">
+                    <AnimIcon name="receipt" size={12} />
+                    <span>{s.order_ids.length}</span>
+                  </span>
                 )}
               </button>
 

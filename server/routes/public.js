@@ -260,7 +260,7 @@ module.exports = function publicRoutes(ctx) {
             fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ chat_id: chatId, text: `✅ تم ربط هذا المحادثة بمحل «${rows[0].name}» — ستصلك إشعارات الطلبات الجديدة هنا` }),
+              body: JSON.stringify({ chat_id: chatId, text: `تم ربط هذه المحادثة بمحل «${rows[0].name}» بنجاح — ستصلك إشعارات الطلبات الجديدة هنا.` }),
             }).catch(() => {});
           }
         }

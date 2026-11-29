@@ -3,7 +3,7 @@ import { api, API_BASE } from '../../lib/api';
 import { useAuth } from '../../stores/auth';
 import { dashT } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
-import { Btn, Err, Modal, Ok } from '../../components/ui';
+import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Err, Modal, Ok } from '../../components/ui';
 
 type ImportResult = { created_categories: number; created_items: number; errors: { row: number; error: string }[] };
 
@@ -65,19 +65,51 @@ export default function ImportCsv({ onClose, onDone }: { onClose: () => void; on
   };
 
   return (
-    <Modal open onClose={onClose} title={`📥 ${t('menuImport')}`}>
+    <Modal
+      open
+      onClose={onClose}
+      title={
+        <span className="inline-flex items-center gap-2">
+          <AnimIcon name="upload" size={18} className="text-teal-700" />
+          <span>{t('menuImport')}</span>
+        </span>
+      }
+    >
       <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
-          <Btn variant="soft" onClick={downloadTemplate}>⬇ {t('importTemplate')}</Btn>
-          <Btn variant="soft" onClick={() => fileRef.current?.click()}>📁 {t('importPickFile')}</Btn>
+          <Btn variant="soft" onClick={downloadTemplate}>
+            <AnimIcon name="download" size={14} />
+            <span>{t('importTemplate')}</span>
+          </Btn>
+          <Btn variant="soft" onClick={() => fileRef.current?.click()}>
+            <AnimIcon name="folder" size={14} />
+            <span>{t('importPickFile')}</span>
+          </Btn>
           <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
         </div>
-        {fileName && <p className="text-xs font-bold text-stone-500" dir="ltr">📄 {fileName}</p>}
+        {fileName && (
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-500" dir="ltr">
+            <AnimIcon name="file" size={13} />
+            <span>{fileName}</span>
+          </p>
+        )}
         <p className="text-[11px] font-bold text-stone-400">{t('importHint')}</p>
 
         <div className="flex flex-wrap gap-2">
-          <Btn variant="ghost" onClick={() => run(true)} disabled={busy || !csv.trim()}>{busy ? '…' : `👁 ${t('importPreview')}`}</Btn>
-          <Btn onClick={() => run(false)} disabled={busy || !csv.trim()}>✓ {t('importApply')}</Btn>
+          <Btn variant="ghost" onClick={() => run(true)} disabled={busy || !csv.trim()}>
+            {busy ? (
+              '…'
+            ) : (
+              <>
+                <AnimIcon name="eye" size={14} />
+                <span>{t('importPreview')}</span>
+              </>
+            )}
+          </Btn>
+          <Btn onClick={() => run(false)} disabled={busy || !csv.trim()}>
+            <AnimatedCheck variant="stroke" tone="white" size={14} />
+            <span>{t('importApply')}</span>
+          </Btn>
         </div>
 
         {error && <Err error={error} />}
@@ -85,12 +117,23 @@ export default function ImportCsv({ onClose, onDone }: { onClose: () => void; on
 
         {preview && (
           <div className="rounded-2xl bg-[#f5f5f7] p-3">
-            <p className="text-sm font-black text-stone-700">
-              ✅ {t('importCats')}: {preview.created_categories} · 🍽 {t('importItemsCount')}: {preview.created_items}
+            <p className="flex flex-wrap items-center gap-2 text-sm font-black text-stone-700">
+              <span className="inline-flex items-center gap-1">
+                <AnimatedCheck variant="badge" tone="emerald" size={16} />
+                <span>{t('importCats')}: {preview.created_categories}</span>
+              </span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-1">
+                <AnimIcon name="utensils" size={15} />
+                <span>{t('importItemsCount')}: {preview.created_items}</span>
+              </span>
             </p>
             {preview.errors.length > 0 && (
               <div className="mt-2">
-                <p className="text-xs font-black text-red-600">⚠️ {t('importErrors')} ({preview.errors.length})</p>
+                <p className="inline-flex items-center gap-1 text-xs font-black text-red-600">
+                  <AnimIcon name="warning" size={13} />
+                  <span>{t('importErrors')} ({preview.errors.length})</span>
+                </p>
                 <ul className="mt-1 max-h-40 space-y-1 overflow-auto">
                   {preview.errors.slice(0, 30).map((e, i) => (
                     <li key={i} className="rounded-xl bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700" dir="auto">
@@ -105,7 +148,9 @@ export default function ImportCsv({ onClose, onDone }: { onClose: () => void; on
         )}
 
         <div className="flex justify-end">
-          <Btn variant="ghost" onClick={onClose}>✕</Btn>
+          <Btn variant="ghost" onClick={onClose} aria-label={t('cancel')}>
+            <AnimatedCross size={14} />
+          </Btn>
         </div>
       </div>
     </Modal>

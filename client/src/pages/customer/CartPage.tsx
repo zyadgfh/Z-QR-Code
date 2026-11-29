@@ -5,7 +5,7 @@ import { api } from '../../lib/api';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, lineTotal } from '../../stores/cart';
 import { staggerCards } from '../../lib/anim';
-import { OdometerStepper, SwipeConfirmTrack } from '../../components/ui';
+import { AnimIcon, AnimatedCross, AnimatedStar, OdometerStepper, SwipeConfirmTrack } from '../../components/ui';
 
 export default function CartPage() {
   const { slug = '' } = useParams();
@@ -103,7 +103,10 @@ export default function CartPage() {
         <Link to={`/${slug}${table ? `/t/${table}` : ''}`} className="rounded-full bg-white/80 px-3 py-1.5 text-sm font-bold text-stone-600 shadow-sm backdrop-blur">
           ‹ {t('back')}
         </Link>
-        <h1 className="flex-1 text-[17px] font-extrabold text-stone-900">🛒 {t('cart')}</h1>
+        <h1 className="inline-flex flex-1 items-center gap-2 text-[17px] font-extrabold text-stone-900">
+          <AnimIcon name="cart" size={18} className="text-teal-700" />
+          <span>{t('cart')}</span>
+        </h1>
         {table && <span className="rounded-full bg-teal-700 px-3 py-1 text-xs font-extrabold text-white">{t('table')} {table}</span>}
       </header>
 
@@ -134,7 +137,10 @@ export default function CartPage() {
               <OdometerStepper value={l.qty} min={0} max={10} size="sm" onChange={(next) => setQty(slug, l.key, next)} />
             </div>
             <div className="mt-2 flex items-center justify-between">
-              <button onClick={() => remove(slug, l.key)} className="text-xs font-bold text-red-500 transition active:scale-95">✕ {lang === 'ar' ? 'إزالة' : 'Remove'}</button>
+              <button onClick={() => remove(slug, l.key)} className="inline-flex items-center gap-1 text-xs font-bold text-red-500 transition active:scale-95">
+                <AnimatedCross size={13} />
+                <span>{lang === 'ar' ? 'إزالة' : 'Remove'}</span>
+              </button>
               <span className="text-sm font-extrabold tabular-nums text-stone-700">{money(lang, lineTotal(l), currency)}</span>
             </div>
           </motion.div>
@@ -163,11 +169,12 @@ export default function CartPage() {
                     <button
                       key={sv}
                       onClick={() => setService(sv)}
-                      className={`rounded-2xl border px-3 py-3 text-sm font-extrabold transition active:scale-95 ${
+                      className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-sm font-extrabold transition active:scale-95 ${
                         service === sv ? 'border-teal-700 bg-teal-50 text-teal-800 shadow-sm' : 'border-stone-200 bg-white text-stone-600'
                       }`}
                     >
-                      {t(sv)}
+                      <AnimIcon name={sv === 'delivery' ? 'delivery' : 'takeaway'} size={17} />
+                      <span>{t(sv)}</span>
                     </button>
                   ))}
                 </div>
@@ -193,11 +200,12 @@ export default function CartPage() {
                     <button
                       key={b.id}
                       onClick={() => setBranch(slug, b.id)}
-                      className={`rounded-2xl border px-3 py-1.5 text-xs font-extrabold transition active:scale-95 ${
+                      className={`inline-flex items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-xs font-extrabold transition active:scale-95 ${
                         branchId === b.id ? 'border-teal-700 bg-teal-50 text-teal-800 shadow-sm' : 'border-stone-200 bg-white text-stone-600'
                       }`}
                     >
-                      🏢 {b.name}
+                      <AnimIcon name="building" size={14} />
+                      <span>{b.name}</span>
                     </button>
                   ))}
                 </div>
@@ -208,7 +216,10 @@ export default function CartPage() {
             {!table && loy && (
               <div className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-stone-500">⭐ {t('myPoints')}</span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-500">
+                    <AnimatedStar size={14} className="text-amber-500" />
+                    <span>{t('myPoints')}</span>
+                  </span>
                   <span className="text-sm font-black text-teal-700" dir="ltr">
                     {loy.points} · {t('pointsWorth')} ≈ {Math.round(loy.points * loy.redeem_value * 100) / 100}
                   </span>
@@ -229,7 +240,10 @@ export default function CartPage() {
             {/* حقل الهاتف للجلوس عند تفعيل الولاء (بدونه لا يُحسب الرصيد) */}
             {/* الإكرامية (D6) */}
             <div className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple">
-              <label className="mb-2 block text-xs font-bold text-stone-500">💖 {t('tipTitle')}</label>
+              <label className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold text-stone-500">
+                <AnimIcon name="heart" size={14} className="text-rose-500" />
+                <span>{t('tipTitle')}</span>
+              </label>
               <div className="grid grid-cols-4 gap-2">
                 {[0, 5, 10, 15].map((v) => (
                   <button

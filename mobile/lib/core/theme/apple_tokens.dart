@@ -36,6 +36,15 @@ class AppleTokens {
   static const Color success = Color(0xFF16A34A);
   static const Color warning = Color(0xFFF59E0B);
   static const Color danger = Color(0xFFDC2626);
+  static const Color lightWarning = warning;
+  static const Color lightDanger = danger;
+  static const Color darkTextPrimary = darkText;
+
+  static ThemeData lightTheme({bool useNetworkFonts = false}) =>
+      buildTheme(Brightness.light, useNetworkFonts: useNetworkFonts);
+
+  static ThemeData darkTheme({bool useNetworkFonts = false}) =>
+      buildTheme(Brightness.dark, useNetworkFonts: useNetworkFonts);
 
   static const double radiusCard = 24.0;
   static const double radiusSheet = 28.0;

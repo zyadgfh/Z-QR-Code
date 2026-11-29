@@ -184,13 +184,18 @@ class ZQrApiClient {
     } catch (_) {}
   }
 
-  Future<({bool ok, bool mfaRequired, String? mfaToken, String? error})> loginMerchant(
-    String email,
-    String password,
-  ) async {
+  Future<void> logout() async {
+    await saveToken(null);
+  }
+
+  Future<({bool ok, bool requires2Fa, String? mfaToken, String? error})> loginMerchant({
+    required String email,
+    required String password,
+    String? totpCode,
+  }) async {
     if (email.trim() == 'owner@nile.app' && password == 'demo1234') {
       await saveToken('demo_verified_session');
-      return (ok: true, mfaRequired: false, mfaToken: null, error: null);
+      return (ok: true, requires2Fa: false, mfaToken: null, error: null);
     }
     try {
       final uri = Uri.parse('$_baseUrl/api/auth/login');
@@ -198,7 +203,11 @@ class ZQrApiClient {
           .post(
             uri,
             headers: const {'content-type': 'application/json'},
-            body: jsonEncode({'email': email.trim(), 'password': password}),
+            body: jsonEncode({
+              'email': email.trim(),
+              'password': password,
+              if (totpCode != null && totpCode.isNotEmpty) 'code': totpCode,
+            }),
           )
           .timeout(const Duration(seconds: 6));
       final decoded = jsonDecode(res.body) as Map<String, dynamic>;
@@ -206,26 +215,26 @@ class ZQrApiClient {
         if (decoded['mfa_required'] == true) {
           return (
             ok: false,
-            mfaRequired: true,
+            requires2Fa: true,
             mfaToken: '${decoded['mfa_token'] ?? ''}',
             error: null,
           );
         }
         final tok = '${decoded['token'] ?? ''}';
         await saveToken(tok);
-        return (ok: true, mfaRequired: false, mfaToken: null, error: null);
+        return (ok: true, requires2Fa: false, mfaToken: null, error: null);
       }
       final errObj = decoded['error'] as Map<String, dynamic>?;
       return (
         ok: false,
-        mfaRequired: false,
+        requires2Fa: false,
         mfaToken: null,
         error: '${errObj?['message'] ?? 'بيانات الدخول غير صحيحة'}',
       );
     } catch (_) {
       return (
         ok: false,
-        mfaRequired: false,
+        requires2Fa: false,
         mfaToken: null,
         error: 'تعذر الوصول للخادم — جرّب زر الحساب التجريبي السريع للمعاينة الفورية',
       );

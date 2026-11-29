@@ -4,7 +4,7 @@ import { api } from '../../lib/api';
 import { useDashLang } from '../../stores/dashlang';
 import { dashT, money } from '../../lib/i18n';
 import { useAuth } from '../../stores/auth';
-import { Err, Input, MorphActionBtn, OdometerStepper, Select, Spinner } from '../../components/ui';
+import { AnimatedCheck, Err, Input, MorphActionBtn, OdometerStepper, Select, Spinner } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 
 type Item = { id: string; name: string; name_en?: string | null; price: number; category_id: string; available: boolean; sold_out?: boolean };
@@ -80,7 +80,12 @@ export default function DashPOS() {
         <div><h1 className="text-2xl font-black text-stone-900">{ar ? 'نقطة البيع' : 'Point of sale'}</h1><p className="text-sm font-semibold text-stone-400">{ar ? 'أنشئ طلبًا من الكاشير بنفس قائمة الأسعار والمخزون' : 'Create counter orders using the same server-side prices and stock'}</p></div>
         <span className="rounded-full bg-teal-50 px-3 py-1.5 text-xs font-extrabold text-teal-800">{ar ? 'متصل بالمطبخ' : 'Kitchen connected'}</span>
       </div>
-      {message && <div className="rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-extrabold text-green-800">✓ {message}</div>}
+      {message && (
+        <div className="inline-flex w-full items-center gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-extrabold text-green-800">
+          <AnimatedCheck variant="badge" tone="emerald" size={18} />
+          <span>{message}</span>
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
         <section className="space-y-4">
           {(menu.categories.length ? menu.categories : [{ id: '', name: ar ? 'الأصناف' : 'Items' }]).map((cat) => (

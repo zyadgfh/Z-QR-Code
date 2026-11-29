@@ -7,7 +7,7 @@ const TEA = { item_id: 'nit_tea', qty: 1, option_ids: [] };
 test('نداء النادل: إنشاء → ظهور للكاشير → «قادم إليك» → الزبون يرى رسالة الطمأنة → «تم» يحذف نهائيًا', async () => {
   const { base, db } = await startServer();
 
-  // الزبون على طاولة 5 يضغط 🙋
+  // الزبون على طاولة 5 يضغط 
   const c1 = await api(base, '/api/public/shops/nile-cafe/waiter-call', { method: 'POST', body: { table: 5 } });
   assert.equal(c1.status, 201);
   assert.equal(c1.json.call.status, 'pending');
@@ -28,7 +28,7 @@ test('نداء النادل: إنشاء → ظهور للكاشير → «قاد
   assert.equal(found.status, 'pending');
   assert.equal(found.table_number, 5);
 
-  // «قادم إليك ✓» → الحالة on_the_way والزبون يرى رسالة الطمأنة
+  // «قادم إليك » → الحالة on_the_way والزبون يرى رسالة الطمأنة
   const ack = await api(base, `/api/shop/waiter-calls/${c1.json.call.id}/acknowledge`, { token: staffT, method: 'POST' });
   assert.equal(ack.status, 200);
   assert.equal(ack.json.status, 'on_the_way');
@@ -40,7 +40,7 @@ test('نداء النادل: إنشاء → ظهور للكاشير → «قاد
   const reAck = await api(base, `/api/shop/waiter-calls/${c1.json.call.id}/acknowledge`, { token: staffT, method: 'POST' });
   assert.equal(reAck.status, 409);
 
-  // «تم ✓» → حذف نهائي والزبون يعود للزر الطبيعي
+  // «تم » → حذف نهائي والزبون يعود للزر الطبيعي
   const done = await api(base, `/api/shop/waiter-calls/${c1.json.call.id}/complete`, { token: staffT, method: 'POST' });
   assert.equal(done.status, 200);
   assert.equal(done.json.deleted, true);

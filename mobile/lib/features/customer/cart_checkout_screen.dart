@@ -81,7 +81,19 @@ class _CartCheckoutScreenState extends State<CartCheckoutScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('🛒 ${s.cart}', style: const TextStyle(fontWeight: FontWeight.w900)),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const KineticIcon(
+              Icons.shopping_bag_rounded,
+              size: 20,
+              color: AppleTokens.lightAccent,
+              preset: KineticPreset.bounce,
+            ),
+            const SizedBox(width: 8),
+            Text(s.cart, style: const TextStyle(fontWeight: FontWeight.w900)),
+          ],
+        ),
         backgroundColor: Colors.transparent,
       ),
       body: widget.lines.isEmpty
@@ -156,8 +168,16 @@ class _CartCheckoutScreenState extends State<CartCheckoutScreen> {
                     value: _service,
                     onChanged: (v) => setState(() => _service = v),
                     items: [
-                      LiquidSegmentItem(value: 'takeaway', label: '🥡 ${s.takeaway}'),
-                      LiquidSegmentItem(value: 'delivery', label: '🛵 ${s.delivery}'),
+                      LiquidSegmentItem(
+                        value: 'takeaway',
+                        icon: Icons.takeout_dining_rounded,
+                        label: s.takeaway,
+                      ),
+                      LiquidSegmentItem(
+                        value: 'delivery',
+                        icon: Icons.delivery_dining_rounded,
+                        label: s.delivery,
+                      ),
                     ],
                   ),
                 ],
@@ -174,9 +194,19 @@ class _CartCheckoutScreenState extends State<CartCheckoutScreen> {
                   decoration: InputDecoration(labelText: s.discountCodeHint),
                 ),
                 const SizedBox(height: 14),
-                Text(
-                  '💖 ${s.tipTitle}',
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                Row(
+                  children: [
+                    const KineticIcon(
+                      Icons.volunteer_activism_rounded,
+                      size: 17,
+                      color: Color(0xFFE11D48),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      s.tipTitle,
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 LiquidSegmented<int>(

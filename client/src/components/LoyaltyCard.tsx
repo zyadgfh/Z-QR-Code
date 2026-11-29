@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { dashT } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
-import { Btn, Card, CardHead, Err, Field, Input, Ok } from './ui';
+import { AnimIcon, AnimatedStar, Btn, Card, CardHead, Err, Field, Input, Ok } from './ui';
 
 type Config = { enabled: boolean; points_per_unit: number; redeem_value: number; max_percent: number };
 type Account = { id: string; phone: string; points: number; earned_total: number; redeemed_total: number };
@@ -48,7 +48,7 @@ export default function LoyaltyCard() {
   if (!cfg) return null;
   return (
     <Card data-card>
-      <CardHead icon="🎁" title={t('loyalty')} desc={t('loyaltyDesc')} />
+      <CardHead icon="gift" title={t('loyalty')} desc={t('loyaltyDesc')} />
       {error && <Err error={error} />}
       <label className="flex cursor-pointer items-center gap-2.5 text-sm font-extrabold text-stone-700">
         <input
@@ -79,12 +79,18 @@ export default function LoyaltyCard() {
 
       {accounts && accounts.length > 0 && (
         <div className="mt-4 border-t border-stone-100 pt-4">
-          <p className="mb-2 text-xs font-black text-stone-400">🏆 {t('loyaltyAccounts')}</p>
+          <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-black text-stone-400">
+            <AnimIcon name="trophy" size={14} />
+            <span>{t('loyaltyAccounts')}</span>
+          </p>
           <ul className="space-y-1.5">
             {accounts.slice(0, 8).map((a) => (
               <li key={a.id} data-card className="flex items-center gap-3 rounded-2xl bg-[#f5f5f7] px-3 py-2">
                 <span className="text-sm font-bold text-stone-600" dir="ltr">{a.phone}</span>
-                <span className="ms-auto rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-black text-teal-800" dir="ltr">{a.points} ⭐</span>
+                <span className="ms-auto inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-black text-teal-800" dir="ltr">
+                  <span>{a.points}</span>
+                  <AnimatedStar size={13} className="text-amber-500" />
+                </span>
               </li>
             ))}
           </ul>

@@ -2,27 +2,27 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { dashT, fmtDate } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
-import { Card, CardHead, EmptyState, Err, Skeleton } from './ui';
+import { AnimIcon, Card, CardHead, EmptyState, Err, Skeleton, type AnimIconName } from './ui';
 
 type Entry = { id: string; email: string | null; role: string | null; action: string; detail: string; created_at: number };
 
-const ICONS: Record<string, string> = {
-  'settings.update': '⚙️',
-  'staff.create': '👤',
-  'staff.delete': '✕',
-  'staff.perms': '🔑',
-  'item.create': '＋',
-  'item.update': '✏️',
-  'item.delete': '🗑',
-  'discount.create': '🏷',
-  'branch.create': '🏢',
-  'branch.update': '🏢',
-  'branch.delete': '🗑',
-  'shop.mark_paid': '💳',
-  'shop.lock': '🔒',
-  'shop.unlock': '🔓',
-  'shop.archive': '🗂',
-  'shop.restore': '♻️',
+const ICONS: Record<string, AnimIconName> = {
+  'settings.update': 'settings',
+  'staff.create': 'user-plus',
+  'staff.delete': 'trash',
+  'staff.perms': 'key',
+  'item.create': 'utensils',
+  'item.update': 'pencil',
+  'item.delete': 'trash',
+  'discount.create': 'tag',
+  'branch.create': 'building',
+  'branch.update': 'building',
+  'branch.delete': 'trash',
+  'shop.mark_paid': 'credit-card',
+  'shop.lock': 'lock',
+  'shop.unlock': 'unlock',
+  'shop.archive': 'archive',
+  'shop.restore': 'restore',
 };
 
 /** سجل التدقيق (D8) — من فعل ماذا على هذا المحل؛ البيانات من الخادم حصرًا */
@@ -40,7 +40,7 @@ export default function AuditCard() {
 
   return (
     <Card data-card>
-      <CardHead icon="📜" title={t('auditTitle')} desc={t('auditDesc')} />
+      <CardHead icon="scroll" title={t('auditTitle')} desc={t('auditDesc')} />
       {error && <Err error={error} />}
       {!entries && !error && (
         <div className="space-y-2">
@@ -49,12 +49,14 @@ export default function AuditCard() {
           <Skeleton className="h-9 w-2/3" />
         </div>
       )}
-      {entries && entries.length === 0 && <EmptyState icon="📜" title={t('auditEmpty')} />}
+      {entries && entries.length === 0 && <EmptyState icon="scroll" title={t('auditEmpty')} />}
       {entries && entries.length > 0 && (
         <ul className="space-y-1.5">
           {entries.map((e) => (
             <li key={e.id} data-card className="flex items-center gap-2.5 rounded-2xl bg-[#f5f5f7] px-3 py-2">
-              <span className="text-sm">{ICONS[e.action] || '•'}</span>
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-white text-stone-600 shadow-2xs dark:bg-stone-800 dark:text-stone-300">
+                <AnimIcon name={ICONS[e.action] || 'scroll'} size={14} />
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-extrabold text-stone-700" dir="ltr">
                   {e.email || e.role || '—'} · {e.action}
