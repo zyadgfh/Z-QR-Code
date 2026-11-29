@@ -829,6 +829,12 @@ const customer = {
     phoneSaved: 'تم الربط — نقاطك تُجمع تلقائيًا',
     save: 'حفظ',
     paidDone: 'تم دفع هذا الطلب ✓',
+    printReceipt: '🧾 طباعة الإيصال / حفظ PDF',
+    receiptThanks: 'شكرًا لزيارتكم — بالهنا والشفا 🎉',
+    receiptPaidRow: 'الدفع',
+    receiptPaid: 'مدفوع',
+    receiptUnpaid: 'غير مدفوع — يُدفع في المحل',
+    pointsRow: 'نقاط مكتسبة',
   },
   en: {
     table: 'Table',
@@ -890,6 +896,12 @@ const customer = {
     phoneSaved: 'Linked — points now collect automatically',
     save: 'Save',
     paidDone: 'This order is paid ✓',
+    printReceipt: '🧾 Print receipt / Save PDF',
+    receiptThanks: 'Thanks for your visit — enjoy! 🎉',
+    receiptPaidRow: 'Payment',
+    receiptPaid: 'Paid',
+    receiptUnpaid: 'Unpaid — pay at the shop',
+    pointsRow: 'Points earned',
   },
 } as const;
 

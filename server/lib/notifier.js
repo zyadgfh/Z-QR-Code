@@ -9,6 +9,7 @@
  */
 function createNotifier(env, db, sms = null) {
   const smsGateway = sms || require('./sms').createSms(env);
+  const { toE164 } = require('./sms');
   const telegramToken = env.TELEGRAM_BOT_TOKEN || '';
   const waToken = env.WHATSAPP_TOKEN || '';
   const waPhoneId = env.WHATSAPP_PHONE_ID || '';
@@ -46,7 +47,7 @@ function createNotifier(env, db, sms = null) {
       await fetch(`https://graph.facebook.com/v20.0/${waPhoneId}/messages`, {
         method: 'POST',
         headers: { authorization: `Bearer ${waToken}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text } }),
+        body: JSON.stringify({ messaging_product: 'whatsapp', to: toE164(to, env.DEFAULT_COUNTRY_CODE || '20'), type: 'text', text: { body: text } }),
       });
     } catch (e) {
       console.error('[notifier] whatsapp:', e.message);
@@ -91,10 +92,46 @@ function createNotifier(env, db, sms = null) {
     ]);
   }
 
+  // ---------- إشعارات الزبون بحالة طلبه (SMS + واتساب على رقم هاتفه) ----------
+
+  /** نص حالة الطلب بلغة المنيو — أرقام مختصرة (آخر 4 خانات) كما تظهر للكاشير */
+  function customerText(shop, order, kind) {
+    const no = String(order.id).slice(-4);
+    const en = shop.menu_language === 'en';
+    if (kind === 'ready') {
+      return en
+        ? `🔔 ${shop.name}: your order #${no} is ready — enjoy! 🎉`
+        : `🔔 ${shop.name}: طلبك #${no} جاهز — بالهنا والشفا 🎉`;
+    }
+    return en
+      ? `✅ ${shop.name}: order #${no} accepted — it will be ready in ~${order.eta_minutes} min`
+      : `✅ ${shop.name}: تم قبول طلبك #${no} — سيكون جاهزًا خلال ${order.eta_minutes} دقيقة تقريبًا`;
+  }
+
+  /** إرسال حالة الطلب للزبون على هاتفه — لا يُرسل شيئًا بلا رقم مسجل */
+  async function notifyCustomer(shop, order, kind) {
+    const to = order && order.customer_phone;
+    if (!to || !shop) return;
+    const text = customerText(shop, order, kind);
+    await Promise.allSettled([sendSms(to, text), sendWhatsapp(to, text)]);
+  }
+
+  /** «تم قبول طلبك بالوقت المتوقع» — تستدعى بعد قبول الكاشير للطلب */
+  async function orderAccepted(shop, order) {
+    await notifyCustomer(shop, order, 'accepted');
+  }
+
+  /** «طلبك جاهز» — تستدعى عند تحويل المرحلة إلى جاهز */
+  async function orderReady(shop, order) {
+    await notifyCustomer(shop, order, 'ready');
+  }
+
   return {
     orderCreated,
     sendTelegram,
     sendSms,
+    orderAccepted,
+    orderReady,
     pushEnabled: !!vapid,
     smsEnabled: !!smsGateway.provider,
     publicKey: env.VAPID_PUBLIC_KEY || null,
