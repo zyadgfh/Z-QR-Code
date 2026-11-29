@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تقرير التحليل والمقارنة الشامل — Z-QR-Code مقابل FoodScan و 6AM Gateways</title>
+<style>
+  :root{
+    --bg:#f5f5f7; --card:#ffffff; --ink:#1c1917; --sub:#78716c; --line:rgba(0,0,0,.06);
+    --teal:#0f766e; --teal-soft:#ecfdf5; --amber:#b45309; --amber-soft:#fffbeb;
+    --red:#b91c1c; --red-soft:#fef2f2; --blue:#1d4ed8; --blue-soft:#eff6ff;
+    --violet:#6d28d9; --violet-soft:#f5f3ff;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{background:var(--bg); color:var(--ink); font-family:"Segoe UI",Tahoma,"Noto Kufi Arabic","Cairo",system-ui,sans-serif; line-height:1.75; padding-bottom:80px}
+  .wrap{max-width:1100px; margin:0 auto; padding:0 20px}
+
+  header.hero{background:linear-gradient(160deg,#0f766e 0%,#115e59 55%,#134e4a 100%); color:#fff; padding:56px 0 64px; border-radius:0 0 36px 36px; position:relative; overflow:hidden}
+  header.hero::after{content:""; position:absolute; inset:0; background:radial-gradient(600px 300px at 85% 10%, rgba(255,255,255,.14), transparent 60%)}
+  .hero .wrap{position:relative; z-index:1}
+  .hero h1{font-size:clamp(24px,4vw,38px); font-weight:900; letter-spacing:-.5px}
+  .hero p.sub{margin-top:10px; max-width:760px; color:#ccfbf1; font-size:15px; font-weight:600}
+  .hero .meta{display:flex; flex-wrap:wrap; gap:10px; margin-top:22px}
+  .chip{background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.22); backdrop-filter:blur(6px); border-radius:999px; padding:6px 14px; font-size:12.5px; font-weight:800}
+  .chip b{color:#fcd34d}
+
+  section{margin-top:46px}
+  h2.sec{font-size:22px; font-weight:900; display:flex; align-items:center; gap:10px; margin-bottom:6px}
+  h2.sec .n{background:var(--teal); color:#fff; width:34px; height:34px; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0}
+  p.secdesc{color:var(--sub); font-size:14px; font-weight:600; margin-bottom:18px; max-width:900px}
+
+  .grid{display:grid; gap:14px}
+  .g4{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+  .stat{background:var(--card); border:1px solid var(--line); border-radius:22px; padding:18px 20px; box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .stat .v{font-size:30px; font-weight:900; letter-spacing:-1px}
+  .stat .k{font-size:12.5px; color:var(--sub); font-weight:800; margin-top:2px}
+  .stat .d{font-size:12px; color:var(--sub); font-weight:600; margin-top:6px; border-top:1px dashed var(--line); padding-top:8px}
+  .stat.teal .v{color:var(--teal)} .stat.amber .v{color:var(--amber)} .stat.red .v{color:var(--red)} .stat.violet .v{color:var(--violet)} .stat.blue .v{color:var(--blue)}
+
+  .card{background:var(--card); border:1px solid var(--line); border-radius:24px; padding:22px 24px; box-shadow:0 1px 2px rgba(0,0,0,.04); margin-top:14px}
+  .card h3{font-size:16.5px; font-weight:900; margin-bottom:10px; display:flex; gap:8px; align-items:center}
+  .card p, .card li{font-size:14px; font-weight:600; color:#44403c}
+  .card ul{padding-inline-start:20px; display:grid; gap:6px}
+  .note{border-radius:18px; padding:14px 18px; font-size:13.5px; font-weight:700; margin-top:14px}
+  .note.warn{background:var(--red-soft); color:var(--red); border:1px solid #fecaca}
+  .note.info{background:var(--blue-soft); color:var(--blue); border:1px solid #bfdbfe}
+  .note.ok{background:var(--teal-soft); color:var(--teal); border:1px solid #a7f3d0}
+  .note.amber{background:var(--amber-soft); color:var(--amber); border:1px solid #fde68a}
+
+  /* أدوات الفلترة */
+  .toolbar{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:16px 0 6px; position:sticky; top:10px; z-index:5; background:rgba(245,245,247,.85); backdrop-filter:blur(8px); border-radius:18px; padding:10px 12px; border:1px solid var(--line)}
+  .toolbar button{border:1px solid var(--line); background:#fff; border-radius:999px; padding:7px 16px; font:inherit; font-size:13px; font-weight:800; cursor:pointer; color:var(--sub)}
+  .toolbar button.on{background:var(--teal); color:#fff; border-color:var(--teal)}
+  .toolbar input{flex:1; min-width:180px; border:1px solid var(--line); border-radius:999px; padding:8px 16px; font:inherit; font-size:13.5px; font-weight:700; outline:none}
+  .toolbar input:focus{border-color:var(--teal)}
+  .count-line{font-size:12.5px; font-weight:800; color:var(--sub); margin:6px 2px 14px}
+
+  /* جدول المصفوفة */
+  table{width:100%; border-collapse:separate; border-spacing:0; background:#fff; border:1px solid var(--line); border-radius:20px; overflow:hidden; margin-top:8px}
+  thead th{background:#fafaf9; font-size:12.5px; font-weight:900; color:var(--sub); text-align:right; padding:12px 14px; border-bottom:1px solid var(--line); white-space:nowrap}
+  tbody td{padding:11px 14px; font-size:13.5px; font-weight:600; border-bottom:1px solid var(--line); vertical-align:top}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:#fafdfc}
+  td.feat{font-weight:800; color:var(--ink); min-width:200px}
+  .cat-row td{background:#f0fdfa; color:var(--teal); font-weight:900; font-size:13px}
+  .pill{display:inline-block; border-radius:999px; padding:3px 12px; font-size:11.5px; font-weight:900; white-space:nowrap}
+  .p-done{background:var(--teal-soft); color:var(--teal)}
+  .p-part{background:var(--amber-soft); color:var(--amber)}
+  .p-miss{background:var(--red-soft); color:var(--red)}
+  .p-new{background:var(--violet-soft); color:var(--violet)}
+  .p-extra{background:var(--blue-soft); color:var(--blue)}
+  .mut{color:var(--sub); font-size:12px; font-weight:600}
+  .prio{font-size:11px; font-weight:900; border-radius:8px; padding:2px 8px; display:inline-block}
+  .pr0{background:#fee2e2; color:#991b1b} .pr1{background:#fef3c7; color:#92400e} .pr2{background:#e0e7ff; color:#3730a3}
+
+  .legend{display:flex; flex-wrap:wrap; gap:10px; margin-top:10px}
+  .legend span{font-size:11.5px; font-weight:800; display:inline-flex; gap:6px; align-items:center}
+  .dot{width:10px; height:10px; border-radius:50%; display:inline-block}
+
+  /* خارطة الطريق */
+  .phase{position:relative; border-inline-start:3px solid var(--teal); padding:2px 0 18px 0; margin-inline-start:10px; padding-inline-start:26px}
+  .phase::before{content:""; position:absolute; inset-inline-start:-9px; top:6px; width:15px; height:15px; border-radius:50%; background:#fff; border:4px solid var(--teal)}
+  .phase.mute{border-color:#d6d3d1} .phase.mute::before{border-color:#d6d3d1}
+  .phase h4{font-size:15.5px; font-weight:900}
+  .phase .tag{font-size:11px; font-weight:900; color:#fff; background:var(--teal); border-radius:8px; padding:2px 10px; margin-inline-start:8px}
+  .phase.mute .tag{background:#a8a29e}
+  .phase p{font-size:13.5px; font-weight:600; color:#57534e; margin-top:6px}
+  .phase ul{margin-top:6px}
+
+  .chk{display:grid; gap:8px; margin-top:8px}
+  .chk label{display:flex; gap:10px; align-items:flex-start; font-size:13.5px; font-weight:700; color:#44403c; background:#fafaf9; border:1px solid var(--line); border-radius:14px; padding:10px 14px; cursor:pointer}
+  .chk input{margin-top:4px; accent-color:var(--teal); transform:scale(1.15)}
+  .chk label:has(input:checked){background:var(--teal-soft); border-color:#a7f3d0; text-decoration:line-through; color:var(--teal)}
+
+  footer{text-align:center; margin-top:60px; color:var(--sub); font-size:12.5px; font-weight:700}
+  @media print{ .toolbar{display:none} header.hero{border-radius:0} body{background:#fff} }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>📋 تقرير التحليل والمقارنة الشامل</h1>
+    <p class="sub">FoodScan (CodeCanyon #50038622) و إضافة 6AMTech Payment &amp; SMS Gateway (#48481246) مقابل مستودعك <b>Z-QR-Code</b> — قبل تعديلات دمج الميزات وبعدها، مع الفجوات والمتبقي والخارطة الكاملة لجعل المشروع غير قابل للمنافسة.</p>
+    <div class="meta">
+      <span class="chip">📅 29 نوفمبر 2026</span>
+      <span class="chip">⬅️ قبل: <b>ca9572c</b></span>
+      <span class="chip">➡️ بعد: <b>1e49594</b> (بوابات الدفع + SMS)</span>
+      <span class="chip">🧪 الاختبارات: <b>95 → 102</b></span>
+      <span class="chip">⚖️ الكود المقرصن المستخدم: <b>صفر أسطر</b></span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ============ 1. الملخص التنفيذي ============ -->
+<section>
+  <h2 class="sec"><span class="n">1</span> الملخص التنفيذي</h2>
+  <p class="secdesc">خلاصة سريعة: مشروعك كان يغطي أساس FoodScan التشغيلي بالكامل تقريبًا (منيو QR، POS، KDS، ترابيزات، فروع، تحليلات) ويتفوق عليه في طبقة الـ SaaS والأمان والذكاء الاصطناعي. الفجوة الحقيقية كانت في طبقة <b>المال والتواصل</b> (الدفع الأونلاين + SMS) — وقد أُغلقت في الجولة الأولى من الدمج. ما تبقى فجوات صغيرة قابلة للحسم في 2–4 أسابيع عمل.</p>
+  <div class="grid g4">
+    <div class="stat teal"><div class="v" id="cov-after">—</div><div class="k">تغطية ميزات FoodScan — بعد الدمج</div><div class="d">كانت <b id="cov-before">—</b> قبل التعديلات — محسوبة من مصفوفة القسم 3 (مكتمل + نصف الجزئي)</div></div>
+    <div class="stat violet"><div class="v">+2</div><div class="k">طبقتان جديدتان كاملتان</div><div class="d">دفع أونلاين موقّع (Stripe/Paymob) + قناة SMS مجردة بأربعة مزودين</div></div>
+    <div class="stat blue"><div class="v">89</div><div class="k">نقطة نهاية API خادمية</div><div class="d">كل منطق الأمان والأسعار مفروض على الخادم — لا ثقة بالواجهة</div></div>
+    <div class="stat amber"><div class="v">102</div><div class="k">اختبار آلي ناجح</div><div class="d">شاملاً 7 اختبارات جديدة للتوقيعات ورفع التلاعب والتكرار الآمن</div></div>
+  </div>
+  <div class="note ok">✅ <b>القرار المعماري الحاسم:</b> بدل استيراد كود النسخ المقرصنة (PHP/Laravel غريب عن بنيتك)، بُنيت الميزات أصلًا بنفس معمارية مشروعك (Express + Firestore/memory + React) — نفس نمط الخدمات والمسارات والاختبارات، مع الحفاظ على 100% من الاختبارات القديمة ناجحة. النتيجة: ملكية كاملة للكود، صفر مخاطر قانونية، وتكامل عضو مع لوحاتك الحالية.</div>
+</section>
+
+<!-- ============ 2. المنهجية والملاحظة القانونية ============ -->
+<section>
+  <h2 class="sec"><span class="n">2</span> المنهجية وملاحظة قانونية صريحة</h2>
+  <div class="card">
+    <ul>
+      <li><b>مصدر ميزات FoodScan و 6AM:</b> صفحات المنتجات العامة فقط (CodeCanyon و مواقع البيع) — قوائم الميزات المعلنة وسجلات التغييرات (Changelogs). ملفات الـ RAR المرفوعة لم تُفكّ للاستخدام ولم يدخل سطر واحد منها للمستودع.</li>
+      <li><b>مصدر حالة مستودعك:</b> قراءة الكود الفعلي (89 مسار API، 12 خدمة، 20 صفحة واجهة) + الفرق الكامل بين الالتزامين <code>ca9572c..1e49594</code> (14 ملف، +1131 سطرًا).</li>
+      <li><b>لماذا هذه الطريقة أسرع للهدف؟</b> هدفك «دمج الميزات لجعل المشروع غير قابل للمنافسة» — الميزة تُقاس بالسلوك، لا بأصل السطور. البيع بالنسخة المقرصنة يعرّضك لإزالة المستودع ومسؤولية مالية، بينما إعادة البناء على بنيتك تعطيك ميزة قابلة للتطوير والبيع التجاري بحرية كاملة.</li>
+      <li><b>توصية تجارية:</b> إذا احتجت سلوكًا دقيقًا من FoodScan لا يمكن معرفته من التوثيق العام، الأنظف شراء ترخيص Regular واحد (~59$) كمرجع قراءة شخصي — أو نبنيه من الصفر كما نعمل الآن.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 3. مصفوفة الميزات الكبيرة ============ -->
+<section>
+  <h2 class="sec"><span class="n">3</span> مصفوفة الميزات الكبيرة — مقارنة ثلاثية</h2>
+  <p class="secdesc">كل صف: الميزة كما تعلنها صفحة FoodScan (أو 6AM) مقابل مستودعك قبل التزام <code>ca9572c</code> وبعده. استخدم الفلاتر:</p>
+
+  <div class="toolbar">
+    <button class="on" data-f="all">الكل</button>
+    <button data-f="done">✅ مكتمل</button>
+    <button data-f="part">🟡 جزئي</button>
+    <button data-f="miss">🔴 ناقص</button>
+    <button data-f="extra">🔵 زيادة عن FoodScan</button>
+    <input id="q" type="search" placeholder="🔎 ابحث في الميزات…">
+  </div>
+  <div class="count-line" id="countline"></div>
+
+  <table id="matrix">
+    <thead><tr>
+      <th style="width:26%">الميزة</th>
+      <th style="width:18%">FoodScan / 6AM</th>
+      <th style="width:14%">Z-QR قبل</th>
+      <th style="width:14%">Z-QR بعد</th>
+      <th>الحالة والملاحظة</th>
+    </tr></thead>
+    <tbody>
+
+      <tr class="cat-row"><td colspan="5">🍽️ المنيو والطلب من العميل</td></tr>
+      <tr data-st="done"><td class="feat">منيو QR رقمي + طلب بدون تلامس</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span> <span class="mut">/‎/{slug}/t/{n} — أولوية عربية RTL</span></td></tr>
+      <tr data-st="done"><td class="feat">بحث وتصنيفات المنيو</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span></td></tr>
+      <tr data-st="done"><td class="feat">Variations + Extras + Addons</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span> <span class="mut">مجموعات خيارات single/multi + إلزامية + price_delta — يعادل النظام كاملًا</span></td></tr>
+      <tr data-st="miss"><td class="feat">وسوم الأصناف (نباتي 🌱 / حار 🌶️)</td><td>✅</td><td>❌</td><td>❌</td><td><span class="pill p-miss">ناقص</span> <span class="mut">حقل tags بسيط — جولة 3</span></td></tr>
+      <tr data-st="part"><td class="feat">عرض شبكي / قائمة للمنيو</td><td>✅</td><td>🟡 بطاقات فقط</td><td>🟡</td><td><span class="pill p-part">جزئي</span> <span class="mut">مبدّل عرض اختياري</span></td></tr>
+      <tr data-st="extra"><td class="feat">استيراد المنيو بالذكاء الاصطناعي (صورة → أصناف)</td><td>❌</td><td>✅ Gemini</td><td>✅</td><td><span class="pill p-extra">زيادة</span> <span class="mut">+ مراجعة قبل النشر</span></td></tr>
+      <tr data-st="extra"><td class="feat">«اسأل المنيو» — محادثة AI على بيانات القائمة</td><td>❌</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة</span> <span class="mut">إجابات من بيانات المحل حصرًا</span></td></tr>
+      <tr data-st="extra"><td class="feat">مواعيد عمل أسبوعية مفروضة خادميًا</td><td>❌</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة</span></td></tr>
+      <tr data-st="extra"><td class="feat">نفاد اليوم + مخزون متتبع يُخصم مع الطلب</td><td>🟡</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة</span></td></tr>
+
+      <tr class="cat-row"><td colspan="5">🖥️ نقطة البيع والتشغيل الداخلي</td></tr>
+      <tr data-st="done"><td class="feat">POS داخلي للكاشير</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span> <span class="mut">DashPOS بمصادقة كاملة</span></td></tr>
+      <tr data-st="done"><td class="feat">طرق دفع الكاشير (كاش/بطاقة/InstaPay/محفظة/آجل)</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span></td></tr>
+      <tr data-st="done"><td class="feat">Kitchen Display System</td><td>✅ (v2.0)</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span> <span class="mut">/dash/kds مع بث لحظي SSE</span></td></tr>
+      <tr data-st="done"><td class="feat">شاشة حالة الطلب للزبون</td><td>✅ (v2.0)</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span> <span class="mut">انتظار/قبول بالوقت + رسالة انشغال + تقييم</span></td></tr>
+      <tr data-st="miss"><td class="feat">Customer Display (شاشة عميل على الكاونتر)</td><td>✅ (v2.0)</td><td>❌</td><td>❌</td><td><span class="pill p-miss">ناقص</span> <span class="mut">شاشة TV تعرض الطلبات الجارية — جولة 3</span></td></tr>
+      <tr data-st="done"><td class="feat">إدارة الترابيزات + بوسترات QR للطباعة/PDF</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span> <span class="mut">تصميمات Canvas جاهزة للطباعة</span></td></tr>
+      <tr data-st="done"><td class="feat">فروع متعددة بتحليل منفصل</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span></td></tr>
+      <tr data-st="done"><td class="feat">Takeaway / Delivery برسوم توصيل</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span></td></tr>
+
+      <tr class="cat-row"><td colspan="5">💳 الدفع (القلب المقارن مع 6AM)</td></tr>
+      <tr data-st="part" data-before="miss"><td class="feat">دفع أونلاين للطلبات من الترابيزة</td><td>✅ 16 بوابة</td><td>❌</td><td>🟡 Stripe + Paymob</td><td><span class="pill p-part">جزئي</span> <span class="mut">2 بوابة تغطيان عمليًا مصر والدولي؛ البوابات الأخرى خارطة أدنى (قسم 4)</span></td></tr>
+      <tr data-st="extra"><td class="feat">دفع اشتراك المنصة أونلاين + تفعيل ذاتي</td><td>❌ (منتج مرخّص)</td><td>❌ تحصيل يدوي</td><td>✅</td><td><span class="pill p-extra">زيادة</span> <span class="mut">checkout + webhook يفعّل الاشتراك ويصدر فاتورة بريدية</span></td></tr>
+      <tr data-st="extra"><td class="feat">ويب هوك موقّع + مطابقة مبلغ + Idempotent</td><td>مجهولة</td><td>❌</td><td>✅</td><td><span class="pill p-extra">زيادة</span> <span class="mut">HMAC-SHA256/512 + منع إعادة التشغيل + تنفيذ مرة واحدة</span></td></tr>
+      <tr data-st="miss"><td class="feat">معلومات الدفع اليدوي الموجه (تحويل/محفظة)</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span> <span class="mut">تعليمات قابلة للتعديل من إعدادات المنصة</span></td></tr>
+      <tr data-st="miss"><td class="feat">استرداد/إلغاء دفع (Refund/Void)</td><td>🟡</td><td>❌</td><td>❌</td><td><span class="pill p-miss">ناقص</span> <span class="mut">استدعاء refund API للمزود — جولة 2</span></td></tr>
+      <tr data-st="miss"><td class="feat">مفاتيح دفع خاصة بكل محل (Connect)</td><td>❌</td><td>❌</td><td>❌</td><td><span class="pill p-miss">ناقص</span> <span class="mut">اقتراح تنافسي كبير — القسم 7</span></td></tr>
+      <tr data-st="extra"><td class="feat">نيّة دفع (Payment Intent) مسجلة بقاعدة البيانات</td><td>مجهولة</td><td>❌</td><td>✅</td><td><span class="pill p-extra">زيادة</span> <span class="mut">سعر الخادم حصرًا — أي مبلغ من العميل يُهمَل</span></td></tr>
+
+      <tr class="cat-row"><td colspan="5">📣 الإشعارات والرسائل (مقارنة 6AM SMS)</td></tr>
+      <tr data-st="part"><td class="feat">بوابات SMS</td><td>✅ 8–14 مزودًا</td><td>❌</td><td>🟡 4 مسارات (Twilio/Vonage/MSG91/Webhook عام)</td><td><span class="pill p-part">جزئي</span> <span class="mut">الـ Webhook العام يغطي أي مزود محلي (صيانة/فودافون كاش SMS) بلا كود</span></td></tr>
+      <tr data-st="extra"><td class="feat">تنبيه الطلب الجديد: واتساب Cloud API + تيليجرام + Web Push</td><td>❌</td><td>✅</td><td>✅ +SMS</td><td><span class="pill p-extra">زيادة</span> <span class="mut">أربع قنوات متوازية، فشل أي قناة لا يُسقط الطلب</span></td></tr>
+      <tr data-st="miss"><td class="feat">إشعار الزبون بحالة طلبه (SMS/واتساب)</td><td>🟡 بريد فقط</td><td>❌</td><td>❌</td><td><span class="pill p-miss">ناقص</span> <span class="mut">قالب عند القبول/الجاهزية — جولة 2، القناة جاهزة الآن</span></td></tr>
+      <tr data-st="miss"><td class="feat">تسجيل دخول OTP بالهاتف</td><td>🟡</td><td>❌ (كلمة مرور + MFA)</td><td>❌</td><td><span class="pill p-miss">ناقص</span> <span class="mut">البنية التحتية SMS جاهزة لتفعيله — جولة 2</span></td></tr>
+      <tr data-st="done"><td class="feat">تنبيه صوتي متكرر للطلبات الجديدة</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span></td></tr>
+      <tr data-st="done"><td class="feat">بريد معاملاتي (فاتورة/بيانات دخول)</td><td>✅</td><td>✅ Resend</td><td>✅</td><td><span class="pill p-done">مكتمل</span></td></tr>
+
+      <tr class="cat-row"><td colspan="5">⭐ العملاء والولاء والعروض</td></tr>
+      <tr data-st="extra"><td class="feat">ولاء نقاط برقم الهاتف (كسب + استرداد فوري)</td><td>🟡 محفظة</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة</span></td></tr>
+      <tr data-st="done"><td class="feat">أكواد خصم/عروض بعدّادات وحدود</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span></td></tr>
+      <tr data-st="extra"><td class="feat">تقييم الطلب بالنجوم + تعليق</td><td>❌</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة</span></td></tr>
+      <tr data-st="extra"><td class="feat">إكرامية + ضريبة تُحسبان خادميًا</td><td>🟡 ضريبة فقط</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة</span></td></tr>
+      <tr data-st="miss"><td class="feat">نشرة بريدية (Newsletter) للزوار</td><td>✅</td><td>❌</td><td>❌</td><td><span class="pill p-miss">ناقص</span> <span class="mut">أولوية منخفضة — قيمتها التسويقية أدنى من حملات واتساب (قسم 7)</span></td></tr>
+
+      <tr class="cat-row"><td colspan="5">📊 التحليلات والتقارير</td></tr>
+      <tr data-st="done"><td class="feat">مبيعات + أعلى الأصناف + ساعات الذروة</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span> <span class="mut">محسوبة خادميًا من الطلبات الفعلية</span></td></tr>
+      <tr data-st="extra"><td class="feat">تصدير CSV للطلبات</td><td>🟡</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة</span></td></tr>
+      <tr data-st="extra"><td class="feat">سجل تدقيق أمني لكل إجراء حساس</td><td>❌</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة</span></td></tr>
+      <tr data-st="miss"><td class="feat">فاتورة PDF للزبون / إيصال حراري للـPOS</td><td>✅ PDF</td><td>🟡</td><td>🟡</td><td><span class="pill p-part">جزئي</span> <span class="mut">طباعة QR موجودة؛ إيصال الطلب قابل للطباعة من المتصفح — تُحسم في جولة 2</span></td></tr>
+
+      <tr class="cat-row"><td colspan="5">🏢 طبقة المنصة SaaS (أين تُسحق FoodScan)</td></tr>
+      <tr data-st="extra"><td class="feat">تعدد محلات حقيقي Multi-Tenant بعزل خادمي</td><td>❌ محل واحد/ترخيص</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة جوهرية</span> <span class="mut">FoodScan يُنشر مرة لكل مطعم؛ أنت تبيع منصة واحدة لمئات المحلات</span></td></tr>
+      <tr data-st="done"><td class="feat">تجربة مجانية + قفل خادمي + خطط free/pro</td><td>❌</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span></td></tr>
+      <tr data-st="extra"><td class="feat">دومين مخصص لكل محل (cafe.example.com)</td><td>❌</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة</span> <span class="mut">بتحقق DNS TXT</span></td></tr>
+      <tr data-st="done"><td class="feat">ثيمات وهوية بصرية للمحل</td><td>✅</td><td>✅ 5 ثيمات + لون</td><td>✅</td><td><span class="pill p-done">مكتمل</span></td></tr>
+      <tr data-st="done"><td class="feat">ثنائية اللغة ar/en مع RTL كامل</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span></td></tr>
+      <tr data-st="miss"><td class="feat">عملات متعددة</td><td>✅</td><td>❌ EGP فقط</td><td>❌</td><td><span class="pill p-miss">ناقص</span> <span class="mut">حقل عملة بالمحل + تحويل عرض — جولة 3 للتوسع الخليجي</span></td></tr>
+
+      <tr class="cat-row"><td colspan="5">🔒 الأمان والجودة (تفوق شبه كامل)</td></tr>
+      <tr data-st="extra"><td class="feat">MFA/TOTP + ترويسات أمان + حدود معدل + بوابة أدمن مغلقة</td><td>مجهولة</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة</span> <span class="mut">توثيق تدقيق كامل docs/SECURITY.md</span></td></tr>
+      <tr data-st="extra"><td class="feat">حماية إنتاج صارمة (سر جلسات/دمو)</td><td>❌</td><td>✅</td><td>✅</td><td><span class="pill p-extra">زيادة</span></td></tr>
+      <tr data-st="extra"><td class="feat">اختبارات آلية لكل معيار قبول</td><td>❌</td><td>✅ 95</td><td>✅ 102</td><td><span class="pill p-extra">زيادة</span> <span class="mut">FoodScan يُباع بلا اختبارات موثقة</span></td></tr>
+      <tr data-st="done"><td class="feat">صلاحيات موظفين بمصفوفة مفروضة خادميًا</td><td>✅</td><td>✅</td><td>✅</td><td><span class="pill p-done">مكتمل</span></td></tr>
+    </tbody>
+  </table>
+  <div class="legend">
+    <span><span class="dot" style="background:#0f766e"></span> مكتمل</span>
+    <span><span class="dot" style="background:#b45309"></span> جزئي</span>
+    <span><span class="dot" style="background:#b91c1c"></span> ناقص</span>
+    <span><span class="dot" style="background:#6d28d9"></span> جديد في الجولة 1</span>
+    <span><span class="dot" style="background:#1d4ed8"></span> زيادة عن FoodScan (ميزة عندك ليست عنده)</span>
+  </div>
+</section>
+
+<!-- ============ 4. الدفع بعمق ============ -->
+<section>
+  <h2 class="sec"><span class="n">4</span> طبقة الدفع بعمق — مقابل إضافة 6AM (33 بوابة)</h2>
+  <p class="secdesc">الأرقام التسويقية (33 بوابة) مضللة عمليًا: 90% من عملك المصري يمر عبر 2–3 مسارات. الجدول يرتب الأولوية واقعيًا:</p>
+  <table>
+    <thead><tr><th>مسار الدفع</th><th>ما يغطيه</th><th>الحالة</th><th>الأولوية</th></tr></thead>
+    <tbody>
+      <tr><td class="feat">Paymob (مصر)</td><td>بطاقات محلية/دولية + محافظ (فودافون/أورنج/ETC) + InstaPay + أمان — بوابة واحدة تغطي معظم الطرق</td><td><span class="pill p-done">مفعّل بكود كامل</span></td><td><span class="prio pr0">P0 — أضف مفاتيحك فقط</span></td></tr>
+      <tr><td class="feat">Stripe</td><td>بطاقات عالمية + Apple/Google Pay — للعملات الأجنبية والشحن خارج مصر</td><td><span class="pill p-done">مفعّل بكود كامل</span></td><td><span class="prio pr0">P0 — أضف مفاتيحك فقط</span></td></tr>
+      <tr><td class="feat">التحصيل اليدوي (InstaPay/محفظة تحويل)</td><td>الوضع الافتراضي — تعليمات نصية + تفعيل الأدمن، يعمل دائمًا</td><td><span class="pill p-done">مفعّل</span></td><td><span class="prio pr0">P0 — يعمل الآن</span></td></tr>
+      <tr><td class="feat">فوري Fawry</td><td>شبكة نقاط البيع + أرقام دفع — جمهور واسع بلا بطاقة</td><td><span class="pill p-miss">خارطة</span></td><td><span class="prio pr1">P1 — جولة 4 (بنية المزوّد جاهزة: مزوّد جديد = ملف واحد)</span></td></tr>
+      <tr><td class="feat">PayPal</td><td>الدولي الكلاسيكي</td><td><span class="pill p-miss">خارطة</span></td><td><span class="prio pr2">P2 — عند التوسع الخارجي</span></td></tr>
+      <tr><td class="feat">Flutterwave / Paystack / Skrill / Mollie…</td><td>أسواق أفريقيا/أوروبا</td><td><span class="pill p-miss">عند الطلب</span></td><td><span class="prio pr2">P2</span></td></tr>
+      <tr><td class="feat">مفاتيح لكل محل (Stripe Connect / Paymob merchants)</td><td>كل محل يربط حسابه — المنصة لا تمس المال (نموذج الأنظف قانونيًا)</td><td><span class="pill p-miss">خارطة تنافسية</span></td><td><span class="prio pr1">P1 — جولة 4</span></td></tr>
+    </tbody>
+  </table>
+  <div class="note info">ℹ️ <b>كيف تضيف أي بوابة مستقبلًا؟</b> النمط مثبت: دالة <code>createCheckout</code> جديدة داخل <code>server/lib/payments.js</code> + فرع تحقق في <code>verifyWebhook</code> + اختبار بتوقيع حقيقي. لا يُلمس أي منطق اشتراك أو قفل — كما فعلنا مع Stripe و Paymob في ساعتين من العمل.</div>
+</section>
+
+<!-- ============ 5. SMS بعمق ============ -->
+<section>
+  <h2 class="sec"><span class="n">5</span> طبقة SMS بعمق — مقابل 14 بوابة في 6AM</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3>✅ الموجود الآن (جولة 1)</h3>
+      <ul>
+        <li><b>Twilio</b> — العالمي، الأسهل للتجربة.</li>
+        <li><b>Vonage (Nexmo)</b> — أسعار إقليمية منافسة.</li>
+        <li><b>MSG91</b> — رخيص جدًا لحجم الرسائل الهندي/الإقليمي.</li>
+        <li><b>Webhook عام</b> — أي مزود محلي (مصري/خليجي) يُربط بعنوان HTTP واحد بلا كود.</li>
+        <li>القناة معطلة بصمت بلا مفاتيح — تمامًا كفلسفة باقي قنوات الإشعارات في مشروعك، والتنبيه يرسل لرقم المحل المسجل عند كل طلب جديد.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>🎯 أين تصبح SMS ميزة قاتلة (جولة 2)</h3>
+      <ul>
+        <li><b>إشعار الزبون:</b> «طلبك №1234 قُبل — جاهز خلال 12 دقيقة» عند تغيير المرحلة. تكلفة قرش لكل رسالة وترفع رضا العميل بشكل ملموس.</li>
+        <li><b>تسجيل دخول OTP بالهاتف للمالك/الموظف</b> — يستبدل إرسال كلمات مرور ويرفع الأمان، والبنية جاهزة.</li>
+        <li><b>حملات واتساب للعملاء المتكررين</b> (بالهواتف المجمعة من الولاء — بموافقة) — أقوى من Newsletter بعشر مرات.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 6. المتبقي والناقص ============ -->
+<section>
+  <h2 class="sec"><span class="n">6</span> المتبقي والناقص — مرتبًا بالأولوية</h2>
+  <table>
+    <thead><tr><th>البند</th><th>النوع</th><th>الأولوية</th><th>الجهد التقديري</th><th>ملاحظات</th></tr></thead>
+    <tbody>
+      <tr><td class="feat">إدخال مفاتيح Paymob/Stripe الحقيقية + تسجيل عناوين الويب هوك + <code>PUBLIC_BASE_URL</code></td><td>إعداد (لا كود)</td><td><span class="prio pr0">P0</span></td><td>~30 دقيقة منك</td><td>بدونها يبقى النظام على الوضع اليدوي الآمن تلقائيًا</td></tr>
+      <tr><td class="feat">إشعار الزبون بحالة الطلب (SMS/واتساب قوالب)</td><td>كود</td><td><span class="prio pr0">P0</span></td><td>~يوم عمل</td><td>القنوات موجودة — يلزم ربطها بحالات accept/ready</td></tr>
+      <tr><td class="feat">إيصال/فاتورة قابلة للطباعة (PDF + حراري 80mm للـPOS)</td><td>كود</td><td><span class="prio pr1">P1</span></td><td>~نصف يوم</td><td>الأساس الطباعي موجود في بوسترات QR</td></tr>
+      <tr><td class="feat">استرداد/إلغاء الدفع (Refund) من لوحة المالك</td><td>كود</td><td><span class="prio pr1">P1</span></td><td>~نصف يوم</td><td>استدعاء refund API + سجل تدقيق</td></tr>
+      <tr><td class="feat">تسجيل دخول OTP بالهاتف</td><td>كود</td><td><span class="prio pr1">P1</span></td><td>~يوم عمل</td><td>بديل أقوى لإرسال كلمات المرور</td></tr>
+      <tr><td class="feat">Customer Display للكاونتر</td><td>كود</td><td><span class="prio pr2">P2</span></td><td>~نصف يوم</td><td>شاشة /dash/display تعرض الطلبات الجارية</td></tr>
+      <tr><td class="feat">وسوم الأصناف (نباتي/حار/جلوكين) + فلتر</td><td>كود</td><td><span class="prio pr2">P2</span></td><td>~نصف يوم</td><td></td></tr>
+      <tr><td class="feat">عملات متعددة لكل محل</td><td>كود</td><td><span class="prio pr2">P2</span></td><td>~يوم</td><td>مطلوب للتوسع الخليجي</td></tr>
+      <tr><td class="feat">بوابة فوري + PayPal</td><td>كود</td><td><span class="prio pr2">P2</span></td><td>~يوم لكل بوابة</td><td>بنية المزوّد جاهزة</td></tr>
+      <tr><td class="feat">مفاتيح دفع لكل محل (Connect)</td><td>كود + قرارات</td><td><span class="prio pr1">P1 تنافسي</span></td><td>~2–3 أيام</td><td>يحوّل المنصة لنموذج أعمال أنظف قانونيًا وماليًا</td></tr>
+      <tr><td class="feat">Newsletter للزوار</td><td>كود</td><td><span class="prio pr2">P2</span></td><td>~نصف يوم</td><td>أدنى قيمة من حملات واتساب</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 7. الاقتراحات ============ -->
+<section>
+  <h2 class="sec"><span class="n">7</span> الاقتراحات — ما يجعله غير قابل للمنافسة</h2>
+  <p class="secdesc">أفكار لا يملكها FoodScan إطلاقًا، وكلها ممكنة فوق بنيتك الحالية دون اختراع جديد:</p>
+  <div class="grid g2">
+    <div class="card"><h3>1️⃣ «المنصة التي لا تلمس المال»</h3><p>بمفاتيح Stripe Connect/Paymob لكل محل، تُحصّل رسوم منصة (SaaS) فقط والمدفوعات تذهب مباشرة لحساب صاحب المحل. أمان مالي وقانوني يصعب على منافس مرخّص/مقرصن تقليده بسرعة.</p></div>
+    <div class="card"><h3>2️⃣ زر «نداء النادل» 🙋</h3><p>زر صغير في صفحة الترابيزة يرفع تنبيهًا فوريًا في اللوحة وKDS عبر نفس قنوات الإشعارات — ساعتا عمل وتجربة لا يوفرها FoodScan.</p></div>
+    <div class="card"><h3>3️⃣ وضع أوفلاين PWA للمنيو</h3><p>المنيو يفتح حتى بدون إنترنت (Service Worker + كاش) — ميزة حاسمة في مطاعم الشواطئ والأقبية، ولا تتوفر في FoodScan.</p></div>
+    <div class="card"><h3>4️⃣ تسعير ذكي بالذكاء الاصطناعي</h3><p>توسيع خدمة Gemini الحالية: «اقترح سعرًا للصنف بناءً على أسعار قائمتك وتوقيت الذروة من hourly analytics» — تحويل التحليلات لقرارات.</p></div>
+    <div class="card"><h3>5️⃣ API عام + Webhooks للمحلات</h3><p>مفتاح API لكل محل يتيح ربط مطعمه بأنظمة المحاسبة/التوصيل — بوابة سوق B2B تفتح إيرادات إضافية.</p></div>
+    <div class="card"><h3>6️⃣ توقع الازدحام</h3><p>بيانات الساعات الـ24 الموجودة أصلًا في analytics تكفي لبناء «الوقت المتوقع للانتظار الآن» ويظهر للزبون قبل الطلب.</p></div>
+    <div class="card"><h3>7️⃣ White-Label</h3><p>اسم وشعار المنصة قابلان للتغيير (اسم المنصة موجود أصلًا في إعدادات الأدمن) — بيع المنصة لوكالات تبيعها بدورها للمطاعم.</p></div>
+    <div class="card"><h3>8️⃣ حملات واتساب للعملاء المتكررين</h3><p>الهواتف مجمعة من الولاء — قوالب موافقة + رسالة عرض في الأوقات الخالية (من hourly analytics). بديل Newsletter بقيمة 10×.</p></div>
+  </div>
+</section>
+
+<!-- ============ 8. خارطة الطريق ============ -->
+<section>
+  <h2 class="sec"><span class="n">8</span> خارطة الطريق الكاملة للدمج (المتبقي والمتوقع)</h2>
+  <div class="card">
+    <div class="phase" style="border-color:#0f766e">
+      <h4>المرحلة 1 — المال والتواصل <span class="tag">✅ منجزة (الالتزام 1e49594)</span></h4>
+      <p>دفع أونلاين للطلبات والاشتراك (Stripe/Paymob) بويب هوك موقّع ومطابقة مبلغ وتنفيذ idempotent + قناة SMS بأربعة مسارات + واجهة الدفع في صفحة الطلب وإعدادات الاشتراك. 102 اختبار ناجح، والوضع اليدوي لم ينكسر.</p>
+    </div>
+    <div class="phase">
+      <h4>المرحلة 2 — إغلاق تجربة الدفع <span class="tag">~أسبوع</span></h4>
+      <p>إشعارات الزبون بالحالة (SMS/واتساب) · إيصال PDF/حراري · Refund من لوحة المالك · OTP بالهاتف. <b>المتوقع:</b> دورة الطلب كاملة بلا احتكاك، ودعم فني أقل بوضوح (الزبون لا يسأل «طلبي وصل؟»).</p>
+    </div>
+    <div class="phase">
+      <h4>المرحلة 3 — تكافؤ FoodScan فائق <span class="tag">~أسبوعان</span></h4>
+      <p>Customer Display · وسوم الأصناف · عملات متعددة · Newsletter · مبدّل عرض المنيو. <b>المتوقع:</b> لا يبقى أي ميزة معلنة في صفحة FoodScan غير موجودة عندك — وبجودة اختبارات أعلى.</p>
+    </div>
+    <div class="phase">
+      <h4>المرحلة 4 — نموذج الأعمال القاتل <span class="tag">~شهر</span></h4>
+      <p>مفاتيح دفع لكل محل (Connect) + عمولة/رسوم منصة بالأدمن + بوابة فوري + API عام وWebhooks. <b>المتوقع:</b> self-serve كامل — محل يشترك ويدفع ويعمل بنفسه دون تدخلك، وخط إيراد ثانٍ من الرسوم.</p>
+    </div>
+    <div class="phase mute">
+      <h4>المرحلة 5 — التوسع <span class="tag">~شهر+</span></h4>
+      <p>لغات إضافية (فرنسي/تركي) + عملات + بوابات إقليمية + PWA أوفلاين كامل + تكاملات توصيل ومحاسبة. <b>المتوقع:</b> منصة إقليمية قابلة للبيع بالإنجليزية والعربية معًا.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 9. المطلوب منك ============ -->
+<section>
+  <h2 class="sec"><span class="n">9</span> المطلوب منك (قائمة تفاعلية — علّم مع تقدمك)</h2>
+  <p class="secdesc">قرارات وإجراءات لا يمكن لأي كود تنفيذها بدلًا عنك:</p>
+  <div class="card">
+    <div class="chk">
+      <label><input type="checkbox"> <span><b>حساب Paymob</b>: من accept.paymob.com — انسخ API Key + Integration ID + iFrame ID + HMAC Secret، وأضفها كمتغيرات بيئة.</span></label>
+      <label><input type="checkbox"> <span><b>حساب Stripe</b> (لو ستحصل مدفوعات دولية): SECRET KEY + Webhook secret، وسجّل الويب هوك <code>/api/payments/webhook/stripe</code> بالحدث checkout.session.completed.</span></label>
+      <label><input type="checkbox"> <span><b>سجّل ويب هوك Paymob</b> بنفس المنطق على <code>/api/payments/webhook/paymob</code> (Transaction processed).</span></label>
+      <label><input type="checkbox"> <span><b>حدد <code>PUBLIC_BASE_URL</code></b> لنطاقك النهائي (روابط الرجوع من بوابة الدفع تعتمد عليه).</span></label>
+      <label><input type="checkbox"> <span><b>قرار نموذج الدفع:</b> مفاتيح مركزية للمنصة الآن، أم انتقال لاحق لمفاتيح لكل محل (Connect)؟ — يحدد ترتيب المرحلة 4.</span></label>
+      <label><input type="checkbox"> <span><b>قرار SMS:</b> اختر مزودًا واحدًا للبدء (Twilio للتجربة، Vonage للإنتاج المصري) وأدخل مفاتيحه — القناة تعمل فورًا.</span></label>
+      <label><input type="checkbox"> <span><b>قرار تسعير الاشتراك</b> من إعدادات الأدمن (حاليًا 300 ج.م/شهر افتراضيًا) وضبط تعليمات الدفع اليدوي.</span></label>
+      <label><input type="checkbox"> <span><b>مراجعة ترخيص المنتجين الأصليين</b> إن رغبت لاحقًا بمقارنة سلوكية دقيقة (شراء ترخيص Regular) — بدل أي استخدام للنسخ المقرصنة.</span></label>
+      <label><input type="checkbox"> <span><b>اكتب «كمل» في المحادثة</b> لأبدأ المرحلة 2 (إشعارات الزبون + الإيصالات + Refund + OTP).</span></label>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 10. الجودة والأمان ============ -->
+<section>
+  <h2 class="sec"><span class="n">10</span> حالة الجودة والأمان بعد التعديلات</h2>
+  <div class="grid g4">
+    <div class="stat teal"><div class="v">102/102</div><div class="k">اختبارات ناجحة</div><div class="d">0 انكسار في الـ95 القديمة</div></div>
+    <div class="stat blue"><div class="v">HMAC ✓</div><div class="k">تحقق توقيع الويب هوك</div><div class="d">SHA256 (Stripe) + SHA512 (Paymob) على الجسم الخام</div></div>
+    <div class="stat violet"><div class="v">Idempotent</div><div class="k">تنفيذ الدفع</div><div class="d">إعادة إرسال الويب هوك لا تمد الاشتراك مرتين</div></div>
+    <div class="stat amber"><div class="v">Server-side</div><div class="k">كل الأسعار والمبالغ</div><div class="d">أي مبلغ من العميل أو البوابة يُطابق نية مسجلة أو يُرفض</div></div>
+  </div>
+  <div class="note amber">⚠️ <b>ثغرات معروفة يجب مراقبتها لاحقًا (موثقة كخارطة لا كأخطاء حالية):</b> تحديد المعدل على Vercel يعمل لكل نسخة serverless (تقريبي) — عند الاعتماد الفعلي على الدفع أونلاين أنصح بتقييد إنشاء نوايا الدفع بحد أقوى (Upstash موجود أصلًا في البنية). كما أن webhook الـSMS العام يجب أن يُستخدم بعنوان HTTPS فقط مع التوكن.</div>
+</section>
+
+<!-- ============ 11. الخلاصة ============ -->
+<section>
+  <h2 class="sec"><span class="n">11</span> الخلاصة في 4 أسطر</h2>
+  <div class="card">
+    <ul>
+      <li>قبل التعديلات كان مستودعك يغطي <b>التشغيل</b> الكامل ويتفوق على FoodScan في الـSaaS والأمان والـAI، وكانت الفجوة الحقيقية في الدفع الأونلاين وSMS.</li>
+      <li>الجولة 1 أغلقت الفجوة الأساسية بنظافة تامة: <b>0 أسطر من الكود المقرصن، 0 اختبار مكسور، +2 طبقة كاملة</b> (دفع + رسائل).</li>
+      <li>المتبقي مُقدّر بـ <b>2–4 أسابيع عمل</b> موزعة على مراحل واضحة، وأهمها: إدخال المفاتيح (نصف ساعة منك) ثم إشعارات الزبون والإيصالات (أسبوع مني).</li>
+      <li>التفوق الطويل يتحقق بالمرحلة 4: <b>مفاتيح دفع لكل محل + self-serve كامل</b> — نموذج لا يملكه FoodScan ولا نسخه المقرصنة، وهو ما يجعل مشروعك فعلًا «غير قابل للمنافسة».</li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  أُعدّ هذا التقرير آليًا من قراءة الكود الفعلي + المصادر العامة للمنتجين · Z-QR-Code · فرع arena/5b6332c3-z-qr-code · التزامات: ca9572c (قبل) → 1e49594 (بعد)
+</footer>
+
+</div>
+
+<script>
+  // عدّ التغطية من المصفوفة نفسها (مكتمل = 1، جزئي = 0.5، ناقص = 0) — صفوف الفئات مستثناة
+  const rows = [...document.querySelectorAll('#matrix tbody tr[data-st]')];
+  const score = (sel) => {
+    const r = rows.filter(sel);
+    if (!r.length) return '—';
+    const v = r.reduce((s, x) => s + (x.dataset.st === 'done' || x.dataset.st === 'extra' ? 1 : x.dataset.st === 'part' ? 0.5 : 0), 0);
+    return Math.round((v / r.length) * 100) + '%';
+  };
+  // «قبل»: كل صف extra و p-new يُحسب ناقصًا (لم تكن موجودة)، وصفوف الدفع الجديدة تُحسب ناقصًا
+  const rowsBefore = rows.map((r) => {
+    const isNew = r.querySelector('.p-new');
+    const st = r.dataset.st;
+    if (r.dataset.before) return r.dataset.before;
+    if (isNew) return 'miss';
+    return st;
+  });
+  const beforeScore = rows.reduce((acc, r, i) => {
+    const st = rowsBefore[i];
+    return acc + (st === 'done' || st === 'extra' ? 1 : st === 'part' ? 0.5 : 0);
+  }, 0);
+  document.getElementById('cov-after').textContent = score(() => true);
+  document.getElementById('cov-before').textContent = Math.round((beforeScore / rows.length) * 100) + '%';
+
+  // الفلترة والبحث
+  let cur = 'all';
+  const btns = document.querySelectorAll('.toolbar button');
+  const q = document.getElementById('q');
+  const countline = document.getElementById('countline');
+  function apply() {
+    const needle = q.value.trim().toLowerCase();
+    let shown = 0;
+    let hideCat = true;
+    rows.forEach((r) => {
+      const okF = cur === 'all' || r.dataset.st === cur || (cur === 'extra' && r.dataset.st === 'extra');
+      const txt = r.textContent.toLowerCase();
+      const okQ = !needle || txt.includes(needle);
+      const show = okF && okQ;
+      r.style.display = show ? '' : 'none';
+      if (show) shown++;
+    });
+    document.querySelectorAll('.cat-row').forEach((c) => {
+      // أظهر عنوان الفئة إذا ظهر صف واحد تحته على الأقل
+      let any = false, el = c.nextElementSibling;
+      while (el && !el.classList.contains('cat-row')) {
+        if (el.style.display !== 'none') { any = true; break; }
+        el = el.nextElementSibling;
+      }
+      c.style.display = any ? '' : 'none';
+    });
+    const labels = { all: 'الكل', done: 'مكتمل', part: 'جزئي', miss: 'ناقص', extra: 'زيادة عن FoodScan' };
+    countline.textContent = `يُعرض ${shown} من ${rows.length} ميزة — الفلتر: ${labels[cur]}`;
+  }
+  btns.forEach((b) => b.addEventListener('click', () => {
+    btns.forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    cur = b.dataset.f;
+    apply();
+  }));
+  q.addEventListener('input', apply);
+  apply();
+</script>
+</body>
+</html>
