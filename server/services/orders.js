@@ -16,7 +16,7 @@ const adminService = require('./admin');
  * الخيارات صحيحة ومربوطة بالأصناف، والإجمالي يُحسب من قاعدة البيانات فقط
  * (أي أسعار يرسلها العميل تُهمَل تمامًا).
  */
-async function createPublicOrder(db, slug, payload = {}) {
+async function createPublicOrder(db, slug, payload = {}, options = {}) {
   const shop = await shops.findBySlug(db, slug);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   if (shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -36,7 +36,8 @@ async function createPublicOrder(db, slug, payload = {}) {
   let service = 'dine_in';
   if (!wantsTable) {
     service = String(payload.service || '');
-    if (!['takeaway', 'delivery'].includes(service))
+    const allowed = options.allowPos ? ['takeaway', 'delivery', 'pos'] : ['takeaway', 'delivery'];
+    if (!allowed.includes(service))
       throw new HttpError(400, 'INVALID_SERVICE', 'الطلب الخارجي يحتاج نوع خدمة: takeaway أو delivery');
   }
   // الهاتف اختياري دائمًا (تاك أوي/توصيل + الولاء F-17 حتى بالجلوس)
@@ -63,7 +64,7 @@ async function createPublicOrder(db, slug, payload = {}) {
     throw new HttpError(400, 'INVALID_ITEMS', 'الطلب فارغ أو عدد الأصناف كبير جدًا');
 
   // تحميل بيانات المنيو للمحل مرة واحدة
-  const [items, groups, options] = await Promise.all([
+  const [items, groups, menuOptions] = await Promise.all([
     db.query('items', [{ field: 'shop_id', value: shop.id }]),
     db.query('option_groups', [{ field: 'shop_id', value: shop.id }]),
     db.query('options', [{ field: 'shop_id', value: shop.id }]),
@@ -74,7 +75,7 @@ async function createPublicOrder(db, slug, payload = {}) {
     if (!groupsByItem.has(g.item_id)) groupsByItem.set(g.item_id, []);
     groupsByItem.get(g.item_id).push(g);
   }
-  const optionsById = new Map(options.map((o) => [o.id, o]));
+  const optionsById = new Map(menuOptions.map((o) => [o.id, o]));
   const groupsById = new Map(groups.map((g) => [g.id, g]));
 
   const snapshots = [];
@@ -183,6 +184,13 @@ async function createPublicOrder(db, slug, payload = {}) {
     grandTotal = roundMoney(grandTotal + tip);
   }
 
+  // الدفع لا يُقبل من الطلبات العامة؛ يُسجّل فقط من شاشة POS بعد المصادقة.
+  const paymentMethods = ['cash', 'card', 'instapay', 'wallet', 'unpaid'];
+  if (options.allowPos && payload.payment_method !== undefined && !paymentMethods.includes(String(payload.payment_method)))
+    throw new HttpError(400, 'INVALID_PAYMENT_METHOD', 'طريقة الدفع غير صحيحة');
+  const paymentMethod = options.allowPos ? String(payload.payment_method || 'cash') : 'unpaid';
+  const paymentStatus = options.allowPos && paymentMethod !== 'unpaid' ? 'paid' : 'unpaid';
+
   // حدود الخطة المجانية (BIZ-02) — مفرضة على مستوى الخادم
   if ((shop.plan || 'free') !== 'pro') {
     const settings = await adminService.getSettings(db);
@@ -215,6 +223,9 @@ async function createPublicOrder(db, slug, payload = {}) {
     tax_percent: taxPct,
     tax_total: taxTotal,
     tip,
+    payment_method: paymentMethod,
+    payment_status: paymentStatus,
+    source: options.allowPos ? 'pos' : 'qr',
     total: grandTotal,
     status: 'pending',
     eta_minutes: null,
@@ -238,7 +249,14 @@ async function createPublicOrder(db, slug, payload = {}) {
     const rows = await db.query('discounts', [{ field: 'id', value: discount.id }]);
     if (rows[0]) await db.update('discounts', discount.id, { used_count: (rows[0].used_count || 0) + 1 });
   }
-  return { id, total: grandTotal, subtotal: total, discount_amount: order.discount_amount, loyalty_discount: order.loyalty_discount, tax_total: taxTotal, points_earned: pointsEarned, delivery_fee: deliveryFee, tip, table_number: order.table_number, branch_name: branchName, service, created_at: now };
+  return { id, total: grandTotal, subtotal: total, discount_amount: order.discount_amount, loyalty_discount: order.loyalty_discount, tax_total: taxTotal, points_earned: pointsEarned, delivery_fee: deliveryFee, tip, table_number: order.table_number, branch_name: branchName, service, payment_method: paymentMethod, payment_status: paymentStatus, source: order.source, created_at: now };
+}
+
+/** إنشاء طلب من شاشة POS بعد المصادقة؛ يعيد استخدام تحقق الأسعار والمخزون نفسه. */
+async function createShopOrder(db, shopId, payload = {}) {
+  const shop = await db.get('shops', shopId);
+  if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  return createPublicOrder(db, shop.slug, { ...payload, service: payload.service || 'pos' }, { allowPos: true });
 }
 
 /** حالة الطلب للعميل — بدون كشف مراحل العمل الداخلية */
@@ -255,6 +273,9 @@ async function publicStatus(db, orderId) {
     created_at: order.created_at,
     table_number: order.table_number,
     service: order.service || 'dine_in',
+    payment_method: order.payment_method || 'unpaid',
+    payment_status: order.payment_status || 'unpaid',
+    source: order.source || 'qr',
     branch_name: order.branch_name || null,
     discount_code: order.discount_code || null,
     discount_amount: order.discount_amount || 0,
@@ -355,4 +376,4 @@ async function mustShopOrder(db, shopId, orderId) {
   return order;
 }
 
-module.exports = { createPublicOrder, publicStatus, setPhone, rateOrder, listForShop, accept, setStage };
+module.exports = { createPublicOrder, createShopOrder, publicStatus, setPhone, rateOrder, listForShop, accept, setStage };
