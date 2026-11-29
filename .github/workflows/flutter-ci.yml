@@ -37,7 +37,9 @@ jobs:
         run: |
           flutter create --platforms=android,ios --org com.zqrmenu --project-name z_qr_code_mobile .
           rm -f test/widget_test.dart
+          rm -f android/build.gradle android/settings.gradle android/app/build.gradle
           rm -rf android/app/src/main/kotlin/com/zqrmenu/z_qr_code_mobile
+          sed -i 's|gradle-[0-9.]*-all\.zip|gradle-8.10.2-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Install Dart & Flutter dependencies
         run: flutter pub get
@@ -51,4 +53,6 @@ jobs:
       - name: Smoke-build Android APK (CI fallback flag)
         env:
           ALLOW_UNSIGNED_DEBUG_FALLBACK: 'true'
-        run: flutter build apk --release --dart-define=API_BASE_URL=https://z-qr-code.vercel.app
+        run: |
+          echo "allowUnsignedDebugFallback=true" >> android/gradle.properties
+          flutter build apk --release --dart-define=API_BASE_URL=https://z-qr-code.vercel.app
