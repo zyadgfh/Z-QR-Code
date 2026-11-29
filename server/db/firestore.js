@@ -7,8 +7,12 @@
  */
 class FirestoreDB {
   constructor(env = process.env) {
-    const admin = require('firebase-admin');
-    if (!admin.apps.length) {
+    const { getApps, initializeApp, cert } = require('firebase-admin/app');
+    const { getFirestore } = require('firebase-admin/firestore');
+    const { getStorage } = require('firebase-admin/storage');
+    const apps = getApps();
+    let app = apps[0];
+    if (!apps.length) {
       const b64 = env.FIREBASE_SERVICE_ACCOUNT_B64;
       if (!b64) {
         throw new Error(
@@ -17,15 +21,15 @@ class FirestoreDB {
       }
       const sa = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
       const bucket = env.FIREBASE_STORAGE_BUCKET || `${sa.project_id}.appspot.com`;
-      admin.initializeApp({
-        credential: admin.credential.cert(sa),
+      app = initializeApp({
+        credential: cert(sa),
         storageBucket: bucket,
       });
-      this._bucketName = bucket;
     }
+    this._bucketName = env.FIREBASE_STORAGE_BUCKET || app.options.storageBucket;
     this.kind = 'firestore';
-    this.db = admin.firestore();
-    this.bucket = admin.storage().bucket();
+    this.db = getFirestore();
+    this.bucket = getStorage().bucket();
   }
 
   /** اشتراك لحظي بتغييرات طلبات محل (F-01) — عبر onSnapshot؛ يُرجع دالة إلغاء */

@@ -8,6 +8,11 @@ const { createDB } = require('../db');
 const { seedDemo } = require('../seed');
 
 (async () => {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_IN_PRODUCTION !== '1') {
+    throw new Error(
+      'رفض تشغيل seed الديمو في الإنتاج. استخدم بيئة غير إنتاجية أو حدّد ALLOW_DEMO_IN_PRODUCTION=1 عمدًا لعرض تجريبي فقط.'
+    );
+  }
   const db = createDB(process.env);
   await seedDemo(db);
   console.log(`تمت البذر بنجاح (${db.kind}).`);
