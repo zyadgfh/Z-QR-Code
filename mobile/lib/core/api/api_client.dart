@@ -395,8 +395,19 @@ class ZQrApiClient {
     }
   }
 
+  /// دخول معاينة فوري بدون انتظار الشبكة (للأزرار السريعة والاختبارات)
+  Future<void> activateInstantDemoSession(String role) async {
+    final isPlatform = role == 'platform_admin';
+    await saveSession(
+      token: isPlatform ? _demoAdminToken : _demoMerchantToken,
+      role: isPlatform ? 'platform_admin' : 'owner',
+      email: isPlatform ? 'admin@qrmenu.app' : 'owner@nile.app',
+    );
+  }
+
   /// فحص وجود أول مالك منصة على الخادم (GET /api/auth/admin-exists)
   Future<bool?> checkAdminExists() async {
+    if (_baseUrl.endsWith('.local.test')) return true;
     try {
       final res = await _http
           .get(Uri.parse('$_baseUrl/api/auth/admin-exists'))

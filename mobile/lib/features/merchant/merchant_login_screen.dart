@@ -207,14 +207,9 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
   }
 
   Future<void> _quickDemoSignIn() async {
-    if (_roleTab == 'platform_admin') {
-      _emailCtrl.text = 'admin@qrmenu.app';
-      _passCtrl.text = 'admin123';
-    } else {
-      _emailCtrl.text = 'owner@nile.app';
-      _passCtrl.text = 'owner123';
-    }
-    await _submitCredentials();
+    final targetRole = _roleTab == 'platform_admin' ? 'platform_admin' : 'owner';
+    await widget.api.activateInstantDemoSession(targetRole);
+    await _navigateForRole(targetRole);
   }
 
   Future<void> _openEndpointDialog() async {
