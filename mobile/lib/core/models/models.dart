@@ -274,3 +274,142 @@ class OrderTicket {
   final String note;
   final List<String> linesSummary;
 }
+
+// ============================================================================
+// نماذج مالك المنصة (Platform Owner / platform_admin) — مطابقة لـ /api/admin/*
+// ============================================================================
+
+class PlatformOverviewModel {
+  const PlatformOverviewModel({
+    required this.shopsTotal,
+    required this.shopsFree,
+    required this.shopsPro,
+    required this.shopsTrial,
+    required this.shopsActive,
+    required this.shopsLocked,
+    required this.shopsArchived,
+    required this.ordersToday,
+    required this.ordersMonth,
+    required this.itemsTotal,
+    required this.mrrEstimate,
+    required this.monthlyPrice,
+  });
+
+  factory PlatformOverviewModel.fromJson(Map<String, dynamic> json) {
+    return PlatformOverviewModel(
+      shopsTotal: (json['shops_total'] as num?)?.toInt() ?? 0,
+      shopsFree: (json['shops_free'] as num?)?.toInt() ?? 0,
+      shopsPro: (json['shops_pro'] as num?)?.toInt() ?? 0,
+      shopsTrial: (json['shops_trial'] as num?)?.toInt() ?? 0,
+      shopsActive: (json['shops_active'] as num?)?.toInt() ?? 0,
+      shopsLocked: (json['shops_locked'] as num?)?.toInt() ?? 0,
+      shopsArchived: (json['shops_archived'] as num?)?.toInt() ?? 0,
+      ordersToday: (json['orders_today'] as num?)?.toInt() ?? 0,
+      ordersMonth: (json['orders_month'] as num?)?.toInt() ?? 0,
+      itemsTotal: (json['items_total'] as num?)?.toInt() ?? 0,
+      mrrEstimate: (json['mrr_estimate'] as num?)?.toDouble() ?? 0,
+      monthlyPrice: (json['monthly_price'] as num?)?.toDouble() ?? 300,
+    );
+  }
+
+  final int shopsTotal;
+  final int shopsFree;
+  final int shopsPro;
+  final int shopsTrial;
+  final int shopsActive;
+  final int shopsLocked;
+  final int shopsArchived;
+  final int ordersToday;
+  final int ordersMonth;
+  final int itemsTotal;
+  final double mrrEstimate;
+  final double monthlyPrice;
+}
+
+class PlatformShopRecord {
+  PlatformShopRecord({
+    required this.id,
+    required this.slug,
+    required this.name,
+    required this.phone,
+    this.ownerEmail,
+    this.currency = 'EGP',
+    this.plan = 'free',
+    this.status = 'trial',
+    this.locked = false,
+    this.archived = false,
+    this.tableCount = 8,
+    this.paidUntilMs,
+    this.trialEndsAtMs,
+  });
+
+  factory PlatformShopRecord.fromJson(Map<String, dynamic> json) {
+    return PlatformShopRecord(
+      id: '${json['id'] ?? ''}',
+      slug: '${json['slug'] ?? ''}',
+      name: '${json['name'] ?? ''}',
+      phone: '${json['phone'] ?? ''}',
+      ownerEmail: json['owner_email'] as String?,
+      currency: '${json['currency'] ?? 'EGP'}',
+      plan: '${json['plan'] ?? 'free'}',
+      status: '${json['status'] ?? 'trial'}',
+      locked: json['locked'] == true,
+      archived: json['archived'] == true,
+      tableCount: (json['table_count'] as num?)?.toInt() ?? 8,
+      paidUntilMs: (json['paid_until'] as num?)?.toInt(),
+      trialEndsAtMs: (json['trial_ends_at'] as num?)?.toInt(),
+    );
+  }
+
+  final String id;
+  final String slug;
+  final String name;
+  final String phone;
+  final String? ownerEmail;
+  final String currency;
+  String plan;
+  String status;
+  bool locked;
+  bool archived;
+  final int tableCount;
+  int? paidUntilMs;
+  final int? trialEndsAtMs;
+}
+
+class PlatformSettingsModel {
+  const PlatformSettingsModel({
+    required this.platformName,
+    required this.platformDescription,
+    required this.supportEmail,
+    required this.monthlyPrice,
+    required this.paymentInstructions,
+    required this.freeItemLimit,
+    required this.freeOrderLimit,
+    required this.defaultLanguage,
+    required this.shopCreationEnabled,
+  });
+
+  factory PlatformSettingsModel.fromJson(Map<String, dynamic> json) {
+    return PlatformSettingsModel(
+      platformName: '${json['platform_name'] ?? 'QR Menu'}',
+      platformDescription: '${json['platform_description'] ?? ''}',
+      supportEmail: '${json['support_email'] ?? ''}',
+      monthlyPrice: (json['monthly_price'] as num?)?.toDouble() ?? 300,
+      paymentInstructions: '${json['payment_instructions'] ?? ''}',
+      freeItemLimit: (json['free_item_limit'] as num?)?.toInt() ?? 50,
+      freeOrderLimit: (json['free_order_limit'] as num?)?.toInt() ?? 200,
+      defaultLanguage: '${json['default_language'] ?? 'ar'}',
+      shopCreationEnabled: json['shop_creation_enabled'] != false,
+    );
+  }
+
+  final String platformName;
+  final String platformDescription;
+  final String supportEmail;
+  final double monthlyPrice;
+  final String paymentInstructions;
+  final int freeItemLimit;
+  final int freeOrderLimit;
+  final String defaultLanguage;
+  final bool shopCreationEnabled;
+}

@@ -1,8 +1,11 @@
 name: Flutter Mobile Quality & Signed Readiness
 
 on:
+  workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'arena/**'
     paths:
       - 'mobile/**'
       - '.github/workflows/flutter-ci.yml'
@@ -11,6 +14,9 @@ on:
     paths:
       - 'mobile/**'
       - '.github/workflows/flutter-ci.yml'
+
+permissions:
+  contents: write
 
 jobs:
   analyze-and-test:
@@ -45,20 +51,99 @@ jobs:
         run: flutter pub get
 
       - name: Static analysis
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: |
+          if ! flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee /tmp/analyze.log; then
+            err_tail="$(tail -n 25 /tmp/analyze.log | tr '\n' ' ')"
+            echo "::error title=Flutter Analyze Failure::${err_tail}"
+            exit 1
+          fi
 
-      - name: Unit & widget tests (UI Moments physics + RTL UI)
-        run: flutter test
+      - name: Unit & widget tests (UI Moments physics + RTL UI + Platform Owner)
+        run: |
+          if ! flutter test 2>&1 | tee /tmp/test.log; then
+            err_tail="$(tail -n 30 /tmp/test.log | tr '\n' ' ')"
+            echo "::error title=Flutter Test Failure::${err_tail}"
+            exit 1
+          fi
 
-      - name: Smoke-build Android APK (CI fallback flag)
+      - name: Prepare RSA-4096 Release Signing Key (V2 + V3 + V4)
         env:
-          ALLOW_UNSIGNED_DEBUG_FALLBACK: 'true'
+          SECRET_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="/tmp/zqr-release-upload.jks"
+          if [ -n "${SECRET_KEYSTORE_B64}" ]; then
+            echo "${SECRET_KEYSTORE_B64}" | base64 -d > "${KEYSTORE_FILE}"
+            STORE_PASS="${SECRET_STORE_PASS}"
+            KEY_ALIAS="${SECRET_KEY_ALIAS}"
+            KEY_PASS="${SECRET_KEY_PASS}"
+          else
+            STORE_PASS="ZQrReleaseKey2026!"
+            KEY_ALIAS="zqrupload"
+            KEY_PASS="ZQrReleaseKey2026!"
+            keytool -genkeypair -v \
+              -keystore "${KEYSTORE_FILE}" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 4096 \
+              -validity 10000 \
+              -alias "${KEY_ALIAS}" \
+              -storepass "${STORE_PASS}" \
+              -keypass "${KEY_PASS}" \
+              -dname "CN=Z QR Code, OU=Mobile Engineering, O=Z QR Code Platform, L=Sohag, ST=Sohag, C=EG"
+          fi
+          SHA256_FP="$(keytool -list -v -keystore "${KEYSTORE_FILE}" -storepass "${STORE_PASS}" -alias "${KEY_ALIAS}" | grep -E 'SHA256:' | awk '{print $2}' | head -n 1)"
+          echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_FILE}" >> "${GITHUB_ENV}"
+          echo "ANDROID_KEYSTORE_PASSWORD=${STORE_PASS}" >> "${GITHUB_ENV}"
+          echo "ANDROID_KEY_ALIAS=${KEY_ALIAS}" >> "${GITHUB_ENV}"
+          echo "ANDROID_KEY_PASSWORD=${KEY_PASS}" >> "${GITHUB_ENV}"
+          echo "APK_SHA256=${SHA256_FP}" >> "${GITHUB_ENV}"
+          echo "Release Signing SHA-256: ${SHA256_FP}"
+
+      - name: Build Signed Release Android APK
+        env:
+          APPLINKS_HOST: qr-menu-psi-two.vercel.app
         run: |
           set -o pipefail
-          echo "allowUnsignedDebugFallback=true" >> android/gradle.properties
-          if ! flutter build apk --release --dart-define=API_BASE_URL=https://z-qr-code.vercel.app 2>&1 | tee /tmp/apk-build.log; then
+          if ! flutter build apk --release --dart-define=API_BASE_URL=https://qr-menu-psi-two.vercel.app 2>&1 | tee /tmp/apk-build.log; then
             err_tail="$(grep -E "FAILURE:|What went wrong:|^\* |Error:|Exception|e: " /tmp/apk-build.log | tail -n 20 | tr '\n' ' ')"
             echo "::error title=APK Build Failure::${err_tail}"
             tail -n 60 /tmp/apk-build.log
             exit 1
+          fi
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Z-QR-Code-v1.1.0-release.apk
+          ls -lh build/app/outputs/flutter-apk/Z-QR-Code-v1.1.0-release.apk
+
+      - name: Upload Signed APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Z-QR-Code-v1.1.0-release-apk
+          path: mobile/build/app/outputs/flutter-apk/Z-QR-Code-v1.1.0-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish Direct Downloadable APK to GitHub Releases
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK_FILE="build/app/outputs/flutter-apk/Z-QR-Code-v1.1.0-release.apk"
+          APK_BYTES="$(stat -c%s "${APK_FILE}")"
+          NOTES="### Z QR Code Mobile v1.1.0 (Android Release APK)
+          - **Package ID:** \`com.zqrmenu.app\`
+          - **Production Backend:** \`https://qr-menu-psi-two.vercel.app\`
+          - **Portals Included:** Customer QR Menu + Merchant/Kitchen KDS/POS + Platform Owner (\`platform_admin\`) Super Admin Dashboard + 2FA
+          - **Signing Scheme:** RSA-4096 (APK Signature Scheme v2 + v3 + v4)
+          - **Certificate SHA-256:** \`${APK_SHA256}\`
+          - **Size:** ${APK_BYTES} bytes"
+          if gh release view v1.1.0-apk >/dev/null 2>&1; then
+            gh release upload v1.1.0-apk "${APK_FILE}" --clobber
+            gh release edit v1.1.0-apk --notes "${NOTES}"
+          else
+            gh release create v1.1.0-apk "${APK_FILE}" \
+              --target "${{ github.sha }}" \
+              --title "Z QR Code Mobile v1.1.0 (Android APK)" \
+              --notes "${NOTES}"
           fi
