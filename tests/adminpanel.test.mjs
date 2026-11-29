@@ -150,3 +150,112 @@ test('D7: إعدادات المنصة العامة — حفظ جزئي متحق�
   const o = await owner(base);
   assert.equal((await api(base, '/api/admin/settings', { token: o, method: 'PUT', body: { platform_name: 'هاك' } })).status, 403);
 });
+
+test('Phase 1: أدمن المنصة يقرأ ويحدث تفاصيل متجر آمنًا ويسجل الفعل', async () => {
+  const { base } = await startServer();
+  const a = await admin(base);
+  const shop = (await api(base, '/api/admin/shops', { token: a })).json.find((s) => s.slug === 'nile-cafe');
+
+  const details = await api(base, `/api/admin/shops/${shop.id}`, { token: a });
+  assert.equal(details.status, 200);
+  assert.equal(details.json.slug, 'nile-cafe');
+  assert.equal(details.json.password_hash, undefined);
+
+  const update = await api(base, `/api/admin/shops/${shop.id}`, {
+    token: a,
+    method: 'PATCH',
+    body: { name: 'Nile Admin Edit', table_count: 12, brand_color: '#123456' },
+  });
+  assert.equal(update.status, 200);
+  assert.equal(update.json.name, 'Nile Admin Edit');
+  assert.equal((await api(base, `/api/admin/shops/${shop.id}`, { token: a, method: 'PATCH', body: { hacked: true } })).status, 400);
+
+  const ownerToken = await owner(base);
+  assert.equal((await api(base, `/api/admin/shops/${shop.id}`, { token: ownerToken })).status, 403);
+});
+
+test('Phase 1: أدمن المنصة يدير فريق المتجر بصلاحيات محددة دون تسريب الأسرار', async () => {
+  const { base } = await startServer();
+  const a = await admin(base);
+  const shop = (await api(base, '/api/admin/shops', { token: a })).json.find((s) => s.slug === 'nile-cafe');
+
+  const before = await api(base, `/api/admin/shops/${shop.id}/staff`, { token: a });
+  assert.equal(before.status, 200);
+  assert.ok(before.json.some((s) => s.email === 'staff@nile.app'));
+  assert.equal(before.json[0].password_hash, undefined);
+
+  const created = await api(base, `/api/admin/shops/${shop.id}/staff`, {
+    token: a,
+    method: 'POST',
+    body: { email: 'admin-staff@nile.app', password: 'secret123' },
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.json.email, 'admin-staff@nile.app');
+  assert.equal(created.json.password_hash, undefined);
+
+  const invalidPerms = await api(base, `/api/admin/shops/${shop.id}/staff/${created.json.id}/perms`, {
+    token: a,
+    method: 'PATCH',
+    body: { menu: true, prices: true, unknown: true },
+  });
+  assert.equal(invalidPerms.status, 400);
+
+  const perms = await api(base, `/api/admin/shops/${shop.id}/staff/${created.json.id}/perms`, {
+    token: a,
+    method: 'PATCH',
+    body: { menu: true, prices: true },
+  });
+  assert.equal(perms.status, 200);
+  assert.equal(perms.json.perms.menu, true);
+  assert.equal(perms.json.perms.unknown, undefined);
+
+  assert.equal((await api(base, `/api/admin/shops/${shop.id}/staff/${created.json.id}/perms`, {
+    token: a,
+    method: 'PATCH',
+    body: { unknown: true },
+  })).status, 400);
+
+  assert.equal((await api(base, `/api/admin/shops/${shop.id}/staff/${created.json.id}`, { token: a, method: 'DELETE' })).status, 204);
+});
+
+test('Phase 1: أدمن المنصة يقرأ طلبات المتجر بصفحات ويغير حالتها دون عبور العزل', async () => {
+  const { base } = await startServer();
+  const a = await admin(base);
+  const shop = (await api(base, '/api/admin/shops', { token: a })).json.find((s) => s.slug === 'nile-cafe');
+  const created = await api(base, '/api/public/shops/nile-cafe/orders', {
+    method: 'POST',
+    body: { table: 1, items: [{ item_id: 'nit_tea', qty: 1, option_ids: [] }] },
+  });
+
+  const list = await api(base, `/api/admin/shops/${shop.id}/orders?limit=1&offset=0`, { token: a });
+  assert.equal(list.status, 200);
+  assert.equal(list.json.limit, 1);
+  assert.ok(list.json.items.length <= 1);
+  assert.ok(list.json.total >= 1);
+  const zeroLimit = await api(base, `/api/admin/shops/${shop.id}/orders?limit=0`, { token: a });
+  assert.equal(zeroLimit.json.limit, 1);
+
+  const orderId = created.json.id;
+  const detail = await api(base, `/api/admin/shops/${shop.id}/orders/${orderId}`, { token: a });
+  assert.equal(detail.status, 200);
+  assert.equal(detail.json.id, orderId);
+
+  const accepted = await api(base, `/api/admin/shops/${shop.id}/orders/${orderId}/accept`, {
+    token: a,
+    method: 'POST',
+    body: { eta_minutes: 15 },
+  });
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.json.status, 'preparing');
+
+  const stage = await api(base, `/api/admin/shops/${shop.id}/orders/${orderId}/stage`, {
+    token: a,
+    method: 'POST',
+    body: { stage: 'ready' },
+  });
+  assert.equal(stage.status, 200);
+  assert.equal(stage.json.status, 'ready');
+
+  const otherShop = (await api(base, '/api/admin/shops', { token: a })).json.find((s) => s.slug === 'burger-spot');
+  assert.equal((await api(base, `/api/admin/shops/${otherShop.id}/orders/${orderId}`, { token: a })).status, 404);
+});

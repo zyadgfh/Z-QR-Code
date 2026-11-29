@@ -6,6 +6,7 @@ const { authenticate } = require('../lib/session');
 const adminService = require('../services/admin');
 const auditService = require('../services/audit');
 const shopsService = require('../services/shops');
+const ordersService = require('../services/orders');
 const { ordersCsv } = require('../lib/csv');
 
 module.exports = function adminRoutes(ctx) {
@@ -36,6 +37,69 @@ module.exports = function adminRoutes(ctx) {
       res.json(await adminService.listShops(db, { q: req.query.q, archived: req.query.archived }));
     })
   );
+
+  r.get('/shops/:id', h(async (req, res) => {
+    res.json(await adminService.getShopDetails(db, req.params.id));
+  }));
+
+  r.patch('/shops/:id', h(async (req, res) => {
+    const out = await adminService.updateShopDetails(db, req.params.id, req.body || {});
+    await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'shop.details.update', Object.keys(req.body || {}).join(', '));
+    res.json(out);
+  }));
+
+  r.get('/shops/:id/staff', h(async (req, res) => {
+    res.json(await adminService.listStaff(db, req.params.id));
+  }));
+
+  r.post('/shops/:id/staff', h(async (req, res) => {
+    const out = await adminService.addStaff(db, req.params.id, req.body || {});
+    await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'staff.create', out.email);
+    res.status(201).json(out);
+  }));
+
+  r.patch('/shops/:id/staff/:userId/perms', h(async (req, res) => {
+    const out = await adminService.setStaffPerms(db, req.params.id, req.params.userId, req.body || {});
+    await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'staff.perms', JSON.stringify(req.body || {}));
+    res.json(out);
+  }));
+
+  r.delete('/shops/:id/staff/:userId', h(async (req, res) => {
+    await adminService.removeStaff(db, req.params.id, req.params.userId);
+    await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'staff.delete', req.params.userId);
+    res.status(204).end();
+  }));
+
+  r.get('/shops/:id/orders', h(async (req, res) => {
+    res.json(await adminService.listOrders(db, req.params.id, {
+      status: typeof req.query.status === 'string' ? req.query.status : undefined,
+      limit: req.query.limit,
+      offset: req.query.offset,
+    }));
+  }));
+
+  r.get('/shops/:id/orders/export', h(async (req, res) => {
+    const orders = await ordersService.listForShop(db, req.params.id);
+    res.set('content-type', 'text/csv; charset=utf-8');
+    res.set('content-disposition', `attachment; filename="orders-${req.params.id}.csv"`);
+    res.send(ordersCsv(orders));
+  }));
+
+  r.get('/shops/:id/orders/:orderId', h(async (req, res) => {
+    res.json(await adminService.getOrder(db, req.params.id, req.params.orderId));
+  }));
+
+  r.post('/shops/:id/orders/:orderId/accept', h(async (req, res) => {
+    const out = await ordersService.accept(db, req.params.id, req.params.orderId, req.body && req.body.eta_minutes);
+    await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'order.accept', req.params.orderId);
+    res.json(out);
+  }));
+
+  r.post('/shops/:id/orders/:orderId/stage', h(async (req, res) => {
+    const out = await ordersService.setStage(db, req.params.id, req.params.orderId, req.body && req.body.stage);
+    await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'order.stage', `${req.params.orderId}:${req.body && req.body.stage}`);
+    res.json(out);
+  }));
 
   r.post(
     '/shops',
@@ -99,16 +163,6 @@ module.exports = function adminRoutes(ctx) {
     '/shops/:id/plan',
     h(async (req, res) => {
       res.json(await adminService.setPlan(db, req.params.id, req.body && req.body.plan));
-    })
-  );
-
-  r.get(
-    '/shops/:id/orders/export',
-    h(async (req, res) => {
-      const orders = await require('../services/orders').listForShop(db, req.params.id);
-      res.set('content-type', 'text/csv; charset=utf-8');
-      res.set('content-disposition', `attachment; filename="orders-${req.params.id}.csv"`);
-      res.send(ordersCsv(orders));
     })
   );
 

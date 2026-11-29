@@ -68,6 +68,26 @@ type Overview = {
   monthly_price: number;
 };
 
+type AdminShopDetails = AdminShop & {
+  menu_language: 'ar' | 'en';
+  currency: string;
+  settings: {
+    default_eta_minutes: number | null;
+    delivery_fee: number;
+    hours: Array<{ open: string; close: string } | null> | null;
+    theme: string | null;
+    receipt_note: string;
+    social: Record<string, string> | null;
+    google_place_id: string;
+    tax_percent: number;
+    brand_color: string | null;
+    loyalty: Record<string, unknown> | null;
+  };
+};
+
+type AdminStaff = { id: string; email: string; created_at: number; perms: Record<'orders' | 'menu' | 'settings' | 'prices', boolean> };
+type AdminOrder = { id: string; status: 'pending' | 'preparing' | 'ready' | 'done'; total: number; created_at: number; table_number?: number; customer_phone?: string; items?: unknown[] };
+
 const fmtEGP = (n: number) => `${n.toLocaleString('en-US')} EGP`;
 
 export default function AdminPanel() {
@@ -78,7 +98,7 @@ export default function AdminPanel() {
   useDocDir(lang);
 
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<'overview' | 'shops' | 'settings'>('overview');
+  const [tab, setTab] = useState<'overview' | 'shops' | 'settings' | 'shop'>('overview');
   const [shops, setShops] = useState<AdminShop[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [q, setQ] = useState('');
@@ -88,6 +108,7 @@ export default function AdminPanel() {
   const [secBusy, setSecBusy] = useState<string | null>(null);
   const [secSaved, setSecSaved] = useState<string | null>(null);
   const [resetPw, setResetPw] = useState<AdminShop | null>(null);
+  const [shopWorkspace, setShopWorkspace] = useState<AdminShop | null>(null);
   const [error, setError] = useState<string | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const cardsRef = useRef<HTMLDivElement>(null);
@@ -247,6 +268,10 @@ export default function AdminPanel() {
         <div className="flex flex-wrap gap-1.5">
           {!r.archived && (
             <>
+              <Btn variant="soft" onClick={() => { setShopWorkspace(r); setTab('shop'); }}>
+                <AnimIcon name="shield" size={14} />
+                <span>{lang === 'ar' ? 'إدارة' : 'Manage'}</span>
+              </Btn>
               <select
                 value={r.plan || 'free'}
                 onChange={(e) => act(() => api(`/api/admin/shops/${r.id}/plan`, { method: 'POST', body: { plan: e.target.value } }))}
@@ -303,6 +328,7 @@ export default function AdminPanel() {
     { id: 'overview', label: t('tabOverview'), icon: 'chart' },
     { id: 'shops', label: t('tabShops'), icon: 'store' },
     { id: 'settings', label: t('tabSettings'), icon: 'settings' },
+    ...(shopWorkspace ? [{ id: 'shop' as const, label: lang === 'ar' ? `إدارة: ${shopWorkspace.name}` : `Manage: ${shopWorkspace.name}`, icon: 'shield' as AnimIconName }] : []),
   ];
 
   return (
@@ -409,6 +435,10 @@ export default function AdminPanel() {
               )}
             </div>
           </div>
+        )}
+
+        {tab === 'shop' && shopWorkspace && (
+          <ShopAdminWorkspace shop={shopWorkspace} lang={lang} onBack={() => setTab('shops')} />
         )}
 
         {/* ---------- الإعدادات ---------- */}
@@ -527,6 +557,156 @@ export default function AdminPanel() {
             await load();
           }}
         />
+      )}
+    </div>
+  );
+}
+
+function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar' | 'en'; onBack: () => void }) {
+  const ar = lang === 'ar';
+  const [section, setSection] = useState<'details' | 'staff' | 'orders'>('details');
+  const [details, setDetails] = useState<AdminShopDetails | null>(null);
+  const [staff, setStaff] = useState<AdminStaff[]>([]);
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [ordersPage, setOrdersPage] = useState(0);
+  const [ordersTotal, setOrdersTotal] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [newStaff, setNewStaff] = useState({ email: '', password: '' });
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [d, s, o] = await Promise.all([
+        api<AdminShopDetails>(`/api/admin/shops/${shop.id}`),
+        api<AdminStaff[]>(`/api/admin/shops/${shop.id}/staff`),
+        api<{ items: AdminOrder[]; total: number }>(`/api/admin/shops/${shop.id}/orders?limit=50&offset=${ordersPage * 50}`),
+      ]);
+      setDetails(d);
+      setStaff(s);
+      setOrders(o.items);
+      setOrdersTotal(o.total);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }, [shop.id, ordersPage]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const saveDetails = async () => {
+    if (!details) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await api<AdminShopDetails>(`/api/admin/shops/${shop.id}`, {
+        method: 'PATCH',
+        body: {
+          name: details.name,
+          phone: details.phone,
+          menu_language: details.menu_language,
+          table_count: details.table_count,
+          currency: details.currency,
+          brand_color: details.settings.brand_color,
+          tax_percent: details.settings.tax_percent,
+          delivery_fee: details.settings.delivery_fee,
+          default_eta_minutes: details.settings.default_eta_minutes,
+        },
+      });
+      setDetails(out);
+    } catch (e: any) { setError(e.message); }
+    setBusy(false);
+  };
+
+  const addStaff = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/admin/shops/${shop.id}/staff`, { method: 'POST', body: newStaff });
+      setNewStaff({ email: '', password: '' });
+      await load();
+    } catch (e: any) { setError(e.message); }
+    setBusy(false);
+  };
+
+  const updatePerm = async (member: AdminStaff, key: keyof AdminStaff['perms'], value: boolean) => {
+    try {
+      const out = await api<AdminStaff>(`/api/admin/shops/${shop.id}/staff/${member.id}/perms`, { method: 'PATCH', body: { [key]: value } });
+      setStaff((rows) => rows.map((row) => row.id === member.id ? { ...row, perms: out.perms } : row));
+    } catch (e: any) { setError(e.message); }
+  };
+
+  const removeStaff = async (member: AdminStaff) => {
+    if (!window.confirm(ar ? `حذف الموظف ${member.email}؟` : `Remove ${member.email}?`)) return;
+    try {
+      await api(`/api/admin/shops/${shop.id}/staff/${member.id}`, { method: 'DELETE' });
+      setStaff((rows) => rows.filter((row) => row.id !== member.id));
+    } catch (e: any) { setError(e.message); }
+  };
+
+  const updateOrder = async (order: AdminOrder, action: 'accept' | 'ready' | 'done') => {
+    try {
+      const path = action === 'accept' ? 'accept' : 'stage';
+      const body = action === 'accept' ? { eta_minutes: 15 } : { stage: action };
+      const out = await api<AdminOrder>(`/api/admin/shops/${shop.id}/orders/${order.id}/${path}`, { method: 'POST', body });
+      setOrders((rows) => rows.map((row) => row.id === order.id ? { ...row, ...out } : row));
+    } catch (e: any) { setError(e.message); }
+  };
+
+  const orderStage = (status: AdminOrder['status']) => ({
+    pending: { label: ar ? 'جديد' : 'New', color: 'bg-amber-50 text-amber-700 border-amber-200' },
+    preparing: { label: ar ? 'قيد التحضير' : 'Preparing', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+    ready: { label: ar ? 'جاهز' : 'Ready', color: 'bg-teal-50 text-teal-700 border-teal-200' },
+    done: { label: ar ? 'مكتمل' : 'Done', color: 'bg-stone-100 text-stone-600 border-stone-200' },
+  }[status]);
+
+  const sectionTabs = [
+    { id: 'details' as const, label: ar ? 'تفاصيل المتجر' : 'Details', icon: 'settings' as AnimIconName },
+    { id: 'staff' as const, label: ar ? 'الفريق والصلاحيات' : 'Team & permissions', icon: 'users' as AnimIconName },
+    { id: 'orders' as const, label: ar ? 'الطلبات' : 'Orders', icon: 'receipt' as AnimIconName },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Btn variant="ghost" onClick={onBack}><AnimIcon name="arrow-right" size={15} /><span>{ar ? 'المتاجر' : 'Shops'}</span></Btn>
+        <div className="min-w-0"><h2 className="truncate text-xl font-black text-stone-800">{shop.name}</h2><p className="text-xs font-bold text-stone-400" dir="ltr">/{shop.slug}</p></div>
+      </div>
+      <LiquidSegmented<typeof section>
+        value={section}
+        onChange={setSection}
+        options={sectionTabs.map((x) => ({ value: x.id, label: <span className="inline-flex items-center gap-1.5"><AnimIcon name={x.icon} size={14} /><span>{x.label}</span></span> }))}
+      />
+      {error && <Err error={error} />}
+      {!details ? <Spinner label={ar ? 'تحميل المتجر' : 'Loading shop'} /> : section === 'details' ? (
+        <Card>
+          <CardHead icon="store" title={ar ? 'بيانات المتجر' : 'Shop details'} desc={ar ? 'تعديل بيانات التشغيل والهوية دون تغيير الرابط.' : 'Update operating details and identity without changing the slug.'} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={ar ? 'اسم المتجر' : 'Shop name'}><Input value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></Field>
+            <Field label={ar ? 'الهاتف' : 'Phone'}><Input dir="ltr" value={details.phone} onChange={(e) => setDetails({ ...details, phone: e.target.value })} /></Field>
+            <Field label={ar ? 'عدد الطاولات' : 'Tables'}><Input type="number" min={1} max={100} value={details.table_count} onChange={(e) => setDetails({ ...details, table_count: Number(e.target.value) })} /></Field>
+            <Field label={ar ? 'العملة' : 'Currency'}><Input dir="ltr" value={details.currency} onChange={(e) => setDetails({ ...details, currency: e.target.value.toUpperCase() })} /></Field>
+            <Field label={ar ? 'لون الهوية' : 'Brand color'}><Input dir="ltr" type="color" value={details.settings.brand_color || '#0f766e'} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, brand_color: e.target.value } })} /></Field>
+            <Field label={ar ? 'الضريبة %' : 'Tax %'}><Input type="number" min={0} max={30} step="0.01" value={details.settings.tax_percent} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, tax_percent: Number(e.target.value) } })} /></Field>
+            <Field label={ar ? 'رسوم التوصيل' : 'Delivery fee'}><Input type="number" min={0} max={1000} step="0.01" value={details.settings.delivery_fee} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, delivery_fee: Number(e.target.value) } })} /></Field>
+            <Field label={ar ? 'ETA الافتراضي بالدقائق' : 'Default ETA minutes'}><Input type="number" min={1} max={300} value={details.settings.default_eta_minutes || 15} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, default_eta_minutes: Number(e.target.value) } })} /></Field>
+          </div>
+          <div className="mt-4"><Btn onClick={saveDetails} disabled={busy}>{busy ? '…' : ar ? 'حفظ التفاصيل' : 'Save details'}</Btn></div>
+        </Card>
+      ) : section === 'staff' ? (
+        <div className="space-y-4">
+          <Card>
+            <CardHead icon="plus" title={ar ? 'إضافة موظف' : 'Add staff'} desc={ar ? 'أنشئ حسابًا بصلاحيات افتراضية للطلبات فقط.' : 'Create an account with orders-only defaults.'} />
+            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"><Input dir="ltr" type="email" placeholder={ar ? 'البريد' : 'Email'} value={newStaff.email} onChange={(e) => setNewStaff({ ...newStaff, email: e.target.value })} /><Input dir="ltr" type="password" placeholder={ar ? 'كلمة المرور' : 'Password'} value={newStaff.password} onChange={(e) => setNewStaff({ ...newStaff, password: e.target.value })} /><Btn onClick={addStaff} disabled={busy || !newStaff.email || !newStaff.password}>{ar ? 'إضافة' : 'Add'}</Btn></div>
+          </Card>
+          <Card><CardHead icon="users" title={ar ? 'الموظفون' : 'Staff members'} />
+            <div className="space-y-3">{staff.map((member) => <div key={member.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-100 p-3"><span className="min-w-48 flex-1 text-sm font-extrabold" dir="ltr">{member.email}</span>{(['orders', 'menu', 'settings', 'prices'] as const).map((key) => <label key={key} className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-500"><input type="checkbox" checked={member.perms[key] === true} onChange={(e) => updatePerm(member, key, e.target.checked)} />{key}</label>)}<Btn variant="danger" onClick={() => removeStaff(member)}>{ar ? 'حذف' : 'Remove'}</Btn></div>)}</div>
+          </Card>
+        </div>
+      ) : (
+        <Card><CardHead icon="receipt" title={ar ? 'طلبات المتجر' : 'Shop orders'} desc={ar ? `${ordersTotal} طلبًا — 50 في كل صفحة.` : `${ordersTotal} orders — 50 per page.`} />
+          <div className="space-y-2">{orders.map((order) => { const stage = orderStage(order.status); return <div key={order.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-100 p-3"><span className="font-mono text-xs" dir="ltr">{order.id.slice(0, 12)}</span><span className={`rounded-full border px-2 py-1 text-[11px] font-black ${stage.color}`}>{stage.label}</span><span className="text-sm font-black" dir="ltr">{order.total ?? 0}</span><span className="text-xs text-stone-400">{ar ? `طاولة ${order.table_number ?? '-'}` : `Table ${order.table_number ?? '-'}`}</span><span className="ms-auto flex gap-1.5">{order.status === 'pending' && <Btn onClick={() => updateOrder(order, 'accept')}>{ar ? 'قبول' : 'Accept'}</Btn>}{order.status === 'preparing' && <Btn onClick={() => updateOrder(order, 'ready')}>{ar ? 'جاهز' : 'Ready'}</Btn>}{order.status === 'ready' && <Btn onClick={() => updateOrder(order, 'done')}>{ar ? 'تم' : 'Done'}</Btn>}</span></div>; })}{!orders.length && <p className="py-5 text-center text-sm font-bold text-stone-400">{ar ? 'لا توجد طلبات' : 'No orders'}</p>}</div>
+          {ordersTotal > 50 && <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3"><Btn variant="ghost" disabled={ordersPage === 0} onClick={() => setOrdersPage((p) => Math.max(0, p - 1))}>{ar ? 'السابق' : 'Previous'}</Btn><span className="text-xs font-bold text-stone-400" dir="ltr">{ordersPage + 1} / {Math.ceil(ordersTotal / 50)}</span><Btn variant="ghost" disabled={(ordersPage + 1) * 50 >= ordersTotal} onClick={() => setOrdersPage((p) => p + 1)}>{ar ? 'التالي' : 'Next'}</Btn></div>}
+        </Card>
       )}
     </div>
   );

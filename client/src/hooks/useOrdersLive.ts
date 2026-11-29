@@ -80,16 +80,43 @@ export function useOrdersLive() {
 
   useEffect(() => {
     if (!token) return;
+    const controller = new AbortController();
+    let mounted = true;
     load();
-    // البث اللحظي: إشارة تغيير → تحميل فوري ( reconnect تلقائي عند الانقطاع)
-    const es = new EventSource(`/api/shop/orders/stream?t=${encodeURIComponent(token)}`);
-    es.onopen = () => setLive(true);
-    es.onerror = () => setLive(false);
-    es.onmessage = () => load();
+
+    // البث اللحظي عبر fetch streaming حتى لا يظهر التوكن في عنوان URL أو السجلات.
+    const stream = async () => {
+      try {
+        const res = await fetch('/api/shop/orders/stream', {
+          headers: { authorization: `Bearer ${token}`, accept: 'text/event-stream' },
+          signal: controller.signal,
+        });
+        if (!res.ok || !res.body) throw new Error('فشل اتصال الطلبات اللحظي');
+        if (mounted) setLive(true);
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (mounted) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split(/\n\n/);
+          buffer = events.pop() || '';
+          for (const event of events) {
+            if (event.split(/\r?\n/).some((line) => line === 'data: changed')) await load();
+          }
+        }
+      } catch {
+        if (!controller.signal.aborted && mounted) setLive(false);
+      }
+    };
+    stream();
     // قناة احتياطية رخيصة (ETag → 304 غالبًا)
     const poll = setInterval(load, POLL_MS);
     return () => {
-      es.close();
+      mounted = false;
+      controller.abort();
       clearInterval(poll);
     };
   }, [token, load]);

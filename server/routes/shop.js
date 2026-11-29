@@ -27,11 +27,11 @@ module.exports = function shopRoutes(ctx) {
   const r = express.Router();
 
   // ---------- بث لحظي لتغييرات الطلبات (F-01) — قبل الحارس العام لأنه يصادق بنفسه ----------
-  // EventSource لا يستطيع إرسال ترويسات، فيمر التوكن في الاستعلام (توقيع HS256 موثوق به)
+  // يستخدم العميل fetch streaming حتى يبقى التوكن في ترويسة Authorization لا في عنوان URL.
   r.get(
     '/orders/stream',
     h(async (req, res) => {
-      const { user } = await authenticate(ctx, { headers: { authorization: `Bearer ${String(req.query.t || '')}` } }, { enforceMfa: false });
+      const { user } = await authenticate(ctx, req, { enforceMfa: false });
       const mems = await db.query('memberships', [{ field: 'user_id', value: user.id }]);
       if (!mems.length) throw new HttpError(403, 'NO_SHOP', 'لا يوجد محل مرتبط بهذا الحساب');
       const shopId = mems[0].shop_id;
