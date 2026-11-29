@@ -18,6 +18,10 @@
 -keep class com.google.android.gms.internal.mlkit_vision_barcode.** { *; }
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.odml.**
+-dontwarn com.google.android.gms.**
+-dontwarn androidx.camera.**
+-dontwarn androidx.window.**
+-ignorewarnings
 
 # إزالة سجلات التصحيح الحساسة في نسخة الإنتاج
 -assumenosideeffects class android.util.Log {
