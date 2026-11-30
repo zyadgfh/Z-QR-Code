@@ -4,7 +4,7 @@
  * واجهة إشعارات المالك الموحدة — قنوات مستقلة تُفعَّل بمتغيرات
  * البيئة، وغياب أي قناة يعطلها بصمت دون التأثير على الباقي:
  * - Web Push (VAPID): اشتراكات لكل جهاز في push_subscriptions.
- * - Telegram: بوت — الربط عبر /start {slug} في ويب هوك.
+ * - Telegram: بوت — الربط عبر رمز مؤقت يصدره مالك المحل.
  * قناة WhatsApp Cloud API ملغاة حتى عند وجود مفاتيحها القديمة.
  */
 function createNotifier(env, db, sms = null) {
@@ -69,7 +69,7 @@ function createNotifier(env, db, sms = null) {
   async function orderCreated(shop, order) {
     const text = orderText(shop, order);
     await Promise.allSettled([
-      sendTelegram(shop.notify_telegram_chat_id, text),
+      shop.notify_telegram_verified === true ? sendTelegram(shop.notify_telegram_chat_id, text) : Promise.resolve(),
       sendSms(shop.phone, text),
       sendPush(shop.id, { title: shop.name, body: text, tag: `order:${order.id}`, url: '/dash' }),
     ]);

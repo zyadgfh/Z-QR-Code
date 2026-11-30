@@ -12,6 +12,7 @@ const adminService = require('../services/admin');
 const shopsService = require('../services/shops');
 const chatService = require('../services/chat');
 const waiterService = require('../services/waiter');
+const telegramLink = require('../services/telegramLink');
 
 module.exports = function publicRoutes(ctx) {
   const { db, env, notifier } = ctx;
@@ -200,29 +201,22 @@ module.exports = function publicRoutes(ctx) {
     })
   );
 
-  // ---------- ويب هوك تيليجرام (NOTIF-04): الربط عبر /start {slug} ----------
+  // ---------- ويب هوك تيليجرام: رمز صادر للمالك ويُستهلك مرة واحدة ----------
   r.post(
     '/notify/telegram',
     h(async (req, res) => {
-      const secret = env.TELEGRAM_WEBHOOK_SECRET;
-      if (secret && req.headers['x-telegram-bot-api-secret-token'] !== secret) {
+      if (!env.TELEGRAM_WEBHOOK_SECRET) return res.status(503).end();
+      if (req.headers['x-telegram-bot-api-secret-token'] !== env.TELEGRAM_WEBHOOK_SECRET) {
         return res.status(401).end();
       }
       const msg = req.body && req.body.message;
-      const chatId = msg && msg.chat && msg.chat.id;
+      const chat = msg && msg.chat;
       const text = String((msg && msg.text) || '');
-      const m = chatId && text.match(/^\/start\s+([a-z0-9][a-z0-9-]{1,39})\s*$/i);
-      if (m) {
-        const rows = await db.query('shops', [{ field: 'slug', value: m[1].toLowerCase() }]);
-        if (rows[0]) {
-          await db.update('shops', rows[0].id, { notify_telegram_chat_id: String(chatId) });
-          if (env.TELEGRAM_BOT_TOKEN) {
-            fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ chat_id: chatId, text: `تم ربط هذه المحادثة بمحل «${rows[0].name}» بنجاح — ستصلك إشعارات الطلبات الجديدة هنا.` }),
-            }).catch(() => {});
-          }
+      const match = text.match(/^\/start\s+([A-Za-z0-9_-]{32})\s*$/);
+      if (chat && chat.type === 'private' && Number.isSafeInteger(chat.id) && match) {
+        const shop = await telegramLink.consume(db, match[1], String(chat.id));
+        if (shop) {
+          await notifier.sendTelegram(String(chat.id), `تم ربط هذه المحادثة بمحل «${shop.name}» بنجاح — ستصلك إشعارات الطلبات الجديدة هنا.`);
         }
       }
       res.json({ ok: true });

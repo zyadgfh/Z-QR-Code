@@ -18,7 +18,7 @@ test('WhatsApp Cloud API remains disabled even with legacy credentials; Telegram
       WHATSAPP_PHONE_ID: 'legacy-phone-id',
       TELEGRAM_BOT_TOKEN: 'telegram-token',
     }, {});
-    const shop = { id: 'shop', name: 'Shop', phone: '01234567890', notify_telegram_chat_id: '123' };
+    const shop = { id: 'shop', name: 'Shop', phone: '01234567890', notify_telegram_chat_id: '123', notify_telegram_verified: true };
     const order = { id: 'order1234', table_number: 1, total: 10, customer_phone: '01234567890', eta_minutes: 5 };
     await notifier.orderCreated(shop, order);
     await notifier.orderAccepted(shop, order);

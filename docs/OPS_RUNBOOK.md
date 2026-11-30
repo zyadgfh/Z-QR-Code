@@ -76,16 +76,14 @@ gcloud firestore import gs://elmohandes7stock-backups/firestore-YYYY-MM-DD
 | UPSTASH_REDIS_REST_URL/TOKEN | مستحسن | §3 |
 | MFA_ENFORCED | افتراضي 1 | §5 |
 
-## 7) NOTIF-04 — تيليجرام (أسرع قناة: دقائق)
-1. في تيليجرام: @BotFather → `/newbot` → احفظ التوكن في Vercel: `TELEGRAM_BOT_TOKEN`.
-2. اختر سرًا عشوائيًا وأضفه: `TELEGRAM_WEBHOOK_SECRET`.
-3. سجّل الويب هوك (استبدل DOMAIN والسر):
-```bash
-curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
-  -d "url=https://DOMAIN/api/public/notify/telegram" \
-  -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
-```
-4. الربط: صاحب المحل يفتح البوت ويرسل `/start {slug}` (مثل `/start nile-cafe`) — يُخزَّن chat_id تلقائيًا ويصله تأكيد. لكل محل محادثة واحدة (الأحدث تفوز).
+## 7) NOTIF-04 — تيليجرام
+1. أنشئ بوتًا عبر BotFather وأضف `TELEGRAM_BOT_TOKEN` في بيئة خادم Vercel. إن كان الرمز قد كُشف، ألغِه واستبدله قبل استخدامه.
+2. أضف `TELEGRAM_WEBHOOK_SECRET` عشوائيًا وسريًا إلى البيئة نفسها؛ يرفض الويب هوك الطلبات إذا لم يُضبط السر. أعد النشر بعد تحديث متغيرات البيئة.
+3. سجّل الويب هوك عبر Telegram `setWebhook` بعنوان `https://DOMAIN/api/public/notify/telegram` وبـ `secret_token` المطابق للسر في الخادم. لا تضع الرموز في المستودع أو في محادثة.
+4. يدخل مالك المحل إلى الإعدادات وينشئ رمز ربط، ثم يرسل الأمر المعروض إلى البوت في **محادثة خاصة**. الرمز صالح 10 دقائق ولمرة واحدة؛ إنشاء رمز جديد يلغي السابق. لا تشاركه.
+5. لم يعد `/start {slug}` يربط المحل. تُعطّل الإشعارات لكل الروابط القديمة غير الموثقة؛ على كل مالك إعادة الربط باستخدام الرمز الجديد لاستعادة الإشعارات.
+
+استلام رسالة التأكيد واختبار وصول إشعار طلب فعلي لازمان للتحقق من الربط؛ إنشاء الرمز وحده لا يثبت نجاحه.
 
 ## 8) NOTIF-02 — واتساب Cloud API ملغى
 لا يرسل الخادم إشعارات عبر WhatsApp Cloud API، حتى لو بقيت متغيرات `WHATSAPP_TOKEN` أو `WHATSAPP_PHONE_ID` في بيئة قديمة. روابط واتساب اليدوية منفصلة عن هذه القناة.
