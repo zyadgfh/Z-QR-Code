@@ -265,50 +265,118 @@ function isOpenNow(shop, now = Date.now()) {
 
 // ---------- حسابات الموظفين (المالك فقط) ----------
 
-async function addStaff(db, shopId, { email, password }) {
+const OPERATIONAL_ROLES = ['cashier', 'barista', 'waiter'];
+const DEFAULT_STAFF_PERMS = { orders: true, menu: false, settings: false, prices: false };
+
+function normalizeStaffRole(role, perms) {
+  if (role === 'owner') return 'owner';
+  if (OPERATIONAL_ROLES.includes(role)) return role;
+  return perms && perms.orders === true ? 'cashier' : 'cashier';
+}
+
+function safeStaff(user, membership) {
+  return {
+    id: user.id,
+    email: user.email,
+    phone: membership.phone || null,
+    display_name: membership.display_name || null,
+    role: normalizeStaffRole(membership.role, membership.perms),
+    active: membership.active !== false && user.active !== false,
+    must_change_password: membership.must_change_password === true || user.must_change_password === true,
+    created_at: membership.created_at,
+    perms: membership.perms || DEFAULT_STAFF_PERMS,
+  };
+}
+
+async function addStaff(db, shopId, { email, password, phone, display_name, role = 'cashier' }) {
   const sEmail = asStr(email, { max: 120, min: 5 }).toLowerCase();
   if (!sEmail || !isEmail(sEmail)) throw new HttpError(400, 'INVALID_EMAIL', 'بريد الموظف غير صحيح');
   if (typeof password !== 'string' || password.length < 6)
     throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة مرور الموظف 6 أحرف على الأقل');
+  if (!OPERATIONAL_ROLES.includes(role)) throw new HttpError(400, 'INVALID_ROLE', 'دور الموظف غير صحيح');
   const shop = await byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   if (await emailTaken(db, sEmail)) throw new HttpError(400, 'EMAIL_TAKEN', 'هذا البريد مستخدم بالفعل');
+  const cleanPhone = phone === undefined || phone === null || phone === '' ? null : asStr(phone, { max: 20, min: 6 });
+  if (phone !== undefined && phone !== null && phone !== '' && !cleanPhone)
+    throw new HttpError(400, 'INVALID_PHONE', 'رقم الموظف غير صحيح');
   const now = Date.now();
   const userId = `user_${crypto.randomUUID().slice(0, 8)}`;
   await db.set('users', userId, {
     email: sEmail,
     password_hash: hashPassword(password),
-    role: 'staff',
+    role,
+    active: true,
+    must_change_password: true,
     created_at: now,
   });
   await db.set('memberships', `mem_${shopId}_${userId}`, {
     shop_id: shopId,
     user_id: userId,
-    role: 'staff',
-    // مصفوفة الصلاحيات الافتراضية (F-12): الطلبات فقط — الفرض خادمي لا واجهي
-    perms: { orders: true, menu: false, settings: false, prices: false },
+    role,
+    phone: cleanPhone,
+    display_name: display_name ? asStr(display_name, { max: 80, min: 1 }) : null,
+    active: true,
+    must_change_password: true,
+    perms: { ...DEFAULT_STAFF_PERMS },
     created_at: now,
   });
-  return { id: userId, email: sEmail };
+  return safeStaff(await db.get('users', userId), await db.get('memberships', `mem_${shopId}_${userId}`));
 }
 
 async function listStaff(db, shopId) {
-  const mems = await db.query('memberships', [
-    { field: 'shop_id', value: shopId },
-    { field: 'role', value: 'staff' },
-  ]);
+  const mems = await db.query('memberships', [{ field: 'shop_id', value: shopId }]);
   const users = await Promise.all(mems.map((m) => db.get('users', m.user_id)));
   return mems
-    .map((m, i) =>
-      users[i] && {
-        id: m.user_id,
-        email: users[i].email,
-        created_at: m.created_at,
-        perms: m.perms || { orders: true, menu: false, settings: false, prices: false },
-      }
-    )
+    .map((m, i) => users[i] && m.role !== 'owner' ? safeStaff(users[i], m) : null)
     .filter(Boolean)
     .sort((a, b) => a.created_at - b.created_at);
+}
+
+async function staffMembership(db, shopId, userId) {
+  const rows = await db.query('memberships', [{ field: 'shop_id', value: shopId }, { field: 'user_id', value: userId }]);
+  const membership = rows[0];
+  if (!membership || membership.role === 'owner') throw new HttpError(404, 'NOT_FOUND', 'الموظف غير موجود');
+  const user = await db.get('users', userId);
+  if (!user) throw new HttpError(404, 'NOT_FOUND', 'الموظف غير موجود');
+  return { membership, user };
+}
+
+async function updateStaff(db, shopId, userId, patch = {}) {
+  const { membership, user } = await staffMembership(db, shopId, userId);
+  const memberPatch = {};
+  const userPatch = {};
+  if (patch.role !== undefined) {
+    if (!OPERATIONAL_ROLES.includes(patch.role)) throw new HttpError(400, 'INVALID_ROLE', 'دور الموظف غير صحيح');
+    memberPatch.role = patch.role;
+    userPatch.role = patch.role;
+  }
+  if (patch.phone !== undefined) {
+    if (patch.phone === null || patch.phone === '') memberPatch.phone = null;
+    else {
+      const v = asStr(patch.phone, { max: 20, min: 6 });
+      if (!v) throw new HttpError(400, 'INVALID_PHONE', 'رقم الموظف غير صحيح');
+      memberPatch.phone = v;
+    }
+  }
+  if (patch.display_name !== undefined) memberPatch.display_name = patch.display_name ? asStr(patch.display_name, { max: 80, min: 1 }) : null;
+  if (patch.active !== undefined) {
+    memberPatch.active = patch.active === true;
+    userPatch.active = patch.active === true;
+  }
+  if (Object.keys(memberPatch).length) await db.update('memberships', membership.id, { ...memberPatch, updated_at: Date.now() });
+  if (Object.keys(userPatch).length) await db.update('users', userId, { ...userPatch, updated_at: Date.now(), token_version: (user.token_version || 0) + 1 });
+  return safeStaff(await db.get('users', userId), await db.get('memberships', membership.id));
+}
+
+async function resetStaffPassword(db, shopId, userId, password) {
+  const { membership, user } = await staffMembership(db, shopId, userId);
+  if (typeof password !== 'string' || password.length < 6)
+    throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة مرور الموظف 6 أحرف على الأقل');
+  const now = Date.now();
+  await db.update('users', userId, { password_hash: hashPassword(password), must_change_password: true, token_version: (user.token_version || 0) + 1, updated_at: now });
+  await db.update('memberships', membership.id, { must_change_password: true, updated_at: now });
+  return safeStaff(await db.get('users', userId), await db.get('memberships', membership.id));
 }
 
 /** تحديث مصفوفة صلاحيات موظف (F-12) — مفاتيح محصورة، الفرض في مسارات الخادم */
@@ -317,9 +385,8 @@ async function setStaffPerms(db, shopId, userId, patch) {
   const mems = await db.query('memberships', [
     { field: 'shop_id', value: shopId },
     { field: 'user_id', value: userId },
-    { field: 'role', value: 'staff' },
   ]);
-  if (!mems.length) throw new HttpError(404, 'NOT_FOUND', 'الموظف غير موجود');
+  if (!mems.length || mems[0].role === 'owner') throw new HttpError(404, 'NOT_FOUND', 'الموظف غير موجود');
   const unknown = Object.keys(patch || {}).filter((key) => !STAFF_PERMS.includes(key));
   if (unknown.length) throw new HttpError(400, 'UNKNOWN_PERMISSION', `صلاحية غير مسموحة: ${unknown[0]}`);
   const cur = mems[0].perms || { orders: true, menu: false, settings: false, prices: false };
@@ -334,9 +401,8 @@ async function removeStaff(db, shopId, userId) {
   const mems = await db.query('memberships', [
     { field: 'shop_id', value: shopId },
     { field: 'user_id', value: userId },
-    { field: 'role', value: 'staff' },
   ]);
-  if (!mems.length) throw new HttpError(404, 'NOT_FOUND', 'الموظف غير موجود');
+  if (!mems.length || mems[0].role === 'owner') throw new HttpError(404, 'NOT_FOUND', 'الموظف غير موجود');
   await db.delete('memberships', mems[0].id);
   await db.delete('users', userId);
 }
@@ -389,5 +455,9 @@ module.exports = {
   updateSettings,
   addStaff,
   listStaff, setStaffPerms, exportShop,
+  updateStaff,
+  resetStaffPassword,
+  normalizeStaffRole,
+  OPERATIONAL_ROLES,
   removeStaff,
 };
