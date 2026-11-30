@@ -8,16 +8,13 @@ const { asStr, isEmail } = require('../lib/validate');
 const { rateLimit } = require('../lib/ratelimit');
 const { authenticate, revokeSession } = require('../lib/session');
 const totp = require('../lib/totp');
-const templates = require('../lib/mailTemplates');
 const shops = require('../services/shops');
 
 const ACCESS_TTL = 12 * 60 * 60 * 1000; // جلسة لوحة: 12 ساعة مطلقة
 const MFA_TTL = 5 * 60 * 1000;
-const RESET_TTL = 10 * 60 * 1000;
-const RESET_ATTEMPTS = 5;
 
 module.exports = function authRoutes(ctx) {
-  const { db, env, redis, mailer } = ctx;
+  const { db, env, redis } = ctx;
   const r = express.Router();
 
   const secret = () => env.JWT_SECRET || 'dev-secret-change-me';
@@ -51,11 +48,6 @@ module.exports = function authRoutes(ctx) {
       if (exceptJti && row.id === exceptJti) continue;
       if (!row.revoked_at) await revokeSession(ctx, row.id, row);
     }
-  }
-
-  async function sendMail(to, tpl) {
-    if (!mailer) return;
-    await mailer.send({ to, ...tpl });
   }
 
   // ---------- تسجيل الدخول ----------
@@ -141,68 +133,16 @@ module.exports = function authRoutes(ctx) {
       await revokeAllSessions(user.id, payload.jti);
       const fresh = await db.get('users', user.id);
       const { token } = await createSession(req, fresh);
-      sendMail(user.email, templates.passwordChanged(user.email)).catch(() => {});
       res.json({ ok: true, token });
     })
   );
 
-  // ---------- طلب رمز إعادة تعيين كلمة المرور (SEC-01): رد موحد — بلا تعداد حسابات ----------
-  r.post(
-    '/request-reset',
-    rateLimit({ windowMs: 60 * 60 * 1000, max: 5, keyFn: (req) => `rr:${req.ip || 'x'}` }),
-    h(async (req, res) => {
-      const email = asStr(req.body && req.body.email, { max: 120, min: 3 }).toLowerCase();
-      const okResponse = { ok: true, message: 'إن كان البريد مسجلًا فستصله رسالة بالرمز خلال دقائق' };
-      if (!email || !isEmail(email)) return res.json(okResponse);
-      const rows = await db.query('users', [{ field: 'email', value: email }]);
-      const user = rows[0];
-      if (!user) return res.json(okResponse);
-      const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-      await db.set('reset_codes', user.id, {
-        code_hash: totp.hashWithPepper(code, pepper()),
-        expires_at: Date.now() + RESET_TTL,
-        attempts: 0,
-      });
-      sendMail(user.email, templates.passwordResetCode(user.email, code, RESET_TTL / 60000)).catch(() => {});
-      res.json(okResponse);
-    })
-  );
-
-  // ---------- تنفيذ إعادة التعيين: رمز + كلمة مرور جديدة ----------
-  r.post(
-    '/reset-password',
-    rateLimit({ windowMs: 60 * 60 * 1000, max: 10, keyFn: (req) => `rp:${req.ip || 'x'}` }),
-    h(async (req, res) => {
-      const email = asStr(req.body && req.body.email, { max: 120, min: 3 }).toLowerCase();
-      const code = typeof (req.body && req.body.code) === 'string' ? req.body.code.trim() : '';
-      const next = typeof (req.body && req.body.new_password) === 'string' ? req.body.new_password : '';
-      const rows = await db.query('users', [{ field: 'email', value: email }]);
-      const user = rows[0];
-      const row = user ? await db.get('reset_codes', user.id) : null;
-      if (!user || !row) throw new HttpError(400, 'BAD_RESET', 'الرمز غير صحيح أو منتهي — اطلب رمزًا جديدًا');
-      if (Date.now() >= row.expires_at) {
-        await db.delete('reset_codes', user.id);
-        throw new HttpError(400, 'BAD_RESET', 'الرمز غير صحيح أو منتهي — اطلب رمزًا جديدًا');
-      }
-      if (row.attempts >= RESET_ATTEMPTS) {
-        await db.delete('reset_codes', user.id);
-        throw new HttpError(400, 'BAD_RESET', 'الرمز غير صحيح أو منتهي — اطلب رمزًا جديدًا');
-      }
-      if (totp.hashWithPepper(code, pepper()) !== row.code_hash) {
-        await db.update('reset_codes', user.id, { attempts: row.attempts + 1 });
-        throw new HttpError(400, 'BAD_RESET', 'الرمز غير صحيح أو منتهي — اطلب رمزًا جديدًا');
-      }
-      if (next.length < 8) throw new HttpError(400, 'WEAK_PASSWORD', 'كلمة المرور الجديدة 8 أحرف على الأقل');
-      await db.update('users', user.id, {
-        password_hash: hashPassword(next),
-        token_version: (user.token_version || 0) + 1,
-      });
-      await db.delete('reset_codes', user.id);
-      await revokeAllSessions(user.id);
-      sendMail(user.email, templates.passwordChanged(user.email)).catch(() => {});
-      res.json({ ok: true, message: 'تم تغيير كلمة المرور — سجّل الدخول من جديد' });
-    })
-  );
+  // الاستعادة بالبريد ملغاة. نفس الرد لكل الحسابات، ولا تُستخدم الرموز القديمة.
+  for (const path of ['/request-reset', '/reset-password']) {
+    r.post(path, (req, res) => res.status(503).json({
+      error: { code: 'EMAIL_RESET_DISABLED', message: 'استعادة كلمة المرور بالبريد غير متاحة. تواصل مع إدارة المنصة.' },
+    }));
+  }
 
   // ---------- خروج الجلسة الحالية ----------
   r.post(
@@ -296,7 +236,6 @@ module.exports = function authRoutes(ctx) {
       await revokeAllSessions(user.id);
       const fresh = await db.get('users', user.id);
       const { token } = await createSession(req, fresh);
-      sendMail(user.email, templates.mfaEnabled(user.email)).catch(() => {});
       res.json({
         ok: true,
         recovery_codes: recovery,
@@ -328,7 +267,6 @@ module.exports = function authRoutes(ctx) {
           usedRecovery = true;
           const remaining = hashes.filter((_, i) => i !== idx);
           await db.update('users', user.id, { recovery_hashes: remaining });
-          if (remaining.length === 3) sendMail(user.email, templates.recoveryLow(user.email, 3)).catch(() => {});
           ok = true;
         }
       }
@@ -365,7 +303,6 @@ module.exports = function authRoutes(ctx) {
       await revokeAllSessions(user.id);
       const fresh = await db.get('users', user.id);
       const { token } = await createSession(req, fresh);
-      sendMail(user.email, templates.mfaDisabled(user.email)).catch(() => {});
       res.json({ ok: true, token, user: { id: fresh.id, email: fresh.email, role: fresh.role, mfa_enabled: false, mfa_enforced: mfaEnforcedEnv() && (fresh.role === 'owner' || fresh.role === 'platform_admin') } });
     })
   );
