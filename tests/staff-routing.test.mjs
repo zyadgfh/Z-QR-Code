@@ -74,3 +74,74 @@ test('المالك لا يستطيع تعطيل آخر مالك عبر إدار�
   });
   assert.equal(res.status, 404);
 });
+
+test('مسار الطلب يفرض انتقالات cashier ثم barista ثم waiter', async () => {
+  const { base } = await startServer();
+  const ownerToken = await login(base, NILE_OWNER.email, NILE_OWNER.password);
+  const accounts = [
+    ['cashier2@nile.app', 'cashier', 'cashier234'],
+    ['barista2@nile.app', 'barista', 'barista234'],
+    ['waiter2@nile.app', 'waiter', 'waiter234'],
+  ];
+  const tokens = {};
+  for (const [email, role, password] of accounts) {
+    const created = await api(base, '/api/shop/staff', {
+      token: ownerToken,
+      method: 'POST',
+      body: { email, role, password },
+    });
+    assert.equal(created.status, 201);
+    tokens[role] = await login(base, email, password);
+  }
+  const order = await api(base, '/api/public/shops/nile-cafe/orders', {
+    method: 'POST',
+    body: { table: 2, items: [{ item_id: 'nit_tea', qty: 1, option_ids: [] }] },
+  });
+  assert.equal(order.status, 201);
+  const id = order.json.id;
+
+  const baristaAccept = await api(base, `/api/shop/orders/${id}/accept`, {
+    token: tokens.barista,
+    method: 'POST',
+    body: { eta_minutes: 15 },
+  });
+  assert.equal(baristaAccept.status, 403);
+
+  const accepted = await api(base, `/api/shop/orders/${id}/accept`, {
+    token: tokens.cashier,
+    method: 'POST',
+    body: { eta_minutes: 15 },
+  });
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.json.accepted_by, 'cashier2@nile.app');
+
+  const cashierReady = await api(base, `/api/shop/orders/${id}/stage`, {
+    token: tokens.cashier,
+    method: 'POST',
+    body: { stage: 'ready' },
+  });
+  assert.equal(cashierReady.status, 403);
+
+  const ready = await api(base, `/api/shop/orders/${id}/stage`, {
+    token: tokens.barista,
+    method: 'POST',
+    body: { stage: 'ready' },
+  });
+  assert.equal(ready.status, 200);
+  assert.equal(ready.json.ready_by, 'barista2@nile.app');
+
+  const baristaDone = await api(base, `/api/shop/orders/${id}/stage`, {
+    token: tokens.barista,
+    method: 'POST',
+    body: { stage: 'done' },
+  });
+  assert.equal(baristaDone.status, 403);
+
+  const done = await api(base, `/api/shop/orders/${id}/stage`, {
+    token: tokens.waiter,
+    method: 'POST',
+    body: { stage: 'done' },
+  });
+  assert.equal(done.status, 200);
+  assert.equal(done.json.delivered_by, 'waiter2@nile.app');
+});

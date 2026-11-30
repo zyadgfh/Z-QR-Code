@@ -343,7 +343,9 @@ async function listForShop(db, shopId) {
 }
 
 /** قبول الطلب: جديد → قيد التحضير + تحديد الوقت المتوقع */
-async function accept(db, shopId, orderId, etaMinutes) {
+async function accept(db, shopId, orderId, etaMinutes, actor = {}) {
+  if (!['platform_admin', 'owner', 'cashier', 'staff'].includes(actor.role))
+    throw new HttpError(403, 'ROLE_REQUIRED', 'قبول الطلب يحتاج دور الكاشير');
   const order = await mustShopOrder(db, shopId, orderId);
   if (order.status !== 'pending')
     throw new HttpError(409, 'ALREADY_ACCEPTED', 'تم قبول هذا الطلب من قبل');
@@ -353,20 +355,27 @@ async function accept(db, shopId, orderId, etaMinutes) {
     status: 'preparing',
     eta_minutes: eta,
     accepted_at: Date.now(),
+    accepted_by: actor.user?.email || actor.user?.id || null,
   });
 }
 
 /** تقدم المراحل: قيد التحضير → جاهز → تم */
 const TRANSITIONS = { preparing: 'ready', ready: 'done' };
 
-async function setStage(db, shopId, orderId, stage) {
+async function setStage(db, shopId, orderId, stage, actor = {}) {
+  const allowed = stage === 'ready' ? ['platform_admin', 'owner', 'barista', 'staff'] : stage === 'done' ? ['platform_admin', 'owner', 'waiter', 'staff'] : [];
+  if (!allowed.includes(actor.role))
+    throw new HttpError(403, 'ROLE_REQUIRED', stage === 'ready' ? 'تجهيز الطلب يحتاج دور الباريستا' : 'تسليم الطلب يحتاج دور النادل');
   const order = await mustShopOrder(db, shopId, orderId);
   const expected = TRANSITIONS[order.status];
   if (stage !== 'ready' && stage !== 'done')
     throw new HttpError(400, 'INVALID_STAGE', 'المرحلة غير صحيحة');
   if (expected !== stage)
     throw new HttpError(400, 'INVALID_TRANSITION', 'لا يمكن نقل الطلب لهذه المرحلة من حالته الحالية');
-  return db.update('orders', orderId, { status: stage });
+  const fields = { status: stage };
+  if (stage === 'ready') { fields.ready_by = actor.user?.email || actor.user?.id || null; fields.prepared_by = fields.ready_by; fields.ready_at = Date.now(); }
+  if (stage === 'done') { fields.delivered_by = actor.user?.email || actor.user?.id || null; fields.delivered_at = Date.now(); }
+  return db.update('orders', orderId, fields);
 }
 
 async function mustShopOrder(db, shopId, orderId) {
