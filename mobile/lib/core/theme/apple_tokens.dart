@@ -3,7 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 /// التوكنات المركزية لنظام التصميم — مطابقة 100% لملف docs/DESIGN_SYSTEM.md والويب:
 /// - أسطح هادئة: #F5F5F7 (فاتح) / #1C1C1E (داكن)
-/// - لون تمييز واحد فقط: Teal #0F766E (فاتح) / #2DD4BF (داكن)
+/// - لون تمييز زجاجي واحد: Blue #2563EB (فاتح) / #60A5FA (داكن)
 /// - حواف ناعمة بأسلوب Apple HIG + خط Cairo المتجاوب مع العربية والإنجليزية
 class AppleTokens {
   AppleTokens._();
@@ -17,8 +17,8 @@ class AppleTokens {
   static const Color lightText2 = Color(0xFF48484D);
   static const Color lightTextMuted = Color(0xFF8E8E93);
   static const Color lightBorder = Color(0x12000000);
-  static const Color lightAccent = Color(0xFF0F766E);
-  static const Color lightAccentStrong = Color(0xFF115E59);
+  static const Color lightAccent = Color(0xFF2563EB);
+  static const Color lightAccentStrong = Color(0xFF1D4ED8);
 
   // Dark palette
   static const Color darkBg = Color(0xFF1C1C1E);
@@ -29,8 +29,8 @@ class AppleTokens {
   static const Color darkText2 = Color(0xFFD1D1D6);
   static const Color darkTextMuted = Color(0xFF8E8E93);
   static const Color darkBorder = Color(0x17FFFFFF);
-  static const Color darkAccent = Color(0xFF2DD4BF);
-  static const Color darkAccentStrong = Color(0xFF5EEAD4);
+  static const Color darkAccent = Color(0xFF60A5FA);
+  static const Color darkAccentStrong = Color(0xFF93C5FD);
 
   // Semantic colors
   static const Color success = Color(0xFF16A34A);

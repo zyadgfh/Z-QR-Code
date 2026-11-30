@@ -414,7 +414,7 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
             ),
             Text(
               isDemo
-                  ? (s.isAr ? 'وضع المعاينة التفاعلية · Super Admin' : 'Interactive Demo · Super Admin')
+                  ? (s.isAr ? 'وضع المعاينة التفاعلية' : 'Interactive Demo')
                   : widget.api.baseUrl.replaceFirst('https://', ''),
               style: TextStyle(
                 fontSize: 11,
@@ -500,7 +500,7 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
         label: s.isAr ? 'متاجر نشطة' : 'Active Shops',
         value: ov.shopsActive,
         icon: Icons.verified_rounded,
-        tint: const Color(0xFF10B981),
+        tint: AppleTokens.lightAccent,
       ),
       (
         label: s.isAr ? 'فترة تجريبية' : 'Trial Shops',
