@@ -11,10 +11,12 @@ class MerchantShellScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.strings,
+    this.role = 'owner',
   });
 
   final ZQrApiClient api;
   final AppStrings strings;
+  final String role;
 
   @override
   State<MerchantShellScreen> createState() => _MerchantShellScreenState();
@@ -39,7 +41,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
     ),
     OrderTicket(
       id: 'ORD-4090',
-      status: 'accepted',
+      status: 'preparing',
       tableNumber: 7,
       etaMinutes: 15,
       total: 195,
@@ -49,6 +51,42 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
   ];
 
   final Map<String, int> _posCart = {};
+
+  bool get _isOwner => widget.role == 'owner';
+  bool get _isCashier => widget.role == 'cashier' || widget.role == 'staff';
+  bool get _isBarista => widget.role == 'barista';
+  bool get _isWaiter => widget.role == 'waiter';
+
+  List<OrderTicket> get _visibleOrders {
+    if (_isOwner) return _orders;
+    if (_isCashier) return _orders.where((o) => o.status == 'pending').toList();
+    if (_isBarista) return _orders.where((o) => o.status == 'preparing').toList();
+    if (_isWaiter) return _orders.where((o) => o.status == 'ready').toList();
+    return const [];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOrders();
+  }
+
+  Future<void> _loadOrders() async {
+    final loaded = await widget.api.fetchMerchantOrders();
+    if (!mounted || loaded.isEmpty) return;
+    setState(() {
+      _orders
+        ..clear()
+        ..addAll(loaded);
+    });
+  }
+
+  String get _roleLabel => switch (widget.role) {
+        'cashier' || 'staff' => widget.strings.isAr ? 'كاشير' : 'Cashier',
+        'barista' => widget.strings.isAr ? 'باريستا' : 'Barista',
+        'waiter' => widget.strings.isAr ? 'نادل' : 'Waiter',
+        _ => widget.strings.isAr ? 'مالك المحل' : 'Owner',
+      };
 
   double get _todaySales =>
       12840 + _orders.where((o) => o.status != 'pending').fold<double>(0, (s, o) => s + o.total);
@@ -60,7 +98,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(s.merchantPortal, style: const TextStyle(fontWeight: FontWeight.w900)),
+        title: Text('${s.merchantPortal} · $_roleLabel', style: const TextStyle(fontWeight: FontWeight.w900)),
         backgroundColor: Colors.transparent,
         actions: [
           IconButton(
@@ -82,10 +120,10 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
               onChanged: (v) => setState(() => _tab = v),
               items: [
                 LiquidSegmentItem(value: 'orders', label: s.liveOrders),
-                LiquidSegmentItem(value: 'kds', label: s.kitchenKds),
-                LiquidSegmentItem(value: 'pos', label: s.posCounter),
-                LiquidSegmentItem(value: 'analytics', label: s.analytics),
-                LiquidSegmentItem(value: 'settings', label: s.settings),
+                if (_isOwner || _isBarista) LiquidSegmentItem(value: 'kds', label: s.kitchenKds),
+                if (_isOwner || _isCashier) LiquidSegmentItem(value: 'pos', label: s.posCounter),
+                if (_isOwner) LiquidSegmentItem(value: 'analytics', label: s.analytics),
+                if (_isOwner) LiquidSegmentItem(value: 'settings', label: s.settings),
               ],
             ),
           ),
@@ -118,7 +156,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
           ],
         ),
         const SizedBox(height: 14),
-        ..._orders.map((ord) {
+        ..._visibleOrders.map((ord) {
           final isPending = ord.status == 'pending';
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -152,22 +190,32 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    if (isPending)
+                    if (isPending && (_isOwner || _isCashier))
                       SwipeConfirmTrack(
                         label: '${s.acceptOrder} ($_selectedEta د)',
                         onConfirm: () {
                           setState(() {
-                            ord.status = 'accepted';
+                            ord.status = 'preparing';
                             ord.etaMinutes = _selectedEta;
+                            widget.api.updateOrderStage(ord, 'preparing', eta: _selectedEta);
                           });
                         },
                       )
-                    else
+                    else if (ord.status == 'preparing' && (_isOwner || _isBarista))
                       MorphActionPill(
-                        done: ord.status == 'done',
-                        doneLabel: s.completedOrder,
                         label: s.readyBump,
-                        onPressed: () => setState(() => ord.status = 'done'),
+                        onPressed: () {
+                          setState(() => ord.status = 'ready');
+                          widget.api.updateOrderStage(ord, 'ready');
+                        },
+                      )
+                    else if (ord.status == 'ready' && (_isOwner || _isWaiter))
+                      MorphActionPill(
+                        label: s.completedOrder,
+                        onPressed: () {
+                          setState(() => ord.status = 'done');
+                          widget.api.updateOrderStage(ord, 'done');
+                        },
                       ),
                   ],
                 ),
@@ -181,7 +229,9 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
 
   /// شاشة المطبخ KDS عالية التباين (Operational Dark Board)
   Widget _buildKitchenKds(AppStrings s) {
-    final active = _orders.where((o) => o.status != 'done').toList();
+    final active = _isOwner
+        ? _orders.where((o) => o.status != 'done').toList()
+        : _orders.where((o) => o.status == 'preparing').toList();
     return Container(
       color: AppleTokens.darkBg,
       child: ListView.builder(
@@ -247,11 +297,15 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                MorphActionPill(
-                  leadingIcon: Icons.check_circle_outline_rounded,
-                  label: s.readyBump,
-                  onPressed: () => setState(() => ord.status = 'done'),
-                ),
+                if (ord.status == 'preparing' && (_isOwner || _isBarista))
+                  MorphActionPill(
+                    leadingIcon: Icons.check_circle_outline_rounded,
+                    label: s.readyBump,
+                    onPressed: () {
+                      setState(() => ord.status = 'ready');
+                      widget.api.updateOrderStage(ord, 'ready');
+                    },
+                  ),
               ],
             ),
           );

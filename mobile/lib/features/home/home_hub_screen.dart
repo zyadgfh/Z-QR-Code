@@ -90,7 +90,7 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
       if (targetRole == 'platform_admin' && existingRole == 'platform_admin') {
         page = PlatformAdminShellScreen(api: widget.api, strings: widget.strings);
       } else if (targetRole != 'platform_admin' && existingRole != 'platform_admin') {
-        page = MerchantShellScreen(api: widget.api, strings: widget.strings);
+        page = MerchantShellScreen(api: widget.api, strings: widget.strings, role: existingRole);
       } else {
         page = MerchantLoginScreen(
           api: widget.api,

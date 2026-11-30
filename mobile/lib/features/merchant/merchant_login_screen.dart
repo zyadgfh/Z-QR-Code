@@ -72,7 +72,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
     if (!mounted) return;
     final Widget destination = role == 'platform_admin'
         ? PlatformAdminShellScreen(api: widget.api, strings: widget.strings)
-        : MerchantShellScreen(api: widget.api, strings: widget.strings);
+        : MerchantShellScreen(api: widget.api, strings: widget.strings, role: role);
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => destination),
     );
