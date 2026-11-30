@@ -106,10 +106,10 @@ jobs:
 
       - name: Build Signed Release Android APK
         env:
-          APPLINKS_HOST: qr-menu-psi-two.vercel.app
+          APPLINKS_HOST: z-qr-menu.vercel.app
         run: |
           set -o pipefail
-          if ! flutter build apk --release --dart-define=API_BASE_URL=https://qr-menu-psi-two.vercel.app 2>&1 | tee /tmp/apk-build.log; then
+          if ! flutter build apk --release --dart-define=API_BASE_URL=https://z-qr-menu.vercel.app 2>&1 | tee /tmp/apk-build.log; then
             err_tail="$(grep -E "FAILURE:|What went wrong:|^\* |Error:|Exception|e: " /tmp/apk-build.log | tail -n 20 | tr '\n' ' ')"
             echo "::error title=APK Build Failure::${err_tail}"
             tail -n 60 /tmp/apk-build.log
@@ -135,7 +135,7 @@ jobs:
           APK_BYTES="$(stat -c%s "${APK_FILE}")"
           NOTES="### Z QR Code Mobile v1.1.0 (Android Release APK)
           - **Package ID:** \`com.zqrmenu.app\`
-          - **Production Backend:** \`https://qr-menu-psi-two.vercel.app\`
+          - **Production Backend:** \`https://z-qr-menu.vercel.app\`
           - **Portals Included:** Customer QR Menu + Merchant/Kitchen KDS/POS + Platform Owner (\`platform_admin\`) Super Admin Dashboard + 2FA
           - **Signing Scheme:** RSA-4096 (APK Signature Scheme v2 + v3 + v4)
           - **Certificate SHA-256:** \`${APK_SHA256}\`

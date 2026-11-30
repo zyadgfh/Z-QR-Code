@@ -14,7 +14,7 @@
 | طلب أذونات حساسة أو خطرة تثير مصنّفات البرمجيات الضارة | ملف `AndroidManifest.xml` يقتصر على (`INTERNET`, `VIBRATE`, `POST_NOTIFICATIONS`, و`CAMERA` اختيارية لمسح الـ QR فقط)، ويحذف قسريًا عبر `tools:node="remove"` أذونات `REQUEST_INSTALL_PACKAGES`, `SYSTEM_ALERT_WINDOW`, `QUERY_ALL_PACKAGES`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `ACCESS_FINE_LOCATION`, `READ_PHONE_STATE`, `RECORD_AUDIO`, و`AD_ID`. |
 | اتصالات HTTP غير مشفّرة (Cleartext Traffic) | ضبط `android:usesCleartextTraffic="false"` مع `network_security_config.xml` على أندرويد، و`NSAllowsArbitraryLoads = false` (ATS صارم) على iOS، مع رفض عناوين `http://` غير المحلية داخل `ZQrApiClient`. |
 | نسخ احتياطي سحابي غير مشفّر لرموز الجلسة (Tokens) | تخزين رمز التاجر داخل **Android Keystore (`EncryptedSharedPreferences`)** و**iOS Keychain (`first_unlock_this_device`)** عبر `flutter_secure_storage`، مع تعطيل `allowBackup="false"` وقواعد `data_extraction_rules.xml`. |
-| غياب التحقق المتبادل بين النطاق والتطبيق | تقديم `GET /.well-known/assetlinks.json` و`GET /.well-known/apple-app-site-association` مباشرة من الخادم وربطهما بـ `android:autoVerify="true"` و`applinks:z-qr-code.vercel.app`. |
+| غياب التحقق المتبادل بين النطاق والتطبيق | تقديم `GET /.well-known/assetlinks.json` و`GET /.well-known/apple-app-site-association` مباشرة من الخادم وربطهما بـ `android:autoVerify="true"` و`applinks:z-qr-menu.vercel.app`. |
 | غياب ملف الخصوصية الإلزامي لآبل (iOS 17+) | تضمين `mobile/ios/Runner/PrivacyInfo.xcprivacy` مصرّحًا بـ `NSPrivacyTracking = false` وأكواد السبب الرسمية `CA92.1` و`C617.1`، مع وصف كاميرا مترجم للعربية والإنجليزية. |
 | استهداف SDK قديم أو عدم توافق صفحات الذاكرة 16KB | ضبط `compileSdk = 35` و`targetSdk = 35` (Android 15) وتفعيل محاذاة مكتبات JNI لصفحات 16KB وتقليص الكود عبر R8 (`isMinifyEnabled = true`). |
 
@@ -36,7 +36,7 @@
 3. **بناء حزمة المتجر الرسمية (AAB) ورفعها إلى Google Play Console مع تفعيل Play App Signing:**
    ```bash
    cd mobile
-   flutter build appbundle --release --dart-define=ZQR_API_BASE_URL=https://z-qr-code.vercel.app
+   flutter build appbundle --release --dart-define=ZQR_API_BASE_URL=https://z-qr-menu.vercel.app
    ```
    > **نصيحة مهمّة للتوزيع المباشر خارج المتجر (إن لزم للاختبار الميداني):** استخدم مسار **Google Play Internal App Sharing** أو **Closed Testing** بدلاً من إرسال ملفات APK مجهولة عبر تطبيقات المراسلة؛ فالتحميل من Google Play يمنح الحزمة شهادة فحص Play Protect فورية على جميع أجهزة أندرويد.
 
@@ -54,5 +54,5 @@
    cd mobile
    flutter build ipa --release \
      --export-options-plist=ios/ExportOptions.plist \
-     --dart-define=ZQR_API_BASE_URL=https://z-qr-code.vercel.app
+     --dart-define=ZQR_API_BASE_URL=https://z-qr-menu.vercel.app
    ```

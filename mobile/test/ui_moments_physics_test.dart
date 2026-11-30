@@ -36,7 +36,7 @@ void main() {
     });
 
     test('QrScannerSheet.parseQrUrl parses /<slug>/t/<table> deep links', () {
-      final parsed = QrScannerSheet.parseQrUrl('https://z-qr-code.vercel.app/nile-cafe/t/12');
+      final parsed = QrScannerSheet.parseQrUrl('https://z-qr-menu.vercel.app/nile-cafe/t/12');
       expect(parsed?.slug, equals('nile-cafe'));
       expect(parsed?.table, equals(12));
     });

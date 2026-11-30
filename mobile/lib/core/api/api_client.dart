@@ -15,7 +15,7 @@ typedef LoginResult = ({
 });
 
 /// عميل الشبكة الموثّق والآمن:
-/// - متصل افتراضيًا بخادم الإنتاج الفعلي على Vercel (https://qr-menu-psi-two.vercel.app) مع إمكانية تخصيص النطاق.
+/// - متصل افتراضيًا بخادم الإنتاج الفعلي على Vercel (https://z-qr-menu.vercel.app) مع إمكانية تخصيص النطاق.
 /// - يفرض تشفير HTTPS في نسخ الإنتاج (kReleaseMode) لمنع أي اتصال غير مشفر.
 /// - يدعم الأدوار الثلاثة الكاملة: مالك المنصة (platform_admin)، مالك المحل (owner)، والموظف (staff) مع 2FA الكامل.
 /// - يتضمن بيانات محلية تجريبية غنية (Offline Demo Fallback) ليعمل التطبيق بسلاسة حتى بلا اتصال خادم.
@@ -27,8 +27,11 @@ class ZQrApiClient {
   })  : _baseUrl = _sanitizeBaseUrl(
           baseUrl ??
               const String.fromEnvironment(
-                'API_BASE_URL',
-                defaultValue: 'https://qr-menu-psi-two.vercel.app',
+                'ZQR_API_BASE_URL',
+                defaultValue: const String.fromEnvironment(
+                  'API_BASE_URL',
+                  defaultValue: 'https://z-qr-menu.vercel.app',
+                ),
               ),
         ),
         _http = httpClient ?? http.Client(),
