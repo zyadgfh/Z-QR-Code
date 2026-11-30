@@ -92,10 +92,8 @@ curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
 ```
 4. الربط: صاحب المحل يفتح البوت ويرسل `/start {slug}` (مثل `/start nile-cafe`) — يُخزَّن chat_id تلقائيًا ويصله تأكيد. لكل محل محادثة واحدة (الأحدث تفوز).
 
-## 8) NOTIF-02 — واتساب Cloud API
-1. Meta Business + تطبيق WhatsApp → Phone Number ID → مفاتيح دائمة.
-2. أضف في Vercel: `WHATSAPP_TOKEN` و`WHATSAPP_PHONE_ID`.
-3. الشرط: `shop.phone` بصيغة دولية بلا + (مثل `201012345678`) — يُرسل عند توفرها. القوالب الحرة تعمل داخل نافذة 24 ساعة؛ للرسائل الأولى خارجها أضف قالبًا معتمدًا في Meta ووسّع `notifier.js`.
+## 8) NOTIF-02 — واتساب Cloud API ملغى
+لا يرسل الخادم إشعارات عبر WhatsApp Cloud API، حتى لو بقيت متغيرات `WHATSAPP_TOKEN` أو `WHATSAPP_PHONE_ID` في بيئة قديمة. روابط واتساب اليدوية منفصلة عن هذه القناة.
 
 ## 9) NOTIF-01 — Web Push (لوحة الطلبات)
 ```bash
