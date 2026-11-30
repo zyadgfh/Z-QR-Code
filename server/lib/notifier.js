@@ -38,7 +38,19 @@ function createNotifier(env, db, sms = null) {
     }
   }
 
-  async function sendPush(shopId, payload) {
+  function eventRole(event) {
+    return ({ created: 'cashier', accepted: 'barista', ready: 'waiter', done: 'cashier' })[event] || 'owner';
+  }
+
+  function fallbackRoles(event) {
+    return event === 'created' ? ['owner'] : event === 'accepted' ? ['cashier', 'owner'] : ['owner', 'cashier'];
+  }
+
+  function normalizedRole(role) {
+    return role === 'staff' ? 'cashier' : role;
+  }
+
+  async function sendPush(shopId, payload, { role, fallback = [] } = {}) {
     if (!vapid) return;
     let subs = [];
     try {
@@ -46,8 +58,11 @@ function createNotifier(env, db, sms = null) {
     } catch {
       return;
     }
+    const wanted = role ? [role, ...fallback] : null;
+    let selected = wanted ? subs.filter((sub) => wanted.includes(normalizedRole(sub.role))) : subs;
+    if (wanted && !selected.length) selected = subs.filter((sub) => normalizedRole(sub.role) === 'owner');
     await Promise.allSettled(
-      subs.map(async (sub) => {
+      selected.map(async (sub) => {
         try {
           await vapid.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(payload));
         } catch (e) {
@@ -71,7 +86,7 @@ function createNotifier(env, db, sms = null) {
     await Promise.allSettled([
       shop.notify_telegram_verified === true ? sendTelegram(shop.notify_telegram_chat_id, text) : Promise.resolve(),
       sendSms(shop.phone, text),
-      sendPush(shop.id, { title: shop.name, body: text, tag: `order:${order.id}`, url: '/dash' }),
+      sendPush(shop.id, { title: shop.name, body: text, tag: `order:${order.id}`, event: 'created', role: 'cashier', url: '/dash' }, { role: eventRole('created'), fallback: fallbackRoles('created') }),
     ]);
   }
 
@@ -101,12 +116,22 @@ function createNotifier(env, db, sms = null) {
 
   /** «تم قبول طلبك بالوقت المتوقع» — تستدعى بعد قبول الكاشير للطلب */
   async function orderAccepted(shop, order) {
-    await notifyCustomer(shop, order, 'accepted');
+    await Promise.allSettled([
+      notifyCustomer(shop, order, 'accepted'),
+      sendPush(shop.id, { title: shop.name, body: `طلب #${String(order.id).slice(-4)} مقبول — ابدأ التحضير`, tag: `order:${order.id}:accepted`, event: 'accepted', role: 'barista', url: '/dash/kds' }, { role: eventRole('accepted'), fallback: fallbackRoles('accepted') }),
+    ]);
   }
 
   /** «طلبك جاهز» — تستدعى عند تحويل المرحلة إلى جاهز */
   async function orderReady(shop, order) {
-    await notifyCustomer(shop, order, 'ready');
+    await Promise.allSettled([
+      notifyCustomer(shop, order, 'ready'),
+      sendPush(shop.id, { title: shop.name, body: `طلب #${String(order.id).slice(-4)} جاهز — اذهب للتسليم`, tag: `order:${order.id}:ready`, event: 'ready', role: 'waiter', url: '/dash/waiter' }, { role: eventRole('ready'), fallback: fallbackRoles('ready') }),
+    ]);
+  }
+
+  async function orderDone(shop, order) {
+    await sendPush(shop.id, { title: shop.name, body: `تم تسليم الطلب #${String(order.id).slice(-4)}`, tag: `order:${order.id}:done`, event: 'done', role: 'cashier', url: '/dash' }, { role: eventRole('done'), fallback: fallbackRoles('done') });
   }
 
   return {
@@ -115,10 +140,14 @@ function createNotifier(env, db, sms = null) {
     sendSms,
     orderAccepted,
     orderReady,
+    orderDone,
     pushEnabled: !!vapid,
     smsEnabled: !!smsGateway.provider,
     publicKey: env.VAPID_PUBLIC_KEY || null,
   };
 }
+
+createNotifier.eventRole = (event) => ({ created: 'cashier', accepted: 'barista', ready: 'waiter', done: 'cashier' })[event] || 'owner';
+createNotifier.fallbackRoles = (event) => event === 'created' ? ['owner'] : event === 'accepted' ? ['cashier', 'owner'] : ['owner', 'cashier'];
 
 module.exports = { createNotifier };
