@@ -29,6 +29,17 @@ import SecurityCard from '../../components/SecurityCard';
 import MfaGate from '../../components/MfaGate';
 import { useIdleLogout } from '../../components/useIdleLogout';
 import { staggerCards } from '../../lib/anim';
+import {
+  canGoToNextOrdersPage,
+  canGoToPreviousOrdersPage,
+  getNextOrdersPage,
+  getOrdersPageOffset,
+  getPreviousOrdersPage,
+  loadShopWorkspaceResource,
+  resolveShopWorkspaceView,
+  retryShopWorkspaceResource,
+  type ShopWorkspaceResource,
+} from './shopWorkspaceLoad.mjs';
 
 type AdminShop = {
   id: string;
@@ -569,28 +580,52 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [ordersPage, setOrdersPage] = useState(0);
   const [ordersTotal, setOrdersTotal] = useState(0);
+  const [detailsLoading, setDetailsLoading] = useState(true);
+  const [staffLoading, setStaffLoading] = useState(true);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+  const [staffError, setStaffError] = useState<string | null>(null);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [newStaff, setNewStaff] = useState({ email: '', password: '' });
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const [d, s, o] = await Promise.all([
-        api<AdminShopDetails>(`/api/admin/shops/${shop.id}`),
-        api<AdminStaff[]>(`/api/admin/shops/${shop.id}/staff`),
-        api<{ items: AdminOrder[]; total: number }>(`/api/admin/shops/${shop.id}/orders?limit=50&offset=${ordersPage * 50}`),
-      ]);
-      setDetails(d);
-      setStaff(s);
-      setOrders(o.items);
-      setOrdersTotal(o.total);
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }, [shop.id, ordersPage]);
+  const loadDetails = useCallback(() => loadShopWorkspaceResource(
+    () => api<AdminShopDetails>(`/api/admin/shops/${shop.id}`),
+    {
+      label: ar ? 'تفاصيل المتجر' : 'Shop details',
+      setLoading: setDetailsLoading,
+      setError: setDetailsError,
+      onSuccess: setDetails,
+    },
+  ), [ar, shop.id]);
 
-  useEffect(() => { load(); }, [load]);
+  const loadStaff = useCallback(() => loadShopWorkspaceResource(
+    () => api<AdminStaff[]>(`/api/admin/shops/${shop.id}/staff`),
+    {
+      label: ar ? 'الفريق' : 'Team',
+      setLoading: setStaffLoading,
+      setError: setStaffError,
+      onSuccess: setStaff,
+    },
+  ), [ar, shop.id]);
+
+  const loadOrders = useCallback(() => loadShopWorkspaceResource(
+    () => api<{ items: AdminOrder[]; total: number }>(`/api/admin/shops/${shop.id}/orders?limit=50&offset=${getOrdersPageOffset(ordersPage)}`),
+    {
+      label: ar ? 'الطلبات' : 'Orders',
+      setLoading: setOrdersLoading,
+      setError: setOrdersError,
+      onSuccess: (page) => {
+        setOrders(page.items);
+        setOrdersTotal(page.total);
+      },
+    },
+  ), [ar, ordersPage, shop.id]);
+
+  useEffect(() => { void loadDetails(); }, [loadDetails]);
+  useEffect(() => { void loadStaff(); }, [loadStaff]);
+  useEffect(() => { void loadOrders(); }, [loadOrders]);
 
   const saveDetails = async () => {
     if (!details) return;
@@ -622,7 +657,7 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
     try {
       await api(`/api/admin/shops/${shop.id}/staff`, { method: 'POST', body: newStaff });
       setNewStaff({ email: '', password: '' });
-      await load();
+      await loadStaff();
     } catch (e: any) { setError(e.message); }
     setBusy(false);
   };
@@ -664,6 +699,21 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
     { id: 'orders' as const, label: ar ? 'الطلبات' : 'Orders', icon: 'receipt' as AnimIconName },
   ];
 
+  const workspaceState = { details, detailsLoading, detailsError, staffLoading, staffError, ordersLoading, ordersError };
+  const fallbackErrors = {
+    details: ar ? 'تعذر تحميل تفاصيل المتجر' : 'Could not load shop details',
+    staff: ar ? 'تعذر تحميل الفريق' : 'Could not load team',
+    orders: ar ? 'تعذر تحميل الطلبات' : 'Could not load orders',
+  };
+  const detailsView = resolveShopWorkspaceView('details', workspaceState, fallbackErrors);
+  const staffView = resolveShopWorkspaceView('staff', workspaceState, fallbackErrors);
+  const ordersView = resolveShopWorkspaceView('orders', workspaceState, fallbackErrors);
+  const retryResource = (resource: ShopWorkspaceResource) => retryShopWorkspaceResource(resource, {
+    details: loadDetails,
+    staff: loadStaff,
+    orders: loadOrders,
+  });
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -676,21 +726,40 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
         options={sectionTabs.map((x) => ({ value: x.id, label: <span className="inline-flex items-center gap-1.5"><AnimIcon name={x.icon} size={14} /><span>{x.label}</span></span> }))}
       />
       {error && <Err error={error} />}
-      {!details ? <Spinner label={ar ? 'تحميل المتجر' : 'Loading shop'} /> : section === 'details' ? (
-        <Card>
-          <CardHead icon="store" title={ar ? 'بيانات المتجر' : 'Shop details'} desc={ar ? 'تعديل بيانات التشغيل والهوية دون تغيير الرابط.' : 'Update operating details and identity without changing the slug.'} />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={ar ? 'اسم المتجر' : 'Shop name'}><Input value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></Field>
-            <Field label={ar ? 'الهاتف' : 'Phone'}><Input dir="ltr" value={details.phone} onChange={(e) => setDetails({ ...details, phone: e.target.value })} /></Field>
-            <Field label={ar ? 'عدد الطاولات' : 'Tables'}><Input type="number" min={1} max={100} value={details.table_count} onChange={(e) => setDetails({ ...details, table_count: Number(e.target.value) })} /></Field>
-            <Field label={ar ? 'العملة' : 'Currency'}><Input dir="ltr" value={details.currency} onChange={(e) => setDetails({ ...details, currency: e.target.value.toUpperCase() })} /></Field>
-            <Field label={ar ? 'لون الهوية' : 'Brand color'}><Input dir="ltr" type="color" value={details.settings.brand_color || '#0f766e'} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, brand_color: e.target.value } })} /></Field>
-            <Field label={ar ? 'الضريبة %' : 'Tax %'}><Input type="number" min={0} max={30} step="0.01" value={details.settings.tax_percent} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, tax_percent: Number(e.target.value) } })} /></Field>
-            <Field label={ar ? 'رسوم التوصيل' : 'Delivery fee'}><Input type="number" min={0} max={1000} step="0.01" value={details.settings.delivery_fee} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, delivery_fee: Number(e.target.value) } })} /></Field>
-            <Field label={ar ? 'ETA الافتراضي بالدقائق' : 'Default ETA minutes'}><Input type="number" min={1} max={300} value={details.settings.default_eta_minutes || 15} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, default_eta_minutes: Number(e.target.value) } })} /></Field>
-          </div>
-          <div className="mt-4"><Btn onClick={saveDetails} disabled={busy}>{busy ? '…' : ar ? 'حفظ التفاصيل' : 'Save details'}</Btn></div>
-        </Card>
+      {section === 'details' ? (
+        detailsView.kind === 'loading' ? (
+          <Spinner label={ar ? 'تحميل المتجر' : 'Loading shop'} />
+        ) : detailsView.kind === 'retry' ? (
+          <WorkspaceRetry
+            error={detailsView.error}
+            retryLabel={ar ? 'إعادة المحاولة' : 'Retry'}
+            onRetry={() => void retryResource('details')}
+          />
+        ) : (
+          details ? <div className="space-y-3">
+            {detailsView.error && (
+              <WorkspaceRetry
+                error={detailsView.error}
+                retryLabel={ar ? 'إعادة المحاولة' : 'Retry'}
+                onRetry={() => void retryResource('details')}
+              />
+            )}
+            <Card>
+              <CardHead icon="store" title={ar ? 'بيانات المتجر' : 'Shop details'} desc={ar ? 'تعديل بيانات التشغيل والهوية دون تغيير الرابط.' : 'Update operating details and identity without changing the slug.'} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label={ar ? 'اسم المتجر' : 'Shop name'}><Input value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></Field>
+                <Field label={ar ? 'الهاتف' : 'Phone'}><Input dir="ltr" value={details.phone} onChange={(e) => setDetails({ ...details, phone: e.target.value })} /></Field>
+                <Field label={ar ? 'عدد الطاولات' : 'Tables'}><Input type="number" min={1} max={100} value={details.table_count} onChange={(e) => setDetails({ ...details, table_count: Number(e.target.value) })} /></Field>
+                <Field label={ar ? 'العملة' : 'Currency'}><Input dir="ltr" value={details.currency} onChange={(e) => setDetails({ ...details, currency: e.target.value.toUpperCase() })} /></Field>
+                <Field label={ar ? 'لون الهوية' : 'Brand color'}><Input dir="ltr" type="color" value={details.settings.brand_color || '#0f766e'} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, brand_color: e.target.value } })} /></Field>
+                <Field label={ar ? 'الضريبة %' : 'Tax %'}><Input type="number" min={0} max={30} step="0.01" value={details.settings.tax_percent} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, tax_percent: Number(e.target.value) } })} /></Field>
+                <Field label={ar ? 'رسوم التوصيل' : 'Delivery fee'}><Input type="number" min={0} max={1000} step="0.01" value={details.settings.delivery_fee} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, delivery_fee: Number(e.target.value) } })} /></Field>
+                <Field label={ar ? 'ETA الافتراضي بالدقائق' : 'Default ETA minutes'}><Input type="number" min={1} max={300} value={details.settings.default_eta_minutes || 15} onChange={(e) => setDetails({ ...details, settings: { ...details.settings, default_eta_minutes: Number(e.target.value) } })} /></Field>
+              </div>
+              <div className="mt-4"><Btn onClick={saveDetails} disabled={busy}>{busy ? '…' : ar ? 'حفظ التفاصيل' : 'Save details'}</Btn></div>
+            </Card>
+          </div> : null
+        )
       ) : section === 'staff' ? (
         <div className="space-y-4">
           <Card>
@@ -698,15 +767,34 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
             <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"><Input dir="ltr" type="email" placeholder={ar ? 'البريد' : 'Email'} value={newStaff.email} onChange={(e) => setNewStaff({ ...newStaff, email: e.target.value })} /><Input dir="ltr" type="password" placeholder={ar ? 'كلمة المرور' : 'Password'} value={newStaff.password} onChange={(e) => setNewStaff({ ...newStaff, password: e.target.value })} /><Btn onClick={addStaff} disabled={busy || !newStaff.email || !newStaff.password}>{ar ? 'إضافة' : 'Add'}</Btn></div>
           </Card>
           <Card><CardHead icon="users" title={ar ? 'الموظفون' : 'Staff members'} />
-            <div className="space-y-3">{staff.map((member) => <div key={member.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-100 p-3"><span className="min-w-48 flex-1 text-sm font-extrabold" dir="ltr">{member.email}</span>{(['orders', 'menu', 'settings', 'prices'] as const).map((key) => <label key={key} className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-500"><input type="checkbox" checked={member.perms[key] === true} onChange={(e) => updatePerm(member, key, e.target.checked)} />{key}</label>)}<Btn variant="danger" onClick={() => removeStaff(member)}>{ar ? 'حذف' : 'Remove'}</Btn></div>)}</div>
+            {staffView.kind === 'loading' ? <Spinner label={ar ? 'تحميل الفريق' : 'Loading team'} /> : staffView.kind === 'retry' ? (
+              <WorkspaceRetry error={staffView.error} retryLabel={ar ? 'إعادة المحاولة' : 'Retry'} onRetry={() => void retryResource('staff')} />
+            ) : (
+              <div className="space-y-3">{staff.map((member) => <div key={member.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-100 p-3"><span className="min-w-48 flex-1 text-sm font-extrabold" dir="ltr">{member.email}</span>{(['orders', 'menu', 'settings', 'prices'] as const).map((key) => <label key={key} className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-500"><input type="checkbox" checked={member.perms[key] === true} onChange={(e) => updatePerm(member, key, e.target.checked)} />{key}</label>)}<Btn variant="danger" onClick={() => removeStaff(member)}>{ar ? 'حذف' : 'Remove'}</Btn></div>)}</div>
+            )}
           </Card>
         </div>
       ) : (
         <Card><CardHead icon="receipt" title={ar ? 'طلبات المتجر' : 'Shop orders'} desc={ar ? `${ordersTotal} طلبًا — 50 في كل صفحة.` : `${ordersTotal} orders — 50 per page.`} />
-          <div className="space-y-2">{orders.map((order) => { const stage = orderStage(order.status); return <div key={order.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-100 p-3"><span className="font-mono text-xs" dir="ltr">{order.id.slice(0, 12)}</span><span className={`rounded-full border px-2 py-1 text-[11px] font-black ${stage.color}`}>{stage.label}</span><span className="text-sm font-black" dir="ltr">{order.total ?? 0}</span><span className="text-xs text-stone-400">{ar ? `طاولة ${order.table_number ?? '-'}` : `Table ${order.table_number ?? '-'}`}</span><span className="ms-auto flex gap-1.5">{order.status === 'pending' && <Btn onClick={() => updateOrder(order, 'accept')}>{ar ? 'قبول' : 'Accept'}</Btn>}{order.status === 'preparing' && <Btn onClick={() => updateOrder(order, 'ready')}>{ar ? 'جاهز' : 'Ready'}</Btn>}{order.status === 'ready' && <Btn onClick={() => updateOrder(order, 'done')}>{ar ? 'تم' : 'Done'}</Btn>}</span></div>; })}{!orders.length && <p className="py-5 text-center text-sm font-bold text-stone-400">{ar ? 'لا توجد طلبات' : 'No orders'}</p>}</div>
-          {ordersTotal > 50 && <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3"><Btn variant="ghost" disabled={ordersPage === 0} onClick={() => setOrdersPage((p) => Math.max(0, p - 1))}>{ar ? 'السابق' : 'Previous'}</Btn><span className="text-xs font-bold text-stone-400" dir="ltr">{ordersPage + 1} / {Math.ceil(ordersTotal / 50)}</span><Btn variant="ghost" disabled={(ordersPage + 1) * 50 >= ordersTotal} onClick={() => setOrdersPage((p) => p + 1)}>{ar ? 'التالي' : 'Next'}</Btn></div>}
+          {ordersView.kind === 'loading' ? <Spinner label={ar ? 'تحميل الطلبات' : 'Loading orders'} /> : ordersView.kind === 'retry' ? (
+            <WorkspaceRetry error={ordersView.error} retryLabel={ar ? 'إعادة المحاولة' : 'Retry'} onRetry={() => void retryResource('orders')} />
+          ) : (
+            <>
+              <div className="space-y-2">{orders.map((order) => { const stage = orderStage(order.status); return <div key={order.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-100 p-3"><span className="font-mono text-xs" dir="ltr">{order.id.slice(0, 12)}</span><span className={`rounded-full border px-2 py-1 text-[11px] font-black ${stage.color}`}>{stage.label}</span><span className="text-sm font-black" dir="ltr">{order.total ?? 0}</span><span className="text-xs text-stone-400">{ar ? `طاولة ${order.table_number ?? '-'}` : `Table ${order.table_number ?? '-'}`}</span><span className="ms-auto flex gap-1.5">{order.status === 'pending' && <Btn onClick={() => updateOrder(order, 'accept')}>{ar ? 'قبول' : 'Accept'}</Btn>}{order.status === 'preparing' && <Btn onClick={() => updateOrder(order, 'ready')}>{ar ? 'جاهز' : 'Ready'}</Btn>}{order.status === 'ready' && <Btn onClick={() => updateOrder(order, 'done')}>{ar ? 'تم' : 'Done'}</Btn>}</span></div>; })}{!orders.length && <p className="py-5 text-center text-sm font-bold text-stone-400">{ar ? 'لا توجد طلبات' : 'No orders'}</p>}</div>
+              {ordersTotal > 50 && <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3"><Btn variant="ghost" disabled={!canGoToPreviousOrdersPage(ordersPage)} onClick={() => setOrdersPage((p) => getPreviousOrdersPage(p))}>{ar ? 'السابق' : 'Previous'}</Btn><span className="text-xs font-bold text-stone-400" dir="ltr">{ordersPage + 1} / {Math.ceil(ordersTotal / 50)}</span><Btn variant="ghost" disabled={!canGoToNextOrdersPage(ordersPage, ordersTotal)} onClick={() => setOrdersPage((p) => getNextOrdersPage(p, ordersTotal))}>{ar ? 'التالي' : 'Next'}</Btn></div>}
+            </>
+          )}
         </Card>
       )}
+    </div>
+  );
+}
+
+function WorkspaceRetry({ error, retryLabel, onRetry }: { error: string; retryLabel: string; onRetry: () => void }) {
+  return (
+    <div className="space-y-2">
+      <Err error={error} />
+      <Btn variant="soft" onClick={onRetry}>{retryLabel}</Btn>
     </div>
   );
 }
