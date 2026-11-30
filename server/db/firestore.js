@@ -75,6 +75,21 @@ class FirestoreDB {
     return this.get(c, id);
   }
 
+  // Recheck and consume inside a Firestore transaction, including on concurrent retries.
+  async consumeTelegramLink(shopId, hash, chatId, now) {
+    const ref = this.db.collection('shops').doc(shopId);
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return null;
+      const shop = snap.data();
+      if (shop.archived === true || shop.telegram_link_hash !== hash ||
+          !Number.isFinite(shop.telegram_link_expires_at) || shop.telegram_link_expires_at <= now ||
+          shop.telegram_link_expires_at <= Date.now()) return null;
+      tx.update(ref, { notify_telegram_chat_id: chatId, notify_telegram_verified: true, telegram_link_hash: null, telegram_link_expires_at: null });
+      return { id: shopId, name: shop.name };
+    });
+  }
+
   async delete(c, id) {
     await this.db.collection(c).doc(id).delete();
   }
