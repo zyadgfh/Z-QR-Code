@@ -39,6 +39,7 @@ async function authenticate(ctx, req, { enforceMfa = false, kind = 'access' } = 
     throw new HttpError(401, 'UNAUTHORIZED', 'انتهت الجلسة، سجّل الدخول من جديد');
   const user = await db.get('users', payload.sub);
   if (!user) throw new HttpError(401, 'UNAUTHORIZED', 'الحساب غير موجود');
+  if (user.active === false) throw new HttpError(401, 'ACCOUNT_DISABLED', 'الحساب معطل — تواصل مع مالك المحل');
 
   // 1) إبطال شامل عبر token_version
   if ((payload.tv === undefined ? 0 : payload.tv) !== (user.token_version || 0))

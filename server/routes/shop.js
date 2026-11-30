@@ -564,8 +564,32 @@ module.exports = function shopRoutes(ctx) {
     h(async (req, res) => {
       ownerOnly(req);
       const body = req.body || {};
-      res.status(201).json(await shopsService.addStaff(db, req.member.shop_id, { email: body.email, password: body.password }));
+      res.status(201).json(await shopsService.addStaff(db, req.member.shop_id, {
+        email: body.email,
+        password: body.password,
+        phone: body.phone,
+        display_name: body.display_name,
+        role: body.role,
+      }));
       auditService.log(db, req.member, 'staff.create', (req.body && req.body.email) || '').catch(() => {});
+    })
+  );
+  r.put(
+    '/staff/:userId',
+    h(async (req, res) => {
+      ownerOnly(req);
+      const out = await shopsService.updateStaff(db, req.member.shop_id, req.params.userId, req.body || {});
+      auditService.log(db, req.member, 'staff.update', req.params.userId).catch(() => {});
+      res.json(out);
+    })
+  );
+  r.post(
+    '/staff/:userId/reset-password',
+    h(async (req, res) => {
+      ownerOnly(req);
+      const out = await shopsService.resetStaffPassword(db, req.member.shop_id, req.params.userId, req.body && req.body.password);
+      auditService.log(db, req.member, 'staff.password_reset', req.params.userId).catch(() => {});
+      res.json(out);
     })
   );
   r.delete(
