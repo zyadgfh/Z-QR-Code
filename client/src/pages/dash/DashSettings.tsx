@@ -30,6 +30,7 @@ import DomainCard from '../../components/DomainCard';
 import AuditCard from '../../components/AuditCard';
 import BranchesCard from '../../components/BranchesCard';
 import LoyaltyCard from '../../components/LoyaltyCard';
+import TelegramLinkCard from '../../components/TelegramLinkCard';
 import { popIn, staggerCards } from '../../lib/anim';
 
 type Summary = {
@@ -440,6 +441,7 @@ export default function DashSettings() {
       <TaxCard />
       <ReceiptCard />
       <DomainCard />
+      {summary.my_role === 'owner' && <TelegramLinkCard />}
       <BackupCard />
       <AuditCard />
       <ChangePasswordCard />

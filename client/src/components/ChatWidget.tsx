@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../lib/api';
 import { Lang, custT } from '../lib/i18n';
+import { mergeChatMessages, nextChatSince } from '../lib/chatSync.mjs';
 import { AnimIcon, AnimatedCross } from './ui';
 
 /**
@@ -23,10 +24,16 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
   const [error, setError] = useState<string | null>(null);
   const [unread, setUnread] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const headingId = useId();
   const reduced = useReducedMotion();
   const sinceRef = useRef(0);
+  const sessionIdRef = useRef<string | null>(null);
+  const scopeRef = useRef<object>({});
+  const inFlightRef = useRef<object | null>(null);
   const openRef = useRef(false);
-  const lastSeenId = useRef<string | null>(null);
+  const seenIdsRef = useRef(new Set<string>());
 
   openRef.current = open;
 
@@ -37,26 +44,57 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
     });
   };
 
-  // سحب الرسائل الجديدة فقط — أثناء الفتح كل 3 ثوانٍ، والمغلق كل 8 ثوانٍ (لشارة غير المقروء)
+  // إعادة ضبط الحالة عند تغيير المحل أو الطاولة، وتجاهل ردود النطاق السابق.
+  useEffect(() => {
+    const scope = {};
+    scopeRef.current = scope;
+    sinceRef.current = 0;
+    sessionIdRef.current = null;
+    seenIdsRef.current.clear();
+    setSession(null);
+    setMessages([]);
+    setUnread(0);
+    setDraft('');
+    setSending(false);
+    setError(null);
+    return () => { if (scopeRef.current === scope) scopeRef.current = {}; };
+  }, [slug, table]);
+
+  // لا تتداخل الاستقصاءات؛ إعادة قراءة آخر مللي ثانية تمنع ضياع رسائل بالطابع نفسه.
   const poll = useCallback(async () => {
+    const scope = scopeRef.current;
+    if (inFlightRef.current === scope) return;
+    inFlightRef.current = scope;
     try {
-      const d = await api<{ session: Session; messages: Msg[] }>(`/api/public/shops/${slug}/chat?table=${table}&since=${sinceRef.current}`);
+      const getMessages = (since: number) => api<{ session: Session; messages: Msg[] }>(
+        `/api/public/shops/${encodeURIComponent(slug)}/chat?table=${table}&since=${since}`
+      );
+      let d = await getMessages(nextChatSince(sinceRef.current));
+      if (scopeRef.current !== scope) return;
+      const changed = sessionIdRef.current !== null && sessionIdRef.current !== d.session.id;
+      if (changed) {
+        d = await getMessages(0);
+        if (scopeRef.current !== scope) return;
+        sinceRef.current = 0;
+        seenIdsRef.current.clear();
+        setUnread(0);
+      }
+      sessionIdRef.current = d.session.id;
       setSession(d.session);
+      setMessages((messages) => mergeChatMessages(messages, d.messages, changed));
       if (d.messages.length) {
-        sinceRef.current = d.messages[d.messages.length - 1].created_at;
-        setMessages((m) => [...m, ...d.messages].slice(-200));
-        if (!openRef.current) {
-          const lastStaff = [...d.messages].reverse().find((x) => x.sender === 'staff');
-          if (lastStaff && lastStaff.id !== lastSeenId.current) {
-            lastSeenId.current = lastStaff.id;
-            setUnread((u) => u + d.messages.filter((x) => x.sender === 'staff').length);
-          }
-        }
+        const seen = seenIdsRef.current;
+        const unseenStaff = d.messages.filter((message) => message.sender === 'staff' && !seen.has(message.id));
+        d.messages.forEach((message) => seen.add(message.id));
+        while (seen.size > 1000) seen.delete(seen.values().next().value!);
+        sinceRef.current = Math.max(sinceRef.current, ...d.messages.map((message) => message.created_at));
+        if (!openRef.current && unseenStaff.length) setUnread((count) => count + unseenStaff.length);
         scrollDown();
       }
-      setError(null);
     } catch {
       /* صامت — المحاولة التالية */
+    } finally {
+      if (inFlightRef.current === scope) inFlightRef.current = null;
     }
   }, [slug, table]);
 
@@ -69,18 +107,25 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
   // فتح اللوحة يصفّر غير المقروء ويسحب الرسائل فورًا
   const toggle = async () => {
     const next = !open;
+    openRef.current = next;
     setOpen(next);
     if (next) {
       setUnread(0);
-      lastSeenId.current = null;
       await poll();
       scrollDown();
     }
   };
 
+  const closeChat = () => {
+    openRef.current = false;
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
   const send = async () => {
     const body = draft.trim();
     if (!body || sending) return;
+    const scope = scopeRef.current;
     setSending(true);
     setError(null);
     try {
@@ -88,12 +133,14 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
         method: 'POST',
         body: { table, body, order_id: orderId || undefined },
       });
-      setDraft('');
+      if (scopeRef.current !== scope) return;
+      setDraft((current) => current.trim() === body ? '' : current);
       await poll();
-    } catch (e: any) {
-      setError(e.message || t('callFail'));
+    } catch (e: unknown) {
+      if (scopeRef.current === scope) setError(e instanceof Error ? e.message : t('callFail'));
+    } finally {
+      if (scopeRef.current === scope) setSending(false);
     }
-    setSending(false);
   };
 
   if (!table) return null;
@@ -104,13 +151,17 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
     <>
       {/* الزر العائم — نمط واتساب مع شارة غير المقروء */}
       <button
+        ref={triggerRef}
+        type="button"
         onClick={toggle}
-        aria-label={t('callWaiter')}
-        className="no-print fixed bottom-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-amber-500 text-2xl text-white shadow-apple transition active:scale-90"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        aria-label={`${open ? t('chatClose') : t('callWaiter')}${unread ? `, ${t('chatUnread', { n: unread })}` : ''}`}
+        className="no-print fixed bottom-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-teal-700 text-2xl text-white shadow-apple transition active:scale-90"
         style={{ insetInlineEnd: '1rem' }}
       >
         {unread > 0 && (
-          <span className="absolute -top-1 -end-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-red-500 px-1.5 text-xs font-black">
+          <span aria-hidden="true" className="absolute -top-1 -end-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-red-500 px-1.5 text-xs font-black">
             {unread > 9 ? '9+' : unread}
           </span>
         )}
@@ -120,6 +171,15 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
       <AnimatePresence>
       {open && (
         <motion.div
+          id={panelId}
+          role="region"
+          aria-labelledby={headingId}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              closeChat();
+            }
+          }}
           initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: 10 }}
@@ -127,20 +187,20 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
           className="no-print fixed bottom-20 z-40 flex max-h-[70dvh] w-[calc(100%-2rem)] max-w-sm flex-col overflow-hidden rounded-[24px] border border-black/[0.06] bg-white shadow-apple ltr:origin-bottom-right rtl:origin-bottom-left"
           style={{ insetInlineEnd: '1rem' }}
         >
-          <div className="flex items-center gap-2 bg-amber-500 px-4 py-3 text-white">
+          <div className="flex items-center gap-2 bg-teal-700 px-4 py-3 text-white">
             <AnimIcon name="chat" size={18} />
             <div className="flex-1">
-              <p className="text-sm font-extrabold">{t('chatTitle')}</p>
+              <p id={headingId} className="text-sm font-extrabold">{t('chatTitle')}</p>
               <p className="text-[11px] font-bold opacity-80">
                 {t('table')} {table} · {closed ? t('chatClosedSession') : t('chatLiveHint')}
               </p>
             </div>
-            <button onClick={toggle} className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-sm font-black" aria-label="close">
+            <button type="button" onClick={closeChat} className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/20 text-sm font-black" aria-label={t('chatClose')}>
               <AnimatedCross size={14} />
             </button>
           </div>
 
-          <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto bg-[#f5f5f7] p-3">
+          <div ref={listRef} role="log" aria-label={t('chatMessagesLabel')} aria-live="polite" aria-relevant="additions" className="flex-1 space-y-2 overflow-y-auto bg-[#f5f5f7] p-3">
             {messages.length === 0 && (
               <p className="py-6 text-center text-xs font-bold text-stone-400">{t('chatEmpty')}</p>
             )}
@@ -160,21 +220,23 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
             ))}
           </div>
 
-          {error && <p className="px-3 pb-1 text-xs font-bold text-red-600">{error}</p>}
+          {error && <p role="alert" className="px-3 pb-1 text-xs font-bold text-red-600">{error}</p>}
 
           <div className="flex items-center gap-2 border-t border-stone-100 bg-white p-2.5">
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value.slice(0, 500))}
-              onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && send()}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(); }}
+              aria-label={t('chatMessageLabel')}
               placeholder={t('chatPh')}
-              className="flex-1 rounded-full border border-stone-200 px-4 py-2.5 text-sm outline-none focus:border-amber-500"
+              className="min-w-0 flex-1 rounded-full border border-stone-200 px-4 py-2.5 text-sm focus:border-teal-700"
               dir="auto"
             />
             <button
+              type="button"
               onClick={send}
               disabled={sending || !draft.trim()}
-              className="rounded-full bg-amber-500 px-4 py-2.5 text-sm font-extrabold text-white transition active:scale-90 disabled:opacity-50"
+              className="min-h-11 rounded-full bg-teal-700 px-4 py-2.5 text-sm font-extrabold text-white transition active:scale-90 disabled:opacity-50"
             >
               {sending ? '…' : t('chatSend')}
             </button>

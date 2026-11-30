@@ -20,6 +20,7 @@ const auditService = require('../services/audit');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
 const waiterService = require('../services/waiter');
+const telegramLink = require('../services/telegramLink');
 const { ordersCsv } = require('../lib/csv');
 
 module.exports = function shopRoutes(ctx) {
@@ -366,6 +367,16 @@ module.exports = function shopRoutes(ctx) {
       requirePerm(req, 'menu');
       await menuService.deleteGroup(db, req.member.shop_id, req.params.id);
       res.json({ ok: true });
+    })
+  );
+
+  r.post(
+    '/telegram/link-code',
+    rateLimit({ windowMs: 60000, max: 5, keyFn: (req) => 'telegram-link:' + req.member.shop_id }),
+    h(async (req, res) => {
+      ownerOnly(req);
+      res.set('cache-control', 'no-store');
+      res.json(await telegramLink.issue(db, env, req.member.shop_id));
     })
   );
 

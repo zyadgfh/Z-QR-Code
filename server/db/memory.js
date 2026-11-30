@@ -79,6 +79,18 @@ class MemoryDB {
     return { ...doc };
   }
 
+  // Consume and update in one synchronous step so parallel deliveries cannot reuse a code.
+  async consumeTelegramLink(shopId, hash, chatId, now) {
+    const shop = this.col('shops').get(shopId);
+    if (!shop || shop.archived === true || shop.telegram_link_hash !== hash ||
+        !Number.isFinite(shop.telegram_link_expires_at) || shop.telegram_link_expires_at <= now) return null;
+    shop.notify_telegram_chat_id = chatId;
+    shop.notify_telegram_verified = true;
+    shop.telegram_link_hash = null;
+    shop.telegram_link_expires_at = null;
+    return { id: shopId, name: shop.name };
+  }
+
   async delete(c, id) {
     this.col(c).delete(id);
   }
