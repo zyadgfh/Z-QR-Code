@@ -1,18 +1,15 @@
 'use strict';
 
 /**
- * واجهة إشعارات المالك الموحدة (NOTIF-01/02/04) — قنوات مستقلة تُفعَّل بمتغيرات
+ * واجهة إشعارات المالك الموحدة — قنوات مستقلة تُفعَّل بمتغيرات
  * البيئة، وغياب أي قناة يعطلها بصمت دون التأثير على الباقي:
  * - Web Push (VAPID): اشتراكات لكل جهاز في push_subscriptions.
  * - Telegram: بوت — الربط عبر /start {slug} في ويب هوك.
- * - WhatsApp Cloud API: يُرسل لرقم المحل المسجل (shop.phone بصيغة دولية).
+ * قناة WhatsApp Cloud API ملغاة حتى عند وجود مفاتيحها القديمة.
  */
 function createNotifier(env, db, sms = null) {
   const smsGateway = sms || require('./sms').createSms(env);
-  const { toE164 } = require('./sms');
   const telegramToken = env.TELEGRAM_BOT_TOKEN || '';
-  const waToken = env.WHATSAPP_TOKEN || '';
-  const waPhoneId = env.WHATSAPP_PHONE_ID || '';
   let vapid = null;
   if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
     try {
@@ -38,19 +35,6 @@ function createNotifier(env, db, sms = null) {
       });
     } catch (e) {
       console.error('[notifier] telegram:', e.message);
-    }
-  }
-
-  async function sendWhatsapp(to, text) {
-    if (!waToken || !waPhoneId || !to) return;
-    try {
-      await fetch(`https://graph.facebook.com/v20.0/${waPhoneId}/messages`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${waToken}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ messaging_product: 'whatsapp', to: toE164(to, env.DEFAULT_COUNTRY_CODE || '20'), type: 'text', text: { body: text } }),
-      });
-    } catch (e) {
-      console.error('[notifier] whatsapp:', e.message);
     }
   }
 
@@ -86,13 +70,12 @@ function createNotifier(env, db, sms = null) {
     const text = orderText(shop, order);
     await Promise.allSettled([
       sendTelegram(shop.notify_telegram_chat_id, text),
-      sendWhatsapp(shop.phone, text),
       sendSms(shop.phone, text),
       sendPush(shop.id, { title: shop.name, body: text, tag: `order:${order.id}`, url: '/dash' }),
     ]);
   }
 
-  // ---------- إشعارات الزبون بحالة طلبه (SMS + واتساب على رقم هاتفه) ----------
+  // واجهة إشعارات حالة الطلب متوافقة مع SMS؛ القناة الافتراضية ملغاة.
 
   /** نص حالة الطلب بلغة المنيو — أرقام مختصرة (آخر 4 خانات) كما تظهر للكاشير */
   function customerText(shop, order, kind) {
@@ -113,7 +96,7 @@ function createNotifier(env, db, sms = null) {
     const to = order && order.customer_phone;
     if (!to || !shop) return;
     const text = customerText(shop, order, kind);
-    await Promise.allSettled([sendSms(to, text), sendWhatsapp(to, text)]);
+    await sendSms(to, text);
   }
 
   /** «تم قبول طلبك بالوقت المتوقع» — تستدعى بعد قبول الكاشير للطلب */
