@@ -142,7 +142,7 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
-                          colors: [Color(0xFF0D9488), Color(0xFF115E59)],
+                          colors: [AppleTokens.lightAccent, AppleTokens.lightAccentStrong],
                         ),
                         borderRadius: BorderRadius.circular(11),
                       ),
@@ -395,7 +395,7 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
               ),
               const SizedBox(height: 12),
 
-              // بوابة مالك المنصة (Super Admin / platform_admin)
+              // بوابة مالك المنصة (platform_admin)
               Card(
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),

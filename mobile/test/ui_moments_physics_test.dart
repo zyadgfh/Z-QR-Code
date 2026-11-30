@@ -1,6 +1,9 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:z_qr_code_mobile/core/i18n/strings.dart';
 import 'package:z_qr_code_mobile/core/motion/gsap_timeline.dart';
 import 'package:z_qr_code_mobile/core/motion/ui_moments_physics.dart';
+import 'package:z_qr_code_mobile/core/theme/apple_tokens.dart';
 import 'package:z_qr_code_mobile/features/home/qr_scanner_sheet.dart';
 
 void main() {
@@ -39,6 +42,22 @@ void main() {
       final parsed = QrScannerSheet.parseQrUrl('https://z-qr-menu.vercel.app/nile-cafe/t/12');
       expect(parsed?.slug, equals('nile-cafe'));
       expect(parsed?.table, equals(12));
+    });
+  });
+
+  group('Blue Glass Product Identity', () {
+    test('uses the blue glass accent tokens', () {
+      expect(AppleTokens.lightAccent, const Color(0xFF2563EB));
+      expect(AppleTokens.lightAccentStrong, const Color(0xFF1D4ED8));
+      expect(AppleTokens.darkAccent, const Color(0xFF60A5FA));
+    });
+
+    test('keeps portal labels human and role-specific', () {
+      const strings = AppStrings(AppLang.ar);
+      expect(strings.merchantPortal, 'إدارة المطعم والمطبخ');
+      expect(strings.platformOwnerPortal, 'إدارة المنصة');
+      expect(strings.askMenuAi, 'مساعد المنيو');
+      expect(strings.platformOwnerPortal, isNot(contains('AI')));
     });
   });
 }

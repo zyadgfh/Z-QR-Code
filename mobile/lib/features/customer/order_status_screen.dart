@@ -66,7 +66,7 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> {
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               gradient: _isAccepted
-                  ? const LinearGradient(colors: [Color(0xFF0D9488), Color(0xFF115E59)])
+                  ? const LinearGradient(colors: [AppleTokens.lightAccent, AppleTokens.lightAccentStrong])
                   : null,
               color: _isAccepted ? null : Theme.of(context).cardTheme.color,
               borderRadius: BorderRadius.circular(28),
@@ -85,7 +85,7 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> {
                     style: CheckStyle.celebrate,
                     size: 56,
                     color: Colors.white,
-                    strokeColor: Color(0xFF0F766E),
+                    strokeColor: AppleTokens.lightAccent,
                   ),
                 const SizedBox(height: 12),
                 Text(

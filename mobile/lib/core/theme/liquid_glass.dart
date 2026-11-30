@@ -122,8 +122,8 @@ class _AmbientGlassBackgroundState extends State<AmbientGlassBackground>
                     child: _GlowOrb(
                       size: 300,
                       color: isDark
-                          ? const Color(0x282DD4BF)
-                          : const Color(0x3D2DD4BF),
+                          ? const Color(0x2860A5FA)
+                          : const Color(0x3D60A5FA),
                     ),
                   ),
                   Positioned(
@@ -132,8 +132,8 @@ class _AmbientGlassBackgroundState extends State<AmbientGlassBackground>
                     child: _GlowOrb(
                       size: 260,
                       color: isDark
-                          ? const Color(0x1E99F6E4)
-                          : const Color(0x4799F6E4),
+                          ? const Color(0x1E93C5FD)
+                          : const Color(0x4793C5FD),
                     ),
                   ),
                 ],

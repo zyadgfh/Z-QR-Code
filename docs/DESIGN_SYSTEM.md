@@ -2,7 +2,7 @@
 
 > السلطة التصميمية: **apple-design-skill** (github.com/tzzs/apple-design-skill) — المبادئ الثمانية (Purpose, Agency, Responsibility, Familiarity, Flexibility, Simplicity, Craft, Delight) وLiquid Glass.
 > الهندسة الحركية: **greensock/gsap-skills** (الرسمي) — gsap-react (scope + ctx.revert)، gsap-core (easing/stagger/autoAlpha)، احترام prefers-reduced-motion.
-> الترجمة: مبادئ آبل بهوية المنصة نفسها (teal خليطي + أسطح رمادية محايدة) — لا نسخ واجهات آبل حرفيًا.
+> الترجمة: مبادئ آبل بهوية المنصة نفسها (أزرق زجاجي + أسطح رمادية محايدة) — لا نسخ واجهات آبل حرفيًا.
 
 ## التوكنات (client/src/index.css `:root` / `html.dark`)
 | التوكن | فاتح | داكن |
@@ -12,7 +12,7 @@
 | `--surface-2/3` | #f5f5f7 / #ebebed | #1c1c1e / #3a3a3c |
 | `--text` / `--text-2` / `--text-muted` | #1d1d1f / #48484d / #8e8e93 | #f2f2f7 / #d1d1d6 / #8e8e93 |
 | `--border` | rgba(0,0,0,.07) | rgba(255,255,255,.09) |
-| `--accent` / `--accent-strong` | #0f766e / #115e59 | #2dd4bf / #5eead4 |
+| `--accent` / `--accent-strong` | #2563eb / #1d4ed8 | #60a5fa / #93c5fd |
 | `--glass-*` | زجاج فاتح 72/82% | زجاج داكن 72/82% |
 | `--shadow-apple` | ناعم فاتح | ناعم داكن |
 

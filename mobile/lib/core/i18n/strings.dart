@@ -12,9 +12,9 @@ class AppStrings {
       isAr ? 'تطبيق موثّق ومحمي (HTTPS + App Links)' : 'Verified & Protected App (HTTPS + App Links)';
   String get scanQr => isAr ? 'امسح رمز QR الطاولة' : 'Scan Table QR Code';
   String get openDemoMenu => isAr ? 'جرّب منيو كافيه النيل' : 'Try Nile Cafe Demo';
-  String get merchantPortal => isAr ? 'لوحة التاجر والمطبخ' : 'Merchant & Kitchen Portal';
+  String get merchantPortal => isAr ? 'إدارة المطعم والمطبخ' : 'Restaurant & Kitchen';
   String get platformOwnerPortal =>
-      isAr ? 'لوحة مالك المنصة (Super Admin)' : 'Platform Owner Portal (Super Admin)';
+      isAr ? 'إدارة المنصة' : 'Platform Console';
   String get platformOwnerSubtitle => isAr
       ? 'إدارة المتاجر · تفعيل الاشتراكات · الخطط · إعدادات المنصة'
       : 'Manage Shops · Subscriptions · Plans · Platform Settings';
@@ -47,7 +47,7 @@ class AppStrings {
   String get callWaiter => isAr ? 'نداء النادل' : 'Call Waiter';
   String get waiterCalled =>
       isAr ? 'تم إشعار النادل — قادم إليك' : 'Waiter notified — on the way';
-  String get askMenuAi => isAr ? 'اسأل المنيو بالذكاء الاصطناعي' : 'Ask Menu AI';
+  String get askMenuAi => isAr ? 'مساعد المنيو' : 'Menu Assistant';
 
   // التاجر ومالك المنصة والدخول الموحّد
   String get loginTitle => isAr ? 'دخول لوحة المحل' : 'Merchant Sign In';

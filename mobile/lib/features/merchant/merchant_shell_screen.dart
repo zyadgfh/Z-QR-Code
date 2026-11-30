@@ -98,7 +98,16 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('${s.merchantPortal} · $_roleLabel', style: const TextStyle(fontWeight: FontWeight.w900)),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(s.merchantPortal, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+            Text(
+              '$_roleLabel · ${s.isAr ? 'تشغيل المطعم' : 'Restaurant operations'}',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppleTokens.lightAccent),
+            ),
+          ],
+        ),
         backgroundColor: Colors.transparent,
         actions: [
           IconButton(
