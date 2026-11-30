@@ -60,7 +60,7 @@ module.exports = function authRoutes(ctx) {
       if (!email || !isEmail(email)) throw new HttpError(400, 'INVALID_EMAIL', 'البريد الإلكتروني غير صحيح');
       const rows = await db.query('users', [{ field: 'email', value: email }]);
       const user = rows[0];
-      if (!user || !verifyPassword(password, user.password_hash)) {
+      if (!user || user.active === false || !verifyPassword(password, user.password_hash)) {
         throw new HttpError(401, 'BAD_CREDENTIALS', 'البريد الإلكتروني أو كلمة المرور غير صحيحة');
       }
       // حساب مفعّل بـ 2FA → خطوة تحدٍّ ثانية بلا توكن كامل
@@ -71,7 +71,7 @@ module.exports = function authRoutes(ctx) {
       const { token } = await createSession(req, user);
       res.json({
         token,
-        user: { id: user.id, email: user.email, role: user.role, mfa_enabled: false, mfa_enforced: mfaEnforcedEnv() && (user.role === 'owner' || user.role === 'platform_admin') },
+        user: { id: user.id, email: user.email, role: user.role, must_change_password: user.must_change_password === true, mfa_enabled: false, mfa_enforced: mfaEnforcedEnv() && (user.role === 'owner' || user.role === 'platform_admin') },
       });
     })
   );
@@ -341,7 +341,11 @@ module.exports = function authRoutes(ctx) {
           return shop
             ? {
                 shop_id: m.shop_id,
-                role: m.role,
+                role: shops.normalizeStaffRole(m.role, m.perms),
+                phone: m.phone || null,
+                display_name: m.display_name || null,
+                active: m.active !== false && user.active !== false,
+                must_change_password: m.must_change_password === true || user.must_change_password === true,
                 shop: {
                   id: shop.id,
                   slug: shop.slug,

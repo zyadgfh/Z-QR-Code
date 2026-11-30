@@ -163,6 +163,9 @@ module.exports = function shopRoutes(ctx) {
       user_id: req.user.id,
       endpoint: sub.endpoint,
       keys: sub.keys,
+      role: shopsService.normalizeStaffRole(req.member.role, req.member.perms),
+      branch_id: req.member.branch_id || null,
+      active: true,
       created_at: Date.now(),
     });
     res.json({ ok: true });
@@ -180,7 +183,7 @@ module.exports = function shopRoutes(ctx) {
   r.post(
     '/orders/:id/accept',
     h(async (req, res) => {
-      const updated = await ordersService.accept(db, req.member.shop_id, req.params.id, req.body && req.body.eta_minutes);
+      const updated = await ordersService.accept(db, req.member.shop_id, req.params.id, req.body && req.body.eta_minutes, { role: req.member.role, user: req.user });
       // واجهة إشعار الزبون متوافقة مع SMS؛ القناة الافتراضية ملغاة.
       const shopDoc = await db.get('shops', req.member.shop_id);
       if (shopDoc) ctx.notifier.orderAccepted(shopDoc, updated).catch(() => {});
@@ -191,11 +194,15 @@ module.exports = function shopRoutes(ctx) {
   r.post(
     '/orders/:id/stage',
     h(async (req, res) => {
-      const updated = await ordersService.setStage(db, req.member.shop_id, req.params.id, req.body && req.body.stage);
+      const updated = await ordersService.setStage(db, req.member.shop_id, req.params.id, req.body && req.body.stage, { role: req.member.role, user: req.user });
       // إشعار الزبون «طلبك جاهز» عند وصول المرحلة للجاهز — fire and forget
       if (updated.status === 'ready') {
         const shopDoc = await db.get('shops', req.member.shop_id);
         if (shopDoc) ctx.notifier.orderReady(shopDoc, updated).catch(() => {});
+      }
+      if (updated.status === 'done') {
+        const shopDoc = await db.get('shops', req.member.shop_id);
+        if (shopDoc) ctx.notifier.orderDone?.(shopDoc, updated).catch(() => {});
       }
       res.json(updated);
     })
@@ -575,8 +582,32 @@ module.exports = function shopRoutes(ctx) {
     h(async (req, res) => {
       ownerOnly(req);
       const body = req.body || {};
-      res.status(201).json(await shopsService.addStaff(db, req.member.shop_id, { email: body.email, password: body.password }));
+      res.status(201).json(await shopsService.addStaff(db, req.member.shop_id, {
+        email: body.email,
+        password: body.password,
+        phone: body.phone,
+        display_name: body.display_name,
+        role: body.role,
+      }));
       auditService.log(db, req.member, 'staff.create', (req.body && req.body.email) || '').catch(() => {});
+    })
+  );
+  r.put(
+    '/staff/:userId',
+    h(async (req, res) => {
+      ownerOnly(req);
+      const out = await shopsService.updateStaff(db, req.member.shop_id, req.params.userId, req.body || {});
+      auditService.log(db, req.member, 'staff.update', req.params.userId).catch(() => {});
+      res.json(out);
+    })
+  );
+  r.post(
+    '/staff/:userId/reset-password',
+    h(async (req, res) => {
+      ownerOnly(req);
+      const out = await shopsService.resetStaffPassword(db, req.member.shop_id, req.params.userId, req.body && req.body.password);
+      auditService.log(db, req.member, 'staff.password_reset', req.params.userId).catch(() => {});
+      res.json(out);
     })
   );
   r.delete(

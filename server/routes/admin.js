@@ -90,13 +90,13 @@ module.exports = function adminRoutes(ctx) {
   }));
 
   r.post('/shops/:id/orders/:orderId/accept', h(async (req, res) => {
-    const out = await ordersService.accept(db, req.params.id, req.params.orderId, req.body && req.body.eta_minutes);
+    const out = await ordersService.accept(db, req.params.id, req.params.orderId, req.body && req.body.eta_minutes, { role: 'platform_admin', user: req.user });
     await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'order.accept', req.params.orderId);
     res.json(out);
   }));
 
   r.post('/shops/:id/orders/:orderId/stage', h(async (req, res) => {
-    const out = await ordersService.setStage(db, req.params.id, req.params.orderId, req.body && req.body.stage);
+    const out = await ordersService.setStage(db, req.params.id, req.params.orderId, req.body && req.body.stage, { role: 'platform_admin', user: req.user });
     await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'order.stage', `${req.params.orderId}:${req.body && req.body.stage}`);
     res.json(out);
   }));
