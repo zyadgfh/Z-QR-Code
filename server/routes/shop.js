@@ -162,6 +162,9 @@ module.exports = function shopRoutes(ctx) {
       user_id: req.user.id,
       endpoint: sub.endpoint,
       keys: sub.keys,
+      role: shopsService.normalizeStaffRole(req.member.role, req.member.perms),
+      branch_id: req.member.branch_id || null,
+      active: true,
       created_at: Date.now(),
     });
     res.json({ ok: true });
@@ -195,6 +198,10 @@ module.exports = function shopRoutes(ctx) {
       if (updated.status === 'ready') {
         const shopDoc = await db.get('shops', req.member.shop_id);
         if (shopDoc) ctx.notifier.orderReady(shopDoc, updated).catch(() => {});
+      }
+      if (updated.status === 'done') {
+        const shopDoc = await db.get('shops', req.member.shop_id);
+        if (shopDoc) ctx.notifier.orderDone?.(shopDoc, updated).catch(() => {});
       }
       res.json(updated);
     })
