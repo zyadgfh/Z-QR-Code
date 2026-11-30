@@ -72,9 +72,8 @@ export default function DashSettings() {
   const [hours, setHours] = useState<Array<{ open: string; close: string } | null>>(Array(7).fill(null));
   // التوصيل
   const [deliveryFee, setDeliveryFee] = useState('');
-  // الروابط الاجتماعية + معرف مكان جوجل
+  // الروابط الاجتماعية ورابط المكان على الخرائط
   const [social, setSocial] = useState<Record<string, string>>({});
-  const [placeId, setPlaceId] = useState('');
   const [defaultEta, setDefaultEta] = useState(15);
 
   // حالة حفظ لكل قسم — رسائل مستقلة بأسلوب iOS
@@ -99,7 +98,6 @@ export default function DashSettings() {
       setBrandColor((s.shop as any).brand_color || '#0f766e');
       setDeliveryFee(String((s.shop as any).delivery_fee ?? ''));
       setSocial((s.shop as any).social || {});
-      setPlaceId((s.shop as any).google_place_id || '');
       setDefaultEta(Number((s.shop as any).default_eta_minutes || 15));
     });
   }, []);
@@ -262,24 +260,12 @@ export default function DashSettings() {
             <Input dir="ltr" value={social.google_maps || ''} placeholder="https://maps.app.goo.gl/…" onChange={(e) => setSocial({ ...social, google_maps: e.target.value })} />
             <p className="mt-1 text-xs text-stone-400">{t('socialMapsHint')}</p>
           </Field>
-          <Field
-            label={
-              <span className="inline-flex items-center gap-1.5">
-                <AnimIcon name="map-pin" size={13} />
-                <span>{t('googlePlaceId')}</span>
-              </span>
-            }
-          >
-            <Input dir="ltr" value={placeId} placeholder="ChIJ…" onChange={(e) => setPlaceId(e.target.value)} />
-            <p className="mt-1 text-xs text-stone-400">{t('googlePlaceIdHint')}</p>
-          </Field>
         </div>
         <div className="mt-4 flex items-center gap-2">
           <Btn
             onClick={() =>
               saveSection('social', {
                 social: { ...social, google_maps: social.google_maps || '' },
-                google_place_id: placeId,
               })
             }
             disabled={busy === 'social'}

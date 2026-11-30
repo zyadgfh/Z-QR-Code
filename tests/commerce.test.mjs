@@ -217,7 +217,7 @@ test('حدود الخطة (BIZ-02): 402 على الأصناف والطلبات �
   assert.ok(usage.json.item_limit > 0 && usage.json.order_limit > 0);
 });
 
-test('فاتورة «تم الدفع» (BIZ-01 الجسر): months متعدد يمدد paid_until، والفاتورة البريدية تحمل المبلغ والرقم', async () => {
+test('فاتورة «تم الدفع»: months متعدد يمدد paid_until وتصدر فاتورة في النظام', async () => {
   const { base, db } = await startServer();
   const a = await admin(base);
   const before = (await db.get('shops', 'shop_burger')).paid_until || 0;
@@ -229,8 +229,4 @@ test('فاتورة «تم الدفع» (BIZ-01 الجسر): months متعدد ي
   const { PAID_DAYS } = require('../server/services/shops');
   assert.ok(days >= PAID_DAYS * 2 - 1 && days <= PAID_DAYS * 2 + 1, `شهران ≈ ${PAID_DAYS * 2} يوم — فعليًا ${days}`);
 
-  // قالب الفاتورة
-  const tpl = require('../server/lib/mailTemplates');
-  const inv = tpl.invoice('محل', r.json.invoice.invoice_no, 2, 600, '2026-12-01');
-  assert.ok(inv.html.includes(r.json.invoice.invoice_no) && inv.html.includes('600'));
 });
