@@ -6,7 +6,6 @@ import { useCart, CartLine, CartOption } from '../../stores/cart';
 import {
   AnimIcon,
   AnimatedCross,
-  AnimatedStar,
   CATEGORY_ICON_CYCLE,
   FluidSheet,
   MorphActionBtn,
@@ -285,8 +284,8 @@ export default function CustomerMenu() {
         )}
       </main>
 
-      {/* الحضور الرقمي للمحل: روابط التواصل + تقييم جوجل */}
-      <SocialFooter slug={slug} lang={lang} social={data.shop?.social} />
+      {/* الحضور الرقمي للمحل وروابطه */}
+      <SocialFooter lang={lang} social={data.shop?.social} />
 
       {/* شريط السلة العائم الزجاجي */}
       <CartBar slug={slug} table={table} lang={lang} currency={data.shop?.currency || 'EGP'} onOpen={() => navigate(`/${slug}/cart${table ? `?t=${table}` : ''}`)} />
@@ -333,16 +332,9 @@ function Center({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-dvh flex-col items-center justify-center gap-2 bg-[#f5f5f7] p-6 text-center">{children}</div>;
 }
 
-/** ذيل المنيو: الحضور الرقمي للمحل + تقييم جوجل — كل محل بحضوره الخاص ويديره صاحبه بنفسه */
-function SocialFooter({ slug, lang, social }: { slug: string; lang: Lang; social?: Record<string, string> | null }) {
+/** ذيل المنيو: روابط المحل التي يديرها صاحبه بنفسه */
+function SocialFooter({ lang, social }: { lang: Lang; social?: Record<string, string> | null }) {
   const t = custT(lang);
-  const [rating, setRating] = useState<{ rating: number | null; reviews: number | null } | null>(null);
-
-  useEffect(() => {
-    api<{ rating: number | null; reviews: number | null }>(`/api/public/shops/${slug}/google-rating`)
-      .then((d) => setRating(d.rating != null ? d : null))
-      .catch(() => {});
-  }, [slug]);
 
   const chips: Array<[string, SocialPlatform]> = [
     ['facebook', 'facebook'],
@@ -356,22 +348,10 @@ function SocialFooter({ slug, lang, social }: { slug: string; lang: Lang; social
   ];
   const links = chips.filter(([k]) => social?.[k]);
   const maps = social?.google_maps;
-  if (!links.length && !maps && !rating) return null;
+  if (!links.length && !maps) return null;
 
   return (
     <footer className="mt-10 flex flex-col items-center gap-4 px-6 pb-32">
-      {rating && (
-        <a
-          href={maps || '#'}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-sm font-black text-amber-700 shadow-apple"
-        >
-          <AnimatedStar size={15} className="text-amber-500" />
-          <span>{rating.rating}</span>
-          {rating.reviews ? <span className="font-bold opacity-70">· {t('googleReviews', { n: rating.reviews })}</span> : null}
-        </a>
-      )}
       {links.length > 0 && (
         <div className="flex flex-wrap items-center justify-center gap-2">
           {links.map(([k, platform]) => (
@@ -395,8 +375,8 @@ function SocialFooter({ slug, lang, social }: { slug: string; lang: Lang; social
           rel="noopener noreferrer"
           className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-black text-teal-700 shadow-apple transition active:scale-95"
         >
-          <AnimatedStar size={15} className="text-amber-500" />
-          <span>{t('rateUs')}</span>
+          <AnimIcon name="map-pin" size={16} />
+          <span>{t('viewOnGoogleMaps')}</span>
         </a>
       )}
     </footer>

@@ -5,7 +5,6 @@ const { createDB } = require('./db');
 const { seedDemo } = require('./seed');
 const { HttpError, h } = require('./lib/errors');
 const { createRedis } = require('./lib/redis');
-const { createMailer } = require('./lib/mailer');
 const { createNotifier } = require('./lib/notifier');
 const { createPaymentProvider } = require('./lib/payments');
 const { createSms } = require('./lib/sms');
@@ -76,7 +75,7 @@ function createApp(opts = {}) {
   });
 
   const sms = createSms(env);
-  const ctx = { db, env, redis: createRedis(env), mailer: createMailer(env), notifier: createNotifier(env, db, sms), sms, payments: createPaymentProvider(env) };
+  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, sms), sms, payments: createPaymentProvider(env) };
   app.set('qm_redis', ctx.redis);
 
   app.get(

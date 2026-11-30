@@ -203,12 +203,6 @@ async function updateSettings(db, shopId, patch) {
       out.social = Object.keys(clean).length ? clean : null;
     }
   }
-  // معرف مكان جوجل (لجلب التقييم تلقائيًا عند توفر مفتاح Google Places — بلا مفتاح يبقى التعطيل صامتًا)
-  if (patch.google_place_id !== undefined) {
-    const v = patch.google_place_id === null ? '' : asStr(patch.google_place_id, { max: 200 });
-    if (v === null) throw new HttpError(400, 'INVALID_PLACE_ID', 'معرف مكان جوجل غير صالح');
-    out.google_place_id = v || '';
-  }
   // الضريبة (D8): نسبة 0..30% تُطبق خادميًا على القيمة الخاضعة للضريبة
   if (patch.tax_percent !== undefined) {
     const v = Number(patch.tax_percent);

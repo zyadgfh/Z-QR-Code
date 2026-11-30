@@ -54,13 +54,9 @@ gcloud firestore import gs://elmohandes7stock-backups/firestore-YYYY-MM-DD
 
 المفاتيح المستخدمة: `rl:*` (عدادات المعدل) · `sess_revoked:{jti}` (إبطال جلسة) · `sess_seen:{jti}` (خمول 30 دقيقة منزلق).
 
-## 4) NOTIF-03 — البريد المعاملاتي (Resend)
+## 4) البريد المعاملاتي وSMTP ملغيان
 
-1. أنشئ حساب resend.com → أضف الدومين → أضف سجلات SPF/DKIM المطلوبة عند مزود الدومين.
-2. أنشئ API Key → أضفه في Vercel:
-   - `RESEND_API_KEY`
-   - `MAIL_FROM="QR Menu <noreply@yourdomain.com>"`
-3. بدون المفاتيح: الرسائل تُطبع في سجل الخادم (`[mail:console]`) — مناسب للتطوير فقط.
+لا يرسل الخادم البريد ولا يطبع محتوى الرسائل أو الرموز في السجل، حتى عند وجود مفاتيح قديمة. إعادة تعيين كلمة المرور بالبريد غير متاحة؛ يستطيع أدمن المنصة تعيين كلمة مرور جديدة لصاحب المحل وتسليمها له بشكل آمن. الحفاظ على وصول أدمن المنصة وأكواد استرداد 2FA مسؤولية تشغيلية ضرورية؛ لا توجد استعادة ذاتية بديلة لحساب الأدمن.
 
 ## 5) SEC-03 — التحقق بخطوتين (TOTP)
 
@@ -78,7 +74,6 @@ gcloud firestore import gs://elmohandes7stock-backups/firestore-YYYY-MM-DD
 | GEMINI_API_KEY | للاستيراد AI | مفاتيح Gemini (خادمي حصريًا) |
 | CORS_ORIGIN | عند فصل النطاقين | قائمة نطاقات الواجهة |
 | UPSTASH_REDIS_REST_URL/TOKEN | مستحسن | §3 |
-| RESEND_API_KEY / MAIL_FROM | مستحسن | §4 |
 | MFA_ENFORCED | افتراضي 1 | §5 |
 
 ## 7) NOTIF-04 — تيليجرام (أسرع قناة: دقائق)

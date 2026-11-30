@@ -5,27 +5,6 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const totp = require('../server/lib/totp');
 
-/** يلتقط سطور console.log أثناء نداء لاستخراج كود الاستعادة من مزود console */
-async function withCapturedLog(fn, re = /الرمز غير صحيح|رمز إعادة تعيين كلمة المرور: (\d{6})/) {
-  const orig = console.log;
-  const lines = [];
-  console.log = (...a) => lines.push(a.join(' '));
-  try {
-    const result = await fn();
-    return { result, lines };
-  } finally {
-    console.log = orig;
-  }
-}
-
-function codeFrom(lines) {
-  for (const l of lines) {
-    const m = l.match(/\d{6}/);
-    if (m && /رمز إعادة تعيين/.test(l)) return m[0];
-  }
-  return null;
-}
-
 function totpNow(secret) {
   return totp.totpCodeAtStep(totp.base32Decode(secret), Math.floor(Date.now() / 30000));
 }
@@ -37,79 +16,20 @@ test('TOTP: متجه RFC 6238 المعروف يتحقق', async () => {
   assert.equal(totp.verifyTotp(secret, '94287082', { now: 59000 }), false); // 8 خانات مرفوضة
 });
 
-test('استعادة كلمة المرور: رد موحد بدون تعداد حسابات + رمز يصل بالبريد', async () => {
-  const { base, db } = await startServer();
+test('استعادة البريد ملغاة لكل الحسابات والرموز القديمة لا تعمل', async () => {
+  const { base, db } = await startServer({ env: { RESEND_API_KEY: 'legacy', MAIL_FROM: 'old@example.com' } });
+  await db.set('reset_codes', 'user_owner_nile', { code_hash: totp.hashWithPepper('123456', 'test-secret'), expires_at: Date.now() + 600000, attempts: 0 });
+  const before = await db.get('users', 'user_owner_nile');
   const ghost = await api(base, '/api/auth/request-reset', { method: 'POST', body: { email: 'ghost@nowhere.io' } });
-  assert.equal(ghost.status, 200);
-  assert.equal(ghost.json.ok, true);
-
-  const { result, lines } = await withCapturedLog(() =>
-    api(base, '/api/auth/request-reset', { method: 'POST', body: { email: NILE_OWNER.email } })
-  );
-  assert.equal(result.json.ok, true);
-  assert.deepEqual(Object.keys(result.json), Object.keys(ghost.json)); // نفس الرد تمامًا
-  assert.ok(codeFrom(lines), 'الكود ظهر في سجل مزود console');
-  const row = await db.get('reset_codes', 'user_owner_nile');
-  assert.ok(row && row.code_hash && !row.code_hash.includes(codeFrom(lines)), 'الكود مخزن مجزأً فقط');
-});
-
-test('استعادة كلمة المرور: رمز خاطئ 5 مرات يقفل، ثم رمز جديد يعيد الدخول ويبطل الجلسات القديمة', async () => {
-  const { base, db } = await startServer();
-  // جلسة قديمة قبل الإعادة
-  const old = await api(base, '/api/auth/login', { method: 'POST', body: NILE_OWNER });
-  assert.equal(old.status, 200);
-
-  const { lines } = await withCapturedLog(() =>
-    api(base, '/api/auth/request-reset', { method: 'POST', body: { email: NILE_OWNER.email } })
-  );
-  const code = codeFrom(lines);
-  assert.ok(code);
-
-  // 5 محاولات خاطئة
-  for (let i = 0; i < 5; i++) {
-    const r = await api(base, '/api/auth/reset-password', {
-      method: 'POST',
-      body: { email: NILE_OWNER.email, code: '000000', new_password: 'newpass123' },
-    });
-    assert.equal(r.status, 400);
-  }
-  // الرمز الصحيح بعد القفل يُرفض أيضًا
-  const locked = await api(base, '/api/auth/reset-password', {
-    method: 'POST',
-    body: { email: NILE_OWNER.email, code, new_password: 'newpass123' },
-  });
-  assert.equal(locked.status, 400);
-  assert.equal(locked.json.error.code, 'BAD_RESET');
-  assert.equal(await db.get('reset_codes', 'user_owner_nile'), null);
-
-  // رمز جديد ينجح
-  const { lines: l2 } = await withCapturedLog(() =>
-    api(base, '/api/auth/request-reset', { method: 'POST', body: { email: NILE_OWNER.email } })
-  );
-  const code2 = codeFrom(l2);
-  const weak = await api(base, '/api/auth/reset-password', {
-    method: 'POST',
-    body: { email: NILE_OWNER.email, code: code2, new_password: '123' },
-  });
-  assert.equal(weak.json.error.code, 'WEAK_PASSWORD');
-  const good = await api(base, '/api/auth/reset-password', {
-    method: 'POST',
-    body: { email: NILE_OWNER.email, code: code2, new_password: 'newpass123' },
-  });
-  assert.equal(good.status, 200);
-  assert.equal(good.json.ok, true);
-
-  // الجلسة القديمة بطلت + الدخول بالقديم فشل والجديد نجح
-  const stale = await api(base, '/api/auth/me', { token: old.json.token });
-  assert.equal(stale.status, 401);
-  assert.equal(stale.json.error.code, 'SESSION_INVALIDATED');
-  const oldPw = await api(base, '/api/auth/login', { method: 'POST', body: NILE_OWNER });
-  assert.equal(oldPw.status, 401);
-  const newPw = await api(base, '/api/auth/login', {
-    method: 'POST',
-    body: { email: NILE_OWNER.email, password: 'newpass123' },
-  });
-  assert.equal(newPw.status, 200);
+  const known = await api(base, '/api/auth/request-reset', { method: 'POST', body: { email: NILE_OWNER.email } });
+  assert.equal(known.status, 503);
+  assert.deepEqual(known.json, ghost.json);
+  assert.equal(known.json.error.code, 'EMAIL_RESET_DISABLED');
+  const reset = await api(base, '/api/auth/reset-password', { method: 'POST', body: { email: NILE_OWNER.email, code: '123456', new_password: 'newpass123' } });
+  assert.equal(reset.status, 503);
+  assert.equal(reset.json.error.code, 'EMAIL_RESET_DISABLED');
+  assert.equal((await db.get('users', 'user_owner_nile')).password_hash, before.password_hash);
+  assert.equal((await api(base, '/api/auth/login', { method: 'POST', body: NILE_OWNER })).status, 200);
 });
 
 test('الجلسات: قائمة أجهزة + إبطال فردي + خروج الكل مع بقاء الحالية', async () => {
@@ -263,13 +183,4 @@ test('2FA: الموظف غير مُلزَم والمسارات تعمل بلا �
   assert.equal(login.status, 200);
   const summary = await api(base, '/api/shop/summary', { token: login.json.token });
   assert.equal(summary.status, 200);
-});
-
-test('البريد: قوالب الاستعادة والأمان تحمل المحتوى المطلوب', async () => {
-  const t = require('../server/lib/mailTemplates');
-  const reset = t.passwordResetCode('زياد', '123456', 10);
-  assert.ok(reset.html.includes('123456') && reset.html.includes('10 دقائق'));
-  assert.ok(reset.html.includes('dir="rtl"'));
-  const changed = t.passwordChanged('زياد');
-  assert.ok(changed.subject && changed.html.includes('كلمة المرور'));
 });

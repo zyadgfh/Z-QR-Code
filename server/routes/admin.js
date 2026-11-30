@@ -130,31 +130,6 @@ module.exports = function adminRoutes(ctx) {
       const invoice = await ctx.payments.createInvoice({ amount, description: `اشتراك ${months} شهر` });
       const out = await adminService.markPaid(db, req.params.id, { months, invoice });
       auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'shop.mark_paid', `${months} شهر — فاتورة ${invoice.invoice_no || ''}`).catch(() => {});
-      // فاتورة بريدية للمالك (NOTIF-03) — fire and forget
-      const shop = await shopsService.byId(db, req.params.id);
-      const mems = await db.query('memberships', [
-        { field: 'shop_id', value: req.params.id },
-        { field: 'role', value: 'owner' },
-      ]);
-      let ownerEmail = shop && shop.owner_email;
-      if (!ownerEmail && mems[0]) {
-        const ownerUser = await db.get('users', mems[0].user_id);
-        ownerEmail = ownerUser && ownerUser.email;
-      }
-      if (ownerEmail && ctx.mailer) {
-        ctx.mailer
-          .send({
-            to: ownerEmail,
-            ...require('../lib/mailTemplates').invoice(
-              (shop && shop.name) || '',
-              invoice.invoice_no,
-              months,
-              amount,
-              new Date(out.paid_until).toLocaleDateString('ar-EG')
-            ),
-          })
-          .catch(() => {});
-      }
       res.json(out);
     })
   );
@@ -188,16 +163,6 @@ module.exports = function adminRoutes(ctx) {
     '/shops/:id/reset-owner-password',
     h(async (req, res) => {
       const out = await adminService.resetOwnerPassword(db, req.params.id, req.body && req.body.password);
-      // بيانات الدخول الجديدة بريدًا للمالك (NOTIF-03) — fire and forget
-      const shop = await shopsService.byId(db, req.params.id);
-      if (out.email && ctx.mailer) {
-        ctx.mailer
-          .send({
-            to: out.email,
-            ...require('../lib/mailTemplates').ownerCredentials((shop && shop.name) || '', out.password),
-          })
-          .catch(() => {});
-      }
       res.json(out);
     })
   );
