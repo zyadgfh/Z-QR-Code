@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { startServer, api, NILE_OWNER } from './helpers.mjs';
+import { startServer, api, NILE_OWNER, NILE_STAFF } from './helpers.mjs';
 
 const ORDER_BODY = { table: 7, items: [{ item_id: 'nit_tea', qty: 1, option_ids: [] }] };
 
@@ -123,8 +123,13 @@ test('Notifier: طلب جديد يرسل تيليجرام عند توفر الت
     await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: ORDER_BODY });
     assert.ok(!calls.some((c) => c.url.includes('api.telegram.org')), 'بلا chat_id لا إرسال');
 
-    // ربط المحادثة بالمحل ثم طلب جديد → رسالة فيها رقم الطاولة والمجموع
+    // الروابط القديمة غير الموثقة لا تستقبل تنبيهات حتى إعادة ربطها.
     await db.update('shops', 'shop_nile', { notify_telegram_chat_id: '777' });
+    await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: ORDER_BODY });
+    assert.ok(!calls.some((c) => c.url.includes('api.telegram.org')), 'الربط القديم غير موثق');
+
+    // ربط موثق ثم طلب جديد → رسالة فيها رقم الطاولة والمجموع
+    await db.update('shops', 'shop_nile', { notify_telegram_verified: true });
     await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: ORDER_BODY });
     const tg = calls.find((c) => c.url.includes('api.telegram.org'));
     assert.ok(tg, 'رسالة تيليجرام أُرسلت');
@@ -159,15 +164,54 @@ test('Web Push: المفتاح معطل بلا VAPID، وتسجيل/إلغاء �
   assert.equal(subs2.length, 0);
 });
 
-test('ويب هوك تيليجرام: سري خاطئ مرفوض، وربط /start {slug} يخزن chat_id', async () => {
+test('Telegram linking requires an owner-issued, expiring single-use code and a configured webhook secret', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true }));
   const { base, db } = await startServer({ env: { TELEGRAM_WEBHOOK_SECRET: 'S1', TELEGRAM_BOT_TOKEN: 'T1' } });
+  const owner = await loginOwner(base);
+  const staffLogin = await api(base, '/api/auth/login', { method: 'POST', body: NILE_STAFF });
+  assert.equal((await api(base, '/api/shop/telegram/link-code', { method: 'POST' })).status, 401);
+  assert.equal((await api(base, '/api/shop/telegram/link-code', { method: 'POST', token: staffLogin.json.token })).status, 403);
 
-  const denied = await rawPost(base, '/api/public/notify/telegram', { message: { chat: { id: 5 }, text: '/start nile-cafe' } }, 'WRONG');
-  assert.equal(denied.status, 401);
+  const oldStyle = { message: { chat: { id: 5, type: 'private' }, text: '/start nile-cafe' } };
+  assert.equal((await rawPost(base, '/api/public/notify/telegram', oldStyle, 'WRONG')).status, 401);
+  await rawPost(base, '/api/public/notify/telegram', oldStyle, 'S1');
+  assert.equal((await db.get('shops', 'shop_nile')).notify_telegram_chat_id, undefined);
 
-  await rawPost(base, '/api/public/notify/telegram', { message: { chat: { id: 5 }, text: '/start nile-cafe' } }, 'S1');
-  const shop = await db.get('shops', 'shop_nile');
-  assert.equal(shop.notify_telegram_chat_id, '5');
+  const issued = await api(base, '/api/shop/telegram/link-code', { method: 'POST', token: owner });
+  assert.equal(issued.status, 200);
+  assert.match(issued.json.code, /^[A-Za-z0-9_-]{32}$/);
+  const msg = (id, code, type = 'private') => ({ message: { chat: { id, type }, text: `/start ${code}` } });
+  await rawPost(base, '/api/public/notify/telegram', msg(5, issued.json.code, 'group'), 'S1');
+  assert.equal((await db.get('shops', 'shop_nile')).notify_telegram_chat_id, undefined);
+  await rawPost(base, '/api/public/notify/telegram', msg(5, issued.json.code), 'S1');
+  assert.equal((await db.get('shops', 'shop_nile')).notify_telegram_chat_id, '5');
+  assert.equal((await db.get('shops', 'shop_nile')).notify_telegram_verified, true);
+  await rawPost(base, '/api/public/notify/telegram', msg(6, issued.json.code), 'S1');
+  assert.equal((await db.get('shops', 'shop_nile')).notify_telegram_chat_id, '5');
+
+  const first = await api(base, '/api/shop/telegram/link-code', { method: 'POST', token: owner });
+  const second = await api(base, '/api/shop/telegram/link-code', { method: 'POST', token: owner });
+  await rawPost(base, '/api/public/notify/telegram', msg(7, first.json.code), 'S1');
+  assert.equal((await db.get('shops', 'shop_nile')).notify_telegram_chat_id, '5');
+  await db.update('shops', 'shop_nile', { telegram_link_expires_at: Date.now() - 1 });
+  await rawPost(base, '/api/public/notify/telegram', msg(8, second.json.code), 'S1');
+  assert.equal((await db.get('shops', 'shop_nile')).notify_telegram_chat_id, '5');
+
+  const concurrent = await api(base, '/api/shop/telegram/link-code', { method: 'POST', token: owner });
+  await Promise.all([
+    rawPost(base, '/api/public/notify/telegram', msg(10, concurrent.json.code), 'S1'),
+    rawPost(base, '/api/public/notify/telegram', msg(11, concurrent.json.code), 'S1'),
+  ]);
+  const linked = (await db.get('shops', 'shop_nile')).notify_telegram_chat_id;
+  assert.ok(linked === '10' || linked === '11');
+  assert.equal((await db.get('shops', 'shop_nile')).telegram_link_hash, null);
+  await rawPost(base, '/api/public/notify/telegram', msg(12, concurrent.json.code), 'S1');
+  assert.equal((await db.get('shops', 'shop_nile')).notify_telegram_chat_id, linked);
+
+  const noSecret = await startServer({ env: { TELEGRAM_BOT_TOKEN: 'T1' } });
+  assert.equal((await rawPost(noSecret.base, '/api/public/notify/telegram', oldStyle)).status, 503);
+  const noSecretOwner = await loginOwner(noSecret.base);
+  assert.equal((await api(noSecret.base, '/api/shop/telegram/link-code', { method: 'POST', token: noSecretOwner })).status, 503);
 });
 
 function rawPost(base, path, body, secret) {
