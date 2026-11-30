@@ -78,7 +78,6 @@ type AdminShopDetails = AdminShop & {
     theme: string | null;
     receipt_note: string;
     social: Record<string, string> | null;
-    google_place_id: string;
     tax_percent: number;
     brand_color: string | null;
     loyalty: Record<string, unknown> | null;

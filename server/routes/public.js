@@ -16,10 +16,6 @@ const waiterService = require('../services/waiter');
 module.exports = function publicRoutes(ctx) {
   const { db, env, notifier } = ctx;
   const r = express.Router();
-  // ذاكرة مؤقتة لتقييمات جوجل (6 ساعات لكل محل)
-  const googleRatingCache = new Map();
-  const RATING_CACHE_MS = 6 * 3600 * 1000;
-
   // حسم المحل من الدومين المخصص (MKT-02): الزبون يمسح QR على cafe.example.com
   r.get(
     '/resolve',
@@ -64,42 +60,6 @@ module.exports = function publicRoutes(ctx) {
     rateLimit({ windowMs: 60000, max: 120, keyFn: (req) => 'status:' + (req.ip || 'x') }),
     h(async (req, res) => {
       sendWithEtag(req, res, await ordersService.publicStatus(db, req.params.id));
-    })
-  );
-
-  // تقييم المكان على جوجل — يجلب تلقائيًا من Google Places عند توفر المفتاح، وإلا يبقى التعطيل صامتًا (نفس نمط SMS)
-  r.get(
-    '/shops/:slug/google-rating',
-    rateLimit({ windowMs: 60000, max: 60, keyFn: (req) => 'grating:' + (req.ip || 'x') }),
-    h(async (req, res) => {
-      const shop = await shopsService.findBySlug(db, req.params.slug);
-      if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-      const key = process.env.GOOGLE_PLACES_API_KEY;
-      const placeId = shop.google_place_id;
-      if (!key || !placeId) return res.json({ rating: null, reviews: null });
-      const cached = googleRatingCache.get(shop.id);
-      if (cached && Date.now() - cached.at < RATING_CACHE_MS) return res.json(cached.data);
-      let data = { rating: null, reviews: null };
-      try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 4000);
-        const r2 = await fetch(`https://places.googleapis.com/v3/places/${encodeURIComponent(placeId)}?languageCode=ar`, {
-          headers: {
-            'X-Goog-Api-Key': key,
-            'X-Goog-FieldMask': 'rating,userRatingCount',
-          },
-          signal: ctrl.signal,
-        });
-        clearTimeout(timer);
-        if (r2.ok) {
-          const j = await r2.json();
-          if (typeof j.rating === 'number') data = { rating: j.rating, reviews: j.userRatingCount || null };
-        }
-      } catch {
-        // صامت — تعذّر الجلب يبقى null
-      }
-      googleRatingCache.set(shop.id, { at: Date.now(), data });
-      res.json(data);
     })
   );
 

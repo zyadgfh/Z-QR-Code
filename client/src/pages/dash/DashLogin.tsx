@@ -55,7 +55,7 @@ function PassField({
   );
 }
 
-/** تسجيل الدخول + استعادة كلمة المرور (SEC-01) + خطوة التحقق الثانية (SEC-03) — بلغة آبل: زجاج Liquid Glass على خلفية محيطية هادئة */
+/** تسجيل الدخول + توضيح استعادة الحساب + خطوة التحقق الثانية (SEC-03) — بلغة آبل: زجاج Liquid Glass على خلفية محيطية هادئة */
 export default function DashLogin({ admin = false }: { admin?: boolean }) {
   const { lang } = useDashLang();
   const t = dashT(lang);
@@ -67,7 +67,7 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
   const loadMe = useAuth((s) => s.loadMe);
   const navigate = useNavigate();
 
-  const [view, setView] = useState<'login' | 'forgot' | 'reset' | 'mfa'>('login');
+  const [view, setView] = useState<'login' | 'forgot' | 'mfa'>('login');
   const cardRef = useRef<HTMLFormElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -82,8 +82,6 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const [next, setNext] = useState('');
-  const [confirm, setConfirm] = useState('');
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -150,41 +148,6 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
     }
   };
 
-  const submitForgot = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await post('/api/auth/request-reset', { email });
-      setNotice(t('resetSent'));
-      setView('reset');
-    } catch (err: any) {
-      setError(err.message);
-    }
-    setBusy(false);
-  };
-
-  const submitReset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-    if (next.length < 8) return setError(t('weakPassword'));
-    if (next !== confirm) return setError(t('passwordMismatch'));
-    setBusy(true);
-    try {
-      await post('/api/auth/reset-password', { email, code, new_password: next });
-      setNotice(t('resetOk'));
-      setView('login');
-      setPassword('');
-      setCode('');
-      setNext('');
-      setConfirm('');
-    } catch (err: any) {
-      setError(err.message);
-    }
-    setBusy(false);
-  };
-
   const frame = (children: React.ReactNode, title: string) => (
     <div dir={dir} className="auth-ambient flex min-h-dvh items-center justify-center p-4">
       <div className="auth-orb auth-orb--teal" aria-hidden />
@@ -192,7 +155,7 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
       <div className="auth-orb auth-orb--indigo" aria-hidden />
       <form
         ref={cardRef}
-        onSubmit={view === 'mfa' ? submitChallenge : view === 'forgot' ? submitForgot : view === 'reset' ? submitReset : submitLogin}
+        onSubmit={view === 'mfa' ? submitChallenge : view === 'forgot' ? (e) => e.preventDefault() : submitLogin}
         className="auth-glass relative z-10 w-full max-w-[400px] rounded-[28px] p-8"
       >
         <div className="mb-7 text-center">
@@ -245,37 +208,12 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
   if (view === 'forgot') {
     return frame(
       <>
-        <p className="text-sm leading-relaxed text-stone-500">{t('forgotDesc')}</p>
-        <Field label={t('email')}>
-          <Input type="email" dir="ltr" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Field>
-        <Btn type="submit" variant="dark" disabled={busy} className="w-full py-3">
-          {t('sendReset')}
-        </Btn>
+        <p className="text-sm leading-relaxed text-stone-500">{t('resetUnavailable')}</p>
         <button type="button" onClick={() => { setView('login'); setError(null); }} className="w-full text-xs font-extrabold text-teal-700 hover:underline">
           {t('backToLogin')}
         </button>
       </>,
       t('forgot')
-    );
-  }
-
-  if (view === 'reset') {
-    return frame(
-      <>
-        <Field label={t('resetCode')}>
-          <Input dir="ltr" inputMode="numeric" required value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" />
-        </Field>
-        <PassField t={t} label={t('resetNew')} autoComplete="new-password" value={next} onChange={setNext} />
-        <PassField t={t} label={t('resetNewConfirm')} autoComplete="new-password" value={confirm} onChange={setConfirm} />
-        <Btn type="submit" variant="dark" disabled={busy} className="w-full py-3">
-          {t('doReset')}
-        </Btn>
-        <button type="button" onClick={() => { setView('forgot'); setError(null); }} className="w-full text-xs font-extrabold text-teal-700 hover:underline">
-          {t('forgot')}
-        </button>
-      </>,
-      t('resetNew')
     );
   }
 

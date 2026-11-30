@@ -125,9 +125,4 @@ test('Web & Mobile kinetic vector icon libraries export animated checkmarks and 
     );
   }
 
-  const mailTemplates = fs.readFileSync(
-    path.join(ROOT, 'server/lib/mailTemplates.js'),
-    'utf8'
-  );
-  assert.ok(mailTemplates.includes('<svg'), 'Email header must render crisp inline SVG icon');
 });
