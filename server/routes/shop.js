@@ -181,7 +181,7 @@ module.exports = function shopRoutes(ctx) {
     '/orders/:id/accept',
     h(async (req, res) => {
       const updated = await ordersService.accept(db, req.member.shop_id, req.params.id, req.body && req.body.eta_minutes);
-      // إشعار الزبون «تم قبول طلبك بالوقت المتوقع» (SMS/واتساب على رقمه إن سجّله) — fire and forget
+      // واجهة إشعار الزبون متوافقة مع SMS؛ القناة الافتراضية ملغاة.
       const shopDoc = await db.get('shops', req.member.shop_id);
       if (shopDoc) ctx.notifier.orderAccepted(shopDoc, updated).catch(() => {});
       res.json(updated);
