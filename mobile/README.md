@@ -24,7 +24,7 @@ flutter analyze
 flutter test
 
 # تشغيل التطبيق متصلاً بالخادم المحلي أو السحابي:
-flutter run --dart-define=ZQR_API_BASE_URL=https://z-qr-code.vercel.app
+flutter run --dart-define=ZQR_API_BASE_URL=https://z-qr-menu.vercel.app
 ```
 
 ---
@@ -38,8 +38,8 @@ flutter run --dart-define=ZQR_API_BASE_URL=https://z-qr-code.vercel.app
 ./scripts/generate-signing-key.sh
 
 # 2) بناء حزمة Google Play الرسمية (AAB) أو ملف APK الموقّع بـ v2/v3/v4
-flutter build appbundle --release --dart-define=ZQR_API_BASE_URL=https://z-qr-code.vercel.app
-flutter build apk --release --dart-define=ZQR_API_BASE_URL=https://z-qr-code.vercel.app
+flutter build appbundle --release --dart-define=ZQR_API_BASE_URL=https://z-qr-menu.vercel.app
+flutter build apk --release --dart-define=ZQR_API_BASE_URL=https://z-qr-menu.vercel.app
 
 # 3) بناء أرشيف iOS الرسمي لـ App Store Connect / TestFlight على macOS
 flutter build ipa --release --export-options-plist=ios/ExportOptions.plist

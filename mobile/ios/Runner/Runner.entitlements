@@ -5,7 +5,7 @@
 	<!-- الروابط العالمية الموثقة (Universal Links) عبر /.well-known/apple-app-site-association -->
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>applinks:z-qr-code.vercel.app</string>
+		<string>applinks:z-qr-menu.vercel.app</string>
 	</array>
 </dict>
 </plist>

@@ -232,7 +232,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
                 controller: ctrl,
                 textDirection: TextDirection.ltr,
                 decoration: const InputDecoration(
-                  hintText: 'https://qr-menu-psi-two.vercel.app',
+                  hintText: 'https://z-qr-menu.vercel.app',
                 ),
               ),
               if (urlErr != null) ...[
