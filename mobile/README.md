@@ -67,3 +67,11 @@ flutter build apk --release \
 
 - بناء release الموقّع يفشل إجباريًا عند غياب الأسرار الأربعة في GitHub Actions (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) — لا keystore احتياطي.
 - رحلات قبول staging الآلية (41 بندًا: الدفع، الخصوصية، المراجعة، الرفض الأمني) تُنفَّذ على نشر staging بواسطة workflow «Staging Acceptance Journeys» وتنشر جدول PASS/FAIL في ملخص التشغيل.
+
+## بصمة مفتاح التوقيع الرسمي
+
+بصمة SHA-256 لشهادة مفتاح الرفع المستخدم في بناءات release الموقّعة (نفس المادة المخزنة في أسرار GitHub الأربعة) — وهي القيمة المرجعية لضبط `ANDROID_SHA256_CERT_FINGERPRINTS` على Vercel لتوليد `/.well-known/assetlinks.json`:
+
+```
+B5:68:52:87:AA:AF:F7:0F:5B:E5:67:FC:58:64:6C:DD:4D:ED:DE:04:AD:15:79:16:49:1C:BA:C6:A0:D3:2A:1A
+```
