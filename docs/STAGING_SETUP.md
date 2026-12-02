@@ -84,6 +84,7 @@
 | المتغير | قيمة staging | لماذا |
 |---|---|---|
 | `DB_ADAPTER` | `memory` للتجربة السريعة، أو `firestore` مع Service Account مشروع staging | فصل كامل عن بيانات الإنتاج |
+| `FIRESTORE_COLLECTION_PREFIX` | بادئة أسماء الـcollections مثل `stg_` عند مشاركة نفس مشروع Firebase/القاعدة مع الإنتاج — staging يعمل على `stg_*` ولا يلمس بيانات الإنتاج إطلاقًا | عزل بيانات فوري بلا خطة Blaze (البديل الأقوى: قاعدة Firestore مسماة عبر `FIRESTORE_DB_ID` — تتطلب Blaze) |
 | `JWT_SECRET` | سر جديد عشوائي طويل ≠ إنتاج | عزل الجلسات |
 | `FIREBASE_SERVICE_ACCOUNT_B64` | Service Account لمشروع staging | لا لمس لمشروع الإنتاج |
 | `FIREBASE_STORAGE_BUCKET` | bucket مشروع staging | حفظ الإثباتات التجريبية منفصلًا |
