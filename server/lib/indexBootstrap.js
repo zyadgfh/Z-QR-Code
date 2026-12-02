@@ -33,7 +33,7 @@ async function ensureFirestoreIndexes(opts = {}) {
   const prefixes = ['', ...(env.FIRESTORE_COLLECTION_PREFIX ? [env.FIRESTORE_COLLECTION_PREFIX] : [])];
   const plainText = (t) => String(t || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   const results = [];
-  // v1 رفض بـ404 حيًا (HTML) وschema v1beta1 مختلف: collectionId + direction — وهو السطح المخدوم لعمليات الفهارس
+  // v1 رفض بـ404 حيًا (HTML) وschema v1beta1 مختلف: collectionId + order (بدون queryScope) — وهو السطح المخدوم لعمليات الفهارس
   let apiVersion = env.FIRESTORE_INDEX_API_VERSION || 'v1beta1';
   const definitions = [];
   for (const prefix of prefixes) {
@@ -42,7 +42,7 @@ async function ensureFirestoreIndexes(opts = {}) {
       const name = `${collection}(${def.fields.map((f) => `${f.fieldPath}:${(f.order || 'ASCENDING').slice(0, 3)}`).join(',')})`;
       const payload = apiVersion === 'v1'
         ? { queryScope: 'COLLECTION', collectionGroup: collection, fields: def.fields.map((f) => ({ fieldPath: f.fieldPath, order: f.order || 'ASCENDING' })) }
-        : { collectionId: collection, fields: def.fields.map((f) => ({ fieldPath: f.fieldPath, direction: f.order || 'ASCENDING' })) };
+        : { collectionId: collection, fields: def.fields.map((f) => ({ fieldPath: f.fieldPath, order: f.order || 'ASCENDING' })) };
       definitions.push({ name, collection, fields: def.fields });
       const parent = `${API.replace('/v1', '')}/${apiVersion}/projects/${sa.project_id}/databases/${encodeURIComponent(databaseId)}/indexes`;
       try {
