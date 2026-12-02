@@ -8,12 +8,13 @@
     "client"
   ],
   "scripts": {
-    "build": "npm run build --workspace client",
+    "build": "npm run build --workspace client && npm run check:bundle",
     "start": "node server/index.js",
     "dev": "node server/index.js",
     "dev:client": "npm run dev --workspace client",
     "test": "node --test --test-force-exit tests/*.test.mjs",
-    "seed": "node server/scripts/seed.js"
+    "seed": "node server/scripts/seed.js",
+    "check:bundle": "node scripts/check-bundle.cjs"
   },
   "engines": {
     "node": ">=18.17"

@@ -1,9 +1,16 @@
 import { Suspense, lazy, useEffect } from 'react';
-import Landing from './pages/Landing';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { api } from './lib/api';
-import CustomerMenu from './pages/customer/CustomerMenu';
-// الشاشات الثقيلة تُحمَّل كسولًا (D8) — تقسيم الحزمة وتسريع الإقلاع
+// الشاشات الثقيلة تُحمَّل كسولًا (D8 + ميزانية الحزمة) — Landing والمنيو وصفحات الزبون
+// ولوحات الأدمن كلها chunks مستقلة؛ الإقلاع الأولي يظل خفيفًا.
+const Landing = lazy(() => import('./pages/Landing'));
+const CustomerMenu = lazy(() => import('./pages/customer/CustomerMenu'));
+const CartPage = lazy(() => import('./pages/customer/CartPage'));
+const OrderStatus = lazy(() => import('./pages/customer/OrderStatus'));
+const LegalPage = lazy(() => import('./pages/LegalPage'));
+const DashLogin = lazy(() => import('./pages/dash/DashLogin'));
+const DashLayout = lazy(() => import('./pages/dash/DashLayout'));
+const DashOrders = lazy(() => import('./pages/dash/DashOrders'));
 const DashMenu = lazy(() => import('./pages/dash/DashMenu'));
 const DashTables = lazy(() => import('./pages/dash/DashTables'));
 const DashSettings = lazy(() => import('./pages/dash/DashSettings'));
@@ -13,12 +20,6 @@ const DashAnalytics = lazy(() => import('./pages/dash/DashAnalytics'));
 const DashPOS = lazy(() => import('./pages/dash/DashPOS'));
 const KitchenDisplay = lazy(() => import('./pages/dash/KitchenDisplay'));
 const AdminPanel = lazy(() => import('./pages/admin/AdminPanel'));
-import CartPage from './pages/customer/CartPage';
-import OrderStatus from './pages/customer/OrderStatus';
-import DashLogin from './pages/dash/DashLogin';
-import DashLayout from './pages/dash/DashLayout';
-import DashOrders from './pages/dash/DashOrders';
-import LegalPage from './pages/LegalPage';
 import { useAuth } from './stores/auth';
 
 export default function App() {

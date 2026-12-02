@@ -1,8 +1,10 @@
 'use strict';
 
 /**
- * تحليلات المحل (D6) — تُحسب خادميًا من وثائق الطلبات الحقيقية في النافذة المطلوبة.
- * لا أرقام مقدّرة: كل مقياس مشتق مباشرة من مجموعات orders.
+ * تحليلات المحل والمنصة (D6) — تُحسب خادميًا من وثائق الطلبات والمحلات الحقيقية
+ * في النافذة المطلوبة. لا أرقام مقدّرة: كل مقياس مشتق مباشرة من مجموعات orders.
+ * إضافة جولة لوحات القيادة (2026-12-02): سلاسل يومية + مقارنة الفترة السابقة
+ * + تحليلات المنصة للوح الأدمن.
  */
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -11,13 +13,23 @@ function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
-/** ملخص تحليلي كامل للمحل ضمن آخر `days` يومًا */
+function dayKey(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * ملخص تحليلي كامل للمحل ضمن آخر `days` يومًا.
+ * يشمل: series (سلسلة يومية للإيراد والطلبات)، prev (إجمالي النافذة السابقة للمقارنة).
+ */
 async function shopAnalytics(db, shopId, days) {
   const windowDays = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
-  const since = Date.now() - windowDays * DAY;
-  const orders = (await db.query('orders', [{ field: 'shop_id', value: shopId }])).filter(
-    (o) => o.created_at >= since
-  );
+  const now = Date.now();
+  const since = now - windowDays * DAY;
+  const prevSince = since - windowDays * DAY;
+  const all = await db.query('orders', [{ field: 'shop_id', value: shopId }]);
+  const orders = all.filter((o) => o.created_at >= since);
+  const prevOrders = all.filter((o) => o.created_at >= prevSince && o.created_at < since);
 
   let revenue = 0;
   let tips = 0;
@@ -33,6 +45,13 @@ async function shopAnalytics(db, shopId, days) {
   let rated = 0;
   let ratingSum = 0;
 
+  // السلسلة اليومية: يوم بالنافذة الحالية (آخر يوم هو اليوم الجاري)
+  const dayMap = new Map();
+  for (let i = windowDays - 1; i >= 0; i -= 1) {
+    const ts = now - i * DAY;
+    dayMap.set(dayKey(ts), { date: dayKey(ts), ts, revenue: 0, orders: 0 });
+  }
+
   for (const o of orders) {
     revenue += o.total || 0;
     tips += o.tip || 0;
@@ -42,6 +61,12 @@ async function shopAnalytics(db, shopId, days) {
     pointsEarned += o.points_earned || 0;
     if (statusCounts[o.status] !== undefined) statusCounts[o.status] += 1;
     hourly[new Date(o.created_at).getHours()] += 1;
+
+    const dk = dayMap.get(dayKey(o.created_at));
+    if (dk) {
+      dk.revenue = round2(dk.revenue + (o.total || 0));
+      dk.orders += 1;
+    }
 
     const key = o.branch_name || '';
     const rec = branchMap.get(key) || { name: key || null, orders: 0, revenue: 0 };
@@ -64,6 +89,9 @@ async function shopAnalytics(db, shopId, days) {
   }
 
   const ordersCount = orders.length;
+  let prevRevenue = 0;
+  for (const o of prevOrders) prevRevenue += o.total || 0;
+
   return {
     days: windowDays,
     orders_count: ordersCount,
@@ -79,7 +107,95 @@ async function shopAnalytics(db, shopId, days) {
     hourly,
     branches: [...branchMap.values()].sort((a, b) => b.revenue - a.revenue),
     ratings: { count: rated, avg: rated ? round2(ratingSum / rated) : null, dist },
+    // إضافات لوحات القيادة: سلسلة يومية + مقارنة الفترة السابقة
+    series: [...dayMap.values()],
+    prev: {
+      days: windowDays,
+      orders_count: prevOrders.length,
+      revenue: round2(prevRevenue),
+      avg_basket: prevOrders.length ? round2(prevRevenue / prevOrders.length) : 0,
+    },
   };
 }
 
-module.exports = { shopAnalytics };
+/**
+ * ملخص المنصة للوح أدمن المنصة: المحلات بالحالة، سلسلة الإنشاء اليومية،
+ * حركة الطلبات على مستوى المنصة، حالة طلبات الاشتراك اليدوية، وMRR تقديري
+ * (المحلات النشطة المدفوعة × السعر الشهري الحالي — موسوم كتقدير).
+ */
+async function platformAnalytics(db, days) {
+  const windowDays = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
+  const now = Date.now();
+  const since = now - windowDays * DAY;
+
+  const [shops, orders, payments, settings] = await Promise.all([
+    db.query('shops', []),
+    db.query('orders', []),
+    db.query('payment_requests', []),
+    db.get('platform_settings', 'default'),
+  ]);
+
+  const monthlyPrice = Math.round(Number((settings && settings.monthly_price) || 399));
+  const live = shops.filter((s) => s.archived !== true);
+  const statusOf = (s) => {
+    if (s.archived === true) return 'archived';
+    if (s.status === 'locked') return 'locked';
+    if (s.paid_until && now < s.paid_until) return 'active';
+    if (s.trial_ends_at && now < s.trial_ends_at) return 'trial';
+    return 'locked';
+  };
+
+  const counts = { total: live.length, active: 0, trial: 0, locked: 0 };
+  const createdSeries = new Map();
+  for (let i = windowDays - 1; i >= 0; i -= 1) {
+    const ts = now - i * DAY;
+    createdSeries.set(dayKey(ts), { date: dayKey(ts), ts, shops: 0 });
+  }
+  for (const s of live) {
+    counts[statusOf(s)] += 1;
+    if (s.created_at) {
+      const dk = createdSeries.get(dayKey(s.created_at));
+      if (dk) dk.shops += 1;
+    }
+  }
+
+  const windowOrders = orders.filter((o) => o.created_at >= since);
+  let revenue = 0;
+  const orderSeries = new Map();
+  for (let i = windowDays - 1; i >= 0; i -= 1) {
+    const ts = now - i * DAY;
+    orderSeries.set(dayKey(ts), { date: dayKey(ts), ts, orders: 0, revenue: 0 });
+  }
+  for (const o of windowOrders) {
+    revenue += o.total || 0;
+    const dk = orderSeries.get(dayKey(o.created_at));
+    if (dk) {
+      dk.orders += 1;
+      dk.revenue = round2(dk.revenue + (o.total || 0));
+    }
+  }
+
+  const pending = payments.filter((p) => p.status === 'pending');
+  const stale24h = pending.filter((p) => now - Number(p.created_at || 0) >= DAY);
+
+  return {
+    days: windowDays,
+    shops: counts,
+    estimated_mrr: counts.active * monthlyPrice,
+    monthly_price: monthlyPrice,
+    shops_created_series: [...createdSeries.values()],
+    orders: {
+      count: windowOrders.length,
+      revenue: round2(revenue),
+      series: [...orderSeries.values()],
+    },
+    payments: {
+      pending: pending.length,
+      stale_24h: stale24h.length,
+      approved: payments.filter((p) => p.status === 'approved').length,
+      rejected: payments.filter((p) => p.status === 'rejected').length,
+    },
+  };
+}
+
+module.exports = { shopAnalytics, platformAnalytics };

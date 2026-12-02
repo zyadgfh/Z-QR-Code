@@ -98,7 +98,7 @@ export default function CustomerDisplay() {
           <AnimIcon name="monitor" size={24} className="text-teal-400" />
           <span>{t('displayTitle')}</span>
         </h1>
-        <span className="text-xs font-bold text-stone-500">{t('displayHint')}</span>
+        <span className="hidden text-xs font-bold text-stone-500 sm:block">{t('displayHint')}</span>
       </header>
       {error ? <p className="rounded-2xl bg-red-500/20 px-4 py-3 text-sm font-bold text-red-300">{String(error)}</p> : null}
       {empty && (

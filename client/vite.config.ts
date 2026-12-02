@@ -16,16 +16,25 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    // advancedChunks (rolldown native): فصل البائعين مع إبقاء مساعد الـpreload
+    // خارج حزم البائع — وإلا ينحشر vendor-motion في حزمة الإقلاع الأولية كاملة.
     rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes('node_modules/gsap') || id.includes('node_modules/@gsap')) return 'vendor-gsap';
-          if (id.includes('node_modules/motion') || id.includes('node_modules/framer-motion') || id.includes('node_modules/@number-flow') || id.includes('node_modules/number-flow')) {
-            return 'vendor-motion';
-          }
-          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/react-router')) {
-            return 'vendor-react';
-          }
+        advancedChunks: {
+          groups: [
+            // مساعد modulepreload الافتراضي (وحدة وهمية) — chunk مستقل صغير حتى لا
+            // يجذب vendor-motion كاملًا إلى حزمة الإقلاع الأولية.
+            { name: 'preload-helper', test: /preload-helper/ },
+            { name: 'vendor-gsap', test: /[\\/]node_modules[\\/](@gsap|gsap)[\\/]/ },
+            {
+              name: 'vendor-motion',
+              test: /[\\/]node_modules[\\/](motion|framer-motion|@number-flow|number-flow)[\\/]/,
+            },
+            {
+              name: 'vendor-react',
+              test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler|use-sync-external-store|zustand|immer|redux)[\\/]/,
+            },
+          ],
         },
       },
     },

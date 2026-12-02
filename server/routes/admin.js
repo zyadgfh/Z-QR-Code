@@ -9,6 +9,7 @@ const shopsService = require('../services/shops');
 const ordersService = require('../services/orders');
 const { ordersCsv } = require('../lib/csv');
 const paymentRequestsService = require('../services/paymentRequests');
+const analyticsService = require('../services/analytics');
 
 module.exports = function adminRoutes(ctx) {
   const { db, env } = ctx;
@@ -191,6 +192,11 @@ module.exports = function adminRoutes(ctx) {
 
   r.get('/payment-requests/stale', h(async (req, res) => {
     res.json(await ctx.platformNotifications.listStalePaymentRequests({ limit: req.query.limit, offset: req.query.offset }));
+  }));
+
+  // ---------- تحليلات المنصة للوح الأدمن (لوحات القيادة) — كل الأرقام خادمية ----------
+  r.get('/analytics/summary', h(async (req, res) => {
+    res.json(await analyticsService.platformAnalytics(db, req.query.days));
   }));
 
   r.post('/notifications/fcm-token', h(async (req, res) => {
