@@ -46,6 +46,15 @@ jobs:
         run: |
           set -o pipefail
           node tests/staging/acceptance-journey.mjs 2>&1 | tee /tmp/journey.log
+      - name: جدول الرحلة في ملخص الوظيفة
+        if: always()
+        run: |
+          if [ -f /tmp/journey.log ]; then
+            tail -80 /tmp/journey.log >> "$GITHUB_STEP_SUMMARY" || true
+            grep -E '\|.*(فشل|FAIL)' /tmp/journey.log | head -10 | while IFS= read -r line; do
+              echo "::error::${line:0:170}"
+            done
+          fi
       - name: Append summary
         if: always()
         run: cat /tmp/journey.log >> "$GITHUB_STEP_SUMMARY"
