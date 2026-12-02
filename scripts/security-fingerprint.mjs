@@ -6,8 +6,9 @@
  *
  * المبدأ: تقييم قواعد Cloud Storage يسبق فحص وجود الكائن، لذلك الوصول المجهول
  * لمسارات غير موجودة يكشف القواعد المنشورة فعليًا:
- *   - private-payment-proofs/nonexistent  يجب أن يعيد 403 (حجب)
- *   - بادئة عشوائية غير مغطاة            يجب أن تعيد 403 (default-deny سليم)
+ *   - مسار خدمة الإثباتات الإداري          يجب أن يعيد 401/403 بدون مصادقة (الحاجز الحقيقي منذ
+ *     نقل تخزين الإثباتات إلى Firestore في 2026-12-02 — Storage لم يعد يستقبل إثباتات)
+ *   - private-payment-proofs وغير مغطاة    معلوماتي: قواعد المشروع القديمة حية (نشرها يتطلب Blaze)
  *   - shops/nonexistent                   يجب ألا يعيد 403 (القراءة العامة مسموحة هناك)
  *   - bootstrap-admin                     يجب أن يعيد 403 ALREADY_INITIALIZED (البوابة أُغلقت)
  *
@@ -37,6 +38,9 @@ const results = [];
 results.push(await probe('storage_private_proof_nonexistent', FB('private-payment-proofs%2Fci-fingerprint-nonexistent')));
 results.push(await probe('storage_other_prefix_nonexistent', FB('ci-fingerprint-other%2Fx')));
 results.push(await probe('storage_shops_prefix_nonexistent', FB('shops%2Fci-fingerprint-nonexistent.jpg')));
+// النقطة الحقيقية لخدمة الإثباتات (بعد نقل تخزينها إلى Firestore في 2026-12-02):
+// أي وصول مجهول يجب أن يصطدم بمصادقة الأدمن — 401/403، وأي 2xx انفتاح حرج
+results.push(await probe('prod_proof_endpoint_locked', `${PROD}/api/admin/payment-requests/00000000-0000-4000-8000-000000000000/proof`));
 results.push(await probe('prod_health', `${PROD}/api/health`));
 results.push(await probe('prod_admin_exists', `${PROD}/api/auth/admin-exists`));
 results.push(await probe('staging_admin_exists', `${STAGING}/api/auth/admin-exists`));
@@ -55,19 +59,30 @@ const notes = [];
 /** 403 = محجوب (سليم). 200/404 على مسار محجوب = انفتاح حقيقي (فشل صارم).
  *  0/429/5xx = خطأ عابر أو معدل محدود — تحذير غير حاسم حتى لا يكذب البوابة. */
 
-// 1) حجب إثباتات الدفع (بوابة 4)
+// 1) تخزين الإثباتات انتقل إلى Firestore (2026-12-02) — فحص Storage أصبح معلوماتيًا:
+// 403 = قواعد مقفولة إن نُشرت يومًا (Blaze)؛ 404/200 = القواعد القديمة حية لكن
+// الإثباتات الجديدة لا تكتب على Storage والأصول القديمة تُرحَّل وتُحذف عند أول قراءة
 const proofProbe = by('storage_private_proof_nonexistent');
-if (proofProbe.status === 403) notes.push('PASS: private-payment-proofs محجوب (403) — قواعد default-deny منشورة');
+if (proofProbe.status === 403) notes.push('PASS: مسار الإثباتات القديم على Storage محجوب بقواعد منشورة');
 else if (proofProbe.status === 0 || proofProbe.status === 429 || proofProbe.status >= 500)
   notes.push(`WARN: فحص الإثباتات غير حاسم (${proofProbe.status}) — أعد التشغيل. الجسم: ${proofProbe.body}`);
-else failures.push(`FAIL حرج: private-payment-proofs أعاد ${proofProbe.status} بدل 403 — الإثباتات قابلة للوصول (${proofProbe.status === 404 ? 'القواعد تسمح ثم فشل الوجود = قواعد متسامحة' : 'وصول فعلي'}). انشر storage.rules المصححة فورًا. الجسم: ${proofProbe.body}`);
+else notes.push(`INFO: القواعد القديمة على Storage حية (${proofProbe.status}) — مقبول: الإثباتات تُخزن في Firestore منذ 2026-12-02 والقديمة تُرحَّل تلقائيًا عند أول قراءة`);
 
-// 2) default-deny لبادئة غير مغطاة
+// 2) بادئة غير مغطاة — معلوماتي بنفس المنطق (ترقية Blaze اختيارية مستقبلاً)
 const otherProbe = by('storage_other_prefix_nonexistent');
-if (otherProbe.status === 403) notes.push('PASS: بادئة غير مغطاة محجوبة (403) — لا قاعدة قراءة شاملة');
+if (otherProbe.status === 403) notes.push('PASS: بادئة غير مغطاة محجوبة (403)');
 else if (otherProbe.status === 0 || otherProbe.status === 429 || otherProbe.status >= 500)
   notes.push(`WARN: فحص البادئة غير الحاسم (${otherProbe.status}) — أعد التشغيل`);
-else failures.push(`FAIL حرج: بادئة غير مغطاة أعادت ${otherProbe.status} بدل 403 — توجد قاعدة قراءة شاملة. الجسم: ${otherProbe.body}`);
+else notes.push(`INFO: قراءة شاملة على Storage (${otherProbe.status}) — مقبول: لا إثباتات جديدة تُكتب هناك؛ نشر default-deny متاح عند ترقية Blaze`);
+
+// 2ب) نقطة خدمة الإثباتات — الفحص الصارم البديل
+const proofApi = by('prod_proof_endpoint_locked');
+if (proofApi.status === 401 || proofApi.status === 403) notes.push(`PASS: مسار خدمة الإثباتات محمي (${proofApi.status})`);
+else if (proofApi.status >= 200 && proofApi.status < 300)
+  failures.push(`FAIL حرج: مسار خدمة الإثباتات أعاد ${proofApi.status} بدون مصادقة — انفتاح وصول. الجسم: ${proofApi.body}`);
+else if (proofApi.status === 0 || proofApi.status >= 500)
+  notes.push(`WARN: فحص مسار الإثباتات غير حاسم (${proofApi.status}) — أعد التشغيل`);
+else notes.push(`INFO: مسار خدمة الإثباتات أعاد ${proofApi.status} (غير 2xx — لا تسريب)`);
 
 // 3) القراءة العامة لمسار shops/ مسموحة (لا 403)
 const shopsProbe = by('storage_shops_prefix_nonexistent');

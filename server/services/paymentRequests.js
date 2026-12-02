@@ -4,7 +4,9 @@ const crypto = require('node:crypto');
 const { HttpError } = require('../lib/errors');
 const adminService = require('./admin');
 
-const MAX_PROOF_BYTES = 10 * 1024 * 1024;
+// سقف تخزين الإثباتات: تخزن داخل وثيقة Firestore (بديل Storage المفتوح) —
+// حد الوثيقة 1MiB فالخام الآمن ~700KB قبل تضخيم base64 (4/3)
+const MAX_PROOF_BYTES = 700_000;
 const ALLOWED = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf']);
 
 // توقيعات حاويات (ZIP/RAR/7z) تُفحص في أول بايتات الملف لرفض ملفات polyglot
@@ -33,7 +35,7 @@ function validateProof(proof) {
   const buffer = asBuffer(proof);
   if (!ALLOWED.has(proof.mime)) throw new HttpError(400, 'PROOF_MIME_NOT_ALLOWED', 'نوع إثبات الدفع غير مسموح');
   if (buffer.length === 0 || buffer.length > MAX_PROOF_BYTES) {
-    throw new HttpError(413, 'PROOF_TOO_LARGE', 'حجم إثبات الدفع يجب ألا يتجاوز 10MB');
+    throw new HttpError(413, 'PROOF_TOO_LARGE', 'حجم إثبات الدفع يجب ألا يتجاوز الحد المسموح (700KB)');
   }
   const magic = proof.mime === 'application/pdf'
     ? buffer.subarray(0, 5).toString('ascii') === '%PDF-'
