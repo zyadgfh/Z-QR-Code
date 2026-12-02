@@ -88,6 +88,13 @@ else notes.push(`WARN: bootstrap غير حاسمة (${boot.status}) — أعد �
 
 // 6) وجود أدمن (معلوماتي — يوثق العزل)
 console.log(JSON.stringify({ at: new Date().toISOString(), results, notes, failures }, null, 2));
+// اعرض كل نتيجة في ملخص الوظيفة وannotations — تُقرأ من API بدون سحب السجلات
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const fs = await import('node:fs');
+  const lines = ['## البصمة الأمنية للإنتاج', '', ...notes.map((n) => '- ' + n), ...(failures.length ? ['', '**فشل:**', ...failures.map((f) => '- ' + f)] : ['', 'النتيجة: PASS'])];
+  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+}
+for (const f of failures) process.stdout.write(`::error title=security-fingerprint::${f.replace(/[\n\r]/g, ' ').slice(0, 180)}\n`);
 if (failures.length) {
   console.error('security-fingerprint: فشل — ' + failures.length + ' مشكلة');
   process.exit(1);
