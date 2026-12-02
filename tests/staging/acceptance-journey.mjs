@@ -10,7 +10,8 @@
 
 // كل بند هنا يوافق بنود docs/STAGING_ACCEPTANCE.md؛ يُشغَّل آليًا على staging (قابل للتكرار في CI).
 /* شروط التشغيل على staging: SEED_DEMO_ON_BOOT=1 وFIRESTORE_INDEX_BOOTSTRAP=1
-   (فهارس queryPaged المركبة للمتاحات stg_ تُنشأ ذاتيًا عند الإقلاع) */
+   (فهارس queryPaged المركبة للمتاحات stg_ تُنشأ ذاتيًا عند الإقلاع عبر
+   v1 مع سقوط تلقائي إلى v1beta1، والبناء يستغرق دقائق بعد القبول) */
 const BASE = (process.env.STAGING_BASE_URL || 'https://z-qr-menu-staging.vercel.app').replace(/\/+$/, '');
 
 if (/(^|\.)z-qr-menu\.vercel\.app$/.test(new URL(BASE).hostname)) {
