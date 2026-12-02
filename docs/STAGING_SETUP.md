@@ -28,20 +28,43 @@
 4. أعد إنشاء قواعد Firestore وStorage نفسها (`firestore.rules`, `storage.rules`) على مشروع staging، وتأكد أن الإثباتات تُقرأ عبر مسار الخادم المصرح فقط.
 5. أنشئ **حسابي اختبار** داخل مشروع staging فقط: حساب `platform_admin` وحساب `owner` لمحل تجريبي، بكلمات مرور اختبارية غير مستخدمة في الإنتاج.
 
-### تكوين Firebase داخل تطبيق Android (ثغرة يجب إغلاقها في staging)
+### تكوين Firebase داخل تطبيق Android — **منفّذ الآن في هذا الفرع**
 
-الكود الحالي يستدعي `Firebase.initializeApp()` دون خيارات، والمستودع **لا يحتوي** على `google-services.json` ولا الإضافة `com.google.gms.google-services` في `mobile/android/` ولا `firebase_options.dart` المولّد. هذا يعني أن تسجيل FCM سيفشل وقت التشغيل حتى إتمام أحد المسارين التاليين — وهو شرط مسبق لرحلة Android في `docs/STAGING_ACCEPTANCE.md`:
+الكود السابق كان يستدعي `Firebase.initializeApp()` دون خيارات، والمستودع **لا يحتوي** على `google-services.json` ولا الإضافة `com.google.gms.google-services` في `mobile/android/` ولا `firebase_options.dart` المولّد — لذا كان تسجيل FCM سيفشل وقت التشغيل.
 
-- **المسار الموصى به (متوافق مع الفصل):** تهيئة Firebase بخيارات Dart عبر `--dart-define` (قيم مشروع staging فقط: `FIREBASE_STAGING_API_KEY`, `FIREBASE_STAGING_PROJECT_ID`, `FIREBASE_STAGING_MESSAGING_SENDER_ID`, `FIREBASE_STAGING_APP_ID`) وتمريرها إلى `Firebase.initializeApp(options: …)` في `mobile/lib/main.dart`، مع إبقاء قيم الإنتاج خارج Git.
-- أو إضافة الإضافة `com.google.gms.google-services` ووضع `google-services.json` الخاص بالبيئة المبنية في `mobile/android/app/` قبل البناء (الملف مستبعد من Git؛ في CI يُكتب من سر مثل `GOOGLE_SERVICES_JSON_STAGING_B64`).
+تم تنفيذ المسار الموصى به في `mobile/lib/main.dart`: تهيئة Firebase بخيارات Dart عبر `--dart-define` عند توفرها، مع بقاء المسار الافتراضي عند غيابها. القيم الخمس (من إعدادات مشروع Firebase staging → Project settings → General → تطبيق Android → SDK setup):
 
-> ملاحظة: أي من المسارين يُنفَّذ مرة واحدة ويُراجع في PR، لأنه يلمس `mobile/lib/main.dart` أو إعدادات Gradle، وسيمر حتمًا على workflow الـFlutter.
+- `FIREBASE_API_KEY`
+- `FIREBASE_APP_ID`
+- `FIREBASE_PROJECT_ID`
+- `FIREBASE_MESSAGING_SENDER_ID`
+- `FIREBASE_STORAGE_BUCKET` (اختياري)
 
-## 3) مشروع Vercel مستقل للـstaging
+بنفس الأسماء تُستخدم لاحقًا لبناء الإنتاج بقيم مشروع الإنتاج — لا خلط بين البيئتين ولا ملفات Firebase في Git.
 
-1. أنشئ مشروعًا جديدًا باسم `z-qr-menu-staging` متصلًا بنفس مستودع GitHub (يمكن إنشاؤه مباشرة من موصل Vercel في هذه الجلسة بعد التأكيد).
-2. اربطه بفرع إطلاق مستقر أو استخدم نشرًا يدويًا حتى الدمج في `main`.
-3. اضبط متغيرات البيئة وفق الجدول التالي — **قيم staging فقط**:
+> متبقٍ هنا فقط: إنشاء مشروع Firebase staging فعليًا وتوليد القيم الخمس من لوحته (خطوات §2 أعلاه).
+
+## 3) مشروع Vercel مستقل للـstaging — **منشأ بالفعل (2026-12-02)**
+
+تم إنشاء المشروع عبر موصل Vercel:
+
+- **الاسم:** `z-qr-menu-staging` — **Project ID:** `prj_qycilgelunHnRPfctjrBjd9nqUSQ` — Team: `zyadgams-projects`
+- **مربوط بـ** `zyadgfh/Z-QR-Code` (فرع الإنتاج `main`؛ النشر التلقائي عند الدفع **معطّل** في هذا المشروع — النشر يدوي من لوحة Vercel أو عبر الموصل)
+- البناء مطابق للإنتاج: `npm run build` → `client/dist` + `api/index.js` عبر `vercel.json`
+- **المتغيرات غير الحساسة المضبوطة** (production+preview): `DB_ADAPTER=memory`، `MFA_ENFORCED=0`، `VITE_MONTHLY_PRICE=399`، `VITE_SALES_WHATSAPP=+201000000000` (رقم اختباري)، `VITE_BRAND=Z-QR Staging` (علامة بصرية تفصل staging عن الإنتاج)
+
+### ما يجب أن يضيفه المالك يدويًا (أسرار staging فقط) قبل أول نشر
+
+1. **`JWT_SECRET` إلزامي قبل أي نشر:** الخادم يرفض الإقلاع على Vercel (`NODE_ENV=production`) بسر جلسات أقصر من 24 حرفًا. ولّد واحدًا جديدًا ≠ سر الإنتاج:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+   ```
+   ثم أضفه في لوحة Vercel لمشروع `z-qr-menu-staging` (Production + Preview).
+2. **Deployment Protection:** المشروع الجديد مفعّل عليه SSO Protection لكل النشرات ما عدا الدومينات المخصصة؛ تطبيق Android والمتصفح بلا تسجيل Vercel سيُحجبان. عطّله من: Project → Settings → Deployment Protection.
+3. عند الانتقال من اختبار الذاكرة السريع إلى قبول كامل: أنشئ مشروع Firebase staging (§2) وأضف `FIREBASE_SERVICE_ACCOUNT_B64` و`FIREBASE_STORAGE_BUCKET` الخاصين به، وغيّر `DB_ADAPTER` إلى `firestore` — بيانات الذاكرة ديمو معروفة وتضيع عند إعادة التشغيل، وغير صالحة لاختبار التأخير 24 ساعة وتاريخ الطلبات.
+4. `GEMINI_API_KEY` إذا احتجت اختبار استيراد المنيو: مفتاح منفصل أو فارغ (الميزة تُختبَر اختياريًا).
+
+> جدول المتغيرات المرجعي الكامل:
 
 | المتغير | قيمة staging | لماذا |
 |---|---|---|
@@ -65,7 +88,12 @@
 cd mobile
 flutter build apk --release \
   --dart-define=API_BASE_URL=https://z-qr-menu-staging.vercel.app \
-  --dart-define=ZQR_API_BASE_URL=https://z-qr-menu-staging.vercel.app
+  --dart-define=ZQR_API_BASE_URL=https://z-qr-menu-staging.vercel.app \
+  --dart-define=FIREBASE_API_KEY=<staging> \
+  --dart-define=FIREBASE_APP_ID=<staging> \
+  --dart-define=FIREBASE_PROJECT_ID=<staging> \
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=<staging> \
+  --dart-define=FIREBASE_STORAGE_BUCKET=<staging-bucket>
 ```
 
 - يُبنى **بنفس أسرار التوقيع الأربعة** في CI (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) — لا توقيع ثانٍ ولا keystore احتياطي.
