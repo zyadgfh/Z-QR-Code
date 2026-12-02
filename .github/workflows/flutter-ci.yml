@@ -75,27 +75,21 @@ jobs:
           SECRET_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           SECRET_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           KEYSTORE_FILE="/tmp/zqr-release-upload.jks"
-          if [ -n "${SECRET_KEYSTORE_B64}" ]; then
-            echo "${SECRET_KEYSTORE_B64}" | base64 -d > "${KEYSTORE_FILE}"
-            STORE_PASS="${SECRET_STORE_PASS}"
-            KEY_ALIAS="${SECRET_KEY_ALIAS}"
-            KEY_PASS="${SECRET_KEY_PASS}"
-          else
-            STORE_PASS="ZQrReleaseKey2026!"
-            KEY_ALIAS="zqrupload"
-            KEY_PASS="ZQrReleaseKey2026!"
-            keytool -genkeypair -v \
-              -keystore "${KEYSTORE_FILE}" \
-              -storetype PKCS12 \
-              -keyalg RSA \
-              -keysize 4096 \
-              -validity 10000 \
-              -alias "${KEY_ALIAS}" \
-              -storepass "${STORE_PASS}" \
-              -keypass "${KEY_PASS}" \
-              -dname "CN=Z QR Code, OU=Mobile Engineering, O=Z QR Code Platform, L=Sohag, ST=Sohag, C=EG"
+          for secret_name in SECRET_KEYSTORE_B64 SECRET_STORE_PASS SECRET_KEY_ALIAS SECRET_KEY_PASS; do
+            if [ -z "${!secret_name}" ]; then
+              echo "::error title=Missing Android signing secret::${secret_name} is required for release builds"
+              exit 1
+            fi
+          done
+          if ! echo "${SECRET_KEYSTORE_B64}" | base64 --decode > "${KEYSTORE_FILE}"; then
+            echo "::error title=Invalid Android signing secret::ANDROID_KEYSTORE_BASE64 is not valid base64"
+            exit 1
           fi
+          STORE_PASS="${SECRET_STORE_PASS}"
+          KEY_ALIAS="${SECRET_KEY_ALIAS}"
+          KEY_PASS="${SECRET_KEY_PASS}"
           SHA256_FP="$(keytool -list -v -keystore "${KEYSTORE_FILE}" -storepass "${STORE_PASS}" -alias "${KEY_ALIAS}" | grep -E 'SHA256:' | awk '{print $2}' | head -n 1)"
           echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_FILE}" >> "${GITHUB_ENV}"
           echo "ANDROID_KEYSTORE_PASSWORD=${STORE_PASS}" >> "${GITHUB_ENV}"

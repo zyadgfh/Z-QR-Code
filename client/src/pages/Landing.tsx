@@ -206,7 +206,7 @@ export default function Landing() {
             <RollingNumber value={numericPrice} /> <span className="text-lg">ج.م / شهر</span>
           </p>
           <p className="mt-2 text-sm font-semibold text-stone-600 sm:text-base">
-            13 يوم تجربة مجانية. بعدها الدفع فودافون كاش أو إنستا باي، وتتفعل في نفس اليوم.
+            7 أيام تجربة مجانية. بعدها الدفع فودافون كاش أو إنستا باي، وتتفعل في نفس اليوم.
           </p>
         </div>
       </section>

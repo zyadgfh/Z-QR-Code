@@ -107,6 +107,30 @@ class FirestoreDB {
     return `https://storage.googleapis.com/${this._bucketName}/${path}`;
   }
 
+  async savePrivateProof(key, buffer, mime, filename) {
+    const path = `private-payment-proofs/${key}`;
+    const file = this.bucket.file(path);
+    await file.save(buffer, {
+      contentType: mime,
+      resumable: false,
+      public: false,
+      metadata: { contentDisposition: `inline; filename="${filename.replace(/"/g, '')}"` },
+    });
+    return key;
+  }
+
+  async readPrivateProof(key) {
+    const file = this.bucket.file(`private-payment-proofs/${key}`);
+    try {
+      const [meta] = await file.getMetadata();
+      const [buffer] = await file.download();
+      return { buffer, mime: meta.contentType, filename: meta.metadata?.filename || key };
+    } catch (err) {
+      if (err.code === 404) return null;
+      throw err;
+    }
+  }
+
   /** فحص جاهزية الاتصال — يُستخدم في /api/health ويقول بالضبط ما الناقص */
   async ping() {
     const timeout = new Promise((_, reject) =>
