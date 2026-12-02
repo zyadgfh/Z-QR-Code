@@ -55,11 +55,13 @@ flutter build apk --release
 
 **معيار القبول:** CI أخضر، وAPK release موقّع فعليًا بالأسرار الحقيقية.
 
-**حالة البوابة (2026-12-02):** حمراء. تشغيل CI على `main` بعد دمج نطاق الإطلاق ([run 46843106555](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46843106555)) نجح في `flutter analyze` و`flutter test` وفشل في خطوة «Prepare RSA-4096 Release Signing Key» بالرسالة `SECRET_KEYSTORE_B64 is required for release builds` — أي أن الأسرار الأربعة غير مضبوطة في إعدادات GitHub للـActions. المطلوب لإغلاق البوابة:
+**حالة البوابة (2026-12-02):** حمراء — والسبب فقط عدم ضبط الأسرار الأربعة في GitHub. تشغيل CI على `main` بعد دمج نطاق الإطلاق ([run 46843106555](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46843106555)) وتشغيلان على فرع الإطلاق ([run 46851472366](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46851472366)، [run 46853341305](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46853341305)) كلها نجحت في `flutter analyze` و`flutter test` وفشلت في خطوة «Prepare RSA-4096 Release Signing Key» بالرسالة `SECRET_KEYSTORE_B64 is required for release builds` — أي أن منطق الفشل الإجباري يعمل بدقة، وينتظر الأسرار فقط. مفتاح التوقيع جاهز وقيمه الأربع في `releases/signing-handoff/GITHUB_SECRETS.md` (خارج Git).
 
-1. توليد مفتاح الرفع مرة واحدة عبر `mobile/scripts/generate-signing-key.sh` (خارج Git) أو استخدام مفتاح موجود لدى المالك.
-2. ضبط الأسرار الأربعة في GitHub: `Settings → Secrets and variables → Actions` (تتطلب صلاحية أدمن على المستودع).
-3. إعادة تشغيل workflow الـFlutter (`workflow_dispatch` أو دفع يلمس `mobile/**`) والتحقق من النجاح الكامل حتى رفع APK الموقّع.
+ملاحظة: توكن الجلسة لا يملك صلاحية ضبط أسرار المستودع ولا `workflow_dispatch` (HTTP 403) — لذلك:
+
+1. **على المالك فقط:** توليد مفتاح الرفع تم بالفعل؛ يبقى لصق الأسرار الأربعة في `Settings → Secrets and variables → Actions`.
+2. بعدها يُغلق البوابة بأي من: إعادة تشغيل workflow يدويًا من تبويب Actions، أو دفع commit يلمس `mobile/**`، أو دمج فرع الإطلاق في `main`.
+3. التحقق من النجاح الكامل حتى رفع APK الموقّع إلى الإصدار `v1.1.0-apk` — وتذكّر أن APK الجديد موقّع بمفتاح مختلف عن نسخة fallback القديمة، فيتطلب تثبيتًا جديدًا على أي جهاز كانت تحمله.
 
 ### 2. إعداد staging منفصلة بالكامل
 
