@@ -37,7 +37,10 @@ function createApp(opts = {}) {
   const wantSeed = db.kind === 'memory' ? opts.seed !== false && !db.seeded : env.SEED_DEMO_ON_BOOT === '1';
   if (wantSeed && !db.seeded) {
     db.seeded = true;
-    db.ready = seedDemo(db);
+    db.ready = seedDemo(db).catch((err) => {
+      db.seedError = String(err && err.stack ? err.stack : err).slice(0, 300);
+      throw err;
+    });
   }
 
   const app = express();
@@ -95,6 +98,7 @@ function createApp(opts = {}) {
       const body = { ok: ping.ok, adapter: db.kind };
       const sha = String(env.VERCEL_GIT_COMMIT_SHA || '').trim();
       if (sha) body.build = sha.slice(0, 7);
+      if (db.seedError) body.seed_error = db.seedError;
       if (!ping.ok) body.error = ping.error;
       res.status(ping.ok ? 200 : 503).json(body);
     })
