@@ -80,7 +80,7 @@ flutter build apk --release
 
 > دليل التنفيذ التفصيلي: `docs/STAGING_SETUP.md` (مشروع Firebase staging، مشروع Vercel مستقل، مصفوفة المتغيرات، بناء APK staging، حسابات الاختبار).
 >
-> **حالة البوابة (2026-12-02):** مشروع Vercel مستقل `z-qr-menu-staging` (`prj_qycilgelunHnRPfctjrBjd9nqUSQ`) أُنشئ بمتغيرات غير حساسة (`DB_ADAPTER=memory`، `MFA_ENFORCED=0`، قيم VITE تجريبية) — ويبقى: سر `JWT_SECRET` جديد (شرط إقلاع الخادم)، تعطيل Deployment Protection، إنشاء مشروع Firebase staging وتوليد قيمه الخمس. تكوين Firebase في التطبيق (dart-define عبر `mobile/lib/main.dart`) **منفّذ في هذا الفرع**؛ يبقى تمرير قيم مشروع staging عند بناء APK staging.
+> **حالة البوابة (2026-12-02):** مشروع Vercel مستقل `z-qr-menu-staging` (`prj_qycilgelunHnRPfctjrBjd9nqUSQ`) منشور حيًا على `https://z-qr-menu-staging.vercel.app` بالمتغيرات: `DB_ADAPTER=memory`، `MFA_ENFORCED=0`، `JWT_SECRET`، `ALLOW_DEMO_IN_PRODUCTION=1`، `SUPPORT_WHATSAPP_NUMBER`، وقيم VITE تجريبية — ونجحت رحلات القبول الآلية عليه. ويبقى: إنشاء مشروع Firebase staging وتوليد قيمه الخمس والانتقال إلى `firestore` للقبول الكامل (تاريخ الطلبات واختبار التأخير)، وتعطيل Deployment Protection إن حُجب أي عميل. تكوين Firebase في التطبيق (dart-define عبر `mobile/lib/main.dart`) **منفّذ في هذا الفرع**؛ يبقى تمرير قيم مشروع staging عند بناء APK staging.
 
 ### 3. تنفيذ اختبار القبول اليدوي في staging
 
@@ -129,6 +129,8 @@ flutter build apk --release
 - التأكد من أن الإرسال يظل يدويًا ولا توجد WhatsApp Cloud API.
 
 **معيار القبول:** كل البنود الحرجة موثقة كـPASS، وأي FAIL له تذكرة إصلاح وإعادة اختبار موثقة.
+
+**حالة البوابة (2026-12-02):** الجزء الآلي أخضر. 41 بندًا من رحلات الويب/الدفع/الخصوصية/المراجعة نُفِّذت على staging الحي بنجاح كامل ([run 46860230982](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46860230982)، 41/41 PASS) — وكان التشغيل الأول قد كشف ثغرة polyglot حقيقية أُصلحت في الخادم وأعيد اختبارها. البنود المؤجلة المقصودة (جهاز Android حقيقي، WhatsApp لطلب متأخر فعليًا، screenshots) موثقة في `docs/STAGING_ACCEPTANCE.md` مع شروط إغلاقها.
 
 ### 4. فحص النشر والتكوين قبل الإنتاج
 
