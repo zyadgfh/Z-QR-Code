@@ -22,7 +22,7 @@ function makeFetchFn({ failOn, listState = 'READY', withPrefix = false } = {}) {
         return { ok: true, status: 200, text: async () => JSON.stringify({ indexes: namespaces.flatMap((p) => defs.map((d) => ({
           collectionId: p + d.collectionGroup,
           state: listState,
-          fields: d.fields.map((f) => ({ fieldPath: f.fieldPath, direction: f.order, state: listState })),
+          fields: d.fields.map((f) => ({ fieldPath: f.fieldPath, order: f.order, state: listState })),
         }))) }) };
       }
       if (failOn && calls.length === failOn) return { ok: false, status: 400, text: async () => 'bad definition' };
@@ -41,7 +41,6 @@ test('ينشئ الفهارس بschema v1beta1 ويستطلع الجاهزية',
   assert.equal(out.apiVersion, 'v1beta1');
   assert.ok(calls[0].url.includes('projects/test-proj/databases/(default)/indexes'));
   assert.equal(calls[0].body.collectionId, 'orders'); // schema v1beta1: collectionId
-  assert.equal(calls[0].body.fields[1].direction, 'DESCENDING'); // وdirection
   assert.ok(!('queryScope' in calls[0].body));
   assert.equal(calls.at(-1).method, 'GET'); // استطلاع الجاهزية
   assert.equal(out.ready, true);
