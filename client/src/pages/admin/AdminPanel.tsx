@@ -28,7 +28,8 @@ import ChangePasswordCard from '../../components/ChangePassword';
 import SecurityCard from '../../components/SecurityCard';
 import MfaGate from '../../components/MfaGate';
 import { useIdleLogout } from '../../components/useIdleLogout';
-import { staggerCards } from '../../lib/anim';
+import { sheetIn, staggerCards } from '../../lib/anim';
+import { AreaLineChart, BarChart, DonutChart } from '../../components/charts';
 import {
   canGoToNextOrdersPage,
   canGoToPreviousOrdersPage,
@@ -79,6 +80,16 @@ type Overview = {
   monthly_price: number;
 };
 
+type PlatformAnalytics = {
+  days: number;
+  shops: { total: number; active: number; trial: number; locked: number };
+  estimated_mrr: number;
+  monthly_price: number;
+  shops_created_series: { date: string; ts: number; shops: number }[];
+  orders: { count: number; revenue: number; series: { date: string; ts: number; orders: number; revenue: number }[] };
+  payments: { pending: number; stale_24h: number; approved: number; rejected: number };
+};
+
 type AdminShopDetails = AdminShop & {
   menu_language: 'ar' | 'en';
   currency: string;
@@ -114,6 +125,7 @@ export default function AdminPanel() {
   const [showArchived, setShowArchived] = useState(false);
   const [q, setQ] = useState('');
   const [overview, setOverview] = useState<Overview | null>(null);
+  const [plat, setPlat] = useState<PlatformAnalytics | null>(null);
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [paymentRequests, setPaymentRequests] = useState<PaymentRequest[]>([]);
   const [creating, setCreating] = useState(false);
@@ -124,6 +136,28 @@ export default function AdminPanel() {
   const [error, setError] = useState<string | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const cardsRef = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetMM = useRef<{ revert: () => void } | null>(null);
+
+  // دخول الدرج الجوال بنعومة زنبركية — تنظيف حتمي عند الإغلاق (gsap.matchMedia)
+  useEffect(() => {
+    if (!menuOpen) return;
+    const timer = setTimeout(() => {
+      const mm = sheetIn(sheetRef.current);
+      sheetMM.current = mm;
+    }, 30);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('keydown', onKey);
+      sheetMM.current?.revert();
+      sheetMM.current = null;
+    };
+  }, [menuOpen]);
 
   // دخول متدرج للبطاقات وصفوف الجدول عند كل تحديث
   useEffect(() => {
@@ -145,16 +179,18 @@ export default function AdminPanel() {
 
   const load = useCallback(async () => {
     try {
-      const [s, st, ov, payments] = await Promise.all([
+      const [s, st, ov, payments, analytics] = await Promise.all([
         api<AdminShop[]>(`/api/admin/shops${showArchived ? '?archived=1' : ''}${q.trim() ? `${showArchived ? '&' : '?'}q=${encodeURIComponent(q.trim())}` : ''}`),
         api<PlatformSettings>('/api/admin/settings'),
         api<Overview>('/api/admin/overview'),
         api<{ items: PaymentRequest[] }>('/api/admin/payment-requests'),
+        api<PlatformAnalytics>('/api/admin/analytics/summary?days=30'),
       ]);
       setShops(s);
       setSettings(st);
       setOverview(ov);
       setPaymentRequests(payments.items || []);
+      setPlat(analytics);
     } catch (e: any) {
       setError(e.message);
     }
@@ -366,7 +402,7 @@ export default function AdminPanel() {
   ];
 
   return (
-    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-dvh bg-[#f5f5f7]">
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="admin-shell accent-blue-scope min-h-dvh bg-[#f5f5f7]">
       <header className="glass sticky top-0 z-30">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
           <h1 className="inline-flex items-center gap-2 text-lg font-extrabold text-stone-800 sm:text-xl">
@@ -392,8 +428,8 @@ export default function AdminPanel() {
       </header>
 
       <div className="mx-auto max-w-6xl space-y-4 p-4">
-        {/* التبويبات بمؤشر كبسولة زجاجية منزلقة */}
-        <div className="flex justify-center sm:justify-start">
+        {/* التبويبات: كبسولة زجاجية منزلقة على الواسع، ودرج سفلي زجاجي على الجوال */}
+        <div className="hidden justify-center sm:flex sm:justify-start">
           <LiquidSegmented<typeof tab>
             value={tab}
             onChange={setTab}
@@ -409,6 +445,46 @@ export default function AdminPanel() {
             }))}
           />
         </div>
+        <div className="flex sm:hidden">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            className="inline-flex w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold text-stone-700 shadow-sm"
+            aria-expanded={menuOpen}
+          >
+            <span className="inline-flex items-center gap-2">
+              <AnimIcon name={tabs.find((x) => x.id === tab)?.icon ?? 'chart'} size={15} />
+              <span>{tabs.find((x) => x.id === tab)?.label ?? t('tabOverview')}</span>
+            </span>
+            <AnimIcon name="layers" size={16} />
+          </button>
+        </div>
+        {menuOpen && (
+          <div className="fixed inset-0 z-50 sm:hidden" role="dialog" aria-modal="true" aria-label={t('adminTitle')}>
+            <div className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
+            <div ref={sheetRef} className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-apple">
+              <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-stone-200" />
+              <ul className="space-y-1">
+                {tabs.map((x) => (
+                  <li key={x.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab(x.id);
+                        setMenuOpen(false);
+                      }}
+                      className={`flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-sm font-extrabold transition ${tab === x.id ? 'bg-teal-50 text-teal-800' : 'text-stone-600 hover:bg-stone-50'}`}
+                    >
+                      <AnimIcon name={x.icon} size={16} />
+                      <span>{x.label}</span>
+                      {tab === x.id ? <span className="ms-auto h-2 w-2 rounded-full" style={{ background: 'var(--accent)' }} /> : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
 
         {error && <Err error={error} />}
 
@@ -430,6 +506,49 @@ export default function AdminPanel() {
               <p className="mt-1 text-sm font-extrabold text-stone-700">{t('changePassword')} · 2FA</p>
               <p className="mt-2 text-xs font-bold text-teal-700">→ {t('tabSettings')}</p>
             </button>
+          </div>
+        )}
+
+        {/* ---------- مخططات المنصة (تحليلات خادمية — جولة لوحات القيادة) ---------- */}
+        {tab === 'overview' && plat && (
+          <div className="grid gap-3 lg:grid-cols-2">
+            <PanelShell icon="coins" title={t('platOrdersTrend')} sub={`${t('platWindow')} · ${fmtEGP(plat.orders.revenue)}`}>
+              <AreaLineChart
+                data={plat.orders.series.map((s) => ({ label: dayLabel(s.date), value: s.revenue }))}
+                formatValue={fmtEGP}
+                ariaLabel={t('platOrdersTrend')}
+              />
+            </PanelShell>
+            <PanelShell icon="rocket" title={t('platNewShops')} sub={`${t('platWindow')}`}>
+              <BarChart
+                data={plat.shops_created_series.map((s) => ({ label: dayLabel(s.date), value: s.shops }))}
+                formatValue={(n) => String(Math.round(n))}
+                height={200}
+                color="var(--chart-2)"
+                ariaLabel={t('platNewShops')}
+              />
+            </PanelShell>
+            <PanelShell icon="store" title={t('platShopsStatus')}>
+              <DonutChart
+                data={[
+                  { label: t('shopStatusActive'), value: plat.shops.active },
+                  { label: t('metricTrial'), value: plat.shops.trial },
+                  { label: t('metricLocked'), value: plat.shops.locked },
+                ].filter((d) => d.value > 0)}
+                centerValue={String(plat.shops.total)}
+                centerTitle={t('metricShops')}
+                formatValue={(n) => String(Math.round(n))}
+                ariaLabel={t('platShopsStatus')}
+              />
+            </PanelShell>
+            <PanelShell icon="wallet" title={t('platPayments')} sub={`${t('metricMrr')}: ${fmtEGP(plat.estimated_mrr)}`}>
+              <div className="grid grid-cols-2 gap-3">
+                <AdminStat label={t('payPending')} value={plat.payments.pending} tone={plat.payments.pending > 0 ? 'amber' : 'neutral'} />
+                <AdminStat label={t('payStale24')} value={plat.payments.stale_24h} tone={plat.payments.stale_24h > 0 ? 'red' : 'neutral'} />
+                <AdminStat label={t('payApproved')} value={plat.payments.approved} tone="green" />
+                <AdminStat label={t('payRejected')} value={plat.payments.rejected} tone="neutral" />
+              </div>
+            </PanelShell>
           </div>
         )}
 
@@ -1156,5 +1275,42 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
         </div>
       )}
     </form>
+  );
+}
+
+/** تسمية يوم قصيرة (شهر/يوم) لمحاور المخططات — محايدة الاتجاه */
+function dayLabel(iso: string) {
+  return `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+}
+
+/** بطاقة مخطط زجاجية داخل لوحة المنصة (نمط موحّد مع لوحة المالك) */
+function PanelShell({ icon, title, sub, children }: { icon: React.ReactNode; title: string; sub?: string; children: React.ReactNode }) {
+  return (
+    <section data-card className="dash-card p-5">
+      <div className="mb-4 flex items-center gap-2.5">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+          {typeof icon === 'string' ? <AnimIcon name={icon as AnimIconName} size={15} /> : icon}
+        </span>
+        <h3 className="text-sm font-black text-stone-900">{title}</h3>
+        {sub ? <span className="ms-auto text-xs font-bold text-stone-400">{sub}</span> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** خلية إحصاء ملونة لطابور الاشتراكات اليدوية */
+function AdminStat({ label, value, tone }: { label: string; value: number; tone: 'amber' | 'red' | 'green' | 'neutral' }) {
+  const colors: Record<string, string> = {
+    amber: '#f59e0b',
+    red: '#ff453a',
+    green: '#34c759',
+    neutral: 'var(--text-2)',
+  };
+  return (
+    <div className="rounded-2xl px-3 py-3" style={{ background: 'var(--surface-2)' }}>
+      <p className="text-[11px] font-bold text-stone-400">{label}</p>
+      <p className="mt-0.5 text-xl font-black tabular-nums" style={{ color: colors[tone] }}>{value}</p>
+    </div>
   );
 }

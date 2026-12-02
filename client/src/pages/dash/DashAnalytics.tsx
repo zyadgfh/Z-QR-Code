@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { api } from '../../lib/api';
 import { dashT, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
-import { AnimIcon, AnimatedStar, Card, CardHead, EmptyState, Err, LiquidSegmented, Spinner, type AnimIconName } from '../../components/ui';
-import { animateMeterBars, staggerCards } from '../../lib/anim';
+import { AnimIcon, AnimatedStar, EmptyState, Err, LiquidSegmented, Spinner, type AnimIconName } from '../../components/ui';
+import { staggerCards } from '../../lib/anim';
+import { AreaLineChart, BarChart, DonutChart, HBarList, KpiCard } from '../../components/charts';
 
 type Analytics = {
   currency?: string;
@@ -21,9 +23,22 @@ type Analytics = {
   hourly: number[];
   branches: { name: string | null; orders: number; revenue: number }[];
   ratings: { count: number; avg: number | null; dist: number[] };
+  series: { date: string; ts: number; revenue: number; orders: number }[];
+  prev: { days: number; orders_count: number; revenue: number; avg_basket: number };
 };
 
-/** التحليلات (D6) — مالك فقط؛ كل الأرقام محسوبة خادميًا من الطلبات الحقيقية */
+/** نسبة التغير بين النافذتين — صفر عند غياب المرجع (لا دلتا زائفة) */
+function deltaPct(cur: number, prev: number): number | null {
+  if (!prev || prev <= 0) return null;
+  return ((cur - prev) / prev) * 100;
+}
+
+/** تسمية يوم قصيرة محايدة الاتجاه (شهر/يوم بأرقام لاتينية كالبقية) */
+function dayLabel(iso: string) {
+  return `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+}
+
+/** التحليلات (D6 + جولة لوحات القيادة) — مالك فقط؛ كل الأرقام محسوبة خادميًا */
 export default function DashAnalytics() {
   const { lang } = useDashLang();
   const t = dashT(lang);
@@ -33,8 +48,7 @@ export default function DashAnalytics() {
   const rootRef = useRef<HTMLDivElement>(null);
   const animTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastMM = useRef<{ revert: () => void } | null>(null);
-  const barsMM = useRef<{ revert: () => void } | null>(null);
-  useEffect(() => () => { if (animTimer.current) clearTimeout(animTimer.current); lastMM.current?.revert(); barsMM.current?.revert(); }, []);
+  useEffect(() => () => { if (animTimer.current) clearTimeout(animTimer.current); lastMM.current?.revert(); }, []);
 
   useEffect(() => {
     setData(null);
@@ -45,17 +59,25 @@ export default function DashAnalytics() {
         if (animTimer.current) clearTimeout(animTimer.current);
         animTimer.current = setTimeout(() => {
           lastMM.current?.revert();
-          barsMM.current?.revert();
           lastMM.current = staggerCards(rootRef.current);
-          barsMM.current = animateMeterBars(rootRef.current);
         }, 30);
       })
       .catch((e) => setError(e.message));
   }, [days]);
 
-  const maxHour = data ? Math.max(1, ...data.hourly) : 1;
-  const maxItem = data && data.top_items.length ? Math.max(1, ...data.top_items.map((i) => i.qty)) : 1;
-  const maxDist = data ? Math.max(1, ...data.ratings.dist) : 1;
+  const cur = data?.currency || 'EGP';
+  const fmtMoney = (n: number) => money(lang, Math.round(n), cur);
+  const fmtQty = (n: number) => String(Math.round(n));
+
+  const statusData = data
+    ? [
+        { label: t('newOrders'), value: data.status_counts.pending || 0 },
+        { label: t('preparing'), value: data.status_counts.preparing || 0 },
+        { label: t('ready'), value: data.status_counts.ready || 0 },
+        { label: t('done'), value: data.status_counts.done || 0 },
+      ].filter((s) => s.value > 0)
+    : [];
+  const statusTotal = statusData.reduce((a, s) => a + s.value, 0);
 
   return (
     <div ref={rootRef} className="space-y-4">
@@ -79,133 +101,159 @@ export default function DashAnalytics() {
 
       {data && (
         <>
-          {/* بطاقات المقاييس */}
+          {/* صف مؤشرات KPI — عدّادات تصاعدية ودلتا الفترة السابقة من الخادم */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <MetricCard icon="receipt" label={t('metricOrders')} value={String(data.orders_count)} />
-            <MetricCard icon="coins" label={t('metricRevenue')} value={money(lang, data.revenue, data.currency)} />
-            <MetricCard icon="basket" label={t('metricBasket')} value={money(lang, data.avg_basket, data.currency)} />
-            <MetricCard
-              icon={<AnimatedStar size={14} className="text-amber-500" />}
+            <KpiCard
+              icon="receipt"
+              label={t('metricOrders')}
+              value={data.orders_count}
+              format={fmtQty}
+              delta={deltaPct(data.orders_count, data.prev.orders_count)}
+              deltaLabel={t('vsPrev')}
+              spark={data.series.map((s) => s.orders)}
+              ariaLabel={t('metricOrders')}
+            />
+            <KpiCard
+              icon="coins"
+              label={t('metricRevenue')}
+              value={data.revenue}
+              format={fmtMoney}
+              delta={deltaPct(data.revenue, data.prev.revenue)}
+              deltaLabel={t('vsPrev')}
+              spark={data.series.map((s) => s.revenue)}
+              ariaLabel={t('metricRevenue')}
+            />
+            <KpiCard
+              icon="basket"
+              label={t('metricBasket')}
+              value={data.avg_basket}
+              format={fmtMoney}
+              delta={deltaPct(data.avg_basket, data.prev.avg_basket)}
+              deltaLabel={t('vsPrev')}
+              ariaLabel={t('metricBasket')}
+            />
+            <KpiCard
+              icon={<AnimatedStar size={15} className="text-amber-500" />}
               label={t('metricRating')}
-              value={data.ratings.avg != null ? `${data.ratings.avg} / 5` : '—'}
-              sub={`${data.ratings.count} ${t('ratingsCount')}`}
+              value={data.ratings.avg ?? 0}
+              format={(n) => (n > 0 ? n.toFixed(1) : '\u2014')}
+              deltaLabel={`${data.ratings.count} ${t('ratingsCount')}`}
+              ariaLabel={t('metricRating')}
             />
           </div>
 
-          {/* الأكثر مبيعًا */}
-          <Card data-card>
-            <CardHead icon="trophy" title={t('topItems')} />
-            {data.top_items.length === 0 ? (
-              <EmptyState icon="trophy" title={t('noData')} />
-            ) : (
-              <ul className="space-y-2">
-                {data.top_items.map((it, i) => (
-                  <li key={i} data-card className="rounded-2xl bg-[#f5f5f7] px-3 py-2">
-                    <div className="flex items-center gap-2 text-sm">
-                      <span className="font-extrabold text-stone-700">{it.name}</span>
-                      <span className="ms-auto text-xs font-black text-teal-700" dir="ltr">×{it.qty}</span>
-                      <span className="text-xs font-bold text-stone-400">{money(lang, it.revenue, data.currency)}</span>
-                    </div>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
-                      <div data-bar-x className="h-full origin-left rtl:origin-right rounded-full bg-teal-600" style={{ width: `${Math.max(4, (it.qty / maxItem) * 100)}%` }} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+          {/* منحنى الإيراد — رسم تدريجي مع تلميح زجاجي */}
+          <Panel icon="coins" title={t('revenueChart')} sub={`${t('dashSubtotal')}: ${fmtMoney(data.revenue)}`}>
+            <AreaLineChart
+              data={data.series.map((s) => ({ label: dayLabel(s.date), value: s.revenue }))}
+              formatValue={fmtMoney}
+              ariaLabel={t('revenueChart')}
+            />
+          </Panel>
 
-          {/* ساعات الذروة */}
-          <Card data-card>
-            <CardHead icon="clock" title={t('hourlyTitle')} />
-            <div className="flex h-32 items-end gap-[3px]">
-              {data.hourly.map((v, h) => (
-                <div key={h} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${h}:00 — ${v}`}>
-                  <div
-                    data-bar-y
-                    className={`w-full rounded-t-md ${v > 0 ? 'bg-teal-600/85' : 'bg-stone-200'}`}
-                    style={{ height: `${Math.max(v ? 6 : 2, (v / maxHour) * 100)}%` }}
-                  />
-                  <span className="text-[9px] font-bold text-stone-400">{h}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {/* الطلبات يوميًا */}
+            <Panel icon="receipt" title={t('ordersChart')}>
+              <BarChart
+                data={data.series.map((s) => ({ label: dayLabel(s.date), value: s.orders }))}
+                formatValue={fmtQty}
+                ariaLabel={t('ordersChart')}
+              />
+            </Panel>
+
+            {/* حلقة حالات الطلبات */}
+            <Panel icon="layers" title={t('statusDonut')}>
+              {statusTotal === 0 ? (
+                <EmptyState icon="layers" title={t('noData')} />
+              ) : (
+                <DonutChart
+                  data={statusData}
+                  centerValue={fmtQty(statusTotal)}
+                  centerTitle={t('metricOrders')}
+                  formatValue={fmtQty}
+                  ariaLabel={t('statusDonut')}
+                />
+              )}
+            </Panel>
+
+            {/* الأكثر مبيعًا */}
+            <Panel icon="trophy" title={t('topItems')}>
+              {data.top_items.length === 0 ? (
+                <EmptyState icon="trophy" title={t('noData')} />
+              ) : (
+                <HBarList items={data.top_items.map((it) => ({ label: it.name, value: it.qty }))} formatValue={fmtQty} emptyText={t('noData')} />
+              )}
+            </Panel>
+
+            {/* توزيع التقييمات */}
+            <Panel
+              icon={<AnimatedStar size={15} className="text-amber-500" />}
+              title={t('ratingsDist')}
+            >
+              {data.ratings.count === 0 ? (
+                <EmptyState icon={<AnimatedStar size={22} className="text-stone-400" />} title={t('noRatings')} />
+              ) : (
+                <HBarList
+                  items={[5, 4, 3, 2, 1].map((s) => ({ label: `${s} / 5`, value: data.ratings.dist[s - 1] }))}
+                  formatValue={fmtQty}
+                  barBackground="linear-gradient(90deg, #f59e0b, #fbbf24)"
+                  emptyText={t('noRatings')}
+                />
+              )}
+            </Panel>
+          </div>
+
+          {/* ساعات الذروة — 24 عمودًا تفاعليًا */}
+          <Panel icon="clock" title={t('hourlyTitle')}>
+            <BarChart
+              data={data.hourly.map((v, h) => ({ label: `${h}:00`, value: v }))}
+              formatValue={fmtQty}
+              height={170}
+              ariaLabel={t('hourlyTitle')}
+            />
+          </Panel>
 
           {/* أداء الفروع */}
           {data.branches.length > 0 && (
-            <Card data-card>
-              <CardHead icon="building" title={t('branchesPerf')} />
-              <ul className="space-y-1.5">
-                {data.branches.map((b, i) => (
-                  <li key={i} data-card className="flex items-center gap-3 rounded-2xl bg-[#f5f5f7] px-3 py-2.5 text-sm">
-                    <span className="font-extrabold text-stone-700">{b.name || t('branchMain')}</span>
-                    <span className="text-xs font-bold text-stone-400">{b.orders} {t('metricOrders')}</span>
-                    <span className="ms-auto font-black text-teal-700">{money(lang, b.revenue, data.currency)}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
+            <Panel icon="building" title={t('branchesPerf')}>
+              <HBarList items={data.branches.map((b) => ({ label: b.name || t('branchMain'), value: b.revenue }))} formatValue={fmtMoney} emptyText={t('noData')} />
+            </Panel>
           )}
 
-          {/* توزيع التقييمات */}
-          <Card data-card>
-            <CardHead icon={<AnimatedStar size={16} className="text-amber-500" />} title={t('ratingsDist')} />
-            {data.ratings.count === 0 ? (
-              <EmptyState icon={<AnimatedStar size={24} className="text-stone-400" />} title={t('noRatings')} />
-            ) : (
-              <ul className="space-y-1.5">
-                {[5, 4, 3, 2, 1].map((s) => {
-                  const c = data.ratings.dist[s - 1];
-                  return (
-                    <li key={s} className="flex items-center gap-2 text-sm">
-                      <span className="inline-flex w-11 shrink-0 items-center gap-1 font-black text-amber-500">
-                        <span>{s}</span>
-                        <AnimatedStar size={12} />
-                      </span>
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-stone-200">
-                        <div data-bar-x className="h-full origin-left rtl:origin-right rounded-full bg-amber-400" style={{ width: `${Math.max(3, (c / maxDist) * 100)}%` }} />
-                      </div>
-                      <span className="w-8 text-end text-xs font-bold text-stone-400">{c}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Card>
-
-          {/* أرقام إضافية */}
-          <Card data-card>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <MiniStat label={t('tipsTotal')} value={money(lang, data.tips_total, data.currency)} />
-              <MiniStat label={t('discountTotal')} value={money(lang, data.discount_total, data.currency)} />
-              <MiniStat label={t('taxTotal')} value={money(lang, data.tax_total, data.currency)} />
-              <MiniStat label={t('loyaltyDiscountTotal')} value={money(lang, data.loyalty_discount_total, data.currency)} />
+          {/* أرقام الفترة الإضافية */}
+          <Panel icon="wallet" title={t('dashSubtotal')}>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <MiniStat label={t('tipsTotal')} value={fmtMoney(data.tips_total)} />
+              <MiniStat label={t('discountTotal')} value={fmtMoney(data.discount_total)} />
+              <MiniStat label={t('taxTotal')} value={fmtMoney(data.tax_total)} />
+              <MiniStat label={t('loyaltyDiscountTotal')} value={fmtMoney(data.loyalty_discount_total)} />
               <MiniStat label={t('pointsTotal')} value={String(data.points_earned_total)} />
             </div>
-          </Card>
+          </Panel>
         </>
       )}
     </div>
   );
 }
 
-function MetricCard({ icon, label, value, sub }: { icon: AnimIconName | React.ReactNode; label: string; value: string; sub?: string }) {
+function Panel({ icon, title, sub, children }: { icon: ReactNode; title: string; sub?: string; children: ReactNode }) {
   return (
-    <div data-card className="rounded-3xl border border-black/[0.04] bg-white p-4 shadow-apple">
-      <p className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-400">
-        {typeof icon === 'string' ? <AnimIcon name={icon as AnimIconName} size={14} /> : icon}
-        <span>{label}</span>
-      </p>
-      <p className="mt-1.5 text-xl font-black text-stone-900" dir="auto">{value}</p>
-      {sub && <p className="mt-0.5 text-[11px] font-bold text-stone-400">{sub}</p>}
-    </div>
+    <section data-card className="dash-card p-5">
+      <div className="mb-4 flex items-center gap-2.5">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+          {typeof icon === 'string' ? <AnimIcon name={icon as AnimIconName} size={15} /> : icon}
+        </span>
+        <h3 className="text-sm font-black text-stone-900">{title}</h3>
+        {sub ? <span className="ms-auto text-xs font-bold text-stone-400">{sub}</span> : null}
+      </div>
+      {children}
+    </section>
   );
 }
 
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
-    <div data-card className="rounded-2xl bg-[#f5f5f7] px-3 py-2.5">
+    <div className="rounded-2xl px-3 py-2.5" style={{ background: 'var(--surface-2)' }}>
       <p className="text-[11px] font-bold text-stone-400">{label}</p>
       <p className="mt-0.5 text-sm font-black text-stone-800" dir="auto">{value}</p>
     </div>
