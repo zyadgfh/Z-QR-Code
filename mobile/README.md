@@ -44,3 +44,21 @@ flutter build apk --release --dart-define=ZQR_API_BASE_URL=https://z-qr-menu.ver
 # 3) بناء أرشيف iOS الرسمي لـ App Store Connect / TestFlight على macOS
 flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
 ```
+
+## تهيئة Firebase عبر `--dart-define` (بلا google-services.json في المستودع)
+
+التطبيق يهيئ Firebase عند الإقلاع من قيم `--dart-define` إن وُجدت، وإلا يسقط على المسار الافتراضي (`google-services.json` أو لا شيء في المعاينة/الاختبارات). بهذا يُبنى كل من staging والإنتاج على مشروع Firebase منفصل دون إيداع أي ملف Firebase في Git:
+
+```bash
+flutter build apk --release \
+  --dart-define=API_BASE_URL=https://<env-domain> \
+  --dart-define=FIREBASE_API_KEY=<API key> \
+  --dart-define=FIREBASE_APP_ID=<Android app ID> \
+  --dart-define=FIREBASE_PROJECT_ID=<project id> \
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=<sender id> \
+  --dart-define=FIREBASE_STORAGE_BUCKET=<bucket>
+```
+
+- القيم الأربع الأولى إلزامية معًا؛ غياب أي منها يعني تجاهل المسار بالكامل (لا تهيئة جزئية).
+- مصدر القيم: Firebase Console → Project settings → General → تطبيق Android → SDK setup.
+- تسجيل FCM (`PlatformPushService`) يعمل فقط لدور `platform_admin` ويفشل بهدوء عند غياب الإعداد، فلا يُعطّل التطبيق.
