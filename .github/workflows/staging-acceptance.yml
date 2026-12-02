@@ -19,11 +19,22 @@ jobs:
     runs-on: ubuntu-latest
     env:
       STAGING_BASE_URL: https://z-qr-menu-staging.vercel.app
+      SIZE_TEST_STRICT: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: انتظار نشر staging (البذر والسقف الجديد)
+        run: |
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$STAGING_BASE_URL/api/health" || true)
+            if [ "$code" = "200" ]; then
+              if [ "$i" -gt 1 ]; then sleep 20; fi
+              echo "staging جاهز (المحاولة $i)"; break
+            fi
+            sleep 15
+          done
       - name: Run staging acceptance journeys
         run: |
           set -o pipefail
