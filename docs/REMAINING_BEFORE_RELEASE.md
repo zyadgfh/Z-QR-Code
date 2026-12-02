@@ -55,13 +55,11 @@ flutter build apk --release
 
 **معيار القبول:** CI أخضر، وAPK release موقّع فعليًا بالأسرار الحقيقية.
 
-**حالة البوابة (2026-12-02):** حمراء — والسبب فقط عدم ضبط الأسرار الأربعة في GitHub. تشغيل CI على `main` بعد دمج نطاق الإطلاق ([run 46843106555](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46843106555)) وتشغيلان على فرع الإطلاق ([run 46851472366](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46851472366)، [run 46853341305](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46853341305)) كلها نجحت في `flutter analyze` و`flutter test` وفشلت في خطوة «Prepare RSA-4096 Release Signing Key» بالرسالة `SECRET_KEYSTORE_B64 is required for release builds` — أي أن منطق الفشل الإجباري يعمل بدقة، وينتظر الأسرار فقط. مفتاح التوقيع جاهز وقيمه الأربع في `releases/signing-handoff/GITHUB_SECRETS.md` (خارج Git).
+**حالة البوابة (2026-12-02):** مغلقة. ضُبطت الأسرار الأربعة في GitHub Actions، وشغّل الـworkflow على commit `4dad34e` نجح كاملًا ([run 46864668394](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46864668394) — 4m26s): `flutter analyze` و`flutter test`، ثم «Prepare RSA-4096 Release Signing Key» بالأسرار الحقيقية، ثم بناء **APK release موقّع فعليًا** (v2+v3+v4) ورفعه artifact وإلى الإصدار [v1.1.0-apk](https://github.com/zyadgfh/Z-QR-Code/releases/tag/v1.1.0-apk) (73,033,764 بايت).
 
-ملاحظة: توكن الجلسة لا يملك صلاحية ضبط أسرار المستودع ولا `workflow_dispatch` (HTTP 403) — لذلك:
-
-1. **على المالك فقط:** توليد مفتاح الرفع تم بالفعل؛ يبقى لصق الأسرار الأربعة في `Settings → Secrets and variables → Actions`.
-2. بعدها يُغلق البوابة بأي من: إعادة تشغيل workflow يدويًا من تبويب Actions، أو دفع commit يلمس `mobile/**`، أو دمج فرع الإطلاق في `main`.
-3. التحقق من النجاح الكامل حتى رفع APK الموقّع إلى الإصدار `v1.1.0-apk` — وتذكّر أن APK الجديد موقّع بمفتاح مختلف عن نسخة fallback القديمة، فيتطلب تثبيتًا جديدًا على أي جهاز كانت تحمله.
+- بصمة شهادة التوقيع الموثقة في ملاحظات الإصدار: `B5:68:52:87:AA:AF:F7:0F:5B:E5:67:FC:58:64:6C:DD:4D:ED:DE:04:AD:15:79:16:49:1C:BA:C6:A0:D3:2A:1A` — وهي المرجعية لضبط `ANDROID_SHA256_CERT_FINGERPRINTS` على Vercel (الإنتاج وstaging) لتوليد `assetlinks.json` (مسجلة أيضًا في `mobile/README.md`).
+- ملاحظة تثبيت: هذا المفتاح يختلف عن مفتاح fallback القديم؛ أي جهاز لديه APK قديم يحتاج إزالة وتثبيتًا جديدًا.
+- المادة السرية خارج Git (`releases/signing-handoff/` مستبعد عبر `.gitignore`)؛ احتفظ بنسخة من `upload-keystore.jks` وكلمة المرور في خزنة خارجية.
 
 ### 2. إعداد staging منفصلة بالكامل
 
@@ -137,11 +135,7 @@ flutter build apk --release
 **حالة المراجعة الثابتة (2026-12-02):**
 
 - `firestore.rules`: مغلقة بالكامل (`allow read, write: if false`) — الوصول عبر الخادم فقط. PASS.
-- `storage.rules`: **ملاحظة إصلاح** — `allow read: if true` على كل المسارات يجعل `private-payment-proofs/*` قابلة للقراءة **والسرد** للعامة رغم رفعها بـ`public: false`، لأن read في قواعد Firebase يشمل get وlist. المطلوب قبل الإنتاج: إضافة قاعدة أسبق تحجب مسار الإثباتات:
-  ```
-  match /private-payment-proofs/{allPaths=**} { allow read, write: if false; }
-  ```
-  قبل قاعدة القراءة العامة (صور المنيو تبقى عامة كما هو مقصود).
+- `storage.rules`: **ملاحظة إصلاح — منفّذة في هذا الفرع (2026-12-02)** — كانت `allow read: if true` على كل المسارات تجعل `private-payment-proofs/*` قابلة للقراءة **والسرد** للعامة رغم رفعها بـ`public: false`. أُضيفت قاعدة أسبق تحجب مسار الإثباتات تمامًا (`allow read, write: if false`) قبل قاعدة القراءة العامة لصور المنيو. عند إنشاء مشروع Firebase (الإنتاج أو staging) انشر هذا الملف كما هو من Firebase Console أو CLI.
 - HTTPS وحدود الجسم (14mb لمسار الإثباتات و4mb للباقي) وترويسات الأمان (nosniff, HSTS, frame-options) مفعّلة في `server/app.js`. PASS.
 - بوابة الإقلاع الإنتاجي (`JWT_SECRET` ≥24 + منع الديمو بلا `ALLOW_DEMO_IN_PRODUCTION`) تعمل — أثبتت عمليًا على staging. PASS.
 
