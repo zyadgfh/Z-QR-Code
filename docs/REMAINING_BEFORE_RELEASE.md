@@ -78,7 +78,7 @@ flutter build apk --release
 
 > دليل التنفيذ التفصيلي: `docs/STAGING_SETUP.md` (مشروع Firebase staging، مشروع Vercel مستقل، مصفوفة المتغيرات، بناء APK staging، حسابات الاختبار).
 >
-> **ملاحظة مسبقة (2026-12-02):** تكوين Firebase داخل تطبيق Android غير مكتمل بعد — `Firebase.initializeApp()` يُستدعى دون خيارات ولا يوجد `google-services.json` ولا إضافة google-services في `mobile/android/` ولا `firebase_options.dart`، لذا تسجيل FCM سيفشل وقت التشغيل حتى تنفيذ أحد المسارين الموصوفين في `docs/STAGING_SETUP.md` §2. يجب إغلاقه قبل رحلة Android في قائمة القبول.
+> **حالة البوابة (2026-12-02):** مشروع Vercel مستقل `z-qr-menu-staging` (`prj_qycilgelunHnRPfctjrBjd9nqUSQ`) أُنشئ بمتغيرات غير حساسة (`DB_ADAPTER=memory`، `MFA_ENFORCED=0`، قيم VITE تجريبية) — ويبقى: سر `JWT_SECRET` جديد (شرط إقلاع الخادم)، تعطيل Deployment Protection، إنشاء مشروع Firebase staging وتوليد قيمه الخمس. تكوين Firebase في التطبيق (dart-define عبر `mobile/lib/main.dart`) **منفّذ في هذا الفرع**؛ يبقى تمرير قيم مشروع staging عند بناء APK staging.
 
 ### 3. تنفيذ اختبار القبول اليدوي في staging
 
