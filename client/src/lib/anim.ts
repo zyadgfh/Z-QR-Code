@@ -2,7 +2,7 @@
  * محرك الحركات — GSAP بلمسة آبل (مهارات /gsap + /appledesign1 الرسمية).
  *
  * القواعد المطبقة:
- * 1. تسجيل الإضافات مرة واحدة على مستوى الوحدة (ScrollTrigger · Flip · useGSAP).
+  * 1. تسجيل الإضافات مرة واحدة على مستوى الوحدة (ScrollTrigger · useGSAP).
  * 2. كل حركة تُسجل تحت الاستعلام (prefers-reduced-motion: no-preference) عبر gsap.matchMedia()،
  *    وتعيد سياقًا له revert() للتنظيف الحتمي عند unmount.
  * 3. الاقتصار على خصائص طبقة الـ Compositor (x, y, scale, scaleX, scaleY, opacity/autoAlpha)
@@ -10,12 +10,11 @@
  */
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Flip } from 'gsap/Flip';
 import { useGSAP } from '@gsap/react';
 
-gsap.registerPlugin(ScrollTrigger, Flip, useGSAP);
+gsap.registerPlugin(ScrollTrigger, useGSAP);
 
-export { gsap, ScrollTrigger, Flip, useGSAP };
+export { gsap, ScrollTrigger, useGSAP };
 
 const MOTION_OK = '(prefers-reduced-motion: no-preference)';
 
@@ -219,6 +218,100 @@ export function fadeInUp(el: HTMLElement | null) {
       el,
       { opacity: 0, y: 10 },
       { opacity: 1, y: 0, duration: 0.42, ease: 'power2.out', overwrite: 'auto', clearProps: 'transform,opacity' }
+    );
+  });
+  return mm;
+}
+
+/**
+ * عدّاد رقمي تصاعدي (count-up) للبطاقات التحليلية — إضافة جولة لوحات القيادة.
+ * يتحرك على كائن وسيط ويعرض عبر دالة تنسيق يوفرها المستدعي (عملة/نسبة/عدد).
+ * مع reduced-motion أو عناصر مطفأة يعرض القيمة النهائية فورًا بلا حركة.
+ * يرجع دالة تنظيف (mm.revert) على نمط الحزمة، ووقف الحركة عند unmount.
+ */
+export function countUp(el: HTMLElement | null, to: number, format: (n: number) => string, duration = 0.9) {
+  if (!el) return null;
+  const mm = gsap.matchMedia();
+  mm.add(MOTION_OK, () => {
+    const proxy = { v: 0 };
+    const tween = gsap.to(proxy, {
+      v: to,
+      duration,
+      ease: 'power2.out',
+      overwrite: 'auto',
+      onUpdate: () => {
+        el.textContent = format(proxy.v);
+      },
+      onComplete: () => {
+        el.textContent = format(to);
+      },
+    });
+    return () => {
+      tween.kill();
+      el.textContent = format(to);
+    };
+  });
+  mm.add('(prefers-reduced-motion: reduce)', () => {
+    el.textContent = format(to);
+  });
+  return mm;
+}
+
+/**
+ * رسم SVG تدريجي (draw-on) لمخططات اللوحة:
+ * - path[data-draw] خط: حساب getComputedTextLength مكافئ عبر getTotalLength ثم تحريك dashoffset.
+ * - circle[data-arc] حلقة دونات: تحريك stroke-dashoffset من الإزاحة الكاملة إلى هدف البيانات.
+ * - [data-fade-in] تعبئة/نص يظهر بعد اكتمال الرسم بتأخير منسق.
+ * كل الخصائص قابلة للتوليف على الـ Compositor (stroke-dashoffset تدعمه المتصفحات الحديثة).
+ */
+export function drawOn(root: HTMLElement | SVGElement | null) {
+  if (!root) return null;
+  const mm = gsap.matchMedia();
+  mm.add(MOTION_OK, () => {
+    const tl = gsap.timeline({ defaults: { ease: 'power2.inOut', overwrite: 'auto' } });
+    const paths = (root as HTMLElement).querySelectorAll<SVGPathElement>('path[data-draw]');
+    paths.forEach((path, i) => {
+      const len = path.getTotalLength?.() ?? 0;
+      if (!len) return;
+      gsap.set(path, { strokeDasharray: len, strokeDashoffset: len });
+      tl.to(path, { strokeDashoffset: 0, duration: 0.85 }, i * 0.12);
+    });
+    const arcs = (root as HTMLElement).querySelectorAll<SVGCircleElement>('circle[data-arc]');
+    arcs.forEach((arc, i) => {
+      const target = Number(arc.dataset.arcTarget ?? '0');
+      const circumference = Number(arc.dataset.arcLength ?? '0');
+      if (!circumference) return;
+      gsap.set(arc, { strokeDasharray: `${circumference} ${circumference}`, strokeDashoffset: circumference });
+      tl.to(arc, { strokeDashoffset: Math.max(0, circumference - target), duration: 0.8 }, 0.1 + i * 0.14);
+    });
+    const fades = (root as HTMLElement).querySelectorAll('[data-fade-in]');
+    if (fades.length) {
+      tl.fromTo(fades, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.4, stagger: 0.05, clearProps: 'transform,opacity' }, 0.55);
+    }
+    return () => {
+      tl.kill();
+      paths.forEach((p) => {
+        p.style.strokeDasharray = '';
+        p.style.strokeDashoffset = '';
+      });
+      arcs.forEach((a) => {
+        a.style.strokeDasharray = '';
+        a.style.strokeDashoffset = '';
+      });
+    };
+  });
+  return mm;
+}
+
+/** انتقال دخول سريع عند تبديل صفحات اللوحة (مسار Route change) — أخف من sheetIn */
+export function pageIn(el: HTMLElement | null) {
+  if (!el) return null;
+  const mm = gsap.matchMedia();
+  mm.add(MOTION_OK, () => {
+    gsap.fromTo(
+      el,
+      { opacity: 0, y: 8 },
+      { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', overwrite: 'auto', clearProps: 'transform,opacity' }
     );
   });
   return mm;

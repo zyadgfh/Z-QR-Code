@@ -94,7 +94,7 @@ export default function KitchenDisplay() {
   return (
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-dvh bg-stone-900 p-4 text-white">
       {/* شريط علوي مصغر */}
-      <header className="mb-4 flex items-center gap-3">
+      <header className="mb-4 flex flex-wrap items-center gap-3">
         <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-teal-500/20 text-teal-300">
           <AnimIcon name="chef" size={22} />
         </span>
@@ -103,7 +103,7 @@ export default function KitchenDisplay() {
           <span className={`h-2 w-2 rounded-full ${live ? 'animate-pulse bg-emerald-400' : 'bg-stone-500'}`} />
           {t('live')}
         </span>
-        <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-extrabold text-stone-300" dir="ltr">{clock}</span>
+        <span className="hidden rounded-full bg-white/10 px-3 py-1 text-xs font-extrabold text-stone-300 sm:inline-block" dir="ltr">{clock}</span>
         <div className="ms-auto flex items-center gap-2">
           <button onClick={toggleSound} className={`inline-flex items-center justify-center rounded-full px-4 py-2 text-sm font-extrabold transition ${soundOn ? 'bg-teal-600 text-white' : 'bg-white/10 text-stone-300'}`} aria-label={soundOn ? t('muteSound') : t('enableSound')}>
             <AnimIcon name={soundOn ? 'bell' : 'bell-off'} size={18} />
