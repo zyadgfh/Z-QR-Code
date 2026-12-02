@@ -113,9 +113,9 @@ async function journey() {
   assertTrue('قائمة المالك: طلبان بلا مفاتيح تخزين', list.json?.items?.length === 2 && list.json.items.every((i) => !('proof_storage_key' in i)), `len=${list.json?.items?.length}`);
 
   // ---------- J4: رحلة الرفض الأمني ----------
-  const big = Buffer.concat([PNG_1PX, Buffer.alloc(10 * 1024 * 1024 + 200, 7)]);
+  const big = Buffer.concat([PNG_1PX, Buffer.alloc(700_000 + 200, 7)]);
   const r1 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { proof: { base64: big.toString('base64'), mime: 'image/png', filename: 'big.png' } } });
-  eq('ملف أكبر من 10MB يُرفض 413', r1.status, 413, `code=${r1.json?.code}`);
+  eq('ملف أكبر من سقف 700KB يُرفض 413', r1.status, 413, `code=${r1.json?.code}`);
 
   const r2 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { proof: { base64: Buffer.from('نص عادي ليس صورة').toString('base64'), mime: 'image/png', filename: 'fake.png' } } });
   eq('MIME مزيف مع magic bytes غير مطابقة يُرفض 400', r2.status, 400, `code=${r2.json?.code}`);
