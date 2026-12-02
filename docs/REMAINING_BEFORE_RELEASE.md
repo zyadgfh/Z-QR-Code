@@ -55,7 +55,7 @@ flutter build apk --release
 
 **معيار القبول:** CI أخضر، وAPK release موقّع فعليًا بالأسرار الحقيقية.
 
-**حالة البوابة (2026-12-02):** مغلقة ✅. ضُبطت الأسرار الأربعة في GitHub Actions، وشغّل الـworkflow على commit `4dad34e` نجح كاملًا ([run 46864668394](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46864668394) — 4m26s): `flutter analyze` و`flutter test`، ثم «Prepare RSA-4096 Release Signing Key» بالأسرار الحقيقية، ثم بناء **APK release موقّع فعليًا** (v2+v3+v4) ورفعه artifact وإلى الإصدار [v1.1.0-apk](https://github.com/zyadgfh/Z-QR-Code/releases/tag/v1.1.0-apk) (73,033,764 بايت).
+**حالة البوابة (2026-12-02):** مغلقة. ضُبطت الأسرار الأربعة في GitHub Actions، وشغّل الـworkflow على commit `4dad34e` نجح كاملًا ([run 46864668394](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46864668394) — 4m26s): `flutter analyze` و`flutter test`، ثم «Prepare RSA-4096 Release Signing Key» بالأسرار الحقيقية، ثم بناء **APK release موقّع فعليًا** (v2+v3+v4) ورفعه artifact وإلى الإصدار [v1.1.0-apk](https://github.com/zyadgfh/Z-QR-Code/releases/tag/v1.1.0-apk) (73,033,764 بايت).
 
 - بصمة شهادة التوقيع الموثقة في ملاحظات الإصدار: `B5:68:52:87:AA:AF:F7:0F:5B:E5:67:FC:58:64:6C:DD:4D:ED:DE:04:AD:15:79:16:49:1C:BA:C6:A0:D3:2A:1A` — وهي المرجعية لضبط `ANDROID_SHA256_CERT_FINGERPRINTS` على Vercel (الإنتاج وstaging) لتوليد `assetlinks.json` (مسجلة أيضًا في `mobile/README.md`).
 - ملاحظة تثبيت: هذا المفتاح يختلف عن مفتاح fallback القديم؛ أي جهاز لديه APK قديم يحتاج إزالة وتثبيتًا جديدًا.
