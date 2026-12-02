@@ -62,3 +62,8 @@ flutter build apk --release \
 - القيم الأربع الأولى إلزامية معًا؛ غياب أي منها يعني تجاهل المسار بالكامل (لا تهيئة جزئية).
 - مصدر القيم: Firebase Console → Project settings → General → تطبيق Android → SDK setup.
 - تسجيل FCM (`PlatformPushService`) يعمل فقط لدور `platform_admin` ويفشل بهدوء عند غياب الإعداد، فلا يُعطّل التطبيق.
+
+## بوابة التوقيع ورحلات قبول staging الآلية
+
+- بناء release الموقّع يفشل إجباريًا عند غياب الأسرار الأربعة في GitHub Actions (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) — لا keystore احتياطي.
+- رحلات قبول staging الآلية (41 بندًا: الدفع، الخصوصية، المراجعة، الرفض الأمني) تُنفَّذ على نشر staging بواسطة workflow «Staging Acceptance Journeys» وتنشر جدول PASS/FAIL في ملخص التشغيل.
