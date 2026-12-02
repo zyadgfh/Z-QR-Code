@@ -28,6 +28,18 @@ test('إثبات PDF صالح، وMIME مزيف أو حجم أكبر من 10MB �
   assert.throws(() => validateProof({ filename: 'receipt.pdf', mime: 'application/pdf', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) }), /10MB|الحجم/);
 });
 
+test('ملف polyglot بصمة سليمة مع حاوية أرشيف مدمجة يُرفض', () => {
+  const gifZip = Buffer.concat([Buffer.from('GIF89a', 'ascii'), Buffer.from('PK\x03\x04', 'ascii'), Buffer.alloc(64, 0)]);
+  assert.throws(() => validateProof({ filename: 'poly.gif', mime: 'image/gif', buffer: gifZip }), /DANGEROUS|حاوية/);
+  const pngRar = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('Rar!\x1a\x07', 'ascii'), Buffer.alloc(32, 0)]);
+  assert.throws(() => validateProof({ filename: 'poly.png', mime: 'image/png', buffer: pngRar }), /DANGEROUS|حاوية/);
+  const pdf7z = Buffer.concat([Buffer.from('%PDF-1.4\n', 'ascii'), Buffer.from('7z\xbc\xaf\x27\x1c', 'ascii'), Buffer.alloc(32, 0)]);
+  assert.throws(() => validateProof({ filename: 'poly.pdf', mime: 'application/pdf', buffer: pdf7z }), /DANGEROUS|حاوية/);
+  const pngZipFar = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(4096, 0x42), Buffer.from('PK\x03\x04', 'ascii')]);
+  assert.doesNotThrow(() => validateProof({ filename: 'far.png', mime: 'image/png', buffer: pngZipFar }));
+  assert.doesNotThrow(() => validateProof({ filename: 'ok.png', mime: 'image/png', buffer: Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(2048, 0x42)]) }));
+});
+
 test('المسارات: المالك ينشئ، أدمن يرى ويراجع، والرفض نهائي ثم طلب جديد', async () => {
   const { base } = await startServer();
   const owner = await login(base, NILE_OWNER.email, NILE_OWNER.password);
