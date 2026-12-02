@@ -44,7 +44,7 @@ function createApp(opts = {}) {
   // الجسم الخام محفوظ على الطلب (كان للتحقق من توقيع بوابات الدفع — أُلغي بالتحويلات اليدوية)
   // مسار إثبات الدفع يستقبل base64 (نحو 13.4MB عند ملف 10MB)؛
   // نرفع الحد لهذا المسار فقط، بينما تبقى بقية API عند 4MB.
-  app.use('/api/shop/payment-requests', express.json({ limit: '14mb' }));
+  app.use('/api/shop/payment-requests', express.json({ limit: '2mb' }));
   app.use(express.json({ limit: '4mb' }));
 
   // ترويسات أمان أساسية على كل الردود

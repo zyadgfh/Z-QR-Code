@@ -25,7 +25,7 @@ test('إثبات PDF صالح، وMIME مزيف أو حجم أكبر من 10MB �
   const pdf = Buffer.from('%PDF-1.7\n');
   assert.doesNotThrow(() => validateProof({ filename: 'receipt.pdf', mime: 'application/pdf', buffer: pdf }));
   assert.throws(() => validateProof({ filename: 'receipt.png', mime: 'image/png', buffer: pdf }), /MIME|نوع/);
-  assert.throws(() => validateProof({ filename: 'receipt.pdf', mime: 'application/pdf', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) }), /10MB|الحجم/);
+  assert.throws(() => validateProof({ filename: 'receipt.pdf', mime: 'application/pdf', buffer: Buffer.alloc(700_000 + 1) }), /يتجاوز الحد/);
 });
 
 test('ملف polyglot بصمة سليمة مع حاوية أرشيف مدمجة يُرفض', () => {
