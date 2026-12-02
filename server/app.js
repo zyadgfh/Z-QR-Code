@@ -93,6 +93,8 @@ function createApp(opts = {}) {
     h(async (req, res) => {
       const ping = await db.ping();
       const body = { ok: ping.ok, adapter: db.kind };
+      const sha = String(env.VERCEL_GIT_COMMIT_SHA || '').trim();
+      if (sha) body.build = sha.slice(0, 7);
       if (!ping.ok) body.error = ping.error;
       res.status(ping.ok ? 200 : 503).json(body);
     })
