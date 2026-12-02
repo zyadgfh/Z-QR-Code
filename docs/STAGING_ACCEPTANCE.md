@@ -54,7 +54,7 @@
 
 ### توقيع قبول الإطلاق
 
-- رابط تشغيل CI الأخضر (Flutter/Android) ورقم commit الموقّع: ``
-- بصمة SHA-256 لـAPK الإصدار الموقّع: ``
+- رابط تشغيل CI الأخضر (Flutter/Android) ورقم commit الموقّع: [run 46864668394](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46864668394) على commit `4dad34e` (2026-12-02)
+- بصمة SHA-256 لـAPK الإصدار الموقّع: `B5:68:52:87:AA:AF:F7:0F:5B:E5:67:FC:58:64:6C:DD:4D:ED:DE:04:AD:15:79:16:49:1C:BA:C6:A0:D3:2A:1A` — APK منشور على [v1.1.0-apk](https://github.com/zyadgfh/Z-QR-Code/releases/tag/v1.1.0-apk)
 - رابط نشر staging المستخدم في الرحلات: `https://z-qr-menu-staging.vercel.app`
 - الاسم والتاريخ بعد مراجعة كل البنود الحرجة كـPASS: ``

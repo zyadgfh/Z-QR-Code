@@ -1,8 +1,13 @@
 rules_version = '2';
 // الصور (صور الأصناف وشعار المحل) تُرفع من الخادم وتُقرأ عامة عبر روابطها.
 // الكتابة من المتصفح ممنوعة تمامًا.
+// إثباتات الدفع خاصة للغاية: تُرفع من الخادم بـpublic:false وتُقرأ عبر مسار
+// الخادم المصرح فقط — قاعدة الحجب هذه أسبق من القراءة العامة وتمنع get/list.
 service firebase.storage {
   match /b/{bucket}/o {
+    match /private-payment-proofs/{allPaths=**} {
+      allow read, write: if false;
+    }
     match /{allPaths=**} {
       allow read: if true;
       allow write: if false;
