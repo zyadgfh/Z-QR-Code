@@ -53,16 +53,31 @@
 - البناء مطابق للإنتاج: `npm run build` → `client/dist` + `api/index.js` عبر `vercel.json`
 - **المتغيرات غير الحساسة المضبوطة** (production+preview): `DB_ADAPTER=memory`، `MFA_ENFORCED=0`، `VITE_MONTHLY_PRICE=399`، `VITE_SALES_WHATSAPP=+201000000000` (رقم اختباري)، `VITE_BRAND=Z-QR Staging` (علامة بصرية تفصل staging عن الإنتاج)
 
-### ما يجب أن يضيفه المالك يدويًا (أسرار staging فقط) قبل أول نشر
+### ما تم إعداده بالفعل (2026-12-02، عبر موصل Vercel)
 
-1. **`JWT_SECRET` إلزامي قبل أي نشر:** الخادم يرفض الإقلاع على Vercel (`NODE_ENV=production`) بسر جلسات أقصر من 24 حرفًا. ولّد واحدًا جديدًا ≠ سر الإنتاج:
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-   ```
-   ثم أضفه في لوحة Vercel لمشروع `z-qr-menu-staging` (Production + Preview).
-2. **Deployment Protection:** المشروع الجديد مفعّل عليه SSO Protection لكل النشرات ما عدا الدومينات المخصصة؛ تطبيق Android والمتصفح بلا تسجيل Vercel سيُحجبان. عطّله من: Project → Settings → Deployment Protection.
-3. عند الانتقال من اختبار الذاكرة السريع إلى قبول كامل: أنشئ مشروع Firebase staging (§2) وأضف `FIREBASE_SERVICE_ACCOUNT_B64` و`FIREBASE_STORAGE_BUCKET` الخاصين به، وغيّر `DB_ADAPTER` إلى `firestore` — بيانات الذاكرة ديمو معروفة وتضيع عند إعادة التشغيل، وغير صالحة لاختبار التأخير 24 ساعة وتاريخ الطلبات.
-4. `GEMINI_API_KEY` إذا احتجت اختبار استيراد المنيو: مفتاح منفصل أو فارغ (الميزة تُختبَر اختياريًا).
+- `JWT_SECRET` جديد عشوائي (96 حرفًا) مضبوط على Production + Preview — نسخة منه في `releases/staging-handoff/VERCEL_STAGING_JWT_SECRET.txt` (مستبعد من Git)؛ يدويًا يمكن توليد بديل بـ:
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+  ```
+- `ALLOW_DEMO_IN_PRODUCTION=1` — يسمح بإقلاع الخادم في وضع الذاكرة على Vercel (`NODE_ENV=production`)؛ احذفه عند الانتقال إلى `firestore`.
+- أول نشر staging من الفرع الحالي: `dpl_DGAtyoVFfP2itXnEPv75fZVBg21w` من commit `3d4e49c` — الدومين: `https://z-qr-menu-staging-zyadgams-projects.vercel.app`.
+
+### حسابات الاختبار على staging (وضع الذاكرة)
+
+وضع الذاكرة يبدأ ببيانات ديمو من `server/seed.js` — هذه هي حسابات staging المعتمدة لقائمة القبول (لا تُنشأ أبدًا في الإنتاج):
+
+| الحساب | كلمة المرور | الدور | الغرض |
+|---|---|---|---|
+| `admin@qrmenu.app` | `admin123` | `platform_admin` | مراجعة الدفع، FCM، صندوق الإشعارات |
+| `owner@nile.app` | `owner123` | `owner` | رحلة المالك: اشتراك، رفع إثبات، طلب جديد بعد رفض |
+| `staff@nile.app` | `staff123` | `staff` | اختبار حجب أدمن عن غير `platform_admin` |
+| `owner@burger.app` | `owner123` | `owner` | اختبار العزل بين المحلات (لا قراءة إثبات محل آخر) |
+
+### ما يبقى على المالك قبل بدء رحلات القبول
+
+1. **Deployment Protection:** المشروع الجديد مفعّل عليه SSO Protection لكل النشرات ما عدا الدومينات المخصصة؛ تطبيق Android والمتصفح بلا تسجيل Vercel سيُحجبان. عطّله من: Project → Settings → Deployment Protection.
+2. عند الانتقال من اختبار الذاكرة السريع إلى قبول كامل: أنشئ مشروع Firebase staging (§2) وأضف `FIREBASE_SERVICE_ACCOUNT_B64` و`FIREBASE_STORAGE_BUCKET` الخاصين به، وغيّر `DB_ADAPTER` إلى `firestore` واحذف `ALLOW_DEMO_IN_PRODUCTION` — بيانات الذاكرة ديمو معروفة وتضيع عند إعادة التشغيل، وغير صالحة لاختبار التأخير 24 ساعة وتاريخ الطلبات.
+3. `GEMINI_API_KEY` إذا احتجت اختبار استيراد المنيو: مفتاح منفصل أو فارغ (الميزة تُختبَر اختياريًا).
 
 > جدول المتغيرات المرجعي الكامل:
 
