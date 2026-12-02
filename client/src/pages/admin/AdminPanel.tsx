@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../../lib/api';
+import { api, API_BASE } from '../../lib/api';
 import { dashT, fmtDate } from '../../lib/i18n';
 import { useAuth, Me } from '../../stores/auth';
 import { useDashLang, useDocDir } from '../../stores/dashlang';
@@ -97,6 +97,7 @@ type AdminShopDetails = AdminShop & {
 
 type AdminStaff = { id: string; email: string; created_at: number; perms: Record<'orders' | 'menu' | 'settings' | 'prices', boolean> };
 type AdminOrder = { id: string; status: 'pending' | 'preparing' | 'ready' | 'done'; total: number; created_at: number; table_number?: number; customer_phone?: string; items?: unknown[] };
+type PaymentRequest = { id: string; shop_id: string; status: 'pending' | 'approved' | 'rejected'; amount: number; currency: string; proof_filename: string; proof_mime: string; created_at: number; rejection_reason?: string | null };
 
 const fmtEGP = (n: number) => `${n.toLocaleString('en-US')} EGP`;
 
@@ -108,12 +109,13 @@ export default function AdminPanel() {
   useDocDir(lang);
 
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<'overview' | 'shops' | 'settings' | 'shop'>('overview');
+  const [tab, setTab] = useState<'overview' | 'shops' | 'payments' | 'settings' | 'shop'>('overview');
   const [shops, setShops] = useState<AdminShop[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [q, setQ] = useState('');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
+  const [paymentRequests, setPaymentRequests] = useState<PaymentRequest[]>([]);
   const [creating, setCreating] = useState(false);
   const [secBusy, setSecBusy] = useState<string | null>(null);
   const [secSaved, setSecSaved] = useState<string | null>(null);
@@ -143,18 +145,39 @@ export default function AdminPanel() {
 
   const load = useCallback(async () => {
     try {
-      const [s, st, ov] = await Promise.all([
+      const [s, st, ov, payments] = await Promise.all([
         api<AdminShop[]>(`/api/admin/shops${showArchived ? '?archived=1' : ''}${q.trim() ? `${showArchived ? '&' : '?'}q=${encodeURIComponent(q.trim())}` : ''}`),
         api<PlatformSettings>('/api/admin/settings'),
         api<Overview>('/api/admin/overview'),
+        api<{ items: PaymentRequest[] }>('/api/admin/payment-requests'),
       ]);
       setShops(s);
       setSettings(st);
       setOverview(ov);
+      setPaymentRequests(payments.items || []);
     } catch (e: any) {
       setError(e.message);
     }
   }, [showArchived, q]);
+
+  const reviewPayment = async (request: PaymentRequest, decision: 'approved' | 'rejected') => {
+    const reason = decision === 'rejected' ? window.prompt(lang === 'ar' ? 'سبب الرفض (اختياري):' : 'Rejection reason (optional):') : undefined;
+    if (decision === 'rejected' && reason === null) return;
+    try {
+      const updated = await api<PaymentRequest>(`/api/admin/payment-requests/${request.id}/review`, { method: 'POST', body: { decision, reason } });
+      setPaymentRequests((items) => items.map((item) => item.id === updated.id ? updated : item));
+    } catch (e: any) { setError(e.message); }
+  };
+
+  const openProof = async (request: PaymentRequest) => {
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/payment-requests/${request.id}/proof`, { headers: { authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error(lang === 'ar' ? 'تعذر فتح الإثبات.' : 'Could not open proof.');
+      const url = URL.createObjectURL(await res.blob());
+      window.open(url, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e: any) { setError(e.message); }
+  };
 
   useEffect(() => {
     if (!token) {
@@ -337,6 +360,7 @@ export default function AdminPanel() {
   const tabs: Array<{ id: typeof tab; label: string; icon: AnimIconName }> = [
     { id: 'overview', label: t('tabOverview'), icon: 'chart' },
     { id: 'shops', label: t('tabShops'), icon: 'store' },
+    { id: 'payments', label: lang === 'ar' ? 'طلبات الدفع' : 'Payments', icon: 'credit-card' },
     { id: 'settings', label: t('tabSettings'), icon: 'settings' },
     ...(shopWorkspace ? [{ id: 'shop' as const, label: lang === 'ar' ? `إدارة: ${shopWorkspace.name}` : `Manage: ${shopWorkspace.name}`, icon: 'shield' as AnimIconName }] : []),
   ];
@@ -445,6 +469,39 @@ export default function AdminPanel() {
               )}
             </div>
           </div>
+        )}
+
+        {tab === 'payments' && (
+          <Card data-card>
+            <CardHead icon="credit-card" title={lang === 'ar' ? 'طلبات الدفع' : 'Payment requests'} desc={lang === 'ar' ? 'الإثباتات خاصة ولا تظهر إلا لأدمن المنصة.' : 'Proofs are private and visible only to platform admins.'} />
+            {paymentRequests.length === 0 ? (
+              <p className="py-8 text-center text-sm font-bold text-stone-400">{lang === 'ar' ? 'لا توجد طلبات دفع.' : 'No payment requests.'}</p>
+            ) : (
+              <div className="space-y-2">
+                {paymentRequests.map((request) => {
+                  const pending = request.status === 'pending';
+                  const label = request.status === 'pending' ? (lang === 'ar' ? 'جارٍ التحقق' : 'Pending') : request.status === 'approved' ? (lang === 'ar' ? 'مقبول' : 'Approved') : (lang === 'ar' ? 'مرفوض' : 'Rejected');
+                  return (
+                    <div key={request.id} className="grid gap-3 rounded-2xl border border-stone-100 p-3 sm:grid-cols-[1fr_auto_auto] sm:items-center">
+                      <div>
+                        <p className="font-extrabold text-stone-700">{request.shop_id} · {request.amount} {request.currency}</p>
+                        <p className="text-xs text-stone-400">{request.proof_filename} · {new Date(request.created_at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB')}</p>
+                        {request.rejection_reason && <p className="mt-1 text-xs font-bold text-red-600">{request.rejection_reason}</p>}
+                      </div>
+                      <span className={`justify-self-start rounded-full px-3 py-1 text-xs font-black ${request.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : request.status === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>{label}</span>
+                      <div className="flex flex-wrap gap-2">
+                        <Btn variant="soft" onClick={() => openProof(request)}>{lang === 'ar' ? 'فتح الإثبات' : 'Open proof'}</Btn>
+                        {pending && <>
+                          <Btn onClick={() => reviewPayment(request, 'approved')}>{lang === 'ar' ? 'قبول وتفعيل' : 'Approve & activate'}</Btn>
+                          <Btn variant="danger" onClick={() => reviewPayment(request, 'rejected')}>{lang === 'ar' ? 'رفض' : 'Reject'}</Btn>
+                        </>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
         )}
 
         {tab === 'shop' && shopWorkspace && (

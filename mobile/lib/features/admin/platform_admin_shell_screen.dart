@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import '../../core/api/api_client.dart';
 import '../../core/i18n/strings.dart';
 import '../../core/models/models.dart';
+import '../../core/models/payment_models.dart';
 import '../../core/motion/gsap_timeline.dart';
 import '../../core/theme/apple_tokens.dart';
 import '../../core/theme/liquid_glass.dart';
+import '../../core/notifications/platform_push_service.dart';
 import '../../widgets/ui_moments/ui_moments_widgets.dart';
 
 class PlatformAdminShellScreen extends StatefulWidget {
@@ -29,6 +31,8 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
   String _searchQuery = '';
   PlatformOverviewModel? _overview;
   List<PlatformShopRecord> _shops = const [];
+  List<PaymentRequestModel> _payments = const [];
+  List<PlatformNotificationModel> _notifications = const [];
 
   // حقول إعدادات المنصة
   final TextEditingController _platformNameCtrl = TextEditingController();
@@ -46,6 +50,7 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
   void initState() {
     super.initState();
     _reloadAll();
+    const PlatformPushService().registerIfPlatformAdmin(widget.api);
   }
 
   @override
@@ -66,11 +71,15 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
       widget.api.fetchPlatformOverview(),
       widget.api.fetchPlatformShops(query: _searchQuery, archived: _showArchived),
       widget.api.fetchPlatformSettings(),
+      widget.api.fetchPaymentRequests(),
+      widget.api.fetchPlatformNotifications(),
     ]);
     if (!mounted) return;
     final overview = results[0] as PlatformOverviewModel;
     final shops = results[1] as List<PlatformShopRecord>;
     final settings = results[2] as PlatformSettingsModel;
+    final payments = results[3] as List<PaymentRequestModel>;
+    final notifications = results[4] as List<PlatformNotificationModel>;
 
     _platformNameCtrl.text = settings.platformName;
     _platformDescCtrl.text = settings.platformDescription;
@@ -83,6 +92,8 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
     setState(() {
       _overview = overview;
       _shops = shops;
+      _payments = payments;
+      _notifications = notifications;
       _shopCreationEnabled = settings.shopCreationEnabled;
       _loading = false;
     });
@@ -377,7 +388,7 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
       'platform_name': _platformNameCtrl.text.trim(),
       'platform_description': _platformDescCtrl.text.trim(),
       'support_email': _supportEmailCtrl.text.trim(),
-      'monthly_price': double.tryParse(_monthlyPriceCtrl.text.trim()) ?? 300,
+      'monthly_price': double.tryParse(_monthlyPriceCtrl.text.trim()) ?? 399,
       'payment_instructions': _paymentInstructionsCtrl.text.trim(),
       'free_item_limit': int.tryParse(_freeItemsCtrl.text.trim()) ?? 50,
       'free_order_limit': int.tryParse(_freeOrdersCtrl.text.trim()) ?? 200,
@@ -396,6 +407,14 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
     } else {
       _showToast(res.error ?? 'تعذر الحفظ', success: false);
     }
+  }
+
+  Future<void> _reviewPayment(PaymentRequestModel request, String decision) async {
+    final reason = decision == 'rejected' ? (widget.strings.isAr ? 'إثبات غير واضح' : 'Proof is unclear') : null;
+    final result = await widget.api.reviewPaymentRequest(request.id, decision, reason: reason);
+    if (!mounted) return;
+    _showToast(result.ok ? (widget.strings.isAr ? 'تم تحديث طلب الدفع' : 'Payment updated') : (result.error ?? 'تعذر تحديث الطلب'), success: result.ok);
+    if (result.ok) await _reloadAll();
   }
 
   @override
@@ -460,6 +479,11 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
                   label: s.shopsTab,
                 ),
                 LiquidSegmentItem(
+                  value: 'payments',
+                  icon: Icons.payments_rounded,
+                  label: s.isAr ? 'الدفع' : 'Payments',
+                ),
+                LiquidSegmentItem(
                   value: 'settings',
                   icon: Icons.tune_rounded,
                   label: s.settingsTab,
@@ -470,12 +494,55 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
           Expanded(
             child: _loading && _overview == null
                 ? const Center(child: CircularProgressIndicator())
-                : switch (_tab) {
+                  : switch (_tab) {
                     'overview' => _buildOverviewTab(s),
                     'shops' => _buildShopsTab(s),
+                    'payments' => _buildPaymentsTab(s),
                     _ => _buildSettingsTab(s),
                   },
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentsTab(AppStrings s) {
+    return RefreshIndicator(
+      onRefresh: _reloadAll,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          Text(s.isAr ? 'صندوق إشعارات المنصة' : 'Platform notification inbox', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          if (_notifications.isEmpty)
+            Text(s.isAr ? 'لا توجد إشعارات جديدة.' : 'No notifications.', style: const TextStyle(color: Colors.grey))
+          else
+            ..._notifications.take(5).map((n) => Card(child: ListTile(leading: const Icon(Icons.notifications_active_rounded), title: Text(n.title, style: const TextStyle(fontWeight: FontWeight.w800)), subtitle: Text(n.body)))),
+          const SizedBox(height: 18),
+          Text(s.isAr ? 'طلبات الدفع' : 'Payment requests', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          if (_payments.isEmpty)
+            Text(s.isAr ? 'لا توجد طلبات دفع.' : 'No payment requests.', style: const TextStyle(color: Colors.grey))
+          else
+            ..._payments.map((request) {
+              final pending = request.status == 'pending';
+              final label = request.status == 'pending' ? (s.isAr ? 'جارٍ التحقق' : 'Pending') : request.status == 'approved' ? (s.isAr ? 'مقبول' : 'Approved') : (s.isAr ? 'مرفوض' : 'Rejected');
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${request.shopId} · ${request.amount.round()} ${request.currency}', style: const TextStyle(fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 4),
+                    Text('${request.proofFilename} · $label'),
+                    if (request.rejectionReason != null) Text(request.rejectionReason!, style: const TextStyle(color: Colors.red)),
+                    if (pending) Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                      TextButton(onPressed: () => _reviewPayment(request, 'rejected'), child: Text(s.isAr ? 'رفض' : 'Reject')),
+                      FilledButton(onPressed: () => _reviewPayment(request, 'approved'), child: Text(s.isAr ? 'قبول وتفعيل' : 'Approve & activate')),
+                    ]),
+                  ]),
+                ),
+              );
+            }),
         ],
       ),
     );

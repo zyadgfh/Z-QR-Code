@@ -39,6 +39,17 @@ type Summary = {
   subscription?: { monthly_price: number; payment_instructions: string };
 };
 
+type PaymentRequest = {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected';
+  amount: number;
+  currency: string;
+  proof_filename: string;
+  created_at: number;
+  reviewed_at?: number | null;
+  rejection_reason?: string | null;
+};
+
 const THEMES: Array<{ id: string; icon: AnimIconName }> = [
   { id: '', icon: 'sun' },
   { id: 'dark', icon: 'moon' },
@@ -55,6 +66,10 @@ export default function DashSettings() {
   const me = useAuth((s) => s.me);
   const loadMe = useAuth((s) => s.loadMe);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [paymentRequests, setPaymentRequests] = useState<PaymentRequest[]>([]);
+  const [paymentFile, setPaymentFile] = useState<File | null>(null);
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   // هوية المحل
@@ -101,6 +116,9 @@ export default function DashSettings() {
       setSocial((s.shop as any).social || {});
       setDefaultEta(Number((s.shop as any).default_eta_minutes || 15));
     });
+    api<{ items: PaymentRequest[] }>('/api/shop/payment-requests')
+      .then((r) => setPaymentRequests(r.items || []))
+      .catch(() => setPaymentRequests([]));
   }, []);
 
   useEffect(() => {
@@ -147,6 +165,39 @@ export default function DashSettings() {
       setError(e.message);
     }
     setUploading(false);
+  };
+
+  const submitPaymentProof = async () => {
+    if (!paymentFile) return;
+    if (paymentFile.size > 10 * 1024 * 1024) {
+      setPaymentMessage(lang === 'ar' ? 'حجم الملف يتجاوز 10MB.' : 'The file exceeds 10MB.');
+      return;
+    }
+    if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'].includes(paymentFile.type)) {
+      setPaymentMessage(lang === 'ar' ? 'اختر صورة أو ملف PDF صالحًا.' : 'Choose a valid image or PDF.');
+      return;
+    }
+    setPaymentBusy(true);
+    setPaymentMessage(null);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error(lang === 'ar' ? 'تعذر قراءة الملف.' : 'Could not read the file.'));
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.readAsDataURL(paymentFile);
+      });
+      const created = await api<PaymentRequest>('/api/shop/payment-requests', {
+        method: 'POST',
+        body: { proof: { filename: paymentFile.name, mime: paymentFile.type, base64 } },
+      });
+      setPaymentRequests((items) => [created, ...items]);
+      setPaymentFile(null);
+      setPaymentMessage(lang === 'ar' ? 'تم إرسال الإثبات، وجارٍ التحقق منه.' : 'Proof sent. It is now being reviewed.');
+    } catch (e: any) {
+      setPaymentMessage(e.message || (lang === 'ar' ? 'تعذر إرسال الإثبات.' : 'Could not send proof.'));
+    } finally {
+      setPaymentBusy(false);
+    }
   };
 
   const saved = (key: string) => savedKey === key && <Ok>{t('saved')}</Ok>;
@@ -435,6 +486,64 @@ export default function DashSettings() {
           )}
         </div>
       </Card>
+
+      {/* ---------- الدفع اليدوي وإثبات التحويل ---------- */}
+      {summary.my_role === 'owner' && (
+        <Card data-card>
+          <CardHead
+            icon="upload"
+            title={lang === 'ar' ? 'إرسال إثبات الدفع' : 'Submit payment proof'}
+            desc={lang === 'ar' ? 'حوّل عبر المحفظة أو InstaPay ثم ارفع صورة أو PDF للمراجعة.' : 'Pay by wallet or InstaPay, then upload an image or PDF for review.'}
+          />
+          <div className="rounded-2xl bg-[#f5f5f7] p-3.5 text-sm leading-relaxed text-stone-600">
+            {lang === 'ar'
+              ? `المبلغ المطلوب: ${summary.subscription?.monthly_price ?? 399} ج.م — الحد الأقصى للملف 10MB.`
+              : `Amount due: ${summary.subscription?.monthly_price ?? 399} EGP — maximum file size is 10MB.`}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-stone-200 px-3.5 py-2.5 text-sm font-bold text-stone-600 transition hover:bg-stone-50 active:scale-[0.97]">
+              <AnimIcon name="upload" size={15} />
+              <span>{paymentFile?.name || (lang === 'ar' ? 'اختيار صورة أو PDF' : 'Choose image or PDF')}</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/gif,image/webp,application/pdf"
+                hidden
+                onChange={(e) => {
+                  setPaymentFile(e.target.files?.[0] || null);
+                  setPaymentMessage(null);
+                }}
+              />
+            </label>
+            <Btn onClick={submitPaymentProof} disabled={!paymentFile || paymentBusy}>
+              {paymentBusy ? '…' : lang === 'ar' ? 'إرسال للمراجعة' : 'Submit for review'}
+            </Btn>
+          </div>
+          {paymentMessage && <p className="mt-3 text-sm font-bold text-stone-600">{paymentMessage}</p>}
+          <div className="mt-5 space-y-2">
+            {paymentRequests.length === 0 ? (
+              <p className="text-sm text-stone-400">{lang === 'ar' ? 'لا توجد طلبات دفع سابقة.' : 'No previous payment requests.'}</p>
+            ) : paymentRequests.map((request) => {
+              const status = request.status === 'pending'
+                ? (lang === 'ar' ? 'جارٍ التحقق' : 'Pending review')
+                : request.status === 'approved'
+                  ? (lang === 'ar' ? 'تم القبول' : 'Approved')
+                  : (lang === 'ar' ? 'مرفوض — ابدأ طلبًا جديدًا' : 'Rejected — submit a new request');
+              return (
+                <div key={request.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-100 px-3.5 py-3 text-sm">
+                  <div>
+                    <p className="font-extrabold text-stone-700">{request.proof_filename}</p>
+                    <p className="text-xs text-stone-400">{new Date(request.created_at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB')}</p>
+                    {request.status === 'rejected' && request.rejection_reason && <p className="mt-1 text-xs font-bold text-red-600">{request.rejection_reason}</p>}
+                  </div>
+                  <span className={`rounded-full px-3 py-1 text-xs font-black ${request.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : request.status === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>
+                    {status}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       <BranchesCard />
       <LoyaltyCard />
