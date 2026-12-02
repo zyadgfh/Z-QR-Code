@@ -8,6 +8,7 @@
  * تشغيل محلي:  STAGING_BASE_URL=https://<staging-domain> node tests/staging/acceptance-journey.mjs
  */
 
+// كل بند هنا يوافق بنود docs/STAGING_ACCEPTANCE.md؛ يُشغَّل آليًا على staging (قابل للتكرار في CI).
 const BASE = (process.env.STAGING_BASE_URL || 'https://z-qr-menu-staging.vercel.app').replace(/\/+$/, '');
 
 if (/(^|\.)z-qr-menu\.vercel\.app$/.test(new URL(BASE).hostname)) {
