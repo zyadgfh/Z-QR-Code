@@ -55,6 +55,12 @@ flutter build apk --release
 
 **معيار القبول:** CI أخضر، وAPK release موقّع فعليًا بالأسرار الحقيقية.
 
+**حالة البوابة (2026-12-02):** حمراء. تشغيل CI على `main` بعد دمج نطاق الإطلاق ([run 46843106555](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46843106555)) نجح في `flutter analyze` و`flutter test` وفشل في خطوة «Prepare RSA-4096 Release Signing Key» بالرسالة `SECRET_KEYSTORE_B64 is required for release builds` — أي أن الأسرار الأربعة غير مضبوطة في إعدادات GitHub للـActions. المطلوب لإغلاق البوابة:
+
+1. توليد مفتاح الرفع مرة واحدة عبر `mobile/scripts/generate-signing-key.sh` (خارج Git) أو استخدام مفتاح موجود لدى المالك.
+2. ضبط الأسرار الأربعة في GitHub: `Settings → Secrets and variables → Actions` (تتطلب صلاحية أدمن على المستودع).
+3. إعادة تشغيل workflow الـFlutter (`workflow_dispatch` أو دفع يلمس `mobile/**`) والتحقق من النجاح الكامل حتى رفع APK الموقّع.
+
 ### 2. إعداد staging منفصلة بالكامل
 
 يجب إنشاء بيئة staging منفصلة عن الإنتاج، مع عدم استخدام بيانات العملاء أو Firebase الإنتاجي:
@@ -69,6 +75,10 @@ flutter build apk --release
 - التأكد من عدم إرسال إشعارات أو روابط WhatsApp إلى عملاء حقيقيين.
 
 **معيار القبول:** يمكن تنفيذ رحلة الدفع كاملة في staging دون لمس أي بيانات إنتاجية.
+
+> دليل التنفيذ التفصيلي: `docs/STAGING_SETUP.md` (مشروع Firebase staging، مشروع Vercel مستقل، مصفوفة المتغيرات، بناء APK staging، حسابات الاختبار).
+>
+> **ملاحظة مسبقة (2026-12-02):** تكوين Firebase داخل تطبيق Android غير مكتمل بعد — `Firebase.initializeApp()` يُستدعى دون خيارات ولا يوجد `google-services.json` ولا إضافة google-services في `mobile/android/` ولا `firebase_options.dart`، لذا تسجيل FCM سيفشل وقت التشغيل حتى تنفيذ أحد المسارين الموصوفين في `docs/STAGING_SETUP.md` §2. يجب إغلاقه قبل رحلة Android في قائمة القبول.
 
 ### 3. تنفيذ اختبار القبول اليدوي في staging
 
