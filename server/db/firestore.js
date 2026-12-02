@@ -33,12 +33,20 @@ class FirestoreDB {
     // نفس قاعدة (default) نفس المشروع.
     this.db = env.FIRESTORE_DB_ID ? getFirestore(app, env.FIRESTORE_DB_ID) : getFirestore();
     this.bucket = getStorage().bucket();
+    // عزل بديل بلا تكلفة: بادئة أسماء الـcollections — staging يعمل على
+    // stg_* داخل نفس القاعدة بينما الإنتاج يبقى بدون بادئة. بديل مجاني لقاعدة
+    // البيانات المسماة (التي تتطلب خطة Blaze) ويمكن الجمع بينهما لاحقًا.
+    this._prefix = resolveCollectionPrefix(env);
+  }
+
+  /** نقطة الوصول الوحيدة للـcollections — تُلحق البادئة تلقائيًا إن وُجدت */
+  _col(name) {
+    return this.db.collection((this._prefix || '') + name);
   }
 
   /** اشتراك لحظي بتغييرات طلبات محل (F-01) — عبر onSnapshot؛ يُرجع دالة إلغاء */
   onOrders(shopId, cb) {
-    const unsub = this.db
-      .collection('orders')
+    const unsub = this._col('orders')
       .where('shop_id', '==', shopId)
       .onSnapshot(() => {
         try { cb(); } catch { /* مستمع ميت */ }
@@ -47,19 +55,19 @@ class FirestoreDB {
   }
 
   async get(c, id) {
-    const snap = await this.db.collection(c).doc(id).get();
+    const snap = await this._col(c).doc(id).get();
     return snap.exists ? { id: snap.id, ...snap.data() } : null;
   }
 
   async query(c, filters = []) {
-    let q = this.db.collection(c);
+    let q = this._col(c);
     for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
     const snap = await q.get();
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
 
   async queryPaged(c, filters = [], { limit = 50, offset = 0, orderBy, direction = 'desc' } = {}) {
-    let q = this.db.collection(c);
+    let q = this._col(c);
     for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
     const countSnap = await q.count().get();
     if (orderBy) q = q.orderBy(orderBy, direction);
@@ -69,18 +77,18 @@ class FirestoreDB {
 
   async set(c, id, doc) {
     const full = { ...doc, id };
-    await this.db.collection(c).doc(id).set(full);
+    await this._col(c).doc(id).set(full);
     return { ...full };
   }
 
   async update(c, id, patch) {
-    await this.db.collection(c).doc(id).update(patch);
+    await this._col(c).doc(id).update(patch);
     return this.get(c, id);
   }
 
   // Recheck and consume inside a Firestore transaction, including on concurrent retries.
   async consumeTelegramLink(shopId, hash, chatId, now) {
-    const ref = this.db.collection('shops').doc(shopId);
+    const ref = this._col('shops').doc(shopId);
     return this.db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) return null;
@@ -94,7 +102,7 @@ class FirestoreDB {
   }
 
   async delete(c, id) {
-    await this.db.collection(c).doc(id).delete();
+    await this._col(c).doc(id).delete();
   }
 
   /** رفع صورة إلى Firebase Storage وجعلها قراءة عامة، وإرجاع رابطها */
@@ -141,7 +149,7 @@ class FirestoreDB {
     );
     try {
       await Promise.race([
-        this.db.collection('platform_settings').doc('__ping').get(),
+        this._col('platform_settings').doc('__ping').get(),
         timeout,
       ]);
       return { ok: true };
@@ -159,4 +167,13 @@ class FirestoreDB {
   }
 }
 
-module.exports = { FirestoreDB };
+/** يتحقق من صلاحية بادئة الـcollections من البيئة (فارغة أو أحرف/أرقام/شرطة سفلية) */
+function resolveCollectionPrefix(env = process.env) {
+  const prefix = String(env.FIRESTORE_COLLECTION_PREFIX || '').trim();
+  if (prefix && !/^[a-zA-Z0-9_]+$/.test(prefix)) {
+    throw new Error('FIRESTORE_COLLECTION_PREFIX يجب أن يكون أحرفًا لاتينية وأرقامًا وشرطات سفلية فقط');
+  }
+  return prefix;
+}
+
+module.exports = { FirestoreDB, resolveCollectionPrefix };
