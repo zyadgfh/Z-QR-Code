@@ -86,12 +86,12 @@ export default function DashLayout() {
   const navItems = rawNavItems.filter((n) => n.show);
 
   return (
-    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="dashboard-shell min-h-dvh">
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="dashboard-shell accent-blue-scope min-h-dvh">
       {/* شريط علوي زجاجي */}
       <header className="dashboard-header glass no-print sticky top-0 z-30">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-teal-800 text-sm font-black text-white shadow-apple">
+            <div className="brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-strong)] text-sm font-black text-white shadow-apple">
               {shop.name.trim().charAt(0)}
             </div>
             <div className="min-w-0">
@@ -124,7 +124,7 @@ export default function DashLayout() {
               className={({ isActive }) =>
                 `flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm font-bold transition ${
                   isActive
-                    ? 'bg-gradient-to-r from-teal-600 to-teal-700 text-white shadow-apple'
+                    ? 'bg-gradient-to-r from-[var(--accent)] to-[var(--accent-strong)] text-white shadow-apple'
                     : 'text-stone-600 hover:bg-black/5'
                 }`
               }

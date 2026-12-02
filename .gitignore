@@ -32,3 +32,6 @@ mobile/ios/Flutter/ephemeral/
 *.apk
 releases/
 
+
+client/tsconfig.tsbuildinfo
+*.tsbuildinfo

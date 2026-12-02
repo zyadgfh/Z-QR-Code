@@ -149,7 +149,7 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
   };
 
   const frame = (children: React.ReactNode, title: string) => (
-    <div dir={dir} className="auth-ambient flex min-h-dvh items-center justify-center p-4">
+    <div dir={dir} className="auth-ambient accent-blue-scope flex min-h-dvh items-center justify-center p-4">
       <div className="auth-orb auth-orb--teal" aria-hidden />
       <div className="auth-orb auth-orb--mint" aria-hidden />
       <div className="auth-orb auth-orb--indigo" aria-hidden />
@@ -161,7 +161,7 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
         <div className="mb-7 text-center">
           <div className="relative mx-auto mb-4 h-16 w-16">
             <div className="absolute inset-0 scale-125 rounded-full bg-teal-400/40 blur-lg" aria-hidden />
-            <div className="relative flex h-16 w-16 items-center justify-center rounded-[1.4rem] bg-gradient-to-br from-teal-500 to-teal-700 text-white ring-1 ring-white/40 shadow-apple">
+            <div className="relative flex h-16 w-16 items-center justify-center rounded-[1.4rem] bg-gradient-to-br from-[var(--accent)] to-[var(--accent-strong)] text-white ring-1 ring-white/40 shadow-apple">
               <AnimIcon name="qr" size={30} />
             </div>
           </div>
