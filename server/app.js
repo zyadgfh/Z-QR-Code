@@ -34,7 +34,11 @@ function createApp(opts = {}) {
   if (db.kind === 'firestore' && env.FIRESTORE_INDEX_BOOTSTRAP === '1') {
     const { ensureFirestoreIndexes } = require('./lib/indexBootstrap');
     db.indexReady = ensureFirestoreIndexes({ env }).then(
-      (out) => { db.indexError = out.failedCount ? JSON.stringify(out.failed).slice(0, 300) : null; return out; },
+      (out) => {
+        db.indexesReady = Boolean(out.ready);
+        db.indexError = out.failedCount ? JSON.stringify(out.failed).slice(0, 300) : null;
+        return out;
+      },
       (err) => { db.indexError = String(err && err.message).slice(0, 300); throw err; }
     );
   }
@@ -56,7 +60,14 @@ function createApp(opts = {}) {
   const app = express();
   // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس قبل المتابعة
   const readiness = [db.ready, db.indexReady].filter(Boolean);
-  if (readiness.length) app.use((req, res, next) => { Promise.allSettled(readiness).then(() => next()); });
+  if (readiness.length) {
+    app.use((req, res, next) => {
+      let released = false;
+      const release = () => { if (!released) { released = true; next(); } };
+      const timer = setTimeout(release, 45_000);
+      Promise.allSettled(readiness).then(() => { clearTimeout(timer); release(); });
+    });
+  }
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // خلف بروكسي Render/Vercel ليعمل req.ip
   app.set('qm_app_id', require('crypto').randomUUID()); // هوية النسخة لعزل عدّادات تحديد المعدل
@@ -111,6 +122,7 @@ function createApp(opts = {}) {
       if (sha) body.build = sha.slice(0, 7);
       if (db.seedError) body.seed_error = db.seedError;
       if (db.indexError) body.index_error = db.indexError;
+      if (db.indexReady) body.indexes_ready = db.indexesReady === true;
       if (!ping.ok) body.error = ping.error;
       res.status(ping.ok ? 200 : 503).json(body);
     })
