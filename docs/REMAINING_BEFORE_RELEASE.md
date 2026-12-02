@@ -27,6 +27,8 @@
 
 ## البوابات المتبقية بالترتيب
 
+> **تليجرام مكتمل (2026-12-02)**: `TELEGRAM_BOT_TOKEN` و`TELEGRAM_WEBHOOK_SECRET` مضبوطان على الإنتاج (sensitive، production) والنشر `dpl_6W9KNGvJ7oKrYk3npBU8uqqP4YoW` حُمّل بهما وصحي. متبقٍ فقط تسجيل الـwebhook لدى تليجرام: استدعاء `setWebhook` بـurl = `https://z-qr-menu.vercel.app/api/notify/telegram` و`secret_token` مطابق لقيمة المتغير (المسار يصادق عبر ترويسة `x-telegram-bot-api-secret-token` في `server/routes/public.js`). ميزة ربط المحلات (`telegramLink`) تُفعّل تلقائيًا باكتمال المتغيرين.
+
 ### 1. تشغيل بوابة Flutter وAndroid في GitHub Actions
 
 يجب تشغيل الـworkflow باستخدام أسرار التوقيع الحقيقية في GitHub Actions، وليس في بيئة Sandbox:
