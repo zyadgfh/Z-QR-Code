@@ -28,7 +28,10 @@ class FirestoreDB {
     }
     this._bucketName = env.FIREBASE_STORAGE_BUCKET || app.options.storageBucket;
     this.kind = 'firestore';
-    this.db = getFirestore();
+    // عزل البيئات: FIRESTORE_DB_ID يسمح لـstaging باستخدام قاعدة بيانات Firestore
+    // مسماة منفصلة (مثال: 'staging') بدل الافتراضية — دونها يشارك الإنتاج وstaging
+    // نفس قاعدة (default) نفس المشروع.
+    this.db = env.FIRESTORE_DB_ID ? getFirestore(app, env.FIRESTORE_DB_ID) : getFirestore();
     this.bucket = getStorage().bucket();
   }
 
