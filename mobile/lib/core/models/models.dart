@@ -308,7 +308,7 @@ class PlatformOverviewModel {
       ordersMonth: (json['orders_month'] as num?)?.toInt() ?? 0,
       itemsTotal: (json['items_total'] as num?)?.toInt() ?? 0,
       mrrEstimate: (json['mrr_estimate'] as num?)?.toDouble() ?? 0,
-      monthlyPrice: (json['monthly_price'] as num?)?.toDouble() ?? 300,
+      monthlyPrice: (json['monthly_price'] as num?)?.toDouble() ?? 399,
     );
   }
 
@@ -394,7 +394,7 @@ class PlatformSettingsModel {
       platformName: '${json['platform_name'] ?? 'QR Menu'}',
       platformDescription: '${json['platform_description'] ?? ''}',
       supportEmail: '${json['support_email'] ?? ''}',
-      monthlyPrice: (json['monthly_price'] as num?)?.toDouble() ?? 300,
+      monthlyPrice: (json['monthly_price'] as num?)?.toDouble() ?? 399,
       paymentInstructions: '${json['payment_instructions'] ?? ''}',
       freeItemLimit: (json['free_item_limit'] as num?)?.toInt() ?? 50,
       freeOrderLimit: (json['free_order_limit'] as num?)?.toInt() ?? 200,

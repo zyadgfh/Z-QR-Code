@@ -21,17 +21,17 @@ test('نظرة عامة (overview): مقاييس المحلات والطلبات
   assert.equal(ov.json.shops_total, 2); // النيل + برجر بالبذرة
   assert.equal(ov.json.shops_free, 2);
   assert.equal(ov.json.mrr_estimate, 0);
-  assert.equal(ov.json.monthly_price, 300);
+  assert.equal(ov.json.monthly_price, 399);
   assert.ok(ov.json.items_total > 0);
   assert.ok(ov.json.orders_month >= 0);
 
-  // طلب + ترقية pro → المقاييس تتحرك والإيراد = pro×300
+  // طلب + ترقية pro → المقاييس تتحرك والإيراد = pro×399
   await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: { table: 1, items: [{ item_id: 'nit_tea', qty: 1, option_ids: [] }] } });
   const shopId = (await api(base, '/api/admin/shops', { token: a })).json.find((s) => s.slug === 'nile-cafe').id;
   await api(base, `/api/admin/shops/${shopId}/plan`, { token: a, method: 'POST', body: { plan: 'pro' } });
   const ov2 = await api(base, '/api/admin/overview', { token: a });
   assert.equal(ov2.json.shops_pro, 1);
-  assert.equal(ov2.json.mrr_estimate, 300);
+  assert.equal(ov2.json.mrr_estimate, 399);
   assert.equal(ov2.json.orders_today, ov.json.orders_today + 1);
   assert.equal(ov2.json.orders_month, ov.json.orders_month + 1);
 
@@ -130,7 +130,7 @@ test('D7: إعدادات المنصة العامة — حفظ جزئي متحق�
   const put = await api(base, '/api/admin/settings', { token: a, method: 'PUT', body: { platform_name: 'ز-كوبون' } });
   assert.equal(put.status, 200);
   assert.equal(put.json.platform_name, 'ز-كوبون');
-  assert.equal(put.json.monthly_price, 300); // لم يُمس
+  assert.equal(put.json.monthly_price, 399); // لم يُمس
   assert.equal(put.json.platform_description.length > 0, true); // الافتراضي بقي
 
   // حفظ كامل للحقول الجديدة

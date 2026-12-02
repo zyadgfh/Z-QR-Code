@@ -46,7 +46,7 @@ async function seedDemo(db) {
     table_count: 8,
     logo_url: null,
     created_at: now - 5 * 86400000,
-    trial_ends_at: now + 8 * 86400000,
+    trial_ends_at: now + 2 * 86400000,
     paid_until: null,
     locked: false,
   });
@@ -147,7 +147,7 @@ async function seedDemo(db) {
     table_count: 5,
     logo_url: null,
     created_at: now - 2 * 86400000,
-    trial_ends_at: now + 11 * 86400000,
+    trial_ends_at: now + 5 * 86400000,
     paid_until: null,
     locked: false,
   });
@@ -244,7 +244,7 @@ async function seedDemo(db) {
 
   // ----- إعدادات المنصة -----
   await db.set('platform_settings', 'default', {
-    monthly_price: 300,
+    monthly_price: 399,
     payment_instructions:
       'حوّل مبلغ الاشتراك على InstaPay / فودافون كاش على الرقم: 01001234567 (QR Menu)، ثم ابعت صورة التحويل للدعم على واتساب وسيتم التفعيل خلال دقائق.',
     updated_at: now,

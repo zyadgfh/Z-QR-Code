@@ -92,8 +92,8 @@ test('الأدمن ينشئ محلًا جديدًا بصاحبه ويُسجَّ�
   assert.equal(sum.status, 200);
   assert.equal(sum.json.shop.slug, 'test-shop');
   assert.equal(sum.json.shop.status, 'trial');
-  assert.ok(sum.json.shop.days_left > 10 && sum.json.shop.days_left <= 13);
-  assert.equal(sum.json.subscription.monthly_price, 300);
+  assert.ok(sum.json.shop.days_left > 6 && sum.json.shop.days_left <= 7);
+  assert.equal(sum.json.subscription.monthly_price, 399);
 
   // المنيو يبدأ فارغًا
   const menu = await api(base, '/api/shop/menu', { token: ownerT });

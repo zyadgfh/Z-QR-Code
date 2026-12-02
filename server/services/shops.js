@@ -6,7 +6,7 @@ const { HttpError } = require('../lib/errors');
 const { hashPassword } = require('../lib/auth');
 const { asStr, asInt, asMoney, isEmail, isSlug } = require('../lib/validate');
 
-const TRIAL_DAYS = 13;
+const TRIAL_DAYS = 7;
 const PAID_DAYS = 30;
 const MENU_LANGS = ['ar', 'en'];
 // العملات المدعومة (عملة العرض لكل محل — المبالغ نفسها أرقام لا تتغير)

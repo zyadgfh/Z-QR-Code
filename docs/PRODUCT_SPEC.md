@@ -10,7 +10,7 @@
 - صاحب المحل يستقبل الطلبات في لوحة تحكم تفاعلية لحظية مع تنبيه صوتي متكرر، ويقبل الطلب ويحدد الوقت المتوقع للعميل.
 - المنيو يُدخل يدويًا أو برفع صورة المنيو ليستخرج الـ AI الأصناف والأسعار (مع مراجعة قبل النشر).
 - الأصناف: اسم وسعر وصورة + أحجام وإضافات + ملاحظة حرة على الطلب. لغة المنيو يحددها كل محل.
-- الربح: تجربة 13 يوم ثم اشتراك إجباري (حوالي 300 جنيه/شهر)، وبعد الانتهاء قفل كامل لحد الدفع. التحصيل يدوي في النسخة الأولى.
+- الربح: تجربة 7 أيام ثم اشتراك إجباري (399 جنيهًا/شهر)، وبعد الانتهاء قفل كامل لحد الدفع. التحصيل يدوي في النسخة الأولى.
 - الصلاحيات: مالك المحل + موظفين (استقبال الطلبات فقط) + أدمن للمنصة (صاحب المشروع).
 - أول عملاء: معارف وأقارب أصحاب محلات أكل.
 
@@ -33,7 +33,7 @@ A multi-tenant SaaS. Each food shop gets a digital menu reachable by QR code on 
 - Target customers: all small food businesses (independent cafes, restaurants, small food shops).
 - Currency: Egyptian pound (EGP). Arabic-first market.
 - Customers do **not** create accounts and do **not** pay online.
-- Business model: 13-day free trial per shop, then a mandatory monthly subscription (about 300 EGP, configurable).
+- Business model: 7-day free trial per shop, then a mandatory monthly subscription (399 EGP, configurable).
 
 ## 3. Actors and permissions
 
@@ -57,7 +57,7 @@ Strict tenant isolation: a user of shop A must never read or write data of shop 
 6. Menu management: manual entry **and** AI import from a menu photo (Section 7).
 7. Per-shop settings including menu language and a required contact phone number.
 8. Owner + staff accounts (Section 3).
-9. 13-day trial, then full lock until paid; manual payment activation by the platform admin (Section 8, 9).
+9. 7-day trial, then full lock until paid; manual payment activation by the platform admin (Section 8, 9).
 
 ### Out of scope (do not build)
 - Online payment by customers.
@@ -119,8 +119,8 @@ An interactive, live page. **[DECIDED]**
 
 ## 8. Subscription, trial and locking
 
-- Trial: **13 days** from shop creation. After that a paid subscription is mandatory. [DECIDED]
-- Price: about **300 EGP/month**, stored as a configurable platform setting (not hard-coded). [DECIDED]
+- Trial: **7 days** from shop creation. After that a paid subscription is mandatory. [DECIDED]
+- Price: about **399 EGP/month**, stored as a configurable platform setting (not hard-coded). [DECIDED]
 - **Full lock** when the trial or paid period ends: the customer menu and ordering are both closed until payment. [DECIDED]
 - Locked-state behavior **[RECOMMENDED]**:
   - Customers see a polite, branded "temporarily unavailable" page.
@@ -177,7 +177,7 @@ Adapt as needed, but keep tenant isolation and server-side price calculation.
    *Done when:* scanning a table QR leads to the right shop and table, and a tampered price is rejected.
 3. **Live dashboard:** realtime orders, repeating sound with "Enable sound" button, accept with time, stages, 3-minute busy message with shop phone, staff accounts.
    *Done when:* a new order alerts within seconds, acceptance shows the time to the customer, and a staff user cannot open menu/settings.
-4. **Subscription:** 13-day trial, full lock, locked pages, expiry warnings, platform admin panel with manual activation.
+4. **Subscription:** 7-day trial, full lock, locked pages, expiry warnings, platform admin panel with manual activation.
    *Done when:* a shop past its trial cannot receive orders (verified server-side) and "Mark as paid" unlocks it.
 5. **AI menu import:** photo upload, extraction, editable review table, publish on confirm.
    *Done when:* a sample menu photo becomes a reviewed menu and no data is published without confirmation.
@@ -204,7 +204,7 @@ Adapt as needed, but keep tenant isolation and server-side price calculation.
 
 These were not decided explicitly. Implement the default and list them in your first report:
 
-1. Shops **self-register** (email + password) and the 13-day trial starts at registration; the platform admin can also lock/unlock.
+1. Shops **self-register** (email + password) and the 7-day trial starts at registration; the platform admin can also lock/unlock.
 2. The shop owner creates staff accounts.
 3. Dashboard UI language is Arabic (RTL).
 4. "Accept" moves an order to Preparing and records the time in minutes.

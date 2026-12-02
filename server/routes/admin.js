@@ -8,6 +8,7 @@ const auditService = require('../services/audit');
 const shopsService = require('../services/shops');
 const ordersService = require('../services/orders');
 const { ordersCsv } = require('../lib/csv');
+const paymentRequestsService = require('../services/paymentRequests');
 
 module.exports = function adminRoutes(ctx) {
   const { db, env } = ctx;
@@ -180,6 +181,54 @@ module.exports = function adminRoutes(ctx) {
       res.json(await adminService.updateSettings(db, req.body || {}));
     })
   );
+
+  r.get('/payment-requests', h(async (req, res) => {
+    res.json(await paymentRequestsService.listPaymentRequests(db, {
+      status: typeof req.query.status === 'string' ? req.query.status : undefined,
+      shop_id: typeof req.query.shop_id === 'string' ? req.query.shop_id : undefined,
+    }, { limit: req.query.limit, offset: req.query.offset }));
+  }));
+
+  r.get('/payment-requests/stale', h(async (req, res) => {
+    res.json(await ctx.platformNotifications.listStalePaymentRequests({ limit: req.query.limit, offset: req.query.offset }));
+  }));
+
+  r.post('/notifications/fcm-token', h(async (req, res) => {
+    const token = await ctx.platformNotifications.registerFcmToken(req.user.id, req.body?.token, req.body?.platform || 'android');
+    res.status(201).json(token);
+  }));
+
+  r.get('/notifications', h(async (req, res) => {
+    res.json(await ctx.platformNotifications.list(req.user.id, { limit: req.query.limit, offset: req.query.offset }));
+  }));
+
+  r.get('/payment-requests/:id/escalation-whatsapp', h(async (req, res) => {
+    const request = await db.get('payment_requests', req.params.id);
+    if (!request) throw new HttpError(404, 'NOT_FOUND', 'طلب الدفع غير موجود');
+    res.json({ url: ctx.platformNotifications.whatsappEscalationUrl(request) });
+  }));
+
+  r.post('/payment-requests/:id/review', h(async (req, res) => {
+    const decision = req.body?.decision;
+    const out = await paymentRequestsService.reviewPaymentRequest(db, req.params.id, decision, req.user.id, req.body?.reason);
+    if (decision === 'approved') {
+      const invoice = await ctx.payments.createInvoice({ amount: out.amount, description: 'اشتراك شهر' });
+      await adminService.markPaid(db, out.shop_id, { months: 1, invoice });
+    }
+    ctx.platformNotifications.notifyAdmins('payment_reviewed', out).catch(() => {});
+    res.json(out);
+  }));
+
+  r.get('/payment-requests/:id/proof', h(async (req, res) => {
+    const request = await db.get('payment_requests', req.params.id);
+    if (!request) throw new HttpError(404, 'NOT_FOUND', 'طلب الدفع غير موجود');
+    const proof = await db.readPrivateProof(request.proof_storage_key);
+    if (!proof) throw new HttpError(404, 'NOT_FOUND', 'إثبات الدفع غير موجود');
+    res.set('content-type', proof.mime || request.proof_mime);
+    res.set('content-disposition', `inline; filename="${String(proof.filename || request.proof_filename).replace(/"/g, '')}"`);
+    res.set('cache-control', 'no-store');
+    res.send(proof.buffer);
+  }));
 
   return r;
 };
