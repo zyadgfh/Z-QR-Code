@@ -1,0 +1,28 @@
+name: security-fingerprint
+
+# بصمة أمنية مستمرة للإنتاج — بلا مصادقة وبلا أسرار (scripts/security-fingerprint.mjs).
+# تتحقق أن قواعد التخزين المنشورة فعليًا default-deny (حجب إثباتات الدفع)، وأن
+# بوابة bootstrap-admin مغلقة، وأن الإنتاج يعمل على Firestore. تفشل بصوت عال
+# عند أي انفتاح أمني — راجع وصف الفحوص داخل السكربت.
+on:
+  push:
+    paths:
+      - 'scripts/security-fingerprint.mjs'
+      - 'storage.rules'
+      - '.github/workflows/security-fingerprint.yml'
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fingerprint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/security-fingerprint.mjs
