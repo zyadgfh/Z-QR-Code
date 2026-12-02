@@ -1,0 +1,33 @@
+name: Staging Acceptance Journeys
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'arena/**'
+    paths:
+      - 'tests/staging/**'
+      - '.github/workflows/staging-acceptance.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  api-journeys:
+    name: Payment, Privacy & Review journeys vs staging
+    runs-on: ubuntu-latest
+    env:
+      STAGING_BASE_URL: https://z-qr-menu-staging.vercel.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run staging acceptance journeys
+        run: |
+          set -o pipefail
+          node tests/staging/acceptance-journey.mjs 2>&1 | tee /tmp/journey.log
+      - name: Append summary
+        if: always()
+        run: cat /tmp/journey.log >> "$GITHUB_STEP_SUMMARY"

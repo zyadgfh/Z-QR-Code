@@ -7,6 +7,23 @@ const adminService = require('./admin');
 const MAX_PROOF_BYTES = 10 * 1024 * 1024;
 const ALLOWED = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf']);
 
+// توقيعات حاويات (ZIP/RAR/7z) تُفحص في أول بايتات الملف لرفض ملفات polyglot
+// (مثل GIFAR: صورة سليمة الheader مدمج بها أرشيف). التنفيذي بلا فائدة: MZ/ELF
+// يجب أن يبدآ من offset 0 ليعملا، وoffset 0 يفشل في فحص magic bytes أصلًا.
+const POLYGLOT_SCAN_BYTES = 2048;
+const DANGEROUS_SIGNATURES = [
+  Buffer.from('PK\x03\x04', 'ascii'), // ZIP
+  Buffer.from('PK\x05\x06', 'ascii'), // ZIP فارغ
+  Buffer.from('PK\x07\x08', 'ascii'), // ZIP spanned
+  Buffer.from('Rar!\x1a\x07', 'ascii'), // RAR
+  Buffer.from('7z\xbc\xaf\x27\x1c', 'ascii'), // 7z
+];
+
+function hasDangerousSignature(buffer) {
+  const head = buffer.subarray(0, Math.min(buffer.length, POLYGLOT_SCAN_BYTES));
+  return DANGEROUS_SIGNATURES.some((sig) => head.includes(sig));
+}
+
 function asBuffer(proof) {
   if (!proof || !Buffer.isBuffer(proof.buffer)) throw new HttpError(400, 'PROOF_REQUIRED', 'إثبات الدفع مطلوب');
   return proof.buffer;
@@ -28,6 +45,9 @@ function validateProof(proof) {
           ? ['GIF87a', 'GIF89a'].includes(buffer.subarray(0, 6).toString('ascii'))
           : buffer.subarray(0, 12).equals(Buffer.from('52494646', 'hex')) && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
   if (!magic) throw new HttpError(400, 'PROOF_MIME_SPOOFED', 'محتوى الملف لا يطابق نوعه المعلن');
+  if (hasDangerousSignature(buffer)) {
+    throw new HttpError(400, 'PROOF_DANGEROUS_CONTENT', 'محتوى الملف يحمل توقيع حاوية أرشيف — مرفوض كملف polyglot');
+  }
   return { ...proof, filename: String(proof.filename || 'proof').slice(0, 160), buffer };
 }
 
