@@ -29,6 +29,16 @@ function createApp(opts = {}) {
   }
   const db = opts.db || createDB(env);
 
+  // إنشاء الفهارس المركبة تلقائيًا عند الإقلاع (staging فقط عبر العلم) —
+  // المتاحات المسبقة لا ترث فهارس المجموعات الأصلية وqueryPaged يحتاجها
+  if (db.kind === 'firestore' && env.FIRESTORE_INDEX_BOOTSTRAP === '1') {
+    const { ensureFirestoreIndexes } = require('./lib/indexBootstrap');
+    db.indexReady = ensureFirestoreIndexes({ env }).then(
+      (out) => { db.indexError = out.failedCount ? JSON.stringify(out.failed).slice(0, 300) : null; return out; },
+      (err) => { db.indexError = String(err && err.message).slice(0, 300); throw err; }
+    );
+  }
+
   // وضع الذاكرة يبدأ دائمًا ببيانات الديمو.
   // أي محوّل آخر (Firestore) يزرع الديمو عند SEED_DEMO_ON_BOOT=1 — لعزل بيئات
   // الاختبار (staging على stg_*): البيانات بمفاتيح ثابتة وupsert فالتكرار آمن.
@@ -44,8 +54,9 @@ function createApp(opts = {}) {
   }
 
   const app = express();
-  // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر قبل المتابعة (لا أثر بعد اكتماله)
-  if (db.ready) app.use((req, res, next) => { Promise.resolve(db.ready).catch(() => {}).then(() => next()); });
+  // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس قبل المتابعة
+  const readiness = [db.ready, db.indexReady].filter(Boolean);
+  if (readiness.length) app.use((req, res, next) => { Promise.allSettled(readiness).then(() => next()); });
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // خلف بروكسي Render/Vercel ليعمل req.ip
   app.set('qm_app_id', require('crypto').randomUUID()); // هوية النسخة لعزل عدّادات تحديد المعدل
@@ -99,6 +110,7 @@ function createApp(opts = {}) {
       const sha = String(env.VERCEL_GIT_COMMIT_SHA || '').trim();
       if (sha) body.build = sha.slice(0, 7);
       if (db.seedError) body.seed_error = db.seedError;
+      if (db.indexError) body.index_error = db.indexError;
       if (!ping.ok) body.error = ping.error;
       res.status(ping.ok ? 200 : 503).json(body);
     })
