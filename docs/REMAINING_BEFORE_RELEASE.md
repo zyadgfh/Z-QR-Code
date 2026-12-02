@@ -55,6 +55,14 @@ flutter build apk --release
 
 **معيار القبول:** CI أخضر، وAPK release موقّع فعليًا بالأسرار الحقيقية.
 
+**حالة البوابة (2026-12-02):** حمراء — والسبب فقط عدم ضبط الأسرار الأربعة في GitHub. تشغيل CI على `main` بعد دمج نطاق الإطلاق ([run 46843106555](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46843106555)) وتشغيلان على فرع الإطلاق ([run 46851472366](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46851472366)، [run 46853341305](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46853341305)) كلها نجحت في `flutter analyze` و`flutter test` وفشلت في خطوة «Prepare RSA-4096 Release Signing Key» بالرسالة `SECRET_KEYSTORE_B64 is required for release builds` — أي أن منطق الفشل الإجباري يعمل بدقة، وينتظر الأسرار فقط. مفتاح التوقيع جاهز وقيمه الأربع في `releases/signing-handoff/GITHUB_SECRETS.md` (خارج Git).
+
+ملاحظة: توكن الجلسة لا يملك صلاحية ضبط أسرار المستودع ولا `workflow_dispatch` (HTTP 403) — لذلك:
+
+1. **على المالك فقط:** توليد مفتاح الرفع تم بالفعل؛ يبقى لصق الأسرار الأربعة في `Settings → Secrets and variables → Actions`.
+2. بعدها يُغلق البوابة بأي من: إعادة تشغيل workflow يدويًا من تبويب Actions، أو دفع commit يلمس `mobile/**`، أو دمج فرع الإطلاق في `main`.
+3. التحقق من النجاح الكامل حتى رفع APK الموقّع إلى الإصدار `v1.1.0-apk` — وتذكّر أن APK الجديد موقّع بمفتاح مختلف عن نسخة fallback القديمة، فيتطلب تثبيتًا جديدًا على أي جهاز كانت تحمله.
+
 ### 2. إعداد staging منفصلة بالكامل
 
 يجب إنشاء بيئة staging منفصلة عن الإنتاج، مع عدم استخدام بيانات العملاء أو Firebase الإنتاجي:
@@ -69,6 +77,10 @@ flutter build apk --release
 - التأكد من عدم إرسال إشعارات أو روابط WhatsApp إلى عملاء حقيقيين.
 
 **معيار القبول:** يمكن تنفيذ رحلة الدفع كاملة في staging دون لمس أي بيانات إنتاجية.
+
+> دليل التنفيذ التفصيلي: `docs/STAGING_SETUP.md` (مشروع Firebase staging، مشروع Vercel مستقل، مصفوفة المتغيرات، بناء APK staging، حسابات الاختبار).
+>
+> **حالة البوابة (2026-12-02):** مشروع Vercel مستقل `z-qr-menu-staging` (`prj_qycilgelunHnRPfctjrBjd9nqUSQ`) منشور حيًا على `https://z-qr-menu-staging.vercel.app` بالمتغيرات: `DB_ADAPTER=memory`، `MFA_ENFORCED=0`، `JWT_SECRET`، `ALLOW_DEMO_IN_PRODUCTION=1`، `SUPPORT_WHATSAPP_NUMBER`، وقيم VITE تجريبية — ونجحت رحلات القبول الآلية عليه. ويبقى: إنشاء مشروع Firebase staging وتوليد قيمه الخمس والانتقال إلى `firestore` للقبول الكامل (تاريخ الطلبات واختبار التأخير)، وتعطيل Deployment Protection إن حُجب أي عميل. تكوين Firebase في التطبيق (dart-define عبر `mobile/lib/main.dart`) **منفّذ في هذا الفرع**؛ يبقى تمرير قيم مشروع staging عند بناء APK staging.
 
 ### 3. تنفيذ اختبار القبول اليدوي في staging
 
@@ -118,7 +130,20 @@ flutter build apk --release
 
 **معيار القبول:** كل البنود الحرجة موثقة كـPASS، وأي FAIL له تذكرة إصلاح وإعادة اختبار موثقة.
 
+**حالة البوابة (2026-12-02):** الجزء الآلي أخضر. 41 بندًا من رحلات الويب/الدفع/الخصوصية/المراجعة نُفِّذت على staging الحي بنجاح كامل ([run 46860230982](https://github.com/zyadgfh/Z-QR-Code/actions/runs/46860230982)، 41/41 PASS) — وكان التشغيل الأول قد كشف ثغرة polyglot حقيقية أُصلحت في الخادم وأعيد اختبارها. البنود المؤجلة المقصودة (جهاز Android حقيقي، WhatsApp لطلب متأخر فعليًا، screenshots) موثقة في `docs/STAGING_ACCEPTANCE.md` مع شروط إغلاقها.
+
 ### 4. فحص النشر والتكوين قبل الإنتاج
+
+**حالة المراجعة الثابتة (2026-12-02):**
+
+- `firestore.rules`: مغلقة بالكامل (`allow read, write: if false`) — الوصول عبر الخادم فقط. PASS.
+- `storage.rules`: **ملاحظة إصلاح** — `allow read: if true` على كل المسارات يجعل `private-payment-proofs/*` قابلة للقراءة **والسرد** للعامة رغم رفعها بـ`public: false`، لأن read في قواعد Firebase يشمل get وlist. المطلوب قبل الإنتاج: إضافة قاعدة أسبق تحجب مسار الإثباتات:
+  ```
+  match /private-payment-proofs/{allPaths=**} { allow read, write: if false; }
+  ```
+  قبل قاعدة القراءة العامة (صور المنيو تبقى عامة كما هو مقصود).
+- HTTPS وحدود الجسم (14mb لمسار الإثباتات و4mb للباقي) وترويسات الأمان (nosniff, HSTS, frame-options) مفعّلة في `server/app.js`. PASS.
+- بوابة الإقلاع الإنتاجي (`JWT_SECRET` ≥24 + منع الديمو بلا `ALLOW_DEMO_IN_PRODUCTION`) تعمل — أثبتت عمليًا على staging. PASS.
 
 - مراجعة متغيرات البيئة في staging والإنتاج ومقارنتها دون نسخ أسرار إلى Git.
 - التأكد من أن إعدادات السعر والتجربة لا تغيّر الفترات المدفوعة الحالية.
