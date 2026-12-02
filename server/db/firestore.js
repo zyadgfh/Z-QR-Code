@@ -118,26 +118,43 @@ class FirestoreDB {
     return `https://storage.googleapis.com/${this._bucketName}/${path}`;
   }
 
+  // تخزين الإثباتات داخل Firestore (مجموعة payment_proofs، تُسبق بـstg_ على staging):
+  // لا طريق لها إطلاقًا من الإنترنت — أقوى من Storage المفتوح الذي يسمح بالقراءة
+  // بأي مفتاح معروف (قواعد المشروع لا يمكن نشر default-deny فيها دون Blaze).
+  static PROOF_MAX_STORED_BYTES = 700_000;
+
   async savePrivateProof(key, buffer, mime, filename) {
-    const path = `private-payment-proofs/${key}`;
-    const file = this.bucket.file(path);
-    await file.save(buffer, {
-      contentType: mime,
-      resumable: false,
-      public: false,
-      metadata: { contentDisposition: `inline; filename="${filename.replace(/"/g, '')}"` },
+    const raw = Buffer.from(buffer);
+    if (raw.length > FirestoreDB.PROOF_MAX_STORED_BYTES) {
+      throw new Error('حجم إثبات الدفع يتجاوز سقف التخزين في Firestore');
+    }
+    await this._col('payment_proofs').doc(key).set({
+      data: raw.toString('base64'),
+      mime,
+      filename: String(filename || key).slice(0, 160),
+      size: raw.length,
+      created_at: Date.now(),
     });
     return key;
   }
 
   async readPrivateProof(key) {
+    // 1) المصدر الجديد: وثيقة Firestore
+    const snap = await this._col('payment_proofs').doc(key).get();
+    if (snap.exists) {
+      const d = snap.data();
+      return { buffer: Buffer.from(String(d.data || ''), 'base64'), mime: d.mime, filename: d.filename || key };
+    }
+    // 2) الترحيل الكسول: أصل قديم على Storage — يُقرأ ويُنقل إلى Firestore ثم يُحذف من Storage
     const file = this.bucket.file(`private-payment-proofs/${key}`);
     try {
       const [meta] = await file.getMetadata();
       const [buffer] = await file.download();
+      await this.savePrivateProof(key, buffer, meta.contentType, meta.metadata?.filename || key).catch(() => {});
+      await file.delete().catch(() => {});
       return { buffer, mime: meta.contentType, filename: meta.metadata?.filename || key };
     } catch (err) {
-      if (err.code === 404) return null;
+      if (err && err.code === 404) return null;
       throw err;
     }
   }

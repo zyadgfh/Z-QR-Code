@@ -30,21 +30,26 @@ function createApp(opts = {}) {
   const db = opts.db || createDB(env);
 
   // وضع الذاكرة يبدأ دائمًا ببيانات الديمو.
+  // أي محوّل آخر (Firestore) يزرع الديمو عند SEED_DEMO_ON_BOOT=1 — لعزل بيئات
+  // الاختبار (staging على stg_*): البيانات بمفاتيح ثابتة وupsert فالتكرار آمن.
   // عمليات محوّل الذاكرة متزامنة داخليًا فتكتمل قبل استقبال أي طلب شبكة؛
-  // نحفظ الوعد في db.ready لمن يحتاج التأكد (الاختبارات).
-  if (db.kind === 'memory' && opts.seed !== false && !db.seeded) {
+  // نحفظ الوعد في db.ready لمن يحتاج التأكد (الاختبارات) وبوابة الطلبات أدناه.
+  const wantSeed = db.kind === 'memory' ? opts.seed !== false && !db.seeded : env.SEED_DEMO_ON_BOOT === '1';
+  if (wantSeed && !db.seeded) {
     db.seeded = true;
     db.ready = seedDemo(db);
   }
 
   const app = express();
+  // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر قبل المتابعة (لا أثر بعد اكتماله)
+  if (db.ready) app.use((req, res, next) => { Promise.resolve(db.ready).catch(() => {}).then(() => next()); });
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // خلف بروكسي Render/Vercel ليعمل req.ip
   app.set('qm_app_id', require('crypto').randomUUID()); // هوية النسخة لعزل عدّادات تحديد المعدل
   // الجسم الخام محفوظ على الطلب (كان للتحقق من توقيع بوابات الدفع — أُلغي بالتحويلات اليدوية)
   // مسار إثبات الدفع يستقبل base64 (نحو 13.4MB عند ملف 10MB)؛
   // نرفع الحد لهذا المسار فقط، بينما تبقى بقية API عند 4MB.
-  app.use('/api/shop/payment-requests', express.json({ limit: '14mb' }));
+  app.use('/api/shop/payment-requests', express.json({ limit: '2mb' }));
   app.use(express.json({ limit: '4mb' }));
 
   // ترويسات أمان أساسية على كل الردود
@@ -88,6 +93,8 @@ function createApp(opts = {}) {
     h(async (req, res) => {
       const ping = await db.ping();
       const body = { ok: ping.ok, adapter: db.kind };
+      const sha = String(env.VERCEL_GIT_COMMIT_SHA || '').trim();
+      if (sha) body.build = sha.slice(0, 7);
       if (!ping.ok) body.error = ping.error;
       res.status(ping.ok ? 200 : 503).json(body);
     })

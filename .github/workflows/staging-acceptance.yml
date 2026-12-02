@@ -19,11 +19,29 @@ jobs:
     runs-on: ubuntu-latest
     env:
       STAGING_BASE_URL: https://z-qr-menu-staging.vercel.app
+      SIZE_TEST_STRICT: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: انتظار نشر staging (مطابقة بناء على main، تحمل قديم على الفروع)
+        run: |
+          TARGET="${GITHUB_SHA:0:7}"
+          MAX=8
+          if [ "$SIZE_TEST_STRICT" = "1" ]; then MAX=40; fi
+          for i in $(seq 1 $MAX); do
+            R=$(curl -s "$STAGING_BASE_URL/api/health" || true)
+            BUILD=$(printf '%s' "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("build") or "")' 2>/dev/null || true)
+            if [ -n "$BUILD" ] && [ "$BUILD" = "$TARGET" ]; then
+              echo "staging يخدم البناء $BUILD المطلوب (المحاولة $i)"; exit 0
+            fi
+            echo "محاولة $i: build=$BUILD مطلوب=$TARGET"; sleep 15
+          done
+          if [ "$SIZE_TEST_STRICT" = "1" ]; then
+            echo "::error::staging لم يخدم البناء $TARGET بعد $MAX محاولة"; exit 1
+          fi
+          echo "باك-إند قديم على فرع arena — يُتسامح"  # الرحلة تستخدم وضع التسامح
       - name: Run staging acceptance journeys
         run: |
           set -o pipefail
