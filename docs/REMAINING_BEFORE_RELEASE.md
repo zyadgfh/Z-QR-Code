@@ -135,7 +135,7 @@ flutter build apk --release
 **حالة المراجعة الثابتة (2026-12-02):**
 
 - `firestore.rules`: مغلقة بالكامل (`allow read, write: if false`) — الوصول عبر الخادم فقط. PASS.
-- `storage.rules`: **ملاحظة إصلاح — منفّذة في هذا الفرع (2026-12-02)** — كانت `allow read: if true` على كل المسارات تجعل `private-payment-proofs/*` قابلة للقراءة **والسرد** للعامة رغم رفعها بـ`public: false`. أُضيفت قاعدة أسبق تحجب مسار الإثباتات تمامًا (`allow read, write: if false`) قبل قاعدة القراءة العامة لصور المنيو. عند إنشاء مشروع Firebase (الإنتاج أو staging) انشر هذا الملف كما هو من Firebase Console أو CLI.
+- `storage.rules`: **ملاحظة إصلاح معدّلة (2026-12-02، تُصحّح الإصلاح السابق)** — دلالات التداخل في قواعد Firebase هي OR (توثيق Firebase: Overlapping match statements): أي قاعدة مطابقة تسمح تفوز حتى لو قاعدة أخرى حجبت. لذلك الإصلاح السابق (بلوك حجب `private-payment-proofs` قبل قاعدة قراءة عامة شاملة) كان غير فعّال — الإثباتات ظلت قابلة للقراءة والسرد عبر نقطة `firebasestorage.googleapis.com`. التصميم الصحيح المنفّذ الآن: **default-deny** بلا أي match شامل — القراءة العامة محصورة صراحة ببادئة `shops/` (صور المنيو والشعارات) فقط، وبلوك حجب صريح للإثباتات يوثّق النية، وكل ما عدا ذلك مرفوض افتراضيًا. اختبار انحبار `tests/storage-rules.test.mjs` يمنع عودة القراءة الشاملة. عند إنشاء مشروع Firebase (الإنتاج أو staging) انشر هذا الملف كما هو من Firebase Console أو CLI.
 - HTTPS وحدود الجسم (14mb لمسار الإثباتات و4mb للباقي) وترويسات الأمان (nosniff, HSTS, frame-options) مفعّلة في `server/app.js`. PASS.
 - بوابة الإقلاع الإنتاجي (`JWT_SECRET` ≥24 + منع الديمو بلا `ALLOW_DEMO_IN_PRODUCTION`) تعمل — أثبتت عمليًا على staging. PASS.
 

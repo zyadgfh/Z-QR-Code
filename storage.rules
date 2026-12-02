@@ -2,15 +2,21 @@ rules_version = '2';
 // الصور (صور الأصناف وشعار المحل) تُرفع من الخادم وتُقرأ عامة عبر روابطها.
 // الكتابة من المتصفح ممنوعة تمامًا.
 // إثباتات الدفع خاصة للغاية: تُرفع من الخادم بـpublic:false وتُقرأ عبر مسار
-// الخادم المصرح فقط — قاعدة الحجب هذه أسبق من القراءة العامة وتمنع get/list.
+// الخادم المصرح فقط.
+// مهم — دلالات التداخل في قواعد Firebase هي OR: أي قاعدة مطابقة تسمح تفوز
+// حتى لو قاعدة أخرى حجبت (توثيق Firebase: core-syntax، فقرة Overlapping match
+// statements). لذلك لا يوجد match شامل {allPaths=**} مع allow read — القواعد
+// هنا default-deny: كل مسار بلا قاعدة تسمح له مرفوض افتراضيًا، والقراءة
+// العامة محصورة صراحة ببادئة shops/ فقط. بلوك private-payment-proofs
+// التوضيحي يوثّق النية ويبقى حارسًا إن أُضيفت قواعد لاحقًا.
 service firebase.storage {
   match /b/{bucket}/o {
-    match /private-payment-proofs/{allPaths=**} {
-      allow read, write: if false;
-    }
-    match /{allPaths=**} {
+    match /shops/{allPaths=**} {
       allow read: if true;
       allow write: if false;
+    }
+    match /private-payment-proofs/{allPaths=**} {
+      allow read, write: if false;
     }
   }
 }
