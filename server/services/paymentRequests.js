@@ -1,0 +1,79 @@
+'use strict';
+
+const crypto = require('node:crypto');
+const { HttpError } = require('../lib/errors');
+const adminService = require('./admin');
+
+const MAX_PROOF_BYTES = 10 * 1024 * 1024;
+const ALLOWED = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf']);
+
+function asBuffer(proof) {
+  if (!proof || !Buffer.isBuffer(proof.buffer)) throw new HttpError(400, 'PROOF_REQUIRED', 'إثبات الدفع مطلوب');
+  return proof.buffer;
+}
+
+function validateProof(proof) {
+  const buffer = asBuffer(proof);
+  if (!ALLOWED.has(proof.mime)) throw new HttpError(400, 'PROOF_MIME_NOT_ALLOWED', 'نوع إثبات الدفع غير مسموح');
+  if (buffer.length === 0 || buffer.length > MAX_PROOF_BYTES) {
+    throw new HttpError(413, 'PROOF_TOO_LARGE', 'حجم إثبات الدفع يجب ألا يتجاوز 10MB');
+  }
+  const magic = proof.mime === 'application/pdf'
+    ? buffer.subarray(0, 5).toString('ascii') === '%PDF-'
+    : proof.mime === 'image/png'
+      ? buffer.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
+      : proof.mime === 'image/jpeg'
+        ? buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
+        : proof.mime === 'image/gif'
+          ? ['GIF87a', 'GIF89a'].includes(buffer.subarray(0, 6).toString('ascii'))
+          : buffer.subarray(0, 12).equals(Buffer.from('52494646', 'hex')) && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+  if (!magic) throw new HttpError(400, 'PROOF_MIME_SPOOFED', 'محتوى الملف لا يطابق نوعه المعلن');
+  return { ...proof, filename: String(proof.filename || 'proof').slice(0, 160), buffer };
+}
+
+async function createPaymentRequest(db, shopId, input) {
+  const shop = await db.get('shops', shopId);
+  if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  const proof = validateProof(input.proof);
+  const settings = await adminService.getSettings(db);
+  const id = crypto.randomUUID();
+  const key = `${id}-${crypto.randomBytes(12).toString('hex')}`;
+  await db.savePrivateProof(key, proof.buffer, proof.mime, proof.filename);
+  const now = Date.now();
+  const doc = {
+    id,
+    shop_id: shopId,
+    status: 'pending',
+    amount: Math.round(Number(settings.monthly_price) || 399),
+    currency: 'EGP',
+    proof_storage_key: key,
+    proof_filename: proof.filename,
+    proof_mime: proof.mime,
+    created_at: now,
+    reviewed_at: null,
+    reviewed_by: null,
+    rejection_reason: null,
+  };
+  await db.set('payment_requests', id, doc);
+  return { ...doc, proof_storage_key: undefined };
+}
+
+async function listPaymentRequests(db, filters = {}, paging = {}) {
+  const where = [];
+  if (filters.status) where.push({ field: 'status', value: filters.status });
+  if (filters.shop_id) where.push({ field: 'shop_id', value: filters.shop_id });
+  const out = await db.queryPaged('payment_requests', where, { limit: paging.limit || 50, offset: paging.offset || 0, orderBy: 'created_at' });
+  return { ...out, items: out.items.map(({ proof_storage_key, ...item }) => item) };
+}
+
+async function reviewPaymentRequest(db, id, decision, adminId, reason = null) {
+  if (!['approved', 'rejected'].includes(decision)) throw new HttpError(400, 'INVALID_DECISION', 'قرار المراجعة غير صالح');
+  const current = await db.get('payment_requests', id);
+  if (!current) throw new HttpError(404, 'NOT_FOUND', 'طلب الدفع غير موجود');
+  if (current.status !== 'pending') throw new HttpError(409, 'PAYMENT_REQUEST_TERMINAL', 'طلب الدفع تمت مراجعته نهائيًا');
+  const patch = { status: decision, reviewed_at: Date.now(), reviewed_by: adminId };
+  if (decision === 'rejected') patch.rejection_reason = String(reason || 'لم يجتز المراجعة').slice(0, 500);
+  return db.update('payment_requests', id, patch);
+}
+
+module.exports = { MAX_PROOF_BYTES, validateProof, createPaymentRequest, listPaymentRequests, reviewPaymentRequest };

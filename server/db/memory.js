@@ -9,6 +9,7 @@ class MemoryDB {
     this.kind = 'memory';
     this.cols = new Map();
     this.files = new Map();
+    this.privateProofs = new Map();
     this.fileCounter = 0;
     // اشتراكات البث اللحظي للطلبات (F-01): shopId -> Set<callback>
     this.ordersSubs = new Map();
@@ -103,6 +104,15 @@ class MemoryDB {
 
   getImage(id) {
     return this.files.get(id) || null;
+  }
+
+  async savePrivateProof(key, buffer, mime, filename) {
+    this.privateProofs.set(key, { buffer: Buffer.from(buffer), mime, filename });
+    return key;
+  }
+
+  async readPrivateProof(key) {
+    return this.privateProofs.get(key) || null;
   }
 
   async ping() {

@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import '../models/models.dart';
+import '../models/payment_models.dart';
 
 typedef LoginResult = ({
   bool ok,
@@ -799,6 +800,59 @@ class ZQrApiClient {
       } catch (_) {}
     }
     return _demoPlatformSettings;
+  }
+
+  Future<bool> registerPlatformAdminFcmToken(String token) async {
+    final role = await readRole();
+    final session = await readToken();
+    if (role != 'platform_admin' || session == null || session.isEmpty || isDemoSession) return false;
+    try {
+      final res = await _http.post(
+        Uri.parse('$_baseUrl/api/admin/notifications/fcm-token'),
+        headers: {'content-type': 'application/json', 'authorization': 'Bearer $session'},
+        body: jsonEncode({'token': token, 'platform': 'android'}),
+      ).timeout(const Duration(seconds: 7));
+      return res.statusCode == 201;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<PaymentRequestModel>> fetchPaymentRequests() async {
+    final token = await readToken();
+    if (token == null || token.isEmpty || (await readRole()) != 'platform_admin') return const [];
+    try {
+      final res = await _http.get(Uri.parse('$_baseUrl/api/admin/payment-requests'), headers: {'authorization': 'Bearer $token'}).timeout(const Duration(seconds: 7));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        return (data['items'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>().map(PaymentRequestModel.fromJson).toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<({bool ok, String? error})> reviewPaymentRequest(String id, String decision, {String? reason}) async {
+    final token = await readToken();
+    if (token == null || (await readRole()) != 'platform_admin') return (ok: false, error: 'غير مصرح');
+    try {
+      final res = await _http.post(Uri.parse('$_baseUrl/api/admin/payment-requests/$id/review'), headers: {'content-type': 'application/json', 'authorization': 'Bearer $token'}, body: jsonEncode({'decision': decision, if (reason != null) 'reason': reason})).timeout(const Duration(seconds: 7));
+      if (res.statusCode == 200) return (ok: true, error: null);
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      return (ok: false, error: '${(data['error'] as Map<String, dynamic>?)?['message'] ?? 'تعذر المراجعة'}');
+    } catch (_) { return (ok: false, error: 'تعذر الاتصال بالخادم'); }
+  }
+
+  Future<List<PlatformNotificationModel>> fetchPlatformNotifications() async {
+    final token = await readToken();
+    if (token == null || (await readRole()) != 'platform_admin') return const [];
+    try {
+      final res = await _http.get(Uri.parse('$_baseUrl/api/admin/notifications'), headers: {'authorization': 'Bearer $token'}).timeout(const Duration(seconds: 7));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        return (data['items'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>().map(PlatformNotificationModel.fromJson).toList();
+      }
+    } catch (_) {}
+    return const [];
   }
 
   Future<({bool ok, PlatformSettingsModel? settings, String? error})> updatePlatformSettings(

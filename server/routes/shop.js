@@ -21,6 +21,7 @@ const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
 const waiterService = require('../services/waiter');
 const telegramLink = require('../services/telegramLink');
+const paymentRequestsService = require('../services/paymentRequests');
 const { ordersCsv } = require('../lib/csv');
 
 module.exports = function shopRoutes(ctx) {
@@ -75,6 +76,23 @@ module.exports = function shopRoutes(ctx) {
       throw new HttpError(403, 'FORBIDDEN', 'هذه الصفحة لمالك المحل فقط');
     }
   }
+
+  r.get('/payment-requests', h(async (req, res) => {
+    ownerOnly(req);
+    res.json(await paymentRequestsService.listPaymentRequests(db, { shop_id: req.member.shop_id }, { limit: 20, offset: 0 }));
+  }));
+
+  r.post('/payment-requests', h(async (req, res) => {
+    ownerOnly(req);
+    const p = req.body?.proof || {};
+    let buffer;
+    try { buffer = Buffer.from(String(p.base64 || ''), 'base64'); } catch { buffer = Buffer.alloc(0); }
+    const out = await paymentRequestsService.createPaymentRequest(db, req.member.shop_id, {
+      proof: { filename: p.filename, mime: p.mime, buffer },
+    });
+    ctx.platformNotifications.notifyAdmins('payment_created', out).catch(() => {});
+    res.status(201).json(out);
+  }));
 
   // مصفوفة الصلاحيات (F-12): المالك يمرر دائمًا؛ الموظف بحسب مصفوفته — الفرض خادمي لا واجهي
   function hasPerm(req, key) {

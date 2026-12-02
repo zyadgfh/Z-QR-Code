@@ -268,7 +268,7 @@ function genPassword() {
 // ---------- إعدادات المنصة ----------
 
 const DEFAULT_SETTINGS = {
-  monthly_price: 300,
+  monthly_price: 399,
   payment_instructions:
     'حوّل مبلغ الاشتراك على InstaPay / فودافون كاش على الرقم: 01001234567 (QR Menu)، ثم ابعت صورة التحويل للدعم وسيتم التفعيل خلال دقائق.',
   free_item_limit: 50,
