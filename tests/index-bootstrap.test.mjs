@@ -45,6 +45,24 @@ test('ينشئ الفهارس للبادئة وللأصل معًا (12 نداء)
   assert.ok(out.results.some((r) => r.status === 409), 'ALREADY_EXISTS نجاح');
 });
 
+test('رفض v1 بـ404 يسقط إلى v1beta1 ويكمل', async () => {
+  const calls = [];
+  const fetchFn = async (url) => {
+    calls.push(url);
+    if (url.includes('/v1/')) return { ok: false, status: 404, text: async () => '<html>Error 404</html>' };
+    return { ok: true, status: 200, text: async () => '{}' };
+  };
+  const out = await ensureFirestoreIndexes({
+    env: { FIREBASE_SERVICE_ACCOUNT_B64: SA },
+    fetchFn,
+    makeClient: fakeMakeClient,
+  });
+  assert.equal(out.apiVersion, 'v1beta1');
+  assert.equal(out.failedCount, 0);
+  assert.equal(calls.length, 7); // أول فهرس: v1 ثم v1beta1، والخمسة الباقية عبر v1beta1 مباشرة
+  assert.ok(calls[0].includes('/v1/') && calls[1].includes('/v1beta1/'));
+});
+
 test('قاعدة البيانات المسماة تدخل في المسار وفشل التعريف يُسجل', async () => {
   const { calls, fetchFn } = makeFetchFn({ failOn: 3 });
   const out = await ensureFirestoreIndexes({
