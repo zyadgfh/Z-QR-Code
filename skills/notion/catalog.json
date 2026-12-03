@@ -1,0 +1,797 @@
+{
+  "schema_version": 1,
+  "checked_at": "2026-12-03",
+  "library_page_id": "4277620c-10ee-8196-a2a0-c5ac2a74fb77",
+  "complete_body_import": false,
+  "scope": "Pages discovered under the QR Menu skills library; not unrelated workspace pages. Metadata is not a body import.",
+  "pages": [
+    {
+      "name": "webdev",
+      "page_id": "42b7620c-10ee-8104-87a5-ce19194cf8e8",
+      "url": "https://app.notion.com/p/webdev-42b7620c10ee810487a5ce19194cf8e8",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "webdev-seo",
+      "page_id": "42b7620c-10ee-8108-8885-fa48ff7221ff",
+      "url": "https://app.notion.com/p/webdev-seo-42b7620c10ee81088885fa48ff7221ff",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "webdev-worklocally",
+      "page_id": "42b7620c-10ee-810d-ab52-fbc2c524c3b8",
+      "url": "https://app.notion.com/p/webdev-worklocally-42b7620c10ee810dab52fbc2c524c3b8",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "video-generation",
+      "page_id": "42b7620c-10ee-811d-a5ac-e48f232aa128",
+      "url": "https://app.notion.com/p/video-generation-42b7620c10ee811da5ace48f232aa128",
+      "status": "read-excerpts",
+      "local_path": null,
+      "notes_path": "skills/notion/VIDEO_WORKFLOW_NOTES.md"
+    },
+    {
+      "name": "workflow-composer",
+      "page_id": "42b7620c-10ee-8151-bef3-cb6f2a393634",
+      "url": "https://app.notion.com/p/workflow-composer-42b7620c10ee8151bef3cb6f2a393634",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "workflow",
+      "page_id": "42b7620c-10ee-8156-993d-ffced05cb80f",
+      "url": "https://app.notion.com/p/workflow-42b7620c10ee8156993dffced05cb80f",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "trip",
+      "page_id": "42b7620c-10ee-810e-bd9c-cd8cc840e335",
+      "url": "https://app.notion.com/p/trip-42b7620c10ee810ebd9ccd8cc840e335",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "ticketmaster",
+      "page_id": "42b7620c-10ee-8135-860a-f702e45b0686",
+      "url": "https://app.notion.com/p/ticketmaster-42b7620c10ee8135860af702e45b0686",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "superpower",
+      "page_id": "42b7620c-10ee-8144-8c4b-fde01bd1d9c8",
+      "url": "https://app.notion.com/p/superpower-42b7620c10ee81448c4bfde01bd1d9c8",
+      "status": "local-counterpart-not-compared",
+      "local_path": "skills/superpowers"
+    },
+    {
+      "name": "system-settings-playbooks",
+      "page_id": "42b7620c-10ee-814c-8ac4-de6140d4b15e",
+      "url": "https://app.notion.com/p/system-settings-playbooks-42b7620c10ee814c8ac4de6140d4b15e",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "triggers",
+      "page_id": "42b7620c-10ee-817c-bd3d-d8b526cee806",
+      "url": "https://app.notion.com/p/triggers-42b7620c10ee817cbd3dd8b526cee806",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "tts-prompter",
+      "page_id": "42b7620c-10ee-8181-8cd6-dcff9ce46f37",
+      "url": "https://app.notion.com/p/tts-prompter-42b7620c10ee81818cd6dcff9ce46f37",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "support-policy",
+      "page_id": "42b7620c-10ee-81c2-98e9-f95cda01e47f",
+      "url": "https://app.notion.com/p/support-policy-42b7620c10ee81c298e9f95cda01e47f",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "tailscale-network",
+      "page_id": "42b7620c-10ee-81c4-a566-db8b80e59f88",
+      "url": "https://app.notion.com/p/tailscale-network-42b7620c10ee81c4a566db8b80e59f88",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "typst-pdf-maker",
+      "page_id": "42b7620c-10ee-81e4-8352-c0c53b3fa83b",
+      "url": "https://app.notion.com/p/typst-pdf-maker-42b7620c10ee81e48352c0c53b3fa83b",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "touchpoint-contacts",
+      "page_id": "42b7620c-10ee-81f7-9839-faa27413ec3d",
+      "url": "https://app.notion.com/p/touchpoint-contacts-42b7620c10ee81f79839faa27413ec3d",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "payment",
+      "page_id": "42b7620c-10ee-8104-87ac-e2d4a70748f0",
+      "url": "https://app.notion.com/p/payment-42b7620c10ee810487ace2d4a70748f0",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "secops-hunt",
+      "page_id": "42b7620c-10ee-8107-abc5-e330cea48401",
+      "url": "https://app.notion.com/p/secops-hunt-42b7620c10ee8107abc5e330cea48401",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "session-self-config",
+      "page_id": "42b7620c-10ee-8122-a191-ee0c3456e8cc",
+      "url": "https://app.notion.com/p/session-self-config-42b7620c10ee8122a191ee0c3456e8cc",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "office-documents",
+      "page_id": "42b7620c-10ee-8125-a9cd-dc5ce721c866",
+      "url": "https://app.notion.com/p/office-documents-42b7620c10ee8125a9cddc5ce721c866",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "seo-competitor-analysis",
+      "page_id": "42b7620c-10ee-8138-ab8b-c3900f6e1f22",
+      "url": "https://app.notion.com/p/seo-competitor-analysis-42b7620c10ee8138ab8bc3900f6e1f22",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "slides",
+      "page_id": "42b7620c-10ee-8143-aaca-c27c35cc3cbc",
+      "url": "https://app.notion.com/p/slides-42b7620c10ee8143aacac27c35cc3cbc",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "skill-creator",
+      "page_id": "42b7620c-10ee-81a4-90f7-c379c8345b45",
+      "url": "https://app.notion.com/p/skill-creator-42b7620c10ee81a490f7c379c8345b45",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "persistent-computing",
+      "page_id": "42b7620c-10ee-81c6-8216-d06d21c54601",
+      "url": "https://app.notion.com/p/persistent-computing-42b7620c10ee81c68216d06d21c54601",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "programmatic-seo",
+      "page_id": "42b7620c-10ee-81ca-adb5-c0c425196837",
+      "url": "https://app.notion.com/p/programmatic-seo-42b7620c10ee81caadb5c0c425196837",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "read-special-images",
+      "page_id": "42b7620c-10ee-81ff-9e58-fc4fdc849fef",
+      "url": "https://app.notion.com/p/read-special-images-42b7620c10ee81ff9e58fc4fdc849fef",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "imagegen",
+      "page_id": "42b7620c-10ee-811b-a560-c11403292fa2",
+      "url": "https://app.notion.com/p/imagegen-42b7620c10ee811ba560c11403292fa2",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "manus-config",
+      "page_id": "42b7620c-10ee-8125-b9da-d2ab78840191",
+      "url": "https://app.notion.com/p/manus-config-42b7620c10ee8125b9dad2ab78840191",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "motion-graphics",
+      "page_id": "42b7620c-10ee-8126-b273-d9bdfc14f841",
+      "url": "https://app.notion.com/p/motion-graphics-42b7620c10ee8126b273d9bdfc14f841",
+      "status": "body-read-not-copied",
+      "local_path": null,
+      "notes_path": "skills/notion/VIDEO_WORKFLOW_NOTES.md"
+    },
+    {
+      "name": "image-processing",
+      "page_id": "42b7620c-10ee-8139-a565-fd0c21ebb9cd",
+      "url": "https://app.notion.com/p/image-processing-42b7620c10ee8139a565fd0c21ebb9cd",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "office",
+      "page_id": "42b7620c-10ee-816c-b7cc-d0a657c504f4",
+      "url": "https://app.notion.com/p/office-42b7620c10ee816cb7ccd0a657c504f4",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "manus-api",
+      "page_id": "42b7620c-10ee-817e-a42f-e319e8fe0d08",
+      "url": "https://app.notion.com/p/manus-api-42b7620c10ee817ea42fe319e8fe0d08",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "manus-tasks",
+      "page_id": "42b7620c-10ee-8188-b762-cae22657bfb4",
+      "url": "https://app.notion.com/p/manus-tasks-42b7620c10ee8188b762cae22657bfb4",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "internet-skill-finder",
+      "page_id": "42b7620c-10ee-81b1-ba70-dc992791bd6b",
+      "url": "https://app.notion.com/p/internet-skill-finder-42b7620c10ee81b1ba70dc992791bd6b",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "music-prompter",
+      "page_id": "42b7620c-10ee-81eb-b9ef-c9c5ee610965",
+      "url": "https://app.notion.com/p/music-prompter-42b7620c10ee81ebb9efc9c5ee610965",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "no-ai-slop",
+      "page_id": "42b7620c-10ee-81fd-ba4a-cbb041fe8399",
+      "url": "https://app.notion.com/p/no-ai-slop-42b7620c10ee81fdba4acbb041fe8399",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "gsap-scrolltrigger",
+      "page_id": "42b7620c-10ee-813d-bbce-cb4700593511",
+      "url": "https://app.notion.com/p/gsap-scrolltrigger-42b7620c10ee813dbbcecb4700593511",
+      "status": "local-counterpart-not-compared",
+      "local_path": "skills/gsap/gsap-scrolltrigger/SKILL.md"
+    },
+    {
+      "name": "grillme",
+      "page_id": "42b7620c-10ee-8168-b6e0-f681eb3529a6",
+      "url": "https://app.notion.com/p/grillme-42b7620c10ee8168b6e0f681eb3529a6",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "gsap-plugins",
+      "page_id": "42b7620c-10ee-817b-9506-ff4af24a5cdc",
+      "url": "https://app.notion.com/p/gsap-plugins-42b7620c10ee817b9506ff4af24a5cdc",
+      "status": "local-counterpart-not-compared",
+      "local_path": "skills/gsap/gsap-plugins/SKILL.md"
+    },
+    {
+      "name": "humanizer",
+      "page_id": "42b7620c-10ee-81b2-9298-cd20f0d0eb7c",
+      "url": "https://app.notion.com/p/humanizer-42b7620c10ee81b29298cd20f0d0eb7c",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "handoff",
+      "page_id": "42b7620c-10ee-81b7-ad47-cdc1cc9870e7",
+      "url": "https://app.notion.com/p/handoff-42b7620c10ee81b7ad47cdc1cc9870e7",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "gsap",
+      "page_id": "42b7620c-10ee-81d2-b3aa-e4f647dc1c13",
+      "url": "https://app.notion.com/p/gsap-42b7620c10ee81d2b3aae4f647dc1c13",
+      "status": "local-counterpart-not-compared",
+      "local_path": "skills/gsap"
+    },
+    {
+      "name": "google-cloud-waf-security",
+      "page_id": "42b7620c-10ee-81d8-bafa-d81669d7d592",
+      "url": "https://app.notion.com/p/google-cloud-waf-security-42b7620c10ee81d8bafad81669d7d592",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "gws-best-practices",
+      "page_id": "42b7620c-10ee-81e9-9c36-ebcc6ccb8fa0",
+      "url": "https://app.notion.com/p/gws-best-practices-42b7620c10ee81e99c36ebcc6ccb8fa0",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "html-video-production",
+      "page_id": "42b7620c-10ee-81e9-9cd3-c2c2bc2d5a81",
+      "url": "https://app.notion.com/p/html-video-production-42b7620c10ee81e99cd3c2c2bc2d5a81",
+      "status": "read-excerpts",
+      "local_path": null,
+      "notes_path": "skills/notion/VIDEO_WORKFLOW_NOTES.md"
+    },
+    {
+      "name": "google-workspace-integration",
+      "page_id": "42b7620c-10ee-81f0-b40f-e93f5f4f3e7d",
+      "url": "https://app.notion.com/p/google-workspace-integration-42b7620c10ee81f0b40fe93f5f4f3e7d",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "git-attribution",
+      "page_id": "42b7620c-10ee-8107-b43c-e0201c7e2294",
+      "url": "https://app.notion.com/p/git-attribution-42b7620c10ee8107b43ce0201c7e2294",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "eccs",
+      "page_id": "42b7620c-10ee-8138-8f0e-efcfca453fa3",
+      "url": "https://app.notion.com/p/eccs-42b7620c10ee81388f0eefcfca453fa3",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "data-backup-restoration",
+      "page_id": "42b7620c-10ee-814b-b3d5-fa754c252577",
+      "url": "https://app.notion.com/p/data-backup-restoration-42b7620c10ee814bb3d5fa754c252577",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "github-gem-seeker",
+      "page_id": "42b7620c-10ee-816e-b699-fc4c09d127d2",
+      "url": "https://app.notion.com/p/github-gem-seeker-42b7620c10ee816eb699fc4c09d127d2",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "game-asset-catalog",
+      "page_id": "42b7620c-10ee-8191-828b-cac3b272e2d5",
+      "url": "https://app.notion.com/p/game-asset-catalog-42b7620c10ee8191828bcac3b272e2d5",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "data-api",
+      "page_id": "42b7620c-10ee-8195-809d-ef002f097f56",
+      "url": "https://app.notion.com/p/data-api-42b7620c10ee8195809def002f097f56",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "data-analysis",
+      "page_id": "42b7620c-10ee-81ae-9b9d-e138abe37edf",
+      "url": "https://app.notion.com/p/data-analysis-42b7620c10ee81ae9b9de138abe37edf",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "github-integration",
+      "page_id": "42b7620c-10ee-81e1-80e2-e29b4f16ae80",
+      "url": "https://app.notion.com/p/github-integration-42b7620c10ee81e180e2e29b4f16ae80",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "deep-research",
+      "page_id": "42b7620c-10ee-81f9-bdb0-f93e938c2d9c",
+      "url": "https://app.notion.com/p/deep-research-42b7620c10ee81f9bdb0f93e938c2d9c",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "finance-pro-playbooks",
+      "page_id": "42b7620c-10ee-81fe-a461-fefd66a201e0",
+      "url": "https://app.notion.com/p/finance-pro-playbooks-42b7620c10ee81fea461fefd66a201e0",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "automation-and-scheduling",
+      "page_id": "42b7620c-10ee-8111-87ed-f80dcfc0872f",
+      "url": "https://app.notion.com/p/automation-and-scheduling-42b7620c10ee811187edf80dcfc0872f",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "caveman",
+      "page_id": "42b7620c-10ee-817b-8cc8-ccfe4690bff8",
+      "url": "https://app.notion.com/p/caveman-42b7620c10ee817b8cc8ccfe4690bff8",
+      "status": "local-counterpart-not-compared",
+      "local_path": "skills/caveman"
+    },
+    {
+      "name": "builtin-llm-models",
+      "page_id": "42b7620c-10ee-817b-a838-e3acdd8d280f",
+      "url": "https://app.notion.com/p/builtin-llm-models-42b7620c10ee817ba838e3acdd8d280f",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "capcut-playbooks",
+      "page_id": "42b7620c-10ee-8188-9839-f8807d7c60fc",
+      "url": "https://app.notion.com/p/capcut-playbooks-42b7620c10ee81889839f8807d7c60fc",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "chrome-devtools",
+      "page_id": "42b7620c-10ee-8192-9504-e63dd145c09c",
+      "url": "https://app.notion.com/p/chrome-devtools-42b7620c10ee81929504e63dd145c09c",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "cleancode",
+      "page_id": "42b7620c-10ee-8192-b14d-c2769014e3d5",
+      "url": "https://app.notion.com/p/cleancode-42b7620c10ee8192b14dc2769014e3d5",
+      "status": "local-counterpart-not-compared",
+      "local_path": "skills/clean-code/SKILL.md"
+    },
+    {
+      "name": "appledesign1",
+      "page_id": "42b7620c-10ee-81a3-93f1-ccd90dde09c9",
+      "url": "https://app.notion.com/p/appledesign1-42b7620c10ee81a393f1ccd90dde09c9",
+      "status": "local-counterpart-not-compared",
+      "local_path": "skills/appledesign1"
+    },
+    {
+      "name": "copywriting",
+      "page_id": "42b7620c-10ee-81c1-b91e-eba5cd732a3b",
+      "url": "https://app.notion.com/p/copywriting-42b7620c10ee81c1b91eeba5cd732a3b",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "business-model",
+      "page_id": "42b7620c-10ee-81d2-aa4d-dc282db64316",
+      "url": "https://app.notion.com/p/business-model-42b7620c10ee81d2aa4ddc282db64316",
+      "status": "metadata-only",
+      "local_path": null
+    },
+    {
+      "name": "ancs",
+      "page_id": "42b7620c-10ee-81e6-a75c-fd604af305e3",
+      "url": "https://app.notion.com/p/ancs-42b7620c10ee81e6a75cfd604af305e3",
+      "status": "local-counterpart-not-compared",
+      "local_path": "skills/ancs/SKILL.md"
+    },
+    {
+      "name": "ancs — تدقيق التذوق البصري بطابع آبل",
+      "page_id": "4277620c-10ee-8186-b9c1-e0d6ae287694",
+      "url": "https://app.notion.com/p/4277620c10ee8186b9c1e0d6ae287694",
+      "status": "previous-import",
+      "local_path": "skills/ancs/SKILL.md"
+    },
+    {
+      "name": "cleancode — Clean Code Framework",
+      "page_id": "4277620c-10ee-8176-8a64-eaf778acebfe",
+      "url": "https://app.notion.com/p/4277620c10ee81768a64eaf778acebfe",
+      "status": "previous-import",
+      "local_path": "skills/clean-code/SKILL.md"
+    },
+    {
+      "name": "caveman — ضغط الردود والتوكنز (28 مهارة)",
+      "page_id": "4277620c-10ee-81fc-a01e-df9d6b3636b6",
+      "url": "https://app.notion.com/p/4277620c10ee81fca01edf9d6b3636b6",
+      "status": "previous-import",
+      "local_path": "skills/caveman"
+    },
+    {
+      "name": "superpower — منهجية التطوير (15 مهارة)",
+      "page_id": "4277620c-10ee-811a-8c72-ded4a3994233",
+      "url": "https://app.notion.com/p/4277620c10ee811a8c72ded4a3994233",
+      "status": "previous-import",
+      "local_path": "skills/superpowers"
+    },
+    {
+      "name": "gsap — المهارات الرسمية (8 مهارات)",
+      "page_id": "4277620c-10ee-816b-926a-ce421d101c5b",
+      "url": "https://app.notion.com/p/4277620c10ee816b926ace421d101c5b",
+      "status": "previous-import",
+      "local_path": "skills/gsap"
+    },
+    {
+      "name": "apple-design-skill — مرجع HIG (المعتمد بالمشروع)",
+      "page_id": "4277620c-10ee-81ee-a8f9-e56f74cf9416",
+      "url": "https://app.notion.com/p/4277620c10ee81eea8f9e56f74cf9416",
+      "status": "previous-import",
+      "local_path": "skills/apple-design"
+    },
+    {
+      "name": "appledesign1 — حركة وتصميم آبل للويب (20 مهارة)",
+      "page_id": "4277620c-10ee-81fe-91a3-d905e795adb5",
+      "url": "https://app.notion.com/p/4277620c10ee81fe91a3d905e795adb5",
+      "status": "previous-import",
+      "local_path": "skills/appledesign1"
+    }
+  ],
+  "existing_local_skills": [
+    {
+      "path": "skills/ancs/SKILL.md",
+      "sha256": "0265725b6f60fce1eb6587ef3f876a3fca07d2916b53dda79a8a31cae6cbe6e9"
+    },
+    {
+      "path": "skills/apple-design/SKILL.md",
+      "sha256": "849ee2f5320bbc9362cb1960631f5697baf309510824ed97d54724144237c304"
+    },
+    {
+      "path": "skills/appledesign1/animate/SKILL.md",
+      "sha256": "4ce49ea635ec175b45552bae070ea07b2d6aa5367047994250c1c095b71c8585"
+    },
+    {
+      "path": "skills/appledesign1/animate-expo/SKILL.md",
+      "sha256": "67e5d2ebe23b3edf52ce9d399532f2ead2bd7eff127919dd1c3bbe489b04dd4d"
+    },
+    {
+      "path": "skills/appledesign1/animation-performance/SKILL.md",
+      "sha256": "6481e7a611b54c0d1d229ac3ac516c05648e63aa79de88c0a1bdc5ae2666ab80"
+    },
+    {
+      "path": "skills/appledesign1/animation-vocabulary/SKILL.md",
+      "sha256": "42df33f1583483cc441fcd76693b3399148602705d2e9b8a26665d6b1951cd0b"
+    },
+    {
+      "path": "skills/appledesign1/apple-design/SKILL.md",
+      "sha256": "7fbacf928637e136da6d475358d0639667a3637ba772f03f8e815bb4c0b86946"
+    },
+    {
+      "path": "skills/appledesign1/ask-emil/SKILL.md",
+      "sha256": "b14d6fec27af1ce59e48c5444520c08abc3ae90e93e1843e19ca382512ac6233"
+    },
+    {
+      "path": "skills/appledesign1/ask-sonner/SKILL.md",
+      "sha256": "4350ebfef0437875de80cc989059900b21ad621ea09f4709cc2917e7dee82d46"
+    },
+    {
+      "path": "skills/appledesign1/break-ui/SKILL.md",
+      "sha256": "fb126d176f3b6bf7dfe71f2ae6620ab3dd81e6282c672a1801720055addfce18"
+    },
+    {
+      "path": "skills/appledesign1/choreograph/SKILL.md",
+      "sha256": "0a6802bb2fd5a3993842d48332b8ab56ae5bab369ffa8700f85f6fcff56b8478"
+    },
+    {
+      "path": "skills/appledesign1/emil-design-eng/SKILL.md",
+      "sha256": "cdbfe467e6c9a4940c3a19e795cecf1ba659378d7412e06c245c6ae49da47da6"
+    },
+    {
+      "path": "skills/appledesign1/find-animation-opportunities/SKILL.md",
+      "sha256": "331479e0d867f90d637ef3ef1bdbbd38498d144ab493442afdfbc138abc751b4"
+    },
+    {
+      "path": "skills/appledesign1/gestures/SKILL.md",
+      "sha256": "a5eed4d371a44e9e1f530dd266d8ba047dafb6f1a5a4b17b1e4bd842a6c5ed9f"
+    },
+    {
+      "path": "skills/appledesign1/improve-animations/SKILL.md",
+      "sha256": "632be90e04261192112571b05abd5708fbb846808a4a7780717ee206daa6c6f6"
+    },
+    {
+      "path": "skills/appledesign1/learn-taste/SKILL.md",
+      "sha256": "d624b8cd475eec24c5dc3f49b0380b56c8dab8399df11b92d7c9685aa8d4d33e"
+    },
+    {
+      "path": "skills/appledesign1/mobile-native/SKILL.md",
+      "sha256": "705e267bc47ea61e4c6f94d121efeebdb994055f482673b8a72f4a0dd62f1968"
+    },
+    {
+      "path": "skills/appledesign1/pick-ui-library/SKILL.md",
+      "sha256": "23dbdc242132eda133f2fc960267010b326de32351f2b571b8d7de98e396a60d"
+    },
+    {
+      "path": "skills/appledesign1/prototype/SKILL.md",
+      "sha256": "30def86c5a5a0794a954b2a046d24c847c7129f316d79892abff73d54d79adc0"
+    },
+    {
+      "path": "skills/appledesign1/remove-animations/SKILL.md",
+      "sha256": "228d98a3d05637f2ff8fc2d1c2bd88c14783c8c901105cac39a7ae24a4d3e408"
+    },
+    {
+      "path": "skills/appledesign1/review-animations/SKILL.md",
+      "sha256": "9ceb5072ce5d5e51b07efa60817c66d06fc6492b7900b44dff5ff0f8f7bcf188"
+    },
+    {
+      "path": "skills/appledesign1/write-swift/SKILL.md",
+      "sha256": "f60fe26c46d5602e95d8fb3984cab79fc4a40a3d8a1b6f495eef136129de2f7d"
+    },
+    {
+      "path": "skills/caveman/cavecrew/SKILL.md",
+      "sha256": "e54e028c539db5137b332a23d1ae97fbac12b415ce294315a1796cd62e161674"
+    },
+    {
+      "path": "skills/caveman/caveman/SKILL.md",
+      "sha256": "415d43518f2b1a9498c15a445d4657117b129ee5e81b19454ce348439cc6672b"
+    },
+    {
+      "path": "skills/caveman/caveman-commit/SKILL.md",
+      "sha256": "c788a282fc75b981b421dfdad5d84ea7f83f946c126daa39cfc7d3f97845e193"
+    },
+    {
+      "path": "skills/caveman/caveman-compress/SKILL.md",
+      "sha256": "86c5f0331fc686400ff5d5b49298c8440fb1e7e3c5479e0483f5ec91314bfeb9"
+    },
+    {
+      "path": "skills/caveman/caveman-discover/SKILL.md",
+      "sha256": "0483d17fce14ca5bbfcf1e085c180412dc20a672f5e8e4171fd0bbbb6f42b81a"
+    },
+    {
+      "path": "skills/caveman/caveman-evidence-review/SKILL.md",
+      "sha256": "05bd896c76a41918fe7b87113dabe852117727a579a7e445891aa41391ed57c2"
+    },
+    {
+      "path": "skills/caveman/caveman-explore/SKILL.md",
+      "sha256": "583e5fb5c51590ecc63ca91d9796e968e5133837be61e66b2b7d43d48d04271f"
+    },
+    {
+      "path": "skills/caveman/caveman-help/SKILL.md",
+      "sha256": "0bf9ee3fc8a9258b2d5f6b8bf24ac21f0bf2e4b9b4641dbc426b74f18186f81d"
+    },
+    {
+      "path": "skills/caveman/caveman-learn/SKILL.md",
+      "sha256": "05e803e8024786b4abf78cb89ccbd6aa3834a042f398fc84a69f5652368b2d0a"
+    },
+    {
+      "path": "skills/caveman/caveman-manage/SKILL.md",
+      "sha256": "3404a3c8651d63b6a7c02ccda17fcb4fca2489e931bb814580979a9ff548a48e"
+    },
+    {
+      "path": "skills/caveman/caveman-optimize/SKILL.md",
+      "sha256": "93f391beb93198b5bf9c0c21bc8b7b194e57cb7855fbf05384a4a5d6dd8c06cb"
+    },
+    {
+      "path": "skills/caveman/caveman-review/SKILL.md",
+      "sha256": "599330563f19b5c59c3efddffcd7e8d9098b74c29817ab422ccd3253b103fcb8"
+    },
+    {
+      "path": "skills/caveman/caveman-setup/SKILL.md",
+      "sha256": "42c8b8eeba19c6d4ffd3c421be60a7e8b5c0e5108fd4496f0be3c7ced90bfd5f"
+    },
+    {
+      "path": "skills/caveman/caveman-stats/SKILL.md",
+      "sha256": "245bf54f5b542a1746bfc8d0e32eeef32f5958e9ceeb412494052831e1d01da4"
+    },
+    {
+      "path": "skills/caveman/investigate-first/SKILL.md",
+      "sha256": "7cc19dd2fc457eb20d65c44dee4d1b72dcdfcd1617182f5bff666700f2a055d8"
+    },
+    {
+      "path": "skills/caveman/lean-build/SKILL.md",
+      "sha256": "4d498073c6312858b220e9a04b7456c2485c734edb077f6bb17d88a7ed96ad7a"
+    },
+    {
+      "path": "skills/caveman/megacave/SKILL.md",
+      "sha256": "139105296c0686c1ee24610caca1db293ab84162beb0d94aa7a9ad7cbc3352bf"
+    },
+    {
+      "path": "skills/caveman/migration/SKILL.md",
+      "sha256": "fe7cf96a58b0521130fbb886dab2a326869d6ed0001e0306fd244014ba7a9662"
+    },
+    {
+      "path": "skills/caveman/safe-refactor/SKILL.md",
+      "sha256": "cd52867aba26aafb53379d43068cef9b2feca3a3fff850f877a99f710ccd02c0"
+    },
+    {
+      "path": "skills/caveman/surgical-patch/SKILL.md",
+      "sha256": "81ea9f7b51409970099e04b98875dd65806cd35472f9a774b847030328187387"
+    },
+    {
+      "path": "skills/caveman/ultracave/SKILL.md",
+      "sha256": "a8da5b0b3501b853e1b98f2ae09fe8dc9c0edf481b1d3fa9529f8557011c1ef8"
+    },
+    {
+      "path": "skills/caveman/verify-and-stop/SKILL.md",
+      "sha256": "3d5599f49771b864eba94f27f456fda295c48c1a37fa6ba2f65fdcb13cc32acb"
+    },
+    {
+      "path": "skills/clean-code/SKILL.md",
+      "sha256": "072b309df4ea3e271232f281d8a98d759f6f27a310a74b1fd6e8f70ec3a9b04f"
+    },
+    {
+      "path": "skills/gsap/gsap-core/SKILL.md",
+      "sha256": "57f22eaa662c3d46e5397a6366df2afc7983392da1e8c713b602794f6eac800c"
+    },
+    {
+      "path": "skills/gsap/gsap-frameworks/SKILL.md",
+      "sha256": "842d9d3659ec3ddc8abbdc524708f8facf81f468ac25d0577f48c759c4fa31e6"
+    },
+    {
+      "path": "skills/gsap/gsap-performance/SKILL.md",
+      "sha256": "b8638f67bde4665bd149baf56d9d7c1e1c8e0b17771d8c5744b2d1c3203fb4fb"
+    },
+    {
+      "path": "skills/gsap/gsap-plugins/SKILL.md",
+      "sha256": "551d7d4944a19376698f6be13b058bac4fcb516e7f708e77eeb0a88bc7a5d333"
+    },
+    {
+      "path": "skills/gsap/gsap-react/SKILL.md",
+      "sha256": "63974768d991aacbe0287b9870771e7147f7f6e9f6a0fbfad645bb77c33ec101"
+    },
+    {
+      "path": "skills/gsap/gsap-scrolltrigger/SKILL.md",
+      "sha256": "5440bbf42b3aa57f64aa495ae3c7fba1efe554c8a1fdd923d0932e5ac1751e0e"
+    },
+    {
+      "path": "skills/gsap/gsap-timeline/SKILL.md",
+      "sha256": "1a8b0f39cc4be3ed3d834b89672e4ae2f151b901dc3450bebf10bbc45379fe02"
+    },
+    {
+      "path": "skills/gsap/gsap-utils/SKILL.md",
+      "sha256": "1927bcc4ea95b38203404ad5ea1d060b15c4a886c65ae53e885ff1793aabe0ba"
+    },
+    {
+      "path": "skills/superpowers/brainstorming/SKILL.md",
+      "sha256": "2c9ca71f94886f9ca9f4aef055f7cafb3e1a9bdf3aeebf8f4cb547c69405d207"
+    },
+    {
+      "path": "skills/superpowers/diagnosing-superpowers/SKILL.md",
+      "sha256": "3143de8695c5a2d63e8b1675f33837578076f464deb127c2ebdd0b46fceef886"
+    },
+    {
+      "path": "skills/superpowers/dispatching-parallel-agents/SKILL.md",
+      "sha256": "1968923066f3b707eb01d1992cdf4c42284c3855f70253b9cd5000ff45fca13c"
+    },
+    {
+      "path": "skills/superpowers/executing-plans/SKILL.md",
+      "sha256": "deaf176fa179827e80f2ea3101db3ea90fdf562ebef340eba761e4687940f5f5"
+    },
+    {
+      "path": "skills/superpowers/finishing-a-development-branch/SKILL.md",
+      "sha256": "8db5a922b242dd4e1bf824cb91c13b3e8d8e8a86d6ceaf7f0774eb9cce909d65"
+    },
+    {
+      "path": "skills/superpowers/receiving-code-review/SKILL.md",
+      "sha256": "091df1629510af1b92fc4abd6f96732ebedb4cb2c0f3457e8f2740b0504a2438"
+    },
+    {
+      "path": "skills/superpowers/requesting-code-review/SKILL.md",
+      "sha256": "2180e14a448e9410bec88e6646a2d1f0ce7fdd58de27388c1e052e929679d2bc"
+    },
+    {
+      "path": "skills/superpowers/subagent-driven-development/SKILL.md",
+      "sha256": "1baf70e307bde682c462513c86116333f1f066168c6710f45145bf5f0b00828d"
+    },
+    {
+      "path": "skills/superpowers/systematic-debugging/SKILL.md",
+      "sha256": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202"
+    },
+    {
+      "path": "skills/superpowers/test-driven-development/SKILL.md",
+      "sha256": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d"
+    },
+    {
+      "path": "skills/superpowers/using-git-worktrees/SKILL.md",
+      "sha256": "8cfb86f121269e8f7f12361e6795c4f6738828340e28964c9229d365666c9edd"
+    },
+    {
+      "path": "skills/superpowers/using-superpowers/SKILL.md",
+      "sha256": "82c5c8866ad7f5dd4440ce66bd7806ba48a2f13771beae5cf112e53f08fe36ba"
+    },
+    {
+      "path": "skills/superpowers/verification-before-completion/SKILL.md",
+      "sha256": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3"
+    },
+    {
+      "path": "skills/superpowers/writing-plans/SKILL.md",
+      "sha256": "a6c67c1900064347c2a329990dd3c555657c51c3ec53b259a08aa01a2c26139a"
+    },
+    {
+      "path": "skills/superpowers/writing-skills/SKILL.md",
+      "sha256": "8cb3ac68c6d8c4bb46886b998b09af7989643cab8bd0e46ee86dd62e64546bbe"
+    }
+  ]
+}

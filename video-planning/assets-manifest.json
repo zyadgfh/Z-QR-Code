@@ -1,0 +1,402 @@
+{
+  "schema_version": 1,
+  "status": "review-video-produced-see-video-ASSETS",
+  "created_at": "2026-12-03",
+  "brief": "USER_BRIEF.md",
+  "target": {
+    "width": 1920,
+    "height": 1080,
+    "duration_seconds": 84,
+    "aspect_ratio": "16:9",
+    "fps": 30
+  },
+  "cta": {
+    "price_egp": 399,
+    "trial_days": 7,
+    "phone_display": "+20 122 119 4577",
+    "website": "https://z-qr-menu.vercel.app",
+    "source": "User attachment; current production price not verified"
+  },
+  "safe_area_proposal": {
+    "left": 704,
+    "right": 1216,
+    "top": 96,
+    "bottom": 984
+  },
+  "assets": [
+    {
+      "id": "restaurant-busy",
+      "kind": "footage",
+      "scenes": [
+        1
+      ],
+      "planned_path": "video/assets/footage/restaurant-busy.mp4",
+      "status": "created-for-review",
+      "source": "Licensed stock or generated media, to be selected after approval",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Plan approval and license/source verification; no video generation capability assumed",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/images/restaurant.jpg"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "brand",
+      "kind": "brand",
+      "scenes": [
+        2,
+        9
+      ],
+      "planned_path": "video/assets/images/brand.svg",
+      "status": "created-for-review",
+      "source": "Actual approved product asset",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Identify and approve real asset; no invented logo",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/index.html"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "menu",
+      "kind": "ui",
+      "scenes": [
+        3
+      ],
+      "planned_path": "video/assets/ui/menu.mp4",
+      "status": "created-for-review",
+      "source": "Approved live shop customer menu",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Valid live shop and plan approval",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/ui/menu.png",
+        "video/assets/ui/options.png"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "cart-options",
+      "kind": "ui",
+      "scenes": [
+        4
+      ],
+      "planned_path": "video/assets/ui/cart-options.mp4",
+      "status": "created-for-review",
+      "source": "Actual customer order journey",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Valid shop, representative options and explicit test-order permission",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/ui/cart.png",
+        "video/assets/ui/status.png"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "orders",
+      "kind": "ui",
+      "scenes": [
+        5
+      ],
+      "planned_path": "video/assets/ui/orders.mp4",
+      "status": "created-for-review",
+      "source": "/dash",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Authorized demo session, same order as customer sequence",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/ui/orders.png"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "kds",
+      "kind": "ui",
+      "scenes": [
+        5,
+        6
+      ],
+      "planned_path": "video/assets/ui/kds.mp4",
+      "status": "created-for-review",
+      "source": "/dash/kds",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Authorized demo session",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/ui/kds.png"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "pos-receipt",
+      "kind": "ui",
+      "scenes": [
+        6
+      ],
+      "planned_path": "video/assets/ui/pos-receipt.mp4",
+      "status": "created-for-review",
+      "source": "/dash/pos and actual receipt window",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Authorized demo session and safe test data",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/ui/pos-cart.png",
+        "video/assets/ui/receipt.png"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "employee",
+      "kind": "footage",
+      "scenes": [
+        6
+      ],
+      "planned_path": "video/assets/footage/employee.mp4",
+      "status": "not-used-in-review-cut",
+      "source": "Licensed stock or generated media if needed",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Source/license, approval; no fabricated UI",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "menu-management",
+      "kind": "ui",
+      "scenes": [
+        7
+      ],
+      "planned_path": "video/assets/ui/menu-management.mp4",
+      "status": "created-for-review",
+      "source": "/dash/menu",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Authorized demo session; actual review step for CSV/AI",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/ui/admin-menu.png",
+        "video/assets/ui/import-review.png"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "tables",
+      "kind": "ui",
+      "scenes": [
+        7
+      ],
+      "planned_path": "video/assets/ui/tables.mp4",
+      "status": "created-for-review",
+      "source": "/dash/tables",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Authorized demo session",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/ui/tables.png"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "settings",
+      "kind": "ui",
+      "scenes": [
+        7,
+        8
+      ],
+      "planned_path": "video/assets/ui/settings.mp4",
+      "status": "created-for-review",
+      "source": "/dash/settings with real settings cards",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Authorized demo session; no personal data",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/ui/settings.png",
+        "video/assets/ui/branding.png",
+        "video/assets/ui/branches.png",
+        "video/assets/ui/loyalty.png",
+        "video/assets/ui/discounts.png"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "analytics",
+      "kind": "ui",
+      "scenes": [
+        8
+      ],
+      "planned_path": "video/assets/ui/analytics.mp4",
+      "status": "not-used-in-review-cut",
+      "source": "/dash/analytics",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Authorized safe demonstration data, not growth claims",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "staff",
+      "kind": "ui",
+      "scenes": [
+        8
+      ],
+      "planned_path": "video/assets/ui/staff.mp4",
+      "status": "not-used-in-review-cut",
+      "source": "/dash/staff",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Authorized demo session; permissions verified",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "inventory",
+      "kind": "ui",
+      "scenes": [
+        8
+      ],
+      "planned_path": "video/assets/ui/inventory.mp4",
+      "status": "not-used-in-review-cut",
+      "source": "/dash/menu item editor",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Authorized demo session",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "voice",
+      "kind": "audio",
+      "scenes": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "planned_path": "video/assets/voice/",
+      "status": "created-for-review",
+      "source": "One approved Egyptian Arabic speaker",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Missing approved SCRIPT_DRAFT; sample approval required before full generation",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/voice/mix.wav"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "sfx",
+      "kind": "audio",
+      "scenes": [
+        1,
+        3,
+        4,
+        5,
+        6
+      ],
+      "planned_path": "video/assets/sfx/",
+      "status": "created-for-review",
+      "source": "Light restaurant and UI effects only",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Plan approval, sources and rights; no continuous music",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/sfx/ui-ticks.wav"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    },
+    {
+      "id": "cta-qr",
+      "kind": "qr",
+      "scenes": [
+        9
+      ],
+      "planned_path": "video/assets/images/cta-qr.svg",
+      "status": "created-for-review",
+      "source": "Encode user-approved website URL locally after plan approval",
+      "source_url": null,
+      "license": null,
+      "captured_at": null,
+      "deployment_commit": null,
+      "approved": false,
+      "blocker": "Must decode to correct destination and scan in final video",
+      "original_planning_status": "planned-not-created",
+      "actual_paths": [
+        "video/assets/images/cta-qr.png"
+      ],
+      "note": "Original planned paths retained as planning history; actual sources/rights/hashes in video/ASSETS.json."
+    }
+  ],
+  "actual_assets_manifest": "../video/ASSETS.json",
+  "delivery_status": "Full review MP4 and editable source; not final publication approval"
+}

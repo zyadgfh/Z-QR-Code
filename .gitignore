@@ -35,3 +35,9 @@ releases/
 
 client/tsconfig.tsbuildinfo
 *.tsbuildinfo
+
+# Video render caches and large deliverables
+video/.media/
+video/output/
+video/assets/footage/
+video/assets/voice/

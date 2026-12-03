@@ -1,0 +1,27 @@
+{
+  "name": "z-qr-menu-film",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "scripts": {
+    "preview": "node scripts/serve.mjs",
+    "capture": "node scripts/capture.mjs",
+    "lint": "node --check src/timeline.js && node --check scripts/render.mjs && hyperframes lint .",
+    "check": "node scripts/check.mjs --require-video",
+    "inspect": "node scripts/inspect.mjs",
+    "render": "node scripts/render.mjs",
+    "build": "node scripts/build-scenes.mjs",
+    "audio": ".media/venv/bin/python scripts/audio.py"
+  },
+  "dependencies": {
+    "@ffprobe-installer/linux-x64": "5.2.0",
+    "@fontsource/cairo": "5.3.0",
+    "@sparticuz/chromium": "158.0.0",
+    "gsap": "3.15.1",
+    "hyperframes": "0.10.10",
+    "jsqr": "1.4.0",
+    "playwright-core": "1.58.2",
+    "pngjs": "7.0.0",
+    "qrcode": "1.5.4"
+  }
+}
