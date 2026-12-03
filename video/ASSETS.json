@@ -1,0 +1,253 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-03",
+  "application_base_commit": "2abeda0bb3103c550f959084cd8e0a951f481b3e",
+  "capture_environment": "local isolated in-memory demo, not production",
+  "assets": [
+    {
+      "path": "assets/images/background.png",
+      "bytes": 555027,
+      "sha256": "46f01b033b32e27eed6f3e10851eee2953ed621116fe9dcaf44adefbc0f68461",
+      "source": "Static raster of the authored CSS ambient background, generated locally for rendering efficiency",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/images/cta-qr.png",
+      "bytes": 5679,
+      "sha256": "76d42149356af79a5358030763dbeb048111ef6380829b630b1a04f8f17b07a9",
+      "source": "Locally encoded QR using qrcode 1.5.4; payload https://z-qr-menu.vercel.app",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/images/restaurant.jpg",
+      "bytes": 293344,
+      "sha256": "f2bf29c2e9138c6fa4d29cacb3ec53ba9abaeea036a5fee6ffd6d2878e7bd622",
+      "source": "AI-generated restaurant photograph via generate_image on 2026-12-03; fictional scene, no real customer endorsement",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/sfx/ui-ticks.wav",
+      "bytes": 8064044,
+      "sha256": "745c40df2dcab7cebd5bb1ed89f4cbe71414b0dd758e834705c99fea36f5e001",
+      "source": "Original procedural UI transients created by scripts/audio.py; no music",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/ui/admin-menu.png",
+      "bytes": 95900,
+      "sha256": "5448a850e7a015bb1b22f955db9f55ee18e2be93061aa00408a9e5b88da5618a",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/branches.png",
+      "bytes": 93105,
+      "sha256": "eaf47b84e423adc2a1f318d4a03d986f468534d3b23d33f68e7755ebcd62163b",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/branding.png",
+      "bytes": 89635,
+      "sha256": "5927c3619c04e23c64cfd456eb5c484961478537cb7cdf8ecb44e3685c1d49b2",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/capture-log.json",
+      "bytes": 42953,
+      "sha256": "925a5c2645c7b25d83991299188bc0ec2d2f7493431cb43811bcc59d509becc3",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/cart.png",
+      "bytes": 44717,
+      "sha256": "ec92c69bb7b9af2182fec8304bd266f0f4b651dd7217c7a78abce54f53d793ef",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/discounts.png",
+      "bytes": 71664,
+      "sha256": "78786b0c8182c47b2463ec7a84fc60de69f2c0f633fee8573107e8dd7b51ffa7",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/import-review.png",
+      "bytes": 133976,
+      "sha256": "96bcede84a31568a187caadb463a6fe03f6bdcf4d7bf7b3fbc779a72d477836f",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/kds.png",
+      "bytes": 57223,
+      "sha256": "99f97a0b272bac84e1d4472e2a8c0ac91b2e103e947b8a84a62e7063c37023fd",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/loyalty.png",
+      "bytes": 93105,
+      "sha256": "eaf47b84e423adc2a1f318d4a03d986f468534d3b23d33f68e7755ebcd62163b",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/menu.png",
+      "bytes": 50969,
+      "sha256": "7e7cf06b813af40d97c6b104e98ff75420df4a25af6b5a0747b5919a4e3a18c0",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/options.png",
+      "bytes": 65693,
+      "sha256": "b9052fa04fec99ca59389c6be9d82361f570b1a194b046c73b4d1fd0bf50b0b6",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/orders.png",
+      "bytes": 104500,
+      "sha256": "f472e0c0cc40d351d0da554f231a20d5ff337e2fb9478643eccb6ed940718531",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/pos-cart.png",
+      "bytes": 111489,
+      "sha256": "652959b29d05d522bbc8ec9ff14a6c350e6083e5227a6f8f01b8c9202c621734",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/pos.png",
+      "bytes": 108767,
+      "sha256": "6c816366ea351cd3e3f1fbac2b66ac9ef71c5c7576f6fcbb92357faf965427dc",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/receipt-source.png",
+      "bytes": 104500,
+      "sha256": "f472e0c0cc40d351d0da554f231a20d5ff337e2fb9478643eccb6ed940718531",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/receipt.png",
+      "bytes": 11463,
+      "sha256": "73db07d4f8e917180c90bbeeb03ca006f414cb5b2b0ae8f3c7125a67a3cd1ed1",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/settings.png",
+      "bytes": 78470,
+      "sha256": "c2246dc6d415bf31814f7f6fd28c55b78fd5608312737f72dd4afd9ed5691dcc",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/status.png",
+      "bytes": 52037,
+      "sha256": "9bdb7f6c80141a8c5c3037064cca0410addd085d59a5f0a94c22b988a2bfe505",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/ui/tables.png",
+      "bytes": 94352,
+      "sha256": "4eeb74e13497faf169bdf01d2e6e96901d0ee22749f374a3d8cc5a264165bb56",
+      "source": "Actual app UI captured locally from isolated memory/seedDemo instance; see assets/ui/capture-log.json",
+      "rights_note": "No third-party stock license asserted; project-owned/demo interface capture"
+    },
+    {
+      "path": "assets/voice/01.wav",
+      "bytes": 374478,
+      "sha256": "4e4d5402658c2248d243ae9e6572879484a39cdf3d3473b7c6fd0b2847e260a7",
+      "source": "AI speech, Egyptian Arabic; user selected voice-00; source text in SCRIPT.md",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/voice/02.wav",
+      "bytes": 355278,
+      "sha256": "94d4cfd8c1e20ccd99d0e4756f7a101d6282e7de365aa2784a86ecb8a84ccfa1",
+      "source": "AI speech, Egyptian Arabic; user selected voice-00; source text in SCRIPT.md",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/voice/03.wav",
+      "bytes": 445518,
+      "sha256": "12bba0a80503c6c3d33a9c0c8ffd1527c0919c6c5df3a4f247680da4157501ca",
+      "source": "AI speech, Egyptian Arabic; user selected voice-00; source text in SCRIPT.md",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/voice/04.wav",
+      "bytes": 435918,
+      "sha256": "571b17409d466004deb3e0d5467b9d117146391e90d710562ae58bd66eb2f6d1",
+      "source": "AI speech, Egyptian Arabic; user selected voice-00; source text in SCRIPT.md",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/voice/05.wav",
+      "bytes": 433998,
+      "sha256": "928645f00d9c68bf495598cf4965beda5c52bcd504a7a17f4512ddfb09bed9ff",
+      "source": "AI speech, Egyptian Arabic; user selected voice-00; source text in SCRIPT.md",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/voice/06.wav",
+      "bytes": 432078,
+      "sha256": "2bcf4ac23b9bb18246113fec6f5b695606cccd8e41b0edd9534b4953a2708787",
+      "source": "AI speech, Egyptian Arabic; user selected voice-00; source text in SCRIPT.md",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/voice/07.wav",
+      "bytes": 441678,
+      "sha256": "283504268e1a48daa35ac41fe6d03b910d85614693d4f4260f65f9a64736e2d2",
+      "source": "AI speech, Egyptian Arabic; user selected voice-00; source text in SCRIPT.md",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/voice/08.wav",
+      "bytes": 451278,
+      "sha256": "af8d74d5cf92e8213989730974482481a65cada1e6f0f01b4fa92b761d48343f",
+      "source": "AI speech, Egyptian Arabic; user selected voice-00; source text in SCRIPT.md",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/voice/09.wav",
+      "bytes": 468558,
+      "sha256": "0f3b313851fa233e49f3093192644a4b97a752f02e81e2d058b4ec43e77f6ee8",
+      "source": "AI speech, Egyptian Arabic; user selected voice-00; source text in SCRIPT.md",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/voice/mix.wav",
+      "bytes": 16128078,
+      "sha256": "33cde2ed94a2b567b13b4aa63a1edaee05fe8682f81a55cb6be9618acd9e66b9",
+      "source": "AI speech, Egyptian Arabic; user selected voice-00; source text in SCRIPT.md",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    },
+    {
+      "path": "assets/voice/timing.json",
+      "bytes": 1039,
+      "sha256": "0f4f5bce29ac7a2230de7b628d72f679785659b479d662267904f82741a97d68",
+      "source": "AI speech, Egyptian Arabic; user selected voice-00; source text in SCRIPT.md",
+      "rights_note": "Generated/original asset; no third-party stock license asserted"
+    }
+  ],
+  "dependencies": {
+    "Cairo": "@fontsource/cairo 5.3.0; SIL Open Font License, see installed package LICENSE",
+    "GSAP": "gsap 3.15.1; see package license, not assumed MIT",
+    "HyperFrames": "hyperframes 0.10.10; see installed package license",
+    "qrcode": "qrcode 1.5.4; MIT"
+  },
+  "license_note": "Dependency licenses remain their upstream terms; generated assets are not claimed to be licensed stock."
+}

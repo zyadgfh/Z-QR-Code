@@ -1,0 +1,5 @@
+import {serve,root} from './serve.mjs';import {browser} from './browser.mjs';import fs from 'node:fs/promises';import path from 'node:path';
+const server=serve(8091);const b=await browser();const page=await b.newPage({viewport:{width:1920,height:1080}});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)errors.push(`${r.status()} ${r.url()}`);});
+await page.goto('http://127.0.0.1:8091');await page.evaluate(()=>window.FILM_READY);await page.evaluate(()=>document.body.classList.add('render'));await fs.mkdir(path.join(root,'output/stills'),{recursive:true});
+for(const t of [3,11,18,22,27,31,37,42,46,50,54,57,60,63,65,68,71,74,79,83.5]){await page.evaluate(t=>window.seekFilm(t),t);await page.screenshot({path:path.join(root,`output/stills/${String(t).padStart(4,'0')}.png`)});}
+await fs.writeFile(path.join(root,'output/inspection.json'),JSON.stringify({errors},null,2));await b.close();server.close();if(errors.length)throw Error(errors.join('\n'));console.log('20 timeline stills captured; no runtime errors or missing assets');
