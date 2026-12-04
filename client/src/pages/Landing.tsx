@@ -16,12 +16,12 @@ import {
 
 /** صفحة هبوط لأصحاب الكافيهات والمحلات — الرقم والأسعار من متغيرات VITE_ (انظر README) */
 const SALES_WA = ((import.meta.env.VITE_SALES_WHATSAPP as string | undefined) || '').replace(/\D/g, '');
-const PRICE = (import.meta.env.VITE_MONTHLY_PRICE as string | undefined) || '150';
-const DEMO = (import.meta.env.VITE_DEMO_SLUG as string | undefined) || 'nile-cafe';
+const PRICE = (import.meta.env.VITE_MONTHLY_PRICE as string | undefined) || '399';
+const DEMO = (import.meta.env.VITE_DEMO_SLUG as string | undefined)?.trim() || '';
 const BRAND = (import.meta.env.VITE_BRAND as string | undefined) || 'QR Menu';
 
 const features: ReadonlyArray<readonly [AnimIconName, string, string]> = [
-  ['chat', 'طلب من الترابيزة وواتساب', 'الزبون يمسح الكود، يختار، ويبعت الطلب. نسخة كمان تروح على واتساب المحل.'],
+  ['chat', 'طلب من الترابيزة وواتساب', 'الزبون يمسح الكود، يختار، ويبعت الطلب. والتواصل مع المحل عبر واتساب يدويًا عند الحاجة.'],
   ['ban', 'من غير عمولة', 'اشتراك شهري ثابت. مفيش نسبة على أي طلب ولا وسيط بينك وبين زبونك.'],
   ['smartphone', 'ويب وتطبيق أندرويد وآيفون موثّق', 'لوحة تحكم حية بـ Liquid Glass وتطبيق جوال موقّع وموثّق لمتابعة الطلبات بصوت تنبيه فوري.'],
   ['qr', 'كود QR جاهز للطباعة', 'كود لكل ترابيزة بملف طباعة، وتعديل المنيو يظهر فورًا من غير ما تطبع تاني.'],
@@ -63,7 +63,7 @@ export default function Landing() {
 
   const msg = encodeURIComponent('السلام عليكم، عايز أجرب منيو QR لمحلي (تجربة مجانية)');
   const cta = SALES_WA ? `https://wa.me/${SALES_WA}?text=${msg}` : '#';
-  const numericPrice = Number(PRICE) || 150;
+  const numericPrice = Number(PRICE) || 399;
 
   return (
     <div ref={rootRef} dir="rtl" className="auth-ambient min-h-dvh text-stone-900">
@@ -124,13 +124,15 @@ export default function Landing() {
             <SocialBrandIcon platform="whatsapp" size={18} />
             <span>ابدأ تجربة مجانية على واتساب</span>
           </a>
-          <Link
-            to={`/${DEMO}/t/3`}
-            className="glass-float inline-flex items-center gap-2 rounded-full border border-white/60 px-6 py-3.5 text-sm font-black text-stone-900 shadow-apple transition hover:bg-white active:scale-[0.97] sm:text-base"
-          >
-            <AnimIcon name="utensils" size={17} />
-            <span>جرّب منيو ديمو حي</span>
-          </Link>
+          {DEMO && (
+            <Link
+              to={`/${DEMO}/t/3`}
+              className="glass-float inline-flex items-center gap-2 rounded-full border border-white/60 px-6 py-3.5 text-sm font-black text-stone-900 shadow-apple transition hover:bg-white active:scale-[0.97] sm:text-base"
+            >
+              <AnimIcon name="utensils" size={17} />
+              <span>جرّب منيو ديمو حي</span>
+            </Link>
+          )}
         </div>
         {!SALES_WA && (
           <p className="mt-3 text-xs font-bold text-red-600">
@@ -149,7 +151,7 @@ export default function Landing() {
                 <AnimIcon name="coffee" size={20} />
               </span>
               <div>
-                <p className="text-sm font-black text-stone-900">معاينة تفاعلية حية — كافيه النيل</p>
+                <p className="text-sm font-black text-stone-900">معاينة تفاعلية لرحلة الطلب</p>
                 <p className="text-xs font-bold text-stone-400">جرّب اللمسات الفيزيائية بنفسك الآن</p>
               </div>
             </div>
