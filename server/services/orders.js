@@ -9,6 +9,7 @@ const discounts = require('./discounts');
 const loyalty = require('./loyalty');
 const branches = require('./branches');
 const adminService = require('./admin');
+const publicSession = require('../lib/publicSession');
 
 /**
  * إنشاء طلب من العميل — التحقق الكامل يقع على الخادم:
@@ -205,6 +206,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
   }
 
   const id = crypto.randomUUID();
+  const clientToken = publicSession.issue();
   const now = Date.now();
   const order = {
     shop_id: shop.id,
@@ -232,6 +234,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     accepted_at: null,
     created_at: now,
     items: snapshots,
+    client_session_hash: publicSession.digest(clientToken),
   };
   await db.set('orders', id, order);
   // خصم المخزون (الطور 5) — بعد نجاح الإنشاء حصرًا (الطلبات المرفوضة لا تخصم)
@@ -249,14 +252,16 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     const rows = await db.query('discounts', [{ field: 'id', value: discount.id }]);
     if (rows[0]) await db.update('discounts', discount.id, { used_count: (rows[0].used_count || 0) + 1 });
   }
-  return { id, total: grandTotal, subtotal: total, discount_amount: order.discount_amount, loyalty_discount: order.loyalty_discount, tax_total: taxTotal, points_earned: pointsEarned, delivery_fee: deliveryFee, tip, table_number: order.table_number, branch_name: branchName, service, payment_method: paymentMethod, payment_status: paymentStatus, source: order.source, created_at: now };
+  return { id, client_token: clientToken, total: grandTotal, subtotal: total, discount_amount: order.discount_amount, loyalty_discount: order.loyalty_discount, tax_total: taxTotal, points_earned: pointsEarned, delivery_fee: deliveryFee, tip, table_number: order.table_number, branch_name: branchName, service, payment_method: paymentMethod, payment_status: paymentStatus, source: order.source, created_at: now };
 }
 
 /** إنشاء طلب من شاشة POS بعد المصادقة؛ يعيد استخدام تحقق الأسعار والمخزون نفسه. */
-async function createShopOrder(db, shopId, payload = {}) {
+async function createShopOrder(db, shopId, payload = {}, branchId = null) {
   const shop = await db.get('shops', shopId);
   if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-  return createPublicOrder(db, shop.slug, { ...payload, service: payload.service || 'pos' }, { allowPos: true });
+  if (branchId && payload.branch_id && payload.branch_id !== branchId)
+    throw new HttpError(403, 'BRANCH_SCOPE', 'لا تملك صلاحية هذا الفرع');
+  return createPublicOrder(db, shop.slug, { ...payload, branch_id: branchId || payload.branch_id, service: payload.service || 'pos' }, { allowPos: true });
 }
 
 /** حالة الطلب للعميل — بدون كشف مراحل العمل الداخلية */
@@ -303,12 +308,13 @@ async function publicStatus(db, orderId) {
 }
 
 /** تسجيل هاتف الزبون على طلب ترابيزة (F-17) — يكسب نقاط الولاء مرة واحدة فقط */
-async function setPhone(db, orderId, phone) {
+async function setPhone(db, orderId, phone, clientToken) {
   if (typeof orderId !== 'string' || orderId.length < 8) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   phone = typeof phone === 'string' ? phone.trim().slice(0, 20) : '';
   if (phone.length < 6) throw new HttpError(400, 'PHONE_INVALID', 'رقم الهاتف غير صالح');
   const order = await db.get('orders', orderId);
   if (!order) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+  publicSession.requireMatch(clientToken, order.client_session_hash);
   const firstTime = !order.customer_phone;
   await db.update('orders', orderId, { customer_phone: phone });
   let pointsEarned = order.points_earned || 0;
@@ -323,7 +329,7 @@ async function setPhone(db, orderId, phone) {
 }
 
 /** تقييم الطلب (D6) — مرة واحدة لكل طلب؛ النجوم 1..5 وتعليق اختياري */
-async function rateOrder(db, orderId, payload = {}) {
+async function rateOrder(db, orderId, payload = {}, clientToken) {
   if (typeof orderId !== 'string' || orderId.length < 8) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   const stars = Math.floor(Number(payload.stars));
   if (!Number.isFinite(stars) || stars < 1 || stars > 5)
@@ -331,14 +337,17 @@ async function rateOrder(db, orderId, payload = {}) {
   const comment = typeof payload.comment === 'string' ? payload.comment.trim().slice(0, 300) : '';
   const order = await db.get('orders', orderId);
   if (!order) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+  publicSession.requireMatch(clientToken, order.client_session_hash);
   if (order.rating) throw new HttpError(409, 'ALREADY_RATED', 'تم تقييم هذا الطلب من قبل');
   await db.update('orders', orderId, { rating: { stars, comment, created_at: Date.now() } });
   return { ok: true, stars };
 }
 
 /** قائمة طلبات المحل للوحة التحكم (الأحدث أولًا) */
-async function listForShop(db, shopId) {
-  const rows = await db.query('orders', [{ field: 'shop_id', value: shopId }]);
+async function listForShop(db, shopId, branchId = null) {
+  const filters = [{ field: 'shop_id', value: shopId }];
+  if (branchId) filters.push({ field: 'branch_id', value: branchId });
+  const rows = await db.query('orders', filters);
   return rows.sort((a, b) => b.created_at - a.created_at).slice(0, 100);
 }
 
@@ -346,7 +355,7 @@ async function listForShop(db, shopId) {
 async function accept(db, shopId, orderId, etaMinutes, actor = {}) {
   if (!['platform_admin', 'owner', 'cashier', 'staff'].includes(actor.role))
     throw new HttpError(403, 'ROLE_REQUIRED', 'قبول الطلب يحتاج دور الكاشير');
-  const order = await mustShopOrder(db, shopId, orderId);
+  const order = await mustShopOrder(db, shopId, orderId, actor.branch_id || null);
   if (order.status !== 'pending')
     throw new HttpError(409, 'ALREADY_ACCEPTED', 'تم قبول هذا الطلب من قبل');
   const eta = asInt(etaMinutes, { min: 1, max: 300 });
@@ -366,7 +375,7 @@ async function setStage(db, shopId, orderId, stage, actor = {}) {
   const allowed = stage === 'ready' ? ['platform_admin', 'owner', 'barista', 'staff'] : stage === 'done' ? ['platform_admin', 'owner', 'waiter', 'staff'] : [];
   if (!allowed.includes(actor.role))
     throw new HttpError(403, 'ROLE_REQUIRED', stage === 'ready' ? 'تجهيز الطلب يحتاج دور الباريستا' : 'تسليم الطلب يحتاج دور النادل');
-  const order = await mustShopOrder(db, shopId, orderId);
+  const order = await mustShopOrder(db, shopId, orderId, actor.branch_id || null);
   const expected = TRANSITIONS[order.status];
   if (stage !== 'ready' && stage !== 'done')
     throw new HttpError(400, 'INVALID_STAGE', 'المرحلة غير صحيحة');
@@ -378,10 +387,10 @@ async function setStage(db, shopId, orderId, stage, actor = {}) {
   return db.update('orders', orderId, fields);
 }
 
-async function mustShopOrder(db, shopId, orderId) {
+async function mustShopOrder(db, shopId, orderId, branchId = null) {
   if (typeof orderId !== 'string' || !orderId) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   const order = await db.get('orders', orderId);
-  if (!order || order.shop_id !== shopId) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+  if (!order || order.shop_id !== shopId || (branchId && order.branch_id !== branchId)) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   return order;
 }
 

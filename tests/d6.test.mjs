@@ -44,18 +44,19 @@ test('D6: التقييم — نجوم 1..5، مرة واحدة فقط (409 عل�
   const t = await owner(base);
   const o = await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: { table: 4, items: [TEA] } });
   const id = o.json.id;
+  const clientToken = o.json.client_token;
 
   // نجوم رديئة
-  assert.equal((await api(base, `/api/public/orders/${id}/rating`, { method: 'POST', body: { stars: 0 } })).status, 400);
-  assert.equal((await api(base, `/api/public/orders/${id}/rating`, { method: 'POST', body: { stars: 7 } })).status, 400);
+  assert.equal((await api(base, `/api/public/orders/${id}/rating`, { method: 'POST', clientToken, body: { stars: 0 } })).status, 400);
+  assert.equal((await api(base, `/api/public/orders/${id}/rating`, { method: 'POST', clientToken, body: { stars: 7 } })).status, 400);
 
   // تقييم صحيح
-  const r = await api(base, `/api/public/orders/${id}/rating`, { method: 'POST', body: { stars: 5, comment: 'شاي ممتاز' } });
+  const r = await api(base, `/api/public/orders/${id}/rating`, { method: 'POST', clientToken, body: { stars: 5, comment: 'شاي ممتاز' } });
   assert.equal(r.status, 200);
   assert.equal(r.json.ok, true);
 
   // التكرار مرفوض
-  assert.equal((await api(base, `/api/public/orders/${id}/rating`, { method: 'POST', body: { stars: 3 } })).status, 409);
+  assert.equal((await api(base, `/api/public/orders/${id}/rating`, { method: 'POST', clientToken, body: { stars: 3 } })).status, 409);
 
   // الحالة تعرض التقييم
   const st = (await api(base, `/api/public/orders/${id}`)).json;
@@ -79,8 +80,8 @@ test('D6: التحليلات — إيراد/متوسط سلة/أصناف/ساع�
   assert.equal(b.status, 201);
 
   // تقييمات: 5 و 4 → متوسط 4.5
-  assert.equal((await api(base, `/api/public/orders/${a.json.id}/rating`, { method: 'POST', body: { stars: 5 } })).status, 200);
-  assert.equal((await api(base, `/api/public/orders/${b.json.id}/rating`, { method: 'POST', body: { stars: 4 } })).status, 200);
+  assert.equal((await api(base, `/api/public/orders/${a.json.id}/rating`, { method: 'POST', clientToken: a.json.client_token, body: { stars: 5 } })).status, 200);
+  assert.equal((await api(base, `/api/public/orders/${b.json.id}/rating`, { method: 'POST', clientToken: b.json.client_token, body: { stars: 4 } })).status, 200);
 
   // مالك فقط — الموظف 403
   const st = await api(base, '/api/auth/login', { method: 'POST', body: { email: 'staff@nile.app', password: 'staff123' } });

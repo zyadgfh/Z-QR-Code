@@ -53,6 +53,7 @@ class ZQrApiClient {
   static const _kRoleKey = 'zqr_session_role';
   static const _kEmailKey = 'zqr_session_email';
   static const _kCustomUrlKey = 'zqr_custom_base_url';
+  static const _kClientSessionPrefix = 'zqr_client_session_';
 
   static const _demoAdminToken = 'demo_platform_admin_session';
   static const _demoMerchantToken = 'demo_verified_session';
@@ -69,6 +70,21 @@ class ZQrApiClient {
 
   bool get isDemoSession =>
       _memoryToken == _demoAdminToken || _memoryToken == _demoMerchantToken;
+
+  Future<String?> _readClientSession(String scope, String id) async {
+    try {
+      return await _storage.read(key: '$_kClientSessionPrefix$scope:$id');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveClientSession(String scope, String id, String? token) async {
+    if (token == null || token.isEmpty) return;
+    try {
+      await _storage.write(key: '$_kClientSessionPrefix$scope:$id', value: token);
+    } catch (_) {}
+  }
 
   static bool get _isTestBinding {
     try {
@@ -964,6 +980,7 @@ class ZQrApiClient {
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final orderId = '${data['id'] ?? 'ord_live'}';
+        await _saveClientSession('order', orderId, data['client_token'] as String?);
         final sum = lines.fold<double>(0, (s, l) => s + l.lineTotal) + tip;
         return OrderTicket(
           id: orderId,
@@ -1008,10 +1025,14 @@ class ZQrApiClient {
   Future<void> submitRating(String orderId, int stars, String comment) async {
     try {
       final uri = Uri.parse('$_baseUrl/api/public/orders/$orderId/rating');
+      final clientToken = await _readClientSession('order', orderId);
       await _http
           .post(
             uri,
-            headers: const {'content-type': 'application/json'},
+            headers: {
+              'content-type': 'application/json',
+              if (clientToken != null) 'x-client-session': clientToken,
+            },
             body: jsonEncode({'stars': stars, if (comment.isNotEmpty) 'comment': comment}),
           )
           .timeout(const Duration(seconds: 5));
@@ -1021,13 +1042,22 @@ class ZQrApiClient {
   Future<void> callWaiter(String slug, int tableNumber) async {
     try {
       final uri = Uri.parse('$_baseUrl/api/public/shops/$slug/waiter-call');
-      await _http
+      final scope = '$slug:$tableNumber';
+      final clientToken = await _readClientSession('waiter', scope);
+      final res = await _http
           .post(
             uri,
-            headers: const {'content-type': 'application/json'},
+            headers: {
+              'content-type': 'application/json',
+              if (clientToken != null) 'x-client-session': clientToken,
+            },
             body: jsonEncode({'table': tableNumber}),
           )
           .timeout(const Duration(seconds: 5));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        await _saveClientSession('waiter', scope, data['client_token'] as String?);
+      }
     } catch (_) {}
   }
 

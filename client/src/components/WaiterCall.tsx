@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
+import { readClientToken, saveClientToken } from '../lib/clientSession';
 import { Lang, custT } from '../lib/i18n';
 import { AnimIcon, AnimatedCheck } from './ui';
 
@@ -17,6 +18,11 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loaded = useRef(false);
+  const callTokenRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    callTokenRef.current = readClientToken('waiter', `${slug}:${table}`);
+  }, [slug, table]);
 
   const poll = useCallback(async () => {
     try {
@@ -43,7 +49,11 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
     setBusy(true);
     setError(null);
     try {
-      const d = await api<{ call: Call }>(`/api/public/shops/${slug}/waiter-call`, { method: 'POST', body: { table } });
+      const d = await api<{ call: Call; client_token?: string | null }>(`/api/public/shops/${slug}/waiter-call`, { method: 'POST', clientToken: callTokenRef.current, body: { table } });
+      if (d.client_token) {
+        callTokenRef.current = d.client_token;
+        saveClientToken('waiter', `${slug}:${table}`, d.client_token);
+      }
       setCall(d.call);
     } catch (e: any) {
       setError(e.message || t('callFail'));
@@ -55,7 +65,7 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
     if (!call || busy) return;
     setBusy(true);
     try {
-      await api(`/api/public/shops/${slug}/waiter-call/${call.id}/cancel`, { method: 'POST' });
+      await api(`/api/public/shops/${slug}/waiter-call/${call.id}/cancel`, { method: 'POST', clientToken: callTokenRef.current });
       setCall(null);
     } catch {
       setCall(null);

@@ -69,7 +69,7 @@ module.exports = function publicRoutes(ctx) {
     '/orders/:id/phone',
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'ophone:' + (req.ip || 'x') }),
     h(async (req, res) => {
-      res.json(await ordersService.setPhone(db, req.params.id, req.body?.phone));
+      res.json(await ordersService.setPhone(db, req.params.id, req.body?.phone, req.get('x-client-session')));
     })
   );
 
@@ -78,7 +78,7 @@ module.exports = function publicRoutes(ctx) {
     '/orders/:id/rating',
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'rate:' + (req.ip || 'x') }),
     h(async (req, res) => {
-      res.json(await ordersService.rateOrder(db, req.params.id, req.body || {}));
+      res.json(await ordersService.rateOrder(db, req.params.id, req.body || {}, req.get('x-client-session')));
     })
   );
 
@@ -91,9 +91,9 @@ module.exports = function publicRoutes(ctx) {
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
       if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
       const table = Math.floor(Number(req.query.table)) || 0;
-      const session = await chatService.getOrCreateSession(db, shop, table);
+      const session = await chatService.getOrCreateSession(db, shop, table, req.get('x-client-session'));
       const msgs = await chatService.messagesSince(db, session.id, req.query.since);
-      res.json({ session: chatService.viewSession(session), messages: msgs });
+      res.json({ session: chatService.viewSession(session), client_token: session.client_token || null, messages: msgs });
     })
   );
 
@@ -109,6 +109,7 @@ module.exports = function publicRoutes(ctx) {
         tableNumber: Math.floor(Number(b.table)) || 0,
         body: b.body,
         orderId: typeof b.order_id === 'string' && b.order_id.length >= 8 ? b.order_id : null,
+        clientToken: req.get('x-client-session'),
       });
       res.status(201).json(msg);
     })
@@ -123,7 +124,7 @@ module.exports = function publicRoutes(ctx) {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
       if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
-      const out = await waiterService.createOrGet(db, shop, Math.floor(Number((req.body || {}).table)) || 0);
+      const out = await waiterService.createOrGet(db, shop, Math.floor(Number((req.body || {}).table)) || 0, req.get('x-client-session'));
       res.status(201).json(out);
     })
   );
@@ -145,7 +146,7 @@ module.exports = function publicRoutes(ctx) {
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-      res.json(await waiterService.cancelByCustomer(db, shop, req.params.id));
+      res.json(await waiterService.cancelByCustomer(db, shop, req.params.id, req.get('x-client-session')));
     })
   );
 

@@ -14,7 +14,7 @@ export class ApiError extends Error {
 
 export async function api<T = unknown>(
   path: string,
-  { method = 'GET', body }: { method?: string; body?: unknown } = {}
+  { method = 'GET', body, clientToken }: { method?: string; body?: unknown; clientToken?: string | null } = {}
 ): Promise<T> {
   const token = useAuth.getState().token;
   const res = await fetch(BASE + path, {
@@ -22,6 +22,7 @@ export async function api<T = unknown>(
     headers: {
       ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(clientToken ? { 'x-client-session': clientToken } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });

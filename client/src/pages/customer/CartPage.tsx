@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../../lib/api';
+import { saveClientToken } from '../../lib/clientSession';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, lineTotal } from '../../stores/cart';
 import { staggerCards } from '../../lib/anim';
@@ -87,7 +88,8 @@ export default function CartPage() {
       const rp = Math.floor(Number(redeem));
       if (loy && rp > 0) body.redeem_points = rp;
       if (tip > 0) body.tip = tip;
-      const res = await api<{ id: string }>(`/api/public/shops/${slug}/orders`, { method: 'POST', body });
+      const res = await api<{ id: string; client_token?: string }>(`/api/public/shops/${slug}/orders`, { method: 'POST', body });
+      saveClientToken('order', res.id, res.client_token);
       if (table) localStorage.setItem(`qm-order:${slug}:${table}`, res.id);
       clear(slug);
       navigate(`/${slug}/o/${res.id}`, { replace: true });

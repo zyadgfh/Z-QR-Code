@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../lib/api';
+import { readClientToken, saveClientToken } from '../lib/clientSession';
 import { Lang, custT } from '../lib/i18n';
 import { mergeChatMessages, nextChatSince } from '../lib/chatSync.mjs';
 import { AnimIcon, AnimatedCross } from './ui';
@@ -34,6 +35,7 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
   const inFlightRef = useRef<object | null>(null);
   const openRef = useRef(false);
   const seenIdsRef = useRef(new Set<string>());
+  const chatTokenRef = useRef<string | null>(null);
 
   openRef.current = open;
 
@@ -50,6 +52,7 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
     scopeRef.current = scope;
     sinceRef.current = 0;
     sessionIdRef.current = null;
+    chatTokenRef.current = readClientToken('chat', `${slug}:${table}`);
     seenIdsRef.current.clear();
     setSession(null);
     setMessages([]);
@@ -66,11 +69,16 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
     if (inFlightRef.current === scope) return;
     inFlightRef.current = scope;
     try {
-      const getMessages = (since: number) => api<{ session: Session; messages: Msg[] }>(
-        `/api/public/shops/${encodeURIComponent(slug)}/chat?table=${table}&since=${since}`
+      const getMessages = (since: number) => api<{ session: Session; client_token?: string | null; messages: Msg[] }>(
+        `/api/public/shops/${encodeURIComponent(slug)}/chat?table=${table}&since=${since}`,
+        { clientToken: chatTokenRef.current }
       );
       let d = await getMessages(nextChatSince(sinceRef.current));
       if (scopeRef.current !== scope) return;
+      if (d.client_token) {
+        chatTokenRef.current = d.client_token;
+        saveClientToken('chat', `${slug}:${table}`, d.client_token);
+      }
       const changed = sessionIdRef.current !== null && sessionIdRef.current !== d.session.id;
       if (changed) {
         d = await getMessages(0);
@@ -131,6 +139,7 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
     try {
       await api(`/api/public/shops/${slug}/chat/messages`, {
         method: 'POST',
+        clientToken: chatTokenRef.current,
         body: { table, body, order_id: orderId || undefined },
       });
       if (scopeRef.current !== scope) return;

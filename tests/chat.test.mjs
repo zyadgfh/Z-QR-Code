@@ -7,16 +7,19 @@ const TEA = { item_id: 'nit_tea', qty: 1, option_ids: [] };
 test('محادثة الترابيزة: إنشاء الجلسة ورسائل الطرفين والاستقصاء بـ since', async () => {
   const { base } = await startServer();
 
-  // الزبون على طاولة 3 يفتح المحادثة ويرسل رسالته الأولى
+  // الزبون على طاولة 3 يفتح المحادثة ويحصل على توكن الجلسة
+  const opened = await api(base, '/api/public/shops/nile-cafe/chat?table=3');
+  const clientToken = opened.json.client_token;
   const m1 = await api(base, '/api/public/shops/nile-cafe/chat/messages', {
     method: 'POST',
+    clientToken,
     body: { table: 3, body: 'المزيد من الخبز لو سمحت ' },
   });
   assert.equal(m1.status, 201);
   assert.equal(m1.json.sender, 'customer');
 
   // قراءة الجلسة من جهة الزبون
-  const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=3');
+  const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=3', { clientToken });
   assert.equal(chat.status, 200);
   assert.ok(chat.json.session.id.startsWith('CS-'));
   assert.equal(chat.json.session.table_number, 3);
@@ -37,7 +40,7 @@ test('محادثة الترابيزة: إنشاء الجلسة ورسائل ال
   const reply = await api(base, `/api/shop/chats/${sid}/reply`, { token: staffT, method: 'POST', body: { body: 'طالبك في الطريق ' } });
   assert.equal(reply.status, 201);
   const since = chat.json.messages[0].created_at;
-  const poll = await api(base, `/api/public/shops/nile-cafe/chat?table=3&since=${since}`);
+  const poll = await api(base, `/api/public/shops/nile-cafe/chat?table=3&since=${since}`, { clientToken });
   assert.equal(poll.json.messages.length, 1);
   assert.equal(poll.json.messages[0].sender, 'staff');
   assert.ok(poll.json.messages[0].body.includes('الطريق'));
@@ -51,12 +54,15 @@ test('طلبات متعددة في جلسة واحدة: الجلسة تدوم ع
   // الطلب الأول ثم رسالة مربوطة به
   const o1 = await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: { table: 2, items: [TEA] } });
   assert.equal(o1.status, 201);
+  const opened = await api(base, '/api/public/shops/nile-cafe/chat?table=2');
+  const clientToken = opened.json.client_token;
   const m1 = await api(base, '/api/public/shops/nile-cafe/chat/messages', {
     method: 'POST',
+    clientToken,
     body: { table: 2, body: 'بديتي بالشاي', order_id: o1.json.id },
   });
   assert.equal(m1.status, 201);
-  const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=2');
+  const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=2', { clientToken });
   const sid = chat.json.session.id;
   assert.ok(chat.json.session.order_ids.includes(o1.json.id));
 
@@ -65,10 +71,11 @@ test('طلبات متعددة في جلسة واحدة: الجلسة تدوم ع
   assert.equal(o2.status, 201);
   const m2 = await api(base, '/api/public/shops/nile-cafe/chat/messages', {
     method: 'POST',
+    clientToken,
     body: { table: 2, body: 'زودني بشاي تاني ', order_id: o2.json.id },
   });
   assert.equal(m2.status, 201);
-  const chat2 = await api(base, '/api/public/shops/nile-cafe/chat?table=2');
+  const chat2 = await api(base, '/api/public/shops/nile-cafe/chat?table=2', { clientToken });
   assert.equal(chat2.json.session.id, sid);
   assert.equal(chat2.json.session.order_ids.length, 2);
   assert.ok(chat2.json.session.order_ids.includes(o2.json.id));
@@ -79,8 +86,10 @@ test('طلبات متعددة في جلسة واحدة: الجلسة تدوم ع
 
 test('المحاسبة والمغادرة: إغلاق الجلسة يحذفها ورسائلها نهائيًا والمحادثة التالية تبدأ جلسة جديدة', async () => {
   const { base, db } = await startServer();
-  await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', body: { table: 4, body: 'رسالة قبل المحاسبة' } });
-  const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=4');
+  const opened = await api(base, '/api/public/shops/nile-cafe/chat?table=4');
+  const clientToken = opened.json.client_token;
+  await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', clientToken, body: { table: 4, body: 'رسالة قبل المحاسبة' } });
+  const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=4', { clientToken });
   const sid = chat.json.session.id;
 
   const staffT = await login(base, NILE_STAFF.email, NILE_STAFF.password);
@@ -114,11 +123,13 @@ test('العزل والصحة: رسالة فارغة 400، طاولة خارج �
   assert.equal((await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', body: { table: 99, body: 'x' } })).status, 400);
 
   const burgerOrd = await api(base, '/api/public/shops/burger-spot/orders', { method: 'POST', body: { service: 'takeaway', items: [{ item_id: (await api(base, '/api/public/shops/burger-spot/menu')).json.items[0].id, qty: 1, option_ids: [] }] } });
-  assert.equal((await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', body: { table: 1, body: 'x', order_id: burgerOrd.json.id } })).status, 404);
+  const nileOpened = await api(base, '/api/public/shops/nile-cafe/chat?table=1');
+  assert.equal((await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', clientToken: nileOpened.json.client_token, body: { table: 1, body: 'x', order_id: burgerOrd.json.id } })).status, 404);
 
   // جلسة نيل → موظف برجر لا يراها ولا يرد عليها
-  await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', body: { table: 1, body: 'سر بيني وبين النيل' } });
-  const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=1');
+  const nileChat = await api(base, '/api/public/shops/nile-cafe/chat?table=1', { clientToken: nileOpened.json.client_token });
+  await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', clientToken: nileOpened.json.client_token, body: { table: 1, body: 'سر بيني وبين النيل' } });
+  const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=1', { clientToken: nileOpened.json.client_token });
   const burgerT = await login(base, 'owner@burger.app', 'owner123');
   const list = await api(base, '/api/shop/chats', { token: burgerT });
   assert.equal(list.json.find((s) => s.id === chat.json.session.id), undefined);
@@ -135,8 +146,9 @@ test('العزل والصحة: رسالة فارغة 400، طاولة خارج �
 
 test('الخمول: جلسة بلا نشاط أكثر من 3 ساعات تُحذف تلقائيًا مع رسائلها عند أول قراءة', async () => {
   const { base, db } = await startServer();
-  await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', body: { table: 6, body: 'قديمة' } });
-  const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=6');
+  const opened = await api(base, '/api/public/shops/nile-cafe/chat?table=6');
+  await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', clientToken: opened.json.client_token, body: { table: 6, body: 'قديمة' } });
+  const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=6', { clientToken: opened.json.client_token });
   const sid = chat.json.session.id;
   // نرجع آخر نشاط لأربع ساعات خلفنا
   const old = Date.now() - 4 * 60 * 60 * 1000;
