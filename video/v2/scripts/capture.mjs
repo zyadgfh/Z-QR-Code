@@ -34,7 +34,7 @@ async function shot(p, name, {full = false, clip} = {}) {
   if (!only || only.includes(name)) await p.screenshot({path: path.join(out, `${name}.png`), fullPage: full, clip});
   const text = (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 600);
   log.push({name, url: p.url().replace(base, ''), capturedAt: new Date().toISOString(), viewport: p.viewportSize(), text});
-  console.log(`✓ ${name}  ${text.slice(0, 160)}`);
+  console.log(`ok ${name}  ${text.slice(0, 160)}`);
 }
 const buttons = async (p) => console.log('   BUTTONS:', (await p.getByRole('button').allTextContents()).map((s) => s.trim()).filter(Boolean).join(' · ').slice(0, 900));
 
