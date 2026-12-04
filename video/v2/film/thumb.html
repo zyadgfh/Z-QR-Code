@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="film.css">
+<style>
+  html,body{background:#071214}
+  #t{position:relative;overflow:hidden;font-family:Cairo,sans-serif;color:#fff;background:radial-gradient(circle at 15% 20%,#0f766e 0,transparent 45%),radial-gradient(circle at 85% 90%,#155e75 0,transparent 45%),#071214}
+  .w{width:1280px;height:720px}.v{width:1080px;height:1350px}
+  .g{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:48px 48px}
+  .hd{position:absolute;font-weight:800;line-height:1.08}
+  .hd span{color:#2dd4bf}
+  .badge{position:absolute;padding:10px 26px;border-radius:999px;font-weight:800;background:#f5b942;color:#1a1204}
+  .tag{position:absolute;padding:8px 22px;border-radius:14px;border:3px solid #2dd4bf;color:#2dd4bf;font-weight:800;background:rgba(7,18,20,.7)}
+</style>
+</head>
+<body>
+<div id="t">
+  <div class="g"></div>
+</div>
+<script>
+const q = new URLSearchParams(location.search); const V = q.get('fmt') === '45';
+const t = document.getElementById('t'); t.className = V ? 'v' : 'w';
+const add = (h) => t.insertAdjacentHTML('beforeend', h);
+if (!V) {
+  add(`<div class="desk" style="left:-120px;top:150px;width:760px;height:517px;transform:rotate(-4deg)"><div class="chrome"><b></b><b></b><b></b><span>z-qr-menu.vercel.app/dash</span></div><div class="vp"><img src="../assets/ui/d01-orders-new.png" style="visibility:visible;transform:scale(1.6);transform-origin:62% 55%"></div></div>`);
+  add(`<div class="phone" style="left:360px;top:70px;width:300px;height:620px;transform:rotate(5deg)"><div class="scr"><img src="../assets/ui/c03-item-options.png" style="visibility:visible"></div><div class="notch" style="width:90px;margin-left:-45px;height:24px;top:22px"></div></div>`);
+  add(`<div class="hd" style="right:60px;top:110px;width:600px;font-size:92px">منيو QR<br>لكافيهك<br><span>من غير عمولة</span></div>`);
+  add(`<div class="badge" style="right:60px;top:480px;font-size:40px">7 أيام مجانًا</div>`);
+  add(`<div class="tag" style="right:60px;top:580px;font-size:34px">شرح كامل</div>`);
+} else {
+  add(`<div class="hd" style="right:70px;left:70px;top:90px;font-size:110px;text-align:center">منيو QR لكافيهك<br><span>من غير عمولة</span></div>`);
+  add(`<div class="desk" style="left:-60px;top:520px;width:820px;height:557px;transform:rotate(-4deg)"><div class="chrome"><b></b><b></b><b></b><span>z-qr-menu.vercel.app/dash</span></div><div class="vp"><img src="../assets/ui/d01-orders-new.png" style="visibility:visible;transform:scale(1.6);transform-origin:62% 55%"></div></div>`);
+  add(`<div class="phone" style="left:610px;top:430px;width:400px;height:830px;transform:rotate(5deg)"><div class="scr"><img src="../assets/ui/c03-item-options.png" style="visibility:visible"></div><div class="notch"></div></div>`);
+  add(`<div class="badge" style="left:70px;top:1150px;font-size:46px">7 أيام مجانًا</div>`);
+  add(`<div class="tag" style="left:70px;top:1060px;font-size:36px">شرح كامل</div>`);
+}
+window.READY = document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.decode())));
+</script>
+</body>
+</html>
