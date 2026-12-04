@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 
 const { HttpError } = require('../lib/errors');
+const publicSession = require('../lib/publicSession');
 
 /**
  * نداء النادل بضغطة واحدة — إجراء خادمي نقي بلا أي مفاتيح خارجية:
@@ -39,7 +40,7 @@ function view(c) {
 }
 
 /** نداء نشط للترابيزة أو إنشاء جديد — الضغط المتكرر يعيد نفس النداء ولا يزدحم */
-async function createOrGet(db, shop, tableNumber) {
+async function createOrGet(db, shop, tableNumber, providedToken) {
   if (!Number.isInteger(tableNumber) || tableNumber < 1 || tableNumber > (shop.table_count || 1))
     throw new HttpError(400, 'INVALID_TABLE', `رقم الترابيزة يجب أن يكون بين 1 و${shop.table_count || 1}`);
   await pruneExpired(db, shop.id);
@@ -48,8 +49,12 @@ async function createOrGet(db, shop, tableNumber) {
     { field: 'table_number', value: tableNumber },
   ]);
   const existing = rows.find(active);
-  if (existing) return { call: view(existing), existed: true };
+  if (existing) {
+    publicSession.requireMatch(providedToken, existing.client_session_hash);
+    return { call: view(existing), client_token: null, existed: true };
+  }
   const id = 'WC-' + crypto.randomBytes(8).toString('hex').toUpperCase();
+  const clientToken = publicSession.issue();
   const call = {
     id,
     shop_id: shop.id,
@@ -58,9 +63,10 @@ async function createOrGet(db, shop, tableNumber) {
     created_at: Date.now(),
     acknowledged_at: null,
     staff_user_id: null,
+    client_session_hash: publicSession.digest(clientToken),
   };
   await db.set('waiter_calls', id, call);
-  return { call: view(call), existed: false };
+  return { call: view(call), client_token: clientToken, existed: false };
 }
 
 /** حالة النداء للترابيزة (للزبون) — null إن لم يوجد نداء نشط */
@@ -98,9 +104,10 @@ async function complete(db, shopId, callId) {
 }
 
 /** إلغاء من الزبون قبل قدوم النادل */
-async function cancelByCustomer(db, shop, callId) {
+async function cancelByCustomer(db, shop, callId, clientToken) {
   const c = await db.get('waiter_calls', callId);
   if (!c || c.shop_id !== shop.id || c.status !== 'pending') throw new HttpError(404, 'NOT_FOUND', 'النداء غير موجود');
+  publicSession.requireMatch(clientToken, c.client_session_hash);
   await db.delete('waiter_calls', callId).catch(() => {});
   return { ok: true, deleted: true };
 }

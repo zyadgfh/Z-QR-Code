@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
+import { readClientToken } from '../../lib/clientSession';
 import { custT, money, Lang } from '../../lib/i18n';
 import {
   AnimIcon,
@@ -41,6 +42,7 @@ type Status = {
  *  وبعد 3 دقائق بلا قبول تظهر رسالة الانشغال برقم المحل (الطلب يظل صالحًا). */
 export default function OrderStatus() {
   const { slug = '', orderId = '' } = useParams();
+  const clientToken = readClientToken('order', orderId);
   const [st, setSt] = useState<Status | null>(null);
   const [gone, setGone] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -303,7 +305,7 @@ export default function OrderStatus() {
                 onClick={async () => {
                   if (regPhone.trim().length < 6) return;
                   try {
-                    await api(`/api/public/orders/${orderId}/phone`, { method: 'PUT', body: { phone: regPhone.trim() } });
+                    await api(`/api/public/orders/${orderId}/phone`, { method: 'PUT', clientToken, body: { phone: regPhone.trim() } });
                     setPhoneSaved(true);
                   } catch {
                     /* تجاهل — المحاولة لاحقًا */
@@ -341,7 +343,7 @@ export default function OrderStatus() {
                   if (!stars) return;
                   setRateErr(null);
                   try {
-                    await api(`/api/public/orders/${orderId}/rating`, { method: 'POST', body: { stars, comment: comment.trim() || undefined } });
+                    await api(`/api/public/orders/${orderId}/rating`, { method: 'POST', clientToken, body: { stars, comment: comment.trim() || undefined } });
                     setRateSent(true);
                   } catch (e: any) {
                     setRateErr(e.message);

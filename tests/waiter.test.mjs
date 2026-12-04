@@ -16,7 +16,9 @@ test('نداء النادل: إنشاء → ظهور للكاشير → «قاد
   assert.equal(c1.json.existed, false);
 
   // ضغط متكرر → نفس النداء بلا ازدحام
-  const c2 = await api(base, '/api/public/shops/nile-cafe/waiter-call', { method: 'POST', body: { table: 5 } });
+  const clientToken = c1.json.client_token;
+  assert.ok(clientToken);
+  const c2 = await api(base, '/api/public/shops/nile-cafe/waiter-call', { method: 'POST', clientToken, body: { table: 5 } });
   assert.equal(c2.json.call.id, c1.json.call.id);
   assert.equal(c2.json.existed, true);
 
@@ -60,14 +62,14 @@ test('العزل والصحة: طاولة غير صحيحة 400، إلغاء ا�
   // إنشاء ثم إلغاء من الزبون قبل قدوم النادل → اختفى
   const c = await api(base, '/api/public/shops/nile-cafe/waiter-call', { method: 'POST', body: { table: 2 } });
   assert.equal(c.status, 201);
-  const cancel = await api(base, `/api/public/shops/nile-cafe/waiter-call/${c.json.call.id}/cancel`, { method: 'POST' });
+  const cancel = await api(base, `/api/public/shops/nile-cafe/waiter-call/${c.json.call.id}/cancel`, { method: 'POST', clientToken: c.json.client_token });
   assert.equal(cancel.status, 200);
   assert.equal((await api(base, `/api/public/shops/nile-cafe/waiter-call?table=2`)).json.call, null);
   // إلغاء بعد القبول مرفوض (404 — لم تعد pending)
   const c2 = await api(base, '/api/public/shops/nile-cafe/waiter-call', { method: 'POST', body: { table: 2 } });
   const staffT = await login(base, NILE_STAFF.email, NILE_STAFF.password);
   await api(base, `/api/shop/waiter-calls/${c2.json.call.id}/acknowledge`, { token: staffT, method: 'POST' });
-  assert.equal((await api(base, `/api/public/shops/nile-cafe/waiter-call/${c2.json.call.id}/cancel`, { method: 'POST' })).status, 404);
+  assert.equal((await api(base, `/api/public/shops/nile-cafe/waiter-call/${c2.json.call.id}/cancel`, { method: 'POST', clientToken: c2.json.client_token })).status, 404);
 
   // محل آخر (برجر): لا يرى نداءات النيل ولا يعتمد عليها
   const cNile = await api(base, '/api/public/shops/nile-cafe/waiter-call', { method: 'POST', body: { table: 3 } });

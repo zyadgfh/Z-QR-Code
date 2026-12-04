@@ -285,10 +285,11 @@ function safeStaff(user, membership) {
     must_change_password: membership.must_change_password === true || user.must_change_password === true,
     created_at: membership.created_at,
     perms: membership.perms || DEFAULT_STAFF_PERMS,
+    branch_id: membership.branch_id || null,
   };
 }
 
-async function addStaff(db, shopId, { email, password, phone, display_name, role = 'cashier' }) {
+async function addStaff(db, shopId, { email, password, phone, display_name, role = 'cashier', branch_id = null }) {
   const sEmail = asStr(email, { max: 120, min: 5 }).toLowerCase();
   if (!sEmail || !isEmail(sEmail)) throw new HttpError(400, 'INVALID_EMAIL', 'بريد الموظف غير صحيح');
   if (typeof password !== 'string' || password.length < 6)
@@ -296,6 +297,10 @@ async function addStaff(db, shopId, { email, password, phone, display_name, role
   if (!OPERATIONAL_ROLES.includes(role)) throw new HttpError(400, 'INVALID_ROLE', 'دور الموظف غير صحيح');
   const shop = await byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  if (branch_id) {
+    const branch = await db.get('branches', branch_id);
+    if (!branch || branch.shop_id !== shopId) throw new HttpError(400, 'INVALID_BRANCH', 'الفرع غير تابع للمحل');
+  }
   if (await emailTaken(db, sEmail)) throw new HttpError(400, 'EMAIL_TAKEN', 'هذا البريد مستخدم بالفعل');
   const cleanPhone = phone === undefined || phone === null || phone === '' ? null : asStr(phone, { max: 20, min: 6 });
   if (phone !== undefined && phone !== null && phone !== '' && !cleanPhone)
@@ -314,6 +319,7 @@ async function addStaff(db, shopId, { email, password, phone, display_name, role
     shop_id: shopId,
     user_id: userId,
     role,
+    branch_id: branch_id || null,
     phone: cleanPhone,
     display_name: display_name ? asStr(display_name, { max: 80, min: 1 }) : null,
     active: true,
@@ -360,6 +366,14 @@ async function updateStaff(db, shopId, userId, patch = {}) {
     }
   }
   if (patch.display_name !== undefined) memberPatch.display_name = patch.display_name ? asStr(patch.display_name, { max: 80, min: 1 }) : null;
+  if (patch.branch_id !== undefined) {
+    if (patch.branch_id === null || patch.branch_id === '') memberPatch.branch_id = null;
+    else {
+      const branch = await db.get('branches', patch.branch_id);
+      if (!branch || branch.shop_id !== shopId) throw new HttpError(400, 'INVALID_BRANCH', 'الفرع غير تابع للمحل');
+      memberPatch.branch_id = patch.branch_id;
+    }
+  }
   if (patch.active !== undefined) {
     memberPatch.active = patch.active === true;
     userPatch.active = patch.active === true;

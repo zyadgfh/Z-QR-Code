@@ -147,7 +147,7 @@ module.exports = function shopRoutes(ctx) {
   r.get(
     '/orders',
     h(async (req, res) => {
-      sendWithEtag(req, res, await ordersService.listForShop(db, req.member.shop_id));
+      sendWithEtag(req, res, await ordersService.listForShop(db, req.member.shop_id, req.member.branch_id || null));
     })
   );
 
@@ -161,7 +161,7 @@ module.exports = function shopRoutes(ctx) {
     requirePerm(req, 'orders', 'لا تملك صلاحية إنشاء طلبات');
     const body = { ...(req.body || {}) };
     body.service = body.service === 'takeaway' ? 'takeaway' : 'pos';
-    const created = await ordersService.createShopOrder(db, req.member.shop_id, body);
+    const created = await ordersService.createShopOrder(db, req.member.shop_id, body, req.member.branch_id || null);
     auditService.log(db, req.member, 'order.pos_create', `${created.id}:${created.total}`).catch(() => {});
     res.status(201).json(created);
   }));
@@ -201,7 +201,7 @@ module.exports = function shopRoutes(ctx) {
   r.post(
     '/orders/:id/accept',
     h(async (req, res) => {
-      const updated = await ordersService.accept(db, req.member.shop_id, req.params.id, req.body && req.body.eta_minutes, { role: req.member.role, user: req.user });
+      const updated = await ordersService.accept(db, req.member.shop_id, req.params.id, req.body && req.body.eta_minutes, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null });
       // واجهة إشعار الزبون متوافقة مع SMS؛ القناة الافتراضية ملغاة.
       const shopDoc = await db.get('shops', req.member.shop_id);
       if (shopDoc) ctx.notifier.orderAccepted(shopDoc, updated).catch(() => {});
@@ -212,7 +212,7 @@ module.exports = function shopRoutes(ctx) {
   r.post(
     '/orders/:id/stage',
     h(async (req, res) => {
-      const updated = await ordersService.setStage(db, req.member.shop_id, req.params.id, req.body && req.body.stage, { role: req.member.role, user: req.user });
+      const updated = await ordersService.setStage(db, req.member.shop_id, req.params.id, req.body && req.body.stage, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null });
       // إشعار الزبون «طلبك جاهز» عند وصول المرحلة للجاهز — fire and forget
       if (updated.status === 'ready') {
         const shopDoc = await db.get('shops', req.member.shop_id);
@@ -606,6 +606,7 @@ module.exports = function shopRoutes(ctx) {
         phone: body.phone,
         display_name: body.display_name,
         role: body.role,
+        branch_id: body.branch_id,
       }));
       auditService.log(db, req.member, 'staff.create', (req.body && req.body.email) || '').catch(() => {});
     })

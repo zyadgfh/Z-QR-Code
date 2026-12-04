@@ -68,11 +68,12 @@ function request(base, path, { method = 'GET', headers = {}, body } = {}) {
   });
 }
 
-export async function api(base, path, { method = 'GET', token, body } = {}) {
+export async function api(base, path, { method = 'GET', token, clientToken, body } = {}) {
   const raw = await request(base, path, {
     method,
     headers: {
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(clientToken ? { 'x-client-session': clientToken } : {}),
       ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,

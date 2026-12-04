@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 
 const { HttpError } = require('../lib/errors');
+const publicSession = require('../lib/publicSession');
 
 /**
  * محادثة الترابيزة (نداء النادل نصيًا) — جلسة تعيش زيارة الزبون كاملة:
@@ -40,15 +41,19 @@ async function deleteSessionMessages(db, sessionId) {
 }
 
 /** الجلسة المفتوحة للترابيزة أو إنشاء واحدة جديدة — رسائل الجلسة السابقة لا تظهر أبدًا */
-async function getOrCreateSession(db, shop, tableNumber) {
+async function getOrCreateSession(db, shop, tableNumber, clientToken) {
   await pruneExpired(db, shop.id);
   const rows = await db.query('chat_sessions', [
     { field: 'shop_id', value: shop.id },
     { field: 'table_number', value: tableNumber },
   ]);
   const open = rows.find((s) => s.status === 'open');
-  if (open) return open;
+  if (open) {
+    publicSession.requireMatch(clientToken, open.client_session_hash);
+    return open;
+  }
   const id = 'CS-' + crypto.randomBytes(8).toString('hex').toUpperCase();
+  const token = publicSession.issue();
   const session = {
     id,
     shop_id: shop.id,
@@ -58,9 +63,10 @@ async function getOrCreateSession(db, shop, tableNumber) {
     message_count: 0,
     created_at: Date.now(),
     last_message_at: Date.now(),
+    client_session_hash: publicSession.digest(token),
   };
   await db.set('chat_sessions', id, session);
-  return session;
+  return { ...session, client_token: token };
 }
 
 function viewSession(s) {
@@ -96,12 +102,13 @@ async function messagesSince(db, sessionId, since = 0) {
 }
 
 /** رسالة زبون — تُنشئ الجلسة عند الحاجة وتربط الطلب إن وُجد (طلبات متعددة بجلسة واحدة) */
-async function sendCustomerMessage(db, shop, { tableNumber, body, orderId = null }) {
+async function sendCustomerMessage(db, shop, { tableNumber, body, orderId = null, clientToken }) {
   if (!Number.isInteger(tableNumber) || tableNumber < 1 || tableNumber > (shop.table_count || 1))
     throw new HttpError(400, 'INVALID_TABLE', `رقم الترابيزة يجب أن يكون بين 1 و${shop.table_count || 1}`);
   const text = typeof body === 'string' ? body.trim().slice(0, MAX_BODY) : '';
   if (!text) throw new HttpError(400, 'EMPTY_MESSAGE', 'اكتب رسالتك أولًا');
-  const session = await getOrCreateSession(db, shop, tableNumber);
+  const session = await getOrCreateSession(db, shop, tableNumber, clientToken);
+  if (session.client_token) throw new HttpError(403, 'CLIENT_SESSION_REQUIRED', 'افتح جلسة الطاولة أولًا');
   if (orderId && !session.order_ids.includes(orderId)) {
     const ord = await db.get('orders', orderId);
     if (!ord || ord.shop_id !== shop.id) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');

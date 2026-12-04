@@ -258,20 +258,21 @@ test('F-17: هاتف الطلب — كسب مرة واحدة على ترابيز
   assert.equal(ord.status, 201);
   assert.equal(ord.json.points_earned, 0);
   const id = ord.json.id;
+  const clientToken = ord.json.client_token;
 
   // تسجيل الهاتف لاحقًا → كسب مرة واحدة
-  const p1 = await api(base, `/api/public/orders/${id}/phone`, { method: 'PUT', body: { phone: '01000000001' } });
+  const p1 = await api(base, `/api/public/orders/${id}/phone`, { method: 'PUT', clientToken, body: { phone: '01000000001' } });
   assert.equal(p1.status, 200);
   assert.equal(p1.json.ok, true);
   assert.equal(p1.json.points_earned, 2); // 120/50
 
   // تكرار الاستدعاء لا يضاعف النقاط
-  const p2 = await api(base, `/api/public/orders/${id}/phone`, { method: 'PUT', body: { phone: '01000000001' } });
+  const p2 = await api(base, `/api/public/orders/${id}/phone`, { method: 'PUT', clientToken, body: { phone: '01000000001' } });
   assert.equal(p2.status, 200);
   assert.equal(p2.json.points_earned, 2);
 
   // هاتف قصير مرفوض
-  assert.equal((await api(base, `/api/public/orders/${id}/phone`, { method: 'PUT', body: { phone: '12' } })).status, 400);
+  assert.equal((await api(base, `/api/public/orders/${id}/phone`, { method: 'PUT', clientToken, body: { phone: '12' } })).status, 400);
 
   // الحالة العامة تعرض الهاتف والنقاط
   const st = (await api(base, `/api/public/orders/${id}`)).json;
