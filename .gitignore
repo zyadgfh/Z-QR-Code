@@ -41,3 +41,8 @@ video/.media/
 video/output/
 video/assets/footage/
 video/assets/voice/
+# Video v2: regenerable audio, review stills and rendered MP4s (rebuild with video/v2/README.md)
+video/v2/assets/voice/lines/
+video/v2/assets/voice/mix*.wav
+video/v2/review/
+video/v2/deliverables/*.mp4
