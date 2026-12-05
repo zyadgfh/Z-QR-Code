@@ -5,6 +5,7 @@ import 'package:z_qr_code_mobile/app.dart';
 import 'package:z_qr_code_mobile/core/api/api_client.dart';
 import 'package:z_qr_code_mobile/core/i18n/strings.dart';
 import 'package:z_qr_code_mobile/core/theme/apple_tokens.dart';
+import 'package:z_qr_code_mobile/core/theme/liquid_glass.dart';
 import 'package:z_qr_code_mobile/features/admin/platform_admin_shell_screen.dart';
 import 'package:z_qr_code_mobile/features/merchant/merchant_login_screen.dart';
 import 'package:z_qr_code_mobile/widgets/ui_moments/ui_moments_widgets.dart';
@@ -82,6 +83,33 @@ void main() {
     expect(find.text('نظرة عامة'), findsOneWidget);
     expect(find.text('الحسابات'), findsOneWidget);
     expect(find.text('المتاجر'), findsOneWidget);
+  });
+
+  testWidgets('login offers opt-in session persistence without saving passwords', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(430, 932));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      home: MerchantLoginScreen(
+        api: ZQrApiClient(baseUrl: 'https://invalid.local.test'),
+        strings: const AppStrings(AppLang.ar),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final checkbox = find.byType(CheckboxListTile);
+    await tester.ensureVisible(checkbox);
+    expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
+    expect(find.text('لا يتم حفظ كلمة المرور'), findsOneWidget);
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(checkbox).value, isTrue);
+  });
+
+  testWidgets('glass surfaces do not use expensive backdrop filters', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: AmbientGlassBackground(child: LiquidGlassSurface(child: Text('Content'))),
+    ));
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.text('Content'), findsOneWidget);
   });
 
   testWidgets('AnimatedStrokeCheck & KineticIcon render vector paths without emojis',
