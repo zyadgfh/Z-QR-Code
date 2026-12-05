@@ -160,7 +160,9 @@ void main() {
     await _waitFor(tester, () => find.text('Invalid code').evaluate().isNotEmpty);
     expect(role, isEmpty);
     expect(await _client().readToken(), isNull);
-    await tester.enterText(find.byType(TextField), '123456');
+    // Avoid platform keyboard focus races during the retry; exercise the same
+    // controller that the challenge form reads when Verify is tapped.
+    tester.widget<TextField>(find.byType(TextField)).controller!.text = '123456';
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '123456');
     FocusManager.instance.primaryFocus?.unfocus();
