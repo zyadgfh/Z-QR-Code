@@ -88,12 +88,15 @@ export default function DashSettings() {
 
   // هوية المحل
   const [name, setName] = useState('');
+  const [tagline, setTagline] = useState('');
   const [phone, setPhone] = useState('');
   const [menuLang, setMenuLang] = useState<'ar' | 'en'>('ar');
   const [currency, setCurrency] = useState('EGP');
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const logoRef = useRef<HTMLImageElement | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
   // المظهر
   const [theme, setTheme] = useState<string>('');
   const [brandColor, setBrandColor] = useState<string>('#007aff');
@@ -115,10 +118,12 @@ export default function DashSettings() {
     api<Summary>('/api/shop/summary').then((s) => {
       setSummary(s);
       setName(s.shop.name);
+      setTagline((s.shop as any).tagline || '');
       setPhone(s.shop.phone);
       setMenuLang(s.shop.menu_language);
       setCurrency((s.shop as any).currency || 'EGP');
       setLogoUrl(s.shop.logo_url);
+      setCoverUrl((s.shop as any).cover_url || null);
       const h = (s.shop as any).hours as Array<{ open: string; close: string } | null> | null;
       if (Array.isArray(h) && h.length === 7) {
         setHoursOn(true);
@@ -189,6 +194,19 @@ export default function DashSettings() {
       setError(e.message);
     }
     setUploading(false);
+  };
+
+  const uploadCover = async (file: File) => {
+    setUploadingCover(true);
+    try {
+      const dataUrl = await compressImage(file, 1280, 0.84);
+      const res = await api<{ url: string }>('/api/shop/uploads', { method: 'POST', body: { dataUrl } });
+      setCoverUrl(res.url);
+      await saveSection('identity', { cover_url: res.url });
+    } catch (e: any) {
+      setError(e.message);
+    }
+    setUploadingCover(false);
   };
 
   const submitPaymentProof = async () => {
@@ -293,11 +311,71 @@ export default function DashSettings() {
               </label>
             </div>
           </Field>
+          <Field label={lang === 'ar' ? 'صورة غلاف صفحة هبوط الكافيه (اختياري)' : 'Café landing cover image (optional)'}>
+            <div className="flex flex-wrap items-center gap-3">
+              {coverUrl && (
+                <img
+                  src={coverUrl}
+                  alt=""
+                  className="h-12 w-24 rounded-2xl border border-stone-100 object-cover shadow-sm"
+                />
+              )}
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl border border-stone-200 px-3.5 py-2.5 text-sm font-bold text-stone-600 transition hover:bg-stone-50 active:scale-[0.97]">
+                <AnimIcon name="image" size={15} />
+                <span>{uploadingCover ? t('uploading') : t('uploadPhoto')}</span>
+                <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && uploadCover(e.target.files[0])} />
+              </label>
+              {coverUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCoverUrl(null);
+                    saveSection('identity', { cover_url: null });
+                  }}
+                  className="rounded-2xl px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50"
+                >
+                  {t('delete')}
+                </button>
+              )}
+            </div>
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label={lang === 'ar' ? 'نبذة ترحيبية في صفحة هبوط المنيو (اختياري — حتى 140 حرفًا)' : 'Welcome tagline on café landing page (optional — up to 140 chars)'}>
+              <Input
+                value={tagline}
+                maxLength={140}
+                onChange={(e) => setTagline(e.target.value)}
+                placeholder={lang === 'ar' ? 'مثال: قهوة مختصة محضّرة بشغف ومخبوزات طازجة يوميًا — اطلب من طاولتك أو تيك أواي' : 'e.g. Specialty coffee crafted daily — order right from your table or takeaway'}
+              />
+            </Field>
+          </div>
         </div>
-        <div className="mt-4 flex items-center gap-2">
-          <Btn onClick={() => saveSection('identity', { name, phone, menu_language: menuLang, currency, logo_url: logoUrl })} disabled={busy === 'identity'}>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Btn
+            onClick={() =>
+              saveSection('identity', {
+                name,
+                tagline: tagline.trim() || null,
+                phone,
+                menu_language: menuLang,
+                currency,
+                logo_url: logoUrl,
+                cover_url: coverUrl,
+              })
+            }
+            disabled={busy === 'identity'}
+          >
             {busy === 'identity' ? '…' : t('saveThisSection')}
           </Btn>
+          <a
+            href={`/${shop.slug}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-4 py-2 text-sm font-semibold text-tint transition hover:brightness-95"
+          >
+            <AnimIcon name="eye" size={15} />
+            <span>{lang === 'ar' ? 'معاينة صفحة هبوط الكافيه' : 'Preview café landing page'}</span>
+          </a>
           {saved('identity')}
         </div>
       </Card>

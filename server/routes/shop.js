@@ -17,6 +17,7 @@ const branchesService = require('../services/branches');
 const branchPlans = require('../lib/branchPlans');
 const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
+const financeService = require('../services/finance');
 const auditService = require('../services/audit');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
@@ -113,6 +114,59 @@ module.exports = function shopRoutes(ctx) {
     requirePerm(req, touchesPrice ? 'prices' : key);
   }
 
+  const financeActor = (req) => ({ user_id: req.user.id, user_name: req.member.display_name || req.user.email, branch_id: req.member.branch_id || null });
+  function financeRead(req) {
+    if (!hasPerm(req, 'finance_read') && !hasPerm(req, 'finance_manage')) requirePerm(req, 'finance_read');
+  }
+  function financeLog(req, action, detail) {
+    return auditService.log(db, req.member, action, detail).catch(() => {});
+  }
+  r.get('/finance/shift', h(async (req, res) => {
+    requirePerm(req, 'orders');
+    res.json(await financeService.activeShift(db, req.member.shop_id, financeActor(req)));
+  }));
+  r.post('/finance/shift/open', h(async (req, res) => {
+    requirePerm(req, 'orders');
+    const out = await financeService.openShift(db, req.member.shop_id, financeActor(req), req.body || {});
+    await financeLog(req, 'finance.shift_open', out.id);
+    res.status(201).json(out);
+  }));
+  r.post('/finance/shift/close', h(async (req, res) => {
+    requirePerm(req, 'orders');
+    const out = await financeService.closeShift(db, req.member.shop_id, financeActor(req), req.body || {});
+    await financeLog(req, 'finance.shift_close', out.id);
+    await staffAlertsService.createNote(db, req.member.shop_id, { target: 'owner', message: `إغلاق وردية ${out.user_name}: المتوقع ${out.expected_cash}، الفعلي ${out.counted_cash}، الفرق ${out.difference}` }, { role: req.member.role, user: req.user, display_name: req.member.display_name, branch_id: out.branch_id }).catch(() => {});
+    res.json(out);
+  }));
+  r.post('/finance/petty-expenses', h(async (req, res) => {
+    requirePerm(req, 'orders');
+    const out = await financeService.expense(db, req.member.shop_id, financeActor(req), req.body || {}, true);
+    await financeLog(req, 'finance.petty_expense', out.id);
+    res.status(201).json(out);
+  }));
+  r.post('/finance/expenses', h(async (req, res) => {
+    requirePerm(req, 'finance_manage');
+    const out = await financeService.expense(db, req.member.shop_id, financeActor(req), req.body || {});
+    await financeLog(req, 'finance.expense', out.id);
+    res.status(201).json(out);
+  }));
+  r.get('/finance/report', h(async (req, res) => {
+    financeRead(req);
+    res.json(await financeService.report(db, req.member.shop_id, req.member.branch_id || null, req.query.days));
+  }));
+  r.post('/finance/orders/:id/pay', h(async (req, res) => {
+    requirePerm(req, 'orders');
+    const out = await financeService.payOrder(db, req.member.shop_id, financeActor(req), req.params.id, req.body?.method);
+    await financeLog(req, 'finance.payment', req.params.id);
+    res.json(out);
+  }));
+  r.post('/finance/orders/:id/refund', h(async (req, res) => {
+    requirePerm(req, 'finance_manage');
+    const out = await financeService.refundOrder(db, req.member.shop_id, financeActor(req), req.params.id, req.body || {});
+    await financeLog(req, 'finance.refund', req.params.id);
+    res.json(out);
+  }));
+
   // ---------- ملخص المحل (الكل: مالك + موظف) ----------
   r.get(
     '/summary',
@@ -181,7 +235,7 @@ module.exports = function shopRoutes(ctx) {
     requirePerm(req, 'orders', 'لا تملك صلاحية إنشاء طلبات');
     const body = { ...(req.body || {}) };
     body.service = body.service === 'takeaway' ? 'takeaway' : 'pos';
-    const created = await ordersService.createShopOrder(db, req.member.shop_id, body, req.member.branch_id || null, env);
+    const created = await ordersService.createShopOrder(db, req.member.shop_id, body, req.member.branch_id || null, env, financeActor(req));
     auditService.log(db, req.member, 'order.pos_create', `${created.id}:${created.total}`).catch(() => {});
     res.status(201).json(created);
   }));
@@ -596,9 +650,9 @@ module.exports = function shopRoutes(ctx) {
 
   // ---------- التحليلات (D6) — مالك فقط (بيانات مالية وتشغيلية) ----------
   r.get('/analytics', h(async (req, res) => {
-    ownerOnly(req);
+    financeRead(req);
     const [data, shop] = await Promise.all([
-      analyticsService.shopAnalytics(db, req.member.shop_id, req.query.days),
+      analyticsService.shopAnalytics(db, req.member.shop_id, req.query.days, req.member.branch_id || null),
       shopsService.byId(db, req.member.shop_id),
     ]);
     res.json({ ...data, currency: (shop && shop.currency) || 'EGP' });
@@ -620,21 +674,26 @@ module.exports = function shopRoutes(ctx) {
     res.json(data);
   }));
 
-  // ---------- أكواد الخصم (F-06) — مالك فقط ----------
+  // Discounts are shop-wide: branch-scoped staff cannot change them.
+  function discountManage(req) {
+    requirePerm(req, 'finance_manage');
+    if (req.member.role !== 'owner' && req.member.branch_id) throw new HttpError(403, 'BRANCH_SCOPE', 'أكواد الخصم تخص جميع الفروع');
+  }
+  // ---------- أكواد الخصم (F-06) ----------
   r.get('/discounts', h(async (req, res) => {
-    ownerOnly(req);
+    discountManage(req);
     res.json(await discountsService.listForShop(db, req.member.shop_id));
   }));
 
   r.post('/discounts', h(async (req, res) => {
-    ownerOnly(req);
+    discountManage(req);
     const d = await discountsService.create(db, req.member.shop_id, req.body || {});
     auditService.log(db, req.member, 'discount.create', (req.body && req.body.code) || '').catch(() => {});
     res.status(201).json(d);
   }));
 
   r.delete('/discounts/:id', h(async (req, res) => {
-    ownerOnly(req);
+    discountManage(req);
     await discountsService.remove(db, req.member.shop_id, req.params.id);
     res.json({ ok: true });
   }));
@@ -661,11 +720,11 @@ module.exports = function shopRoutes(ctx) {
 
   // ---------- تصدير الطلبات CSV (ECO-02) — مالك فقط ----------
   r.get('/orders/export', h(async (req, res) => {
-    ownerOnly(req);
+    financeRead(req);
     // the export used to reuse the live list and silently stopped at the latest 100 orders
     const from = Number(req.query.from) || 0;
     const to = Number(req.query.to) || Infinity;
-    const rows = await ordersService.listRange(db, req.member.shop_id, { from, to });
+    const rows = await ordersService.listRange(db, req.member.shop_id, { from, to, branchId: req.member.branch_id || null });
     res.set('content-type', 'text/csv; charset=utf-8');
     res.set('content-disposition', `attachment; filename="orders-${req.member.shop_id}.csv"`);
     const shopDoc = await db.get('shops', req.member.shop_id);

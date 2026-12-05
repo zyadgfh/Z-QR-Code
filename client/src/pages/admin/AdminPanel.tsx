@@ -111,7 +111,7 @@ type AdminShopDetails = AdminShop & {
   };
 };
 
-type AdminStaff = { id: string; email: string; created_at: number; perms: Record<'orders' | 'menu' | 'settings' | 'prices', boolean> };
+type AdminStaff = { id: string; email: string; created_at: number; perms: Record<'orders' | 'menu' | 'settings' | 'prices' | 'finance_read' | 'finance_manage', boolean> };
 type AdminOrder = { id: string; status: 'pending' | 'preparing' | 'ready' | 'done'; total: number; created_at: number; table_number?: number; customer_phone?: string; items?: unknown[] };
 type PaymentRequest = { id: string; shop_id: string; status: 'pending' | 'approved' | 'rejected'; amount: number; currency: string; proof_filename: string; proof_mime: string; branch_limit?: number; created_at: number; rejection_reason?: string | null };
 type SignupRequest = {
@@ -1313,6 +1313,7 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
                 onRetry={() => void retryResource('details')}
               />
             )}
+            <AdminFinanceReport shopId={shop.id} lang={lang} />
             <Card>
               <CardHead icon="store" title={ar ? 'بيانات الكافيه' : 'Café details'} desc={ar ? 'عدّل بيانات الكافيه وشكله، واللينك هيفضل زي ما هو.' : 'Update operating details and identity without changing the slug.'} />
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1339,7 +1340,7 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
             {staffView.kind === 'loading' ? <Spinner label={ar ? 'تحميل الفريق' : 'Loading team'} /> : staffView.kind === 'retry' ? (
               <WorkspaceRetry error={staffView.error} retryLabel={ar ? 'إعادة المحاولة' : 'Retry'} onRetry={() => void retryResource('staff')} />
             ) : (
-              <div className="space-y-3">{staff.map((member) => <div key={member.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-100 p-3"><span className="min-w-48 flex-1 text-sm font-extrabold" dir="ltr">{member.email}</span>{(['orders', 'menu', 'settings', 'prices'] as const).map((key) => <label key={key} className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-500"><input type="checkbox" checked={member.perms[key] === true} onChange={(e) => updatePerm(member, key, e.target.checked)} />{key}</label>)}<Btn variant="danger" onClick={() => removeStaff(member)}>{ar ? 'حذف' : 'Remove'}</Btn></div>)}</div>
+              <div className="space-y-3">{staff.map((member) => <div key={member.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-100 p-3"><span className="min-w-48 flex-1 text-sm font-extrabold" dir="ltr">{member.email}</span>{(['orders', 'menu', 'settings', 'prices', 'finance_read', 'finance_manage'] as const).map((key) => <label key={key} className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-500"><input type="checkbox" checked={member.perms[key] === true} onChange={(e) => updatePerm(member, key, e.target.checked)} />{key}</label>)}<Btn variant="danger" onClick={() => removeStaff(member)}>{ar ? 'حذف' : 'Remove'}</Btn></div>)}</div>
             )}
           </Card>
         </div>
@@ -1708,4 +1709,20 @@ function AdminStat({ label, value, tone }: { label: string; value: number; tone:
       <p className="mt-0.5 text-xl font-black tabular-nums" style={{ color: colors[tone] }}>{value}</p>
     </div>
   );
+}
+
+function AdminFinanceReport({ shopId, lang }: { shopId: string; lang: 'ar' | 'en' }) {
+  const [data, setData] = useState<{ currency: string; totals: Record<string, number>; shifts: { id: string; user_name: string; status: string; difference?: number }[] } | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [days, setDays] = useState(30);
+  useEffect(() => {
+    setError(null); setData(null);
+    api<typeof data>(`/api/admin/shops/${shopId}/finance/report?days=${days}`).then(setData).catch(setError);
+  }, [shopId, days]);
+  const ar = lang === 'ar';
+  return <Card><CardHead icon="coins" title={ar ? 'التقرير المالي للكافيه' : 'Café financial report'} desc={ar ? 'التحصيلات المسجلة في السجل الجديد فقط. النتيجة بعد المصروفات المسجلة وليست ربحًا محاسبيًا معتمدًا.' : 'New ledger payments only. Result uses recorded expenses and is not audited accounting profit.'} />
+    <Select value={String(days)} onChange={e => setDays(Number(e.target.value))}>{[7, 30, 90, 365].map(n => <option key={n} value={n}>{n} {ar ? 'يوم' : 'days'}</option>)}</Select>
+    {error != null && <Err error={error} />}
+    {data && <><div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">{[['payments', ar ? 'التحصيل' : 'Payments'], ['refunds', ar ? 'الاسترداد' : 'Refunds'], ['expenses', ar ? 'المصروفات' : 'Expenses'], ['operating_result', ar ? 'النتيجة' : 'Result'], ['tax', ar ? 'الضريبة' : 'Tax'], ['tips', ar ? 'الإكرامية' : 'Tips'], ['unassigned_payments', ar ? 'بلا وردية' : 'No shift']].map(([key, label]) => <div key={key} className="rounded-xl bg-stone-50 p-3"><p className="text-xs">{label}</p><strong>{data.totals[key]} {data.currency}</strong></div>)}</div><h3 className="mt-4 font-bold">{ar ? 'الورديات' : 'Shifts'}</h3>{data.shifts.map(s => <p key={s.id} className="text-sm">{s.user_name} · {s.status === 'open' ? (ar ? 'مفتوحة' : 'Open') : `${ar ? 'فرق الإغلاق' : 'Difference'}: ${s.difference ?? 0} ${data.currency}`}</p>)}</>}
+  </Card>;
 }

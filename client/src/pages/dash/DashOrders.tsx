@@ -550,7 +550,7 @@ function OrderCard({
             {o.payment_method === 'cash' ? (lang === 'ar' ? 'نقدي' : 'Cash') : o.payment_method === 'card' ? (lang === 'ar' ? 'بطاقة' : 'Card') : o.payment_method === 'instapay' ? 'InstaPay' : o.payment_method === 'wallet' ? (lang === 'ar' ? 'محفظة' : 'Wallet') : (lang === 'ar' ? 'غير مدفوع' : 'Unpaid')}
           </span>
           <span className={`rounded-full px-2.5 py-1 ${o.payment_status === 'paid' ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'}`}>
-            {o.payment_status === 'paid' ? (lang === 'ar' ? 'مدفوع' : 'Paid') : (lang === 'ar' ? 'غير مدفوع' : 'Unpaid')}
+            {o.payment_status === 'paid' ? (lang === 'ar' ? 'مدفوع' : 'Paid') : o.payment_status === 'refunded' ? (lang === 'ar' ? 'مسترد' : 'Refunded') : (lang === 'ar' ? 'غير مدفوع' : 'Unpaid')}
           </span>
         </div>
       )}

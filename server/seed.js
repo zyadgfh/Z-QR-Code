@@ -41,10 +41,13 @@ async function seedDemo(db) {
   await db.set('shops', nile, {
     slug: 'nile-cafe',
     name: 'كافيه النيل',
+    tagline: 'قهوة مختصة محضّرة بشغف ومشروبات وحلويات طازجة يوميًا — اطلب من طاولتك أو تيك أواي مباشرة',
     phone: '01001234567',
     menu_language: 'ar',
     table_count: 8,
+    default_eta_minutes: 12,
     logo_url: null,
+    cover_url: null,
     created_at: now - 5 * 86400000,
     trial_ends_at: now + 2 * 86400000,
     paid_until: null,

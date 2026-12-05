@@ -17,7 +17,7 @@ export type Order = {
   service?: 'dine_in' | 'takeaway' | 'delivery' | 'pos';
   source?: 'qr' | 'pos';
   payment_method?: 'cash' | 'card' | 'instapay' | 'wallet' | 'unpaid';
-  payment_status?: 'paid' | 'unpaid';
+  payment_status?: 'paid' | 'unpaid' | 'refunded';
   branch_name?: string | null;
   loyalty_points_used?: number;
   loyalty_discount?: number;

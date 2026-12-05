@@ -376,6 +376,8 @@ module.exports = function authRoutes(ctx) {
                 role: shops.normalizeStaffRole(m.role, m.perms),
                 phone: m.phone || null,
                 display_name: m.display_name || null,
+                branch_id: m.branch_id || null,
+                perms: m.perms || {},
                 active: m.active !== false && user.active !== false,
                 must_change_password: m.must_change_password === true || user.must_change_password === true,
                 shop: {

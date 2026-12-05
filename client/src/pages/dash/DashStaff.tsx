@@ -5,14 +5,15 @@ import { useDashLang } from '../../stores/dashlang';
 import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Err, Field, Input, Spinner } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 
-type Staff = { id: string; email: string; created_at: number; perms: { orders: boolean; menu: boolean; settings: boolean; prices: boolean } };
-const PERMS = ['orders', 'menu', 'settings', 'prices'] as const;
+type Staff = { id: string; email: string; created_at: number; perms: { orders: boolean; menu: boolean; settings: boolean; prices: boolean; finance_read?: boolean; finance_manage?: boolean }; branch_id?: string | null };
+const PERMS = ['orders', 'menu', 'settings', 'prices', 'finance_read', 'finance_manage'] as const;
 type Perm = (typeof PERMS)[number];
 
 export default function DashStaff() {
   const { lang } = useDashLang();
   const t = dashT(lang);
   const [staff, setStaff] = useState<Staff[] | null>(null);
+  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [openPerms, setOpenPerms] = useState<string | null>(null);
@@ -36,6 +37,7 @@ export default function DashStaff() {
 
   useEffect(() => {
     load();
+    api<{ id: string; name: string }[]>('/api/shop/branches').then(setBranches).catch(() => {});
   }, [load]);
 
   const add = async () => {
@@ -113,7 +115,20 @@ export default function DashStaff() {
               </button>
             </div>
             {openPerms === s.id && (
-              <PermsPanel userId={s.id} perms={s.perms} lang={lang} onSaved={async () => setStaff(await api<Staff[]>('/api/shop/staff'))} />
+              <>
+                <div className="px-4 py-2 text-xs font-bold text-stone-600">
+                  <label>{lang === 'ar' ? 'نطاق الموظف: ' : 'Staff scope: '}
+                    <select value={s.branch_id || ''} onChange={async (e) => {
+                      try { await api(`/api/shop/staff/${s.id}`, { method: 'PUT', body: { branch_id: e.target.value || null } }); await load(); }
+                      catch (err: any) { setError(err.message); }
+                    }} className="rounded-xl border border-stone-200 p-2">
+                      <option value="">{lang === 'ar' ? 'كل الفروع' : 'All branches'}</option>
+                      {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <PermsPanel userId={s.id} perms={s.perms} lang={lang} onSaved={async () => setStaff(await api<Staff[]>('/api/shop/staff'))} />
+              </>
             )}
             </Fragment>
           ))
@@ -165,7 +180,7 @@ function PermsPanel({ userId, perms, lang, onSaved }: { userId: string; perms: S
             }`}
           >
             {state[p] ? <AnimatedCheck variant="stroke" tone="teal" size={13} /> : <AnimatedCross size={12} />}
-            <span>{t(PERM_KEYS[p])}</span>
+            <span>{p === 'finance_read' ? (lang === 'ar' ? 'عرض المالية' : 'Finance read') : p === 'finance_manage' ? (lang === 'ar' ? 'إدارة المالية' : 'Finance manage') : t(PERM_KEYS[p])}</span>
           </button>
         ))}
       </div>

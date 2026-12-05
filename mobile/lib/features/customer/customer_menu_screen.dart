@@ -230,6 +230,131 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                   ),
                 )
               else ...[
+                // قسم البطل لصفحة هبوط الكافيه أعلى المنيو التفاعلي
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 52,
+                                  height: 52,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: AppleTokens.lightAccent,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Text(
+                                    menu.shopName.trim().isEmpty
+                                        ? 'M'
+                                        : menu.shopName.trim().substring(0, 1),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 22,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 8,
+                                            height: 8,
+                                            decoration: BoxDecoration(
+                                              color: menu.open
+                                                  ? const Color(0xFF34C759)
+                                                  : const Color(0xFFFF9F0A),
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            menu.open
+                                                ? (s.isAr ? 'مفتوح الآن' : 'Open now')
+                                                : (s.isAr ? 'خارج أوقات العمل' : 'Closed now'),
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppleTokens.lightAccent,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        menu.shopName,
+                                        style: const TextStyle(
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              (menu.tagline != null && menu.tagline!.trim().isNotEmpty)
+                                  ? menu.tagline!
+                                  : (s.isAr
+                                      ? 'أهلًا بك في واجهة الكافيه الرقمية — تصفح المنيو الكامل واطلب مباشرة.'
+                                      : 'Welcome to our digital café storefront — browse the menu and order directly.'),
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.4,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                _LandingFactChip(
+                                  icon: Icons.schedule_rounded,
+                                  label: s.isAr
+                                      ? 'التحضير ~${menu.defaultEtaMinutes} د'
+                                      : '~${menu.defaultEtaMinutes}m prep',
+                                ),
+                                _LandingFactChip(
+                                  icon: widget.tableNumber != null
+                                      ? Icons.table_restaurant_rounded
+                                      : Icons.shopping_bag_outlined,
+                                  label: widget.tableNumber != null
+                                      ? '${s.tableLabel} ${widget.tableNumber}'
+                                      : (s.isAr ? 'تيك أواي · توصيل' : 'Takeaway · Delivery'),
+                                ),
+                                _LandingFactChip(
+                                  icon: Icons.restaurant_menu_rounded,
+                                  label: s.isAr
+                                      ? '${menu.items.length} صنف'
+                                      : '${menu.items.length} items',
+                                ),
+                                if (menu.loyaltyEnabled)
+                                  _LandingFactChip(
+                                    icon: Icons.card_giftcard_rounded,
+                                    label: s.isAr ? 'نقاط ولاء مفعّلة' : 'Loyalty points',
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 if (menu.categories.length > 1)
                   SliverToBoxAdapter(
                     child: Padding(
@@ -585,6 +710,39 @@ class _ItemCustomizeSheetState extends State<_ItemCustomizeSheet> {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LandingFactChip extends StatelessWidget {
+  const _LandingFactChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppleTokens.lightAccent.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppleTokens.lightAccent),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: AppleTokens.lightAccent,
+            ),
           ),
         ],
       ),
