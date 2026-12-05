@@ -92,7 +92,7 @@ export default function DiscountsCard({ currency = 'EGP' }: { currency?: string 
   };
 
   return (
-    <div ref={cardRef} className="rounded-3xl bg-white p-5 shadow-sm">
+    <div ref={cardRef} className="group-card p-5">
       <div className="mb-3 flex items-center justify-between">
         <h3 className="inline-flex items-center gap-1.5 text-sm font-black text-stone-400">
           <AnimIcon name="tag" size={15} />

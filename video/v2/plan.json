@@ -1,4 +1,5 @@
 {
+ "name": "full",
  "sizes": {
   "c01-menu": [
    860,
@@ -125,32 +126,32 @@
    1350
   ],
   "s-branches": [
-   1314,
-   537
+   1290,
+   590
   ],
   "s-discounts": [
-   1314,
-   317
+   1290,
+   320
   ],
   "s-identity": [
-   1314,
-   567
+   1290,
+   609
   ],
   "s-loyalty": [
-   1314,
-   263
+   1290,
+   281
   ],
   "s-social": [
-   1314,
-   732
+   1290,
+   785
   ],
   "s-theme": [
-   1314,
-   488
+   1290,
+   519
   ],
   "t01-orders": [
    2160,
-   1536
+   1547
   ],
   "t02-kds": [
    2160,
@@ -190,11 +191,11 @@
   ],
   "t11-tables": [
    2160,
-   1863
+   1854
   ],
   "t14-settings": [
    2160,
-   7058
+   7940
   ],
   "t15-staff": [
    2160,
@@ -205,7 +206,7 @@
    3056
   ]
  },
- "total": 220.44,
+ "total": 217.12,
  "fps": 30,
  "beats": [
   {
@@ -830,20 +831,6 @@
    "speaker": "الراوية"
   },
   {
-   "id": "s5",
-   "s": "N",
-   "text": "والتطبيق متاح كمان على أندرويد وآيفون.",
-   "v": {
-    "t": "app"
-   },
-   "start": 189.62,
-   "dur": 3.32,
-   "speechStart": 189.94,
-   "speech": 2.55,
-   "shotTimes": [],
-   "speaker": "الراوية"
-  },
-  {
    "id": "f1",
    "s": "A",
    "text": "عايز تجربه على كافيهك؟ سبع أيام مجانًا.",
@@ -851,9 +838,9 @@
     "t": "offer",
     "k": "trial"
    },
-   "start": 192.94,
+   "start": 189.62,
    "dur": 4.24,
-   "speechStart": 193.52,
+   "speechStart": 190.2,
    "speech": 3.21,
    "shotTimes": [],
    "speaker": "المذيع"
@@ -866,9 +853,9 @@
     "t": "offer",
     "k": "price"
    },
-   "start": 197.18,
+   "start": 193.86,
    "dur": 9.06,
-   "speechStart": 197.5,
+   "speechStart": 194.18,
    "speech": 8.29,
    "shotTimes": [],
    "speaker": "المذيع"
@@ -881,9 +868,9 @@
     "t": "offer",
     "k": "setup"
    },
-   "start": 206.24,
+   "start": 202.92,
    "dur": 5.58,
-   "speechStart": 206.64,
+   "speechStart": 203.32,
    "speech": 4.73,
    "shotTimes": [],
    "speaker": "الراوية"
@@ -895,9 +882,9 @@
    "v": {
     "t": "cta"
    },
-   "start": 211.82,
+   "start": 208.5,
    "dur": 8.62,
-   "speechStart": 212.22,
+   "speechStart": 208.9,
    "speech": 2.72,
    "shotTimes": [],
    "speaker": "المذيع"

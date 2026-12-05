@@ -23,7 +23,7 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 async function composeCard(opts: { style: Style; brand: string; logoUrl: string | null; shopName: string; table: number; slug: string; langWord: string }): Promise<Blob | null> {
   const { style, brand, logoUrl, shopName, table, slug, langWord } = opts;
   const origin = window.location.origin;
-  const qr = await QRCode.toDataURL(`${origin}/${slug}/t/${table}`, { width: 640, margin: 1, color: { dark: '#134e4a' } });
+  const qr = await QRCode.toDataURL(`${origin}/${slug}/t/${table}`, { width: 640, margin: 1, color: { dark: '#1c1c1e' } });
   const qrImg = new Image();
   qrImg.src = qr;
   await qrImg.decode();
@@ -45,7 +45,7 @@ async function composeCard(opts: { style: Style; brand: string; logoUrl: string 
   c.height = H;
   const ctx = c.getContext('2d')!;
 
-  const dark = '#134e4a';
+  const dark = '#1c1c1e';
   if (style === 'bold') {
     ctx.fillStyle = brand;
     ctx.fillRect(0, 0, W, H);
@@ -124,7 +124,7 @@ export default function DashTables() {
   const t = dashT(lang);
   const me = useAuth((s) => s.me);
   const shop = me?.memberships[0]?.shop;
-  const brand = (shop as any)?.brand_color || '#0f766e';
+  const brand = (shop as any)?.brand_color || '#007aff';
   const logoUrl = shop?.logo_url || null;
 
   const [count, setCount] = useState(shop?.table_count || 5);
@@ -164,7 +164,7 @@ export default function DashTables() {
     const gen: Record<number, string> = {};
     (async () => {
       for (let i = 1; i <= count; i++) {
-        gen[i] = await QRCode.toDataURL(`${base}/${shop.slug}/t/${i}`, { width: 320, margin: 1.5, color: { dark: '#134e4a' } });
+        gen[i] = await QRCode.toDataURL(`${base}/${shop.slug}/t/${i}`, { width: 320, margin: 1.5, color: { dark: '#1c1c1e' } });
       }
       setQrUrls(gen);
     })();
@@ -216,7 +216,7 @@ export default function DashTables() {
 
   return (
     <div className="space-y-4">
-      <div className="no-print rounded-3xl bg-white p-4 shadow-sm">
+      <div className="no-print group-card p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-40">
             <Field label={t('tablesCount')}>
@@ -248,7 +248,7 @@ export default function DashTables() {
           </div>
           <Btn onClick={save} disabled={busy || count === shop.table_count}>{t('save')}</Btn>
           {saved && <Ok>{t('saved')}</Ok>}
-          <Btn variant="dark" className="ms-auto" onClick={() => window.print()}>
+          <Btn className="ms-auto" onClick={() => window.print()}>
             <AnimIcon name="printer" size={15} />
             <span>{t('print')}</span>
           </Btn>

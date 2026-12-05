@@ -19,7 +19,7 @@ export default function TelegramLinkCard() {
     try {
       setLink(await api<LinkCode>('/api/shop/telegram/link-code', { method: 'POST' }));
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : (ar ? 'تعذر إنشاء رمز الربط' : 'Unable to create a link code'));
+      setError(err instanceof Error ? err.message : (ar ? 'ماقدرناش نعمل كود الربط' : 'Unable to create a link code'));
     } finally {
       setBusy(false);
     }
@@ -35,7 +35,7 @@ export default function TelegramLinkCard() {
       </p>
       {error && <Err error={error} />}
       <Btn type="button" onClick={generate} disabled={busy}>
-        {busy ? (ar ? 'جارٍ الإنشاء' : 'Creating') : (ar ? 'إنشاء رمز الربط' : 'Create link code')}
+        {busy ? (ar ? 'بنعمله…' : 'Creating') : (ar ? 'إنشاء رمز الربط' : 'Create link code')}
       </Btn>
       {link && (
         <div className="mt-3" aria-live="polite">

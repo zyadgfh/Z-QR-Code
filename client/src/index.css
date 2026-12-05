@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Cairo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
 }
 
 html {
@@ -11,9 +11,8 @@ html {
 
 body {
   font-family: var(--font-sans);
-  /* رمادي آبل المميز بدل الرمادي الدافئ */
-  background-color: #f5f5f7;
-  color: #1d1d1f;
+  background-color: var(--bg);
+  color: var(--text);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   transition: background-color 0.25s ease, color 0.25s ease;
@@ -52,99 +51,100 @@ h1, h2, h3 {
 
 /* سطح زجاجي (iOS) — للهيدر الثابت والأشرطة العائمة */
 .glass {
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--glass-bg);
   backdrop-filter: blur(20px) saturate(1.8);
   -webkit-backdrop-filter: blur(20px) saturate(1.8);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  border-bottom: 1px solid var(--glass-border);
 }
 
 /* سطح زجاجي أفتح للأشرطة العائمة */
 .glass-float {
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--glass-float-bg);
   backdrop-filter: blur(24px) saturate(1.8);
   -webkit-backdrop-filter: blur(24px) saturate(1.8);
 }
 
 /* ظل آبل الناعم المميز */
 .shadow-apple {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--shadow-apple);
 }
 
-/* ============================================================
-   صفحات الدخول — إعادة تصميم بلغة آبل (Liquid Glass على خلفية محيطية)
-   المبادئ: أسطح هادئة + لون تمييز واحد + كرات ضوء تطفو ببطء (تتوقف مع reduced-motion)
-   ============================================================ */
+/* ---------- مكونات ميزان المشتركة ---------- */
+.ease-apple { transition-timing-function: cubic-bezier(0.28, 0.11, 0.32, 1); }
+/* بطاقة مجمّعة: أبيض على رمادي، حواف 22px، فواصل شعرية */
+.group-card {
+  background: var(--surface);
+  border-radius: 22px;
+  box-shadow: var(--shadow-apple);
+}
+.group-rows > * + * { border-top: 0.5px solid var(--separator); }
+/* عنوان قسم صغير رمادي فوق البطاقة */
+.section-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding-inline: 0.25rem;
+}
+/* أيقونة الصف: مربع ملوّن بحواف دائرية */
+.row-icon {
+  display: inline-flex;
+  height: 2rem;
+  width: 2rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: #fff;
+}
+.tint-soft { background: var(--accent-soft); color: var(--accent-text); }
+.btn-tint {
+  background: var(--tint);
+  color: var(--on-tint);
+  border-radius: 999px;
+  font-weight: 600;
+  transition: transform 0.25s cubic-bezier(0.28, 0.11, 0.32, 1), filter 0.2s;
+}
+.btn-tint:hover { filter: brightness(1.06); }
+.btn-tint:active { transform: scale(0.97); }
+.btn-plain {
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  font-weight: 600;
+  box-shadow: var(--shadow-apple);
+  transition: transform 0.25s cubic-bezier(0.28, 0.11, 0.32, 1);
+}
+.btn-plain:active { transform: scale(0.97); }
+.hairline { border-color: var(--separator); }
+.text-label { color: var(--text); }
+.text-label-2 { color: var(--text-2); }
+.text-label-3 { color: var(--text-muted); }
+.text-tint { color: var(--accent-text); }
+.bg-grouped { background-color: var(--bg); }
+.bg-cell { background-color: var(--surface); }
+.bg-fill { background-color: var(--surface-3); }
+
+/* ---------- صفحات الدخول: خلفية ميزان المجمّعة وبطاقة واحدة واضحة ---------- */
 .auth-ambient {
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(60% 45% at 85% 8%, rgba(45, 212, 191, 0.16), transparent 60%),
-    radial-gradient(50% 40% at 8% 90%, rgba(20, 184, 166, 0.12), transparent 60%),
-    radial-gradient(40% 35% at 50% 115%, rgba(99, 102, 241, 0.08), transparent 65%),
-    var(--bg, #f5f5f7);
+  background: var(--hero-glow), var(--bg);
 }
-.dark .auth-ambient {
-  background:
-    radial-gradient(60% 45% at 85% 8%, rgba(45, 212, 191, 0.10), transparent 60%),
-    radial-gradient(50% 40% at 8% 90%, rgba(13, 148, 136, 0.08), transparent 60%),
-    radial-gradient(40% 35% at 50% 115%, rgba(99, 102, 241, 0.06), transparent 65%),
-    #0a0a0b;
-}
+/* كرات الضوء القديمة اتشالت لصالح توهج ميزان الهادي */
+.auth-orb { display: none; }
 
-.auth-orb {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(64px);
-  pointer-events: none;
-  will-change: transform;
-}
-.auth-orb--teal {
-  width: 420px;
-  height: 420px;
-  background: rgba(45, 212, 191, 0.28);
-  top: -120px;
-  inset-inline-start: -100px;
-  animation: authFloat 16s ease-in-out infinite alternate;
-}
-.auth-orb--mint {
-  width: 340px;
-  height: 340px;
-  background: rgba(153, 246, 228, 0.35);
-  bottom: -100px;
-  inset-inline-end: -80px;
-  animation: authFloat 20s ease-in-out infinite alternate-reverse;
-}
-.auth-orb--indigo {
-  width: 280px;
-  height: 280px;
-  background: rgba(165, 180, 252, 0.22);
-  top: 55%;
-  inset-inline-start: 60%;
-  animation: authFloat 24s ease-in-out infinite alternate;
-}
-.dark .auth-orb--teal { background: rgba(45, 212, 191, 0.16); }
-.dark .auth-orb--mint { background: rgba(153, 246, 228, 0.10); }
-.dark .auth-orb--indigo { background: rgba(165, 180, 252, 0.12); }
-
-@keyframes authFloat {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to { transform: translate3d(30px, 24px, 0) scale(1.08); }
-}
-/* القاعدة العامة لـ reduced-motion تصفّر مدة الأنيميشن فتجمّد الكرات — قصدها صريح */
-
-/* البطاقة الزجاجية (Liquid Glass) */
 .auth-glass {
-  background: rgba(255, 255, 255, 0.68);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
   backdrop-filter: blur(28px) saturate(1.7);
   -webkit-backdrop-filter: blur(28px) saturate(1.7);
   border: 1px solid rgba(255, 255, 255, 0.65);
   box-shadow:
     0 1px 1px rgba(0, 0, 0, 0.03),
     0 10px 30px rgba(0, 0, 0, 0.08),
-    0 30px 80px rgba(13, 148, 136, 0.10);
+    0 30px 80px color-mix(in srgb, var(--tint) 10%, transparent);
 }
 .dark .auth-glass {
-  background: rgba(28, 28, 30, 0.58);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
   border-color: rgba(255, 255, 255, 0.09);
   box-shadow:
     0 1px 1px rgba(0, 0, 0, 0.3),
@@ -166,20 +166,24 @@ h1, h2, h3 {
   }
 }
 
-/* ---- ثيمات صفحة الزبون (MKT-03) ---- */
-.menu-theme-dark { background: #101014 !important; }
-.menu-theme-dark .m-item { background: #1b1b22; border-color: rgba(255,255,255,.08); box-shadow: 0 4px 18px rgba(0,0,0,.4); }
-.menu-theme-dark .m-item p { color: #f4f4f5; }
-.menu-theme-dark h2 { color: #f4f4f5; }
-.menu-theme-neon { background: #07121a !important; }
-.menu-theme-neon .m-item { background: rgba(13,148,136,.08); border-color: rgba(45,212,191,.35); box-shadow: 0 0 22px rgba(45,212,191,.12); }
-.menu-theme-neon .m-item p { color: #ccfbf1; }
-.menu-theme-neon h2 { color: #2dd4bf; }
-.menu-theme-sunset { background: #fdf3ec !important; }
-.menu-theme-sunset .m-item { background: #fffaf6; border-color: rgba(234,88,12,.15); }
+/* ---- ثيمات صفحة الزبون (MKT-03): بتغيّر الأسطح، واللون يفضل لون الكافيه ---- */
+.tint-scope.menu-theme-dark, .tint-scope.menu-theme-neon {
+  --bg: #0b0b0f; --surface: #1b1b22; --surface-2: #24242c; --surface-3: #2e2e38;
+  --text: #f4f4f5; --text-2: rgba(244, 244, 245, 0.78); --text-muted: rgba(244, 244, 245, 0.55);
+  --border: rgba(255, 255, 255, 0.08); --separator: rgba(255, 255, 255, 0.1);
+  --glass-bg: rgba(20, 20, 26, 0.78); --glass-float-bg: rgba(34, 34, 42, 0.86); --glass-border: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+.tint-scope.menu-theme-dark, .tint-scope.menu-theme-neon { --accent-text: color-mix(in oklab, var(--tint) 70%, white); --accent-soft: color-mix(in srgb, var(--tint) 20%, transparent); }
+.tint-scope.menu-theme-neon { --bg: #07121a; --surface: #0d1c26; --surface-2: #12242f; }
+.menu-theme-dark .text-stone-900, .menu-theme-neon .text-stone-900, .menu-theme-dark .text-stone-800, .menu-theme-neon .text-stone-800 { color: var(--text); }
+.menu-theme-dark .text-stone-500, .menu-theme-neon .text-stone-500, .menu-theme-dark .text-stone-600, .menu-theme-neon .text-stone-600 { color: var(--text-muted); }
+.menu-theme-neon .group-card { box-shadow: 0 0 0 1px color-mix(in srgb, var(--tint) 35%, transparent), 0 0 24px color-mix(in srgb, var(--tint) 14%, transparent); }
+.menu-theme-neon h2 { color: var(--tint); }
+.tint-scope.menu-theme-sunset { --bg: #fdf3ec; --surface: #fffaf6; --surface-2: #fbeee4; --separator: rgba(234, 88, 12, 0.14); }
 .menu-theme-sunset h2 { color: #9a3412; }
-.menu-theme-mono { background: #f8f8f8 !important; }
-.menu-theme-mono .m-item { background: #ffffff; border-color: #e5e5e5; box-shadow: none; }
+.tint-scope.menu-theme-mono { --bg: #f8f8f8; --surface: #ffffff; --separator: #e5e5e5; }
+.menu-theme-mono .group-card { box-shadow: 0 0 0 1px #e5e5e5; }
 
 /* ============================================================
    نظام التصميم المركزي (D7) — توكنات + مظهر فاتح/داكن/نظام
@@ -190,40 +194,142 @@ h1, h2, h3 {
      فيُغطي كل الصفحات القائمة دون تعديل ملف-بملف
    ============================================================ */
 
+/* ---------- توكنات ميزان: 6 ثيمات × فاتح/داكن ----------
+   --tint هو لون التمييز الوحيد. كل كلاسات teal-* في Tailwind متربوطة بيه تحت،
+   فتغيير الثيم (أو لون الكافيه في منيو الزبون) بيغيّر كل الأزرار والروابط مرة واحدة. */
 :root {
-  --bg: #f5f5f7;
+  --bg: #f2f2f7;
   --surface: #ffffff;
-  --surface-2: #f5f5f7;
-  --surface-3: #ebebed;
-  --text: #1d1d1f;
-  --text-2: #48484d;
-  --text-muted: #8e8e93;
-  --border: rgba(0, 0, 0, 0.07);
-  --accent: #0f766e;
-  --accent-strong: #115e59;
-  --glass-bg: rgba(255, 255, 255, 0.72);
-  --glass-float-bg: rgba(255, 255, 255, 0.82);
-  --glass-border: rgba(0, 0, 0, 0.06);
-  --shadow-apple: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
-  --ring: rgba(15, 118, 110, 0.35);
+  --surface-2: #f2f2f7;
+  --surface-3: #e5e5ea;
+  --text: #000000;
+  --text-2: rgba(60, 60, 67, 0.82);
+  --text-muted: rgba(60, 60, 67, 0.6);
+  --border: rgba(60, 60, 67, 0.14);
+  --separator: rgba(60, 60, 67, 0.18);
+  --tint: #007aff;
+  --on-tint: #ffffff;
+  --glass-bg: rgba(255, 255, 255, 0.76);
+  --glass-float-bg: rgba(255, 255, 255, 0.84);
+  --glass-border: rgba(60, 60, 67, 0.1);
+  --shadow-apple: 0 4px 16px rgba(15, 23, 42, 0.045), 0 0 0 0.5px rgba(15, 23, 42, 0.06);
+  --hero-glow: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--tint) 12%, transparent) 0%, transparent 62%);
 }
+:root[data-apple-theme='cupertino-classic'] { --bg: #f5f5f7; --surface-2: #f5f5f7; --surface-3: #e8e8ed; --tint: #0066cc; --hero-glow: none; }
+:root[data-apple-theme='titanium-pro'] { --bg: #f1efe9; --surface: #faf9f5; --surface-2: #f1efe9; --surface-3: #e4dfd4; --tint: #9a721c; --glass-bg: rgba(250, 249, 245, 0.8); }
+:root[data-apple-theme='emerald-vault'] { --bg: #edf5f1; --surface-2: #edf5f1; --surface-3: #dfece6; --tint: #059669; }
+:root[data-apple-theme='midnight-indigo'] { --bg: #eff0fa; --surface-2: #eff0fa; --surface-3: #e3e5f5; --tint: #4f46e5; }
+:root[data-apple-theme='desert-sand'] { --bg: #f6f1eb; --surface: #fffcf8; --surface-2: #f6f1eb; --surface-3: #ede3d8; --tint: #b45309; --glass-bg: rgba(255, 252, 248, 0.8); }
 
 html.dark {
-  --bg: #1c1c1e;
-  --surface: #2c2c2e;
-  --surface-2: #1c1c1e;
-  --surface-3: #3a3a3c;
-  --text: #f2f2f7;
-  --text-2: #d1d1d6;
-  --text-muted: #8e8e93;
-  --border: rgba(255, 255, 255, 0.09);
-  --accent: #2dd4bf;
-  --accent-strong: #5eead4;
-  --glass-bg: rgba(28, 28, 30, 0.72);
-  --glass-float-bg: rgba(44, 44, 46, 0.82);
+  --bg: #05070c;
+  --surface: #181b24;
+  --surface-2: #11141b;
+  --surface-3: #252936;
+  --text: #f5f5f7;
+  --text-2: rgba(235, 235, 245, 0.78);
+  --text-muted: rgba(235, 235, 245, 0.55);
+  --border: rgba(255, 255, 255, 0.1);
+  --separator: rgba(84, 84, 88, 0.62);
+  --tint: #0a84ff;
+  --on-tint: #ffffff;
+  --glass-bg: rgba(24, 27, 36, 0.74);
+  --glass-float-bg: rgba(36, 40, 52, 0.84);
   --glass-border: rgba(255, 255, 255, 0.08);
-  --shadow-apple: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.45);
-  --ring: rgba(45, 212, 191, 0.4);
+  --shadow-apple: 0 6px 20px rgba(0, 0, 0, 0.34), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+html.dark[data-apple-theme='cupertino-classic'] { --bg: #000000; --surface: #1c1c1e; --surface-2: #111113; --surface-3: #2c2c2e; --tint: #2997ff; }
+html.dark[data-apple-theme='titanium-pro'] { --bg: #0c0b0a; --surface: #1f1c19; --surface-2: #161412; --surface-3: #2c2824; --tint: #e2b857; --on-tint: #14110b; --glass-bg: rgba(28, 25, 22, 0.78); }
+html.dark[data-apple-theme='emerald-vault'] { --bg: #040d0a; --surface: #12241d; --surface-2: #0b1813; --surface-3: #1b332a; --tint: #34d399; --on-tint: #042117; --glass-bg: rgba(16, 31, 25, 0.78); }
+html.dark[data-apple-theme='midnight-indigo'] { --bg: #070816; --surface: #171a33; --surface-2: #0f1124; --surface-3: #23274a; --tint: #818cf8; --on-tint: #090a1a; --glass-bg: rgba(20, 22, 43, 0.78); }
+html.dark[data-apple-theme='desert-sand'] { --bg: #100c09; --surface: #241d17; --surface-2: #19140f; --surface-3: #332920; --tint: #f59e0b; --on-tint: #1a1004; --glass-bg: rgba(33, 26, 21, 0.78); }
+
+/* منيو الزبون: لون الكافيه (--brand) بدل ثيم الجهاز، وخلفيات ميزان الافتراضية */
+.tint-scope {
+  --tint: var(--brand, #007aff);
+  --on-tint: #ffffff;
+  --bg: #f2f2f7;
+  --surface: #ffffff;
+  --surface-2: #f2f2f7;
+  --surface-3: #e5e5ea;
+  --glass-bg: rgba(255, 255, 255, 0.76);
+}
+html.dark .tint-scope {
+  --tint: var(--brand, #0a84ff);
+  --bg: #05070c;
+  --surface: #181b24;
+  --surface-2: #11141b;
+  --surface-3: #252936;
+  --glass-bg: rgba(24, 27, 36, 0.74);
+}
+
+/* رماديات آبل الباردة بدل stone الدافئ في Tailwind (نفس رماديات ميزان) */
+:root {
+  --color-stone-50: #f9f9fb;
+  --color-stone-100: #f2f2f7;
+  --color-stone-200: #e5e5ea;
+  --color-stone-300: #d1d1d6;
+  --color-stone-400: #8e8e93;
+  --color-stone-500: #6e6e73;
+  --color-stone-600: #545458;
+  --color-stone-700: #3a3a3c;
+  --color-stone-800: #2c2c2e;
+  --color-stone-900: #1c1c1e;
+  --color-stone-950: #0b0b0d;
+}
+
+/* مشتقات التمييز + ربط باليتة teal في Tailwind بـ --tint (يتحسب من جديد جوه .tint-scope) */
+:root, .tint-scope {
+  --accent: var(--tint);
+  --accent-strong: color-mix(in oklab, var(--tint) 86%, black);
+  --accent-text: color-mix(in oklab, var(--tint) 88%, black);
+  --accent-soft: color-mix(in srgb, var(--tint) 11%, transparent);
+  --accent-softer: color-mix(in srgb, var(--tint) 6%, transparent);
+  --ring: color-mix(in srgb, var(--tint) 38%, transparent);
+  --chart-grid: rgba(60, 60, 67, 0.1);
+  --chart-axis: rgba(60, 60, 67, 0.35);
+  --chart-1: var(--tint);
+  --chart-2: #34c759;
+  --chart-3: #ff9f0a;
+  --chart-4: #ff453a;
+  --chart-5: #5e5ce6;
+  --color-teal-50: color-mix(in oklab, var(--tint) 9%, white);
+  --color-teal-100: color-mix(in oklab, var(--tint) 17%, white);
+  --color-teal-200: color-mix(in oklab, var(--tint) 30%, white);
+  --color-teal-300: color-mix(in oklab, var(--tint) 50%, white);
+  --color-teal-400: color-mix(in oklab, var(--tint) 75%, white);
+  --color-teal-500: var(--tint);
+  --color-teal-600: var(--tint);
+  --color-teal-700: var(--tint);
+  --color-teal-800: color-mix(in oklab, var(--tint) 84%, black);
+  --color-teal-900: color-mix(in oklab, var(--tint) 66%, black);
+  --color-teal-950: color-mix(in oklab, var(--tint) 45%, black);
+}
+html.dark, html.dark .tint-scope {
+  --accent-strong: color-mix(in oklab, var(--tint) 70%, white);
+  --accent-text: color-mix(in oklab, var(--tint) 72%, white);
+  --accent-soft: color-mix(in srgb, var(--tint) 18%, transparent);
+  --accent-softer: color-mix(in srgb, var(--tint) 10%, transparent);
+  --chart-grid: rgba(255, 255, 255, 0.1);
+  --chart-axis: rgba(255, 255, 255, 0.4);
+  --color-teal-50: color-mix(in oklab, var(--tint) 16%, var(--surface));
+  --color-teal-100: color-mix(in oklab, var(--tint) 24%, var(--surface));
+  --color-teal-200: color-mix(in oklab, var(--tint) 40%, var(--surface));
+}
+
+/* النص بلون التمييز لازم يفضل مقروء: أغمق شوية في الفاتح وأفتح في الداكن.
+   جوه @layer utilities عشان hover:/focus: في Tailwind تفضل تكسب. */
+@layer utilities {
+  .text-teal-600, .text-teal-700, .text-teal-800, .text-teal-900 { color: var(--accent-text); }
+  .dark .text-teal-300, .dark .text-teal-400 { color: var(--accent-text); }
+  /* لما الخلفية بلون التمييز، النص ياخد --on-tint (مهم للدهبي والأخضر في الداكن) */
+  .bg-teal-500.text-white, .bg-teal-600.text-white, .bg-teal-700.text-white, .bg-teal-800.text-white { color: var(--on-tint); }
+  /* أسطح ميزان في الوضعين: الأبيض والرمادي بيمشوا مع الثيم */
+  .bg-white { background-color: var(--surface); }
+  .bg-\[\#f5f5f7\], .bg-\[\#f2f2f7\] { background-color: var(--bg); }
+  .bg-\[\#fafafa\], .bg-stone-50 { background-color: var(--surface-2); }
+  .border-stone-100, .border-stone-200, .border-black\/\[0\.04\], .border-black\/5 { border-color: var(--border); }
+  .divide-stone-100 > :not(:last-child), .divide-stone-200 > :not(:last-child) { border-color: var(--separator); }
 }
 
 /* ---------- قلب المظهر: تجاوزات utilities تحت .dark ---------- */
@@ -249,11 +355,6 @@ html.dark {
 .dark .border-stone-300 { border-color: var(--border); }
 .dark .border-black\/\[0\.04\] { border-color: var(--border); }
 
-.dark .text-teal-700 { color: var(--accent-strong); }
-.dark .text-teal-800 { color: var(--accent-strong); }
-.dark .bg-teal-50 { background-color: rgba(45, 212, 191, 0.12); }
-.dark .bg-teal-600 { background-color: #0d9488; }
-
 .dark .bg-amber-50 { background-color: rgba(245, 158, 11, 0.12); }
 .dark .border-amber-200 { border-color: rgba(245, 158, 11, 0.25); }
 .dark .text-amber-800, .dark .text-amber-900 { color: #fbbf24; }
@@ -266,7 +367,7 @@ html.dark {
 .dark .bg-sky-50 { background-color: rgba(14, 165, 233, 0.14); }
 .dark .text-sky-800 { color: #7dd3fc; }
 
-/* الأسطح الزجاجية (Liquid Glass — تتحول داكنة تلقائيًا) */
+/* الأسطح الزجاجية في الداكن */
 .dark .glass {
   background: var(--glass-bg);
   border-bottom-color: var(--glass-border);
@@ -301,9 +402,7 @@ html.dark {
    السطح الزجاجي هنا طبقة تنقل عائمة فقط؛ المحتوى نفسه يبقى واضحًا ومقروءًا.
    ============================================================ */
 .dashboard-shell {
-  background:
-    radial-gradient(55rem 26rem at 100% -8%, rgba(45, 212, 191, 0.09), transparent 62%),
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
 }
 
@@ -379,93 +478,10 @@ html.dark {
   }
 }
 
-/* ============================================================
-   هوية لوحات القيادة الزجاجية الزرقاء (appledesign1 · 2026-12-02)
-   نفس فلسفة طبقات التجاوز: البلوك آمن تمامًا — يبدأ من قشرة اللوحة
-   (.dashboard-shell / .admin-shell) فلا يمس صفحات الزبون والهبوط.
-   اللون: أزرق iOS النظام #007AFF فاتح / #0A84FF داكن.
-   ============================================================ */
-
-.accent-blue-scope {
-  --accent: #007aff;
-  --accent-strong: #0062d6;
-  --accent-soft: rgba(0, 122, 255, 0.10);
-  --accent-softer: rgba(0, 122, 255, 0.06);
-  --ring: rgba(0, 122, 255, 0.35);
-  --chart-grid: rgba(60, 60, 67, 0.10);
-  --chart-axis: rgba(60, 60, 67, 0.35);
-  --chart-1: #007aff;
-  --chart-2: #34c759;
-  --chart-3: #ff9f0a;
-  --chart-4: #ff453a;
-  --chart-5: #5e5ce6;
+/* ---------- قشرة اللوحات: خلفية ميزان المجمّعة مع توهج خفيف بلون الثيم ---------- */
+.dashboard-shell, .admin-shell {
+  background: var(--hero-glow), var(--bg);
 }
-
-html.dark .accent-blue-scope {
-  --accent: #0a84ff;
-  --accent-strong: #64a9ff;
-  --accent-soft: rgba(10, 132, 255, 0.16);
-  --accent-softer: rgba(10, 132, 255, 0.10);
-  --ring: rgba(10, 132, 255, 0.45);
-  --chart-grid: rgba(255, 255, 255, 0.10);
-  --chart-axis: rgba(255, 255, 255, 0.40);
-}
-
-/* توهج محيطي أزرق بدل التركوازي داخل قشرة اللوحة */
-.dashboard-shell {
-  background:
-    radial-gradient(55rem 26rem at 100% -8%, rgba(0, 122, 255, 0.10), transparent 62%),
-    radial-gradient(42rem 22rem at 0% 108%, rgba(94, 92, 230, 0.07), transparent 60%),
-    var(--bg);
-}
-
-.admin-shell {
-  background:
-    radial-gradient(50rem 24rem at 100% -10%, rgba(0, 122, 255, 0.09), transparent 60%),
-    radial-gradient(40rem 20rem at 0% 110%, rgba(94, 92, 230, 0.06), transparent 58%),
-    var(--bg);
-}
-
-
-/* ---------- طبقة تبديل التركوازي بالأزرق داخل نطاق اللوحات فقط (accent-blue-scope) ---------- */
-.accent-blue-scope .text-teal-900 { color: var(--accent-strong); }
-.accent-blue-scope .text-teal-800 { color: var(--accent-strong); }
-.accent-blue-scope .text-teal-700 { color: var(--accent-strong); }
-.accent-blue-scope .text-teal-600 { color: var(--accent-strong); }
-.accent-blue-scope .text-teal-400 { color: var(--accent); }
-.accent-blue-scope .text-teal-300 { color: var(--accent); }
-.accent-blue-scope .bg-teal-800 { background-color: var(--accent-strong); }
-.accent-blue-scope .bg-teal-700 { background-color: var(--accent); }
-.accent-blue-scope .bg-teal-600 { background-color: var(--accent); }
-.accent-blue-scope .bg-teal-600\/85 { background-color: color-mix(in srgb, var(--accent) 85%, transparent); }
-.accent-blue-scope .bg-teal-700\/95 { background-color: color-mix(in srgb, var(--accent) 95%, transparent); }
-.accent-blue-scope .bg-teal-50 { background-color: var(--accent-soft); }
-.accent-blue-scope .bg-teal-50\/50 { background-color: var(--accent-softer); }
-.accent-blue-scope .bg-teal-400\/40 { background-color: rgba(0, 122, 255, 0.18); }
-.accent-blue-scope .bg-teal-500\/20 { background-color: rgba(0, 122, 255, 0.15); }
-.accent-blue-scope .hover\:bg-teal-50:hover { background-color: var(--accent-soft); }
-.accent-blue-scope .hover\:bg-teal-100:hover { background-color: color-mix(in srgb, var(--accent-soft) 160%, transparent); }
-.accent-blue-scope .hover\:bg-teal-800:hover { background-color: var(--accent-strong); }
-.accent-blue-scope .hover\:bg-teal-500:hover { background-color: var(--accent); }
-.accent-blue-scope .border-teal-700 { border-color: var(--accent); }
-.accent-blue-scope .border-teal-600 { border-color: var(--accent); }
-.accent-blue-scope .border-teal-300 { border-color: rgba(0, 122, 255, 0.40); }
-.accent-blue-scope .border-teal-200 { border-color: rgba(0, 122, 255, 0.28); }
-.accent-blue-scope .border-teal-200\/70 { border-color: rgba(0, 122, 255, 0.30); }
-.accent-blue-scope .border-t-teal-700 { border-top-color: var(--accent); }
-.accent-blue-scope .ring-teal-600\/20 { --tw-ring-color: rgba(0, 122, 255, 0.22); }
-.accent-blue-scope .focus\:border-teal-600:focus { border-color: var(--accent); }
-.accent-blue-scope .focus\:ring-teal-600\/10:focus { box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.12); }
-.accent-blue-scope .accent-teal-700 { accent-color: var(--accent); }
-
-/* الداكن داخل النطاق */
-html.dark .accent-blue-scope .bg-teal-700 { background-color: #0a84ff; }
-html.dark .accent-blue-scope .bg-teal-600 { background-color: #0a84ff; }
-html.dark .accent-blue-scope .bg-teal-50 { background-color: rgba(10, 132, 255, 0.16); }
-html.dark .accent-blue-scope .dark\:bg-teal-500\/15 { background-color: rgba(10, 132, 255, 0.16); }
-html.dark .accent-blue-scope .dark\:text-teal-300 { color: #64a9ff; }
-html.dark .accent-blue-scope .text-teal-800 { color: #64a9ff; }
-html.dark .accent-blue-scope .text-teal-700 { color: #64a9ff; }
 
 /* ---------- بطاقات وقوالب اللوحة ---------- */
 .dash-card {
@@ -512,4 +528,26 @@ html.dark .accent-blue-scope .text-teal-700 { color: #64a9ff; }
 
 @media (forced-colors: active) {
   .dash-card { border: 1px solid CanvasText; box-shadow: none; backdrop-filter: none; }
+}
+
+/* ---------- صفحة الترحيب: شريط صور الأصناف المتحرك ---------- */
+.landing-marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+.landing-marquee__track {
+  display: flex;
+  width: max-content;
+  gap: 1rem;
+  padding: 0.5rem 1rem 1.25rem;
+  animation: landing-marquee 60s linear infinite;
+}
+.landing-marquee:hover .landing-marquee__track { animation-play-state: paused; }
+[dir='rtl'] .landing-marquee__track { animation-name: landing-marquee-rtl; }
+@keyframes landing-marquee { to { transform: translateX(calc(-50% - 0.5rem)); } }
+@keyframes landing-marquee-rtl { to { transform: translateX(calc(50% + 0.5rem)); } }
+@media (prefers-reduced-motion: reduce) {
+  .landing-marquee { overflow-x: auto; }
+  .landing-marquee__track { animation: none; }
 }

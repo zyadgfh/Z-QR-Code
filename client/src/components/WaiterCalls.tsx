@@ -78,7 +78,7 @@ export default function WaiterCalls() {
         {calls.map((c) => (
           <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3 shadow-sm">
             <span className={`rounded-xl px-2.5 py-1 text-sm font-extrabold ${c.status === 'pending' ? 'animate-pulse bg-amber-100 text-amber-900' : 'bg-teal-50 text-teal-800'}`}>
-              {lang === 'ar' ? `طاولة ${c.table_number}` : `Table ${c.table_number}`}
+              {lang === 'ar' ? `ترابيزة ${c.table_number}` : `Table ${c.table_number}`}
             </span>
             {c.status === 'pending' ? (
               <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800">
