@@ -3,7 +3,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { h, HttpError } = require('../lib/errors');
-const { verifyPassword, hashPassword, signToken, bearerToken, verifyToken } = require('../lib/auth');
+const { hashPassword, verifyPasswordAsync, hashPasswordAsync, signToken, bearerToken, verifyToken } = require('../lib/auth');
 const { asStr, isEmail, parseUserIdentifier } = require('../lib/validate');
 const { rateLimit } = require('../lib/ratelimit');
 const { authenticate, revokeSession } = require('../lib/session');
@@ -73,7 +73,7 @@ module.exports = function authRoutes(ctx) {
         rows = await db.query('users', [{ field: 'phone_login', value: parsed.phone }]);
       }
       const user = rows[0];
-      const passwordOk = verifyPassword(password, user ? user.password_hash : DUMMY_HASH);
+      const passwordOk = await verifyPasswordAsync(password, user ? user.password_hash : DUMMY_HASH);
       if (!user || user.active === false || !passwordOk) {
         throw new HttpError(401, 'BAD_CREDENTIALS', 'بيانات الدخول غير صحيحة');
       }
@@ -149,12 +149,16 @@ module.exports = function authRoutes(ctx) {
       const { user, payload } = await authenticate(ctx, req);
       const current = typeof (req.body && req.body.current_password) === 'string' ? req.body.current_password : '';
       const next = typeof (req.body && req.body.new_password) === 'string' ? req.body.new_password : '';
-      if (!verifyPassword(current, user.password_hash))
+      if (!(await verifyPasswordAsync(current, user.password_hash)))
         throw new HttpError(400, 'WRONG_PASSWORD', 'كلمة المرور الحالية غير صحيحة');
       if (next.length < 8)
         throw new HttpError(400, 'WEAK_PASSWORD', 'كلمة السر الجديدة لازم تكون 8 حروف أو أكتر');
       if (next === current) throw new HttpError(400, 'SAME_PASSWORD', 'كلمة السر الجديدة لازم تختلف عن القديمة');
-      await db.update('users', user.id, { password_hash: hashPassword(next), token_version: (user.token_version || 0) + 1 });
+      await db.update('users', user.id, { password_hash: await hashPasswordAsync(next), token_version: (user.token_version || 0) + 1, must_change_password: false });
+      // تغيير كلمة المرور يرفع علم «التغيير الإجباري» من الحساب ومن كل عضوياته (BUG-02)
+      const mems = await db.query('memberships', [{ field: 'user_id', value: user.id }]);
+      await Promise.all(mems.filter((m) => m.must_change_password === true)
+        .map((m) => db.update('memberships', m.id, { must_change_password: false, updated_at: Date.now() })));
       await revokeAllSessions(user.id, payload.jti);
       const fresh = await db.get('users', user.id);
       const { token } = await createSession(req, fresh);
@@ -308,7 +312,7 @@ module.exports = function authRoutes(ctx) {
         token: accessToken,
         used_recovery: usedRecovery,
         recovery_left: usedRecovery ? (user.recovery_hashes || []).length - 1 : undefined,
-        user: { id: user.id, email: user.email, role: user.role, mfa_enabled: true, mfa_enforced: mfaEnforcedEnv() && (user.role === 'owner' || user.role === 'platform_admin') },
+        user: { id: user.id, email: user.email, role: user.role, must_change_password: user.must_change_password === true, mfa_enabled: true, mfa_enforced: mfaEnforcedEnv() && (user.role === 'owner' || user.role === 'platform_admin') },
       });
     })
   );
@@ -322,7 +326,7 @@ module.exports = function authRoutes(ctx) {
       if (!user.mfa_enabled) throw new HttpError(400, 'NOT_ENABLED', 'التحقق بخطوتين غير مفعّل');
       const password = typeof (req.body && req.body.password) === 'string' ? req.body.password : '';
       const code = typeof (req.body && req.body.code) === 'string' ? req.body.code : '';
-      if (!verifyPassword(password, user.password_hash))
+      if (!(await verifyPasswordAsync(password, user.password_hash)))
         throw new HttpError(400, 'WRONG_PASSWORD', 'كلمة المرور الحالية غير صحيحة');
       if (!totp.verifyTotp(user.mfa_secret, code)) throw new HttpError(400, 'BAD_CODE', 'الرمز غير صحيح');
       await db.update('users', user.id, {
@@ -347,7 +351,7 @@ module.exports = function authRoutes(ctx) {
       const { user } = await authenticate(ctx, req);
       if (!user.mfa_enabled) throw new HttpError(400, 'NOT_ENABLED', 'التحقق بخطوتين غير مفعّل');
       const password = typeof (req.body && req.body.password) === 'string' ? req.body.password : '';
-      if (!verifyPassword(password, user.password_hash))
+      if (!(await verifyPasswordAsync(password, user.password_hash)))
         throw new HttpError(400, 'WRONG_PASSWORD', 'كلمة المرور الحالية غير صحيحة');
       const recovery = totp.generateRecoveryCodes(8);
       await db.update('users', user.id, {
@@ -377,7 +381,8 @@ module.exports = function authRoutes(ctx) {
                 phone: m.phone || null,
                 display_name: m.display_name || null,
                 branch_id: m.branch_id || null,
-                perms: m.perms || {},
+                // نفس افتراض الخادم في hasPerm حتى لا تتعارض الواجهة مع الـ API (SEC-01)
+                perms: m.perms || { orders: true, menu: false, settings: false, prices: false },
                 active: m.active !== false && user.active !== false,
                 must_change_password: m.must_change_password === true || user.must_change_password === true,
                 shop: {
@@ -403,6 +408,7 @@ module.exports = function authRoutes(ctx) {
           id: user.id,
           email: user.email,
           role: user.role,
+          must_change_password: user.must_change_password === true,
           mfa_enabled: !!user.mfa_enabled,
           mfa_enforced: mfaEnforcedEnv() && (user.role === 'owner' || user.role === 'platform_admin'),
         },

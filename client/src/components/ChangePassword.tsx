@@ -6,7 +6,7 @@ import { useDashLang } from '../stores/dashlang';
 import { AnimIcon, Btn, Err, Field, Input, Ok } from './ui';
 
 /** بطاقة تغيير كلمة المرور للحساب الحالي (مالك / موظف / أدمن المنصة) */
-export default function ChangePasswordCard() {
+export default function ChangePasswordCard({ onChanged }: { onChanged?: () => void } = {}) {
   const { lang } = useDashLang();
   const t = dashT(lang);
   const setToken = useAuth((s) => s.setToken);
@@ -31,6 +31,7 @@ export default function ChangePasswordCard() {
       // الخادم أبطل كل الجلسات (token_version) وأعاد توكنًا جديدًا — نستبدله فورًا
       if (res.token) setToken(res.token);
       setOk(true);
+      onChanged?.();
       setCur('');
       setNext('');
       setConfirm('');

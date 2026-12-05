@@ -51,7 +51,8 @@ async function setDomain(db, shopId, raw) {
   if (raw === null || raw === '') return clearDomain(db, shopId);
   const domain = normalizeDomain(raw);
   const shops = await db.query('shops', [{ field: 'custom_domain', value: domain }]);
-  const other = shops.find((s) => s.id !== shopId);
+  // فقط الدومين المُتحقق منه (TXT) محجوز؛ المطالبة المعلقة لا تمنع المالك الحقيقي (SEC-03)
+  const other = shops.find((s) => s.id !== shopId && s.domain_status === 'verified');
   if (other) throw new HttpError(409, 'DOMAIN_TAKEN', 'هذا الدومين مرتبط بمحل آخر');
   const token = crypto.randomBytes(16).toString('hex');
   return db.update('shops', shopId, { custom_domain: domain, domain_status: 'pending', domain_token: token });
@@ -79,7 +80,14 @@ async function verifyDomain(db, shopId, { lookupTxt = defaultLookupTxt } = {}) {
   const want = TXT_PREFIX + shop.domain_token;
   const hit = (records || []).some((parts) => String(Array.isArray(parts) ? parts.join('') : parts).includes(want));
   if (!hit) throw new HttpError(400, 'DOMAIN_NOT_VERIFIED', 'السجل موجود لكن القيمة لا تطابق الرمز — تأكد من النسخ الحرفي ثم أعد المحاولة');
-  return db.update('shops', shopId, { domain_status: 'verified' });
+  // أول من يُثبت الملكية يفوز؛ ونُسقط المطالبات المعلقة الأخرى لنفس الدومين
+  const claims = await db.query('shops', [{ field: 'custom_domain', value: shop.custom_domain }]);
+  if (claims.some((s) => s.id !== shopId && s.domain_status === 'verified'))
+    throw new HttpError(409, 'DOMAIN_TAKEN', 'هذا الدومين مرتبط بمحل آخر');
+  const updated = await db.update('shops', shopId, { domain_status: 'verified' });
+  await Promise.all(claims.filter((s) => s.id !== shopId)
+    .map((s) => db.update('shops', s.id, { custom_domain: null, domain_status: null, domain_token: null })));
+  return updated;
 }
 
 /** إلحاق الدومين بمشروع Vercel عند توفر المفاتيح — fire-and-forget بصمت */
@@ -102,8 +110,9 @@ async function findByHost(db, hostHeader) {
   const host = String(hostHeader || '').trim().toLowerCase().split(':')[0];
   if (!host || FORBIDDEN_HOSTS.includes(host) || IP_RE.test(host)) return null;
   const shops = await db.query('shops', [{ field: 'custom_domain', value: host }]);
-  const shop = shops[0];
-  if (!shop || shop.domain_status !== 'verified' || shop.archived === true) return null;
+  // قد توجد مطالبات معلقة بجانب المالك المُتحقق — نختار المُتحقق فقط
+  const shop = shops.find((s) => s.domain_status === 'verified');
+  if (!shop || shop.archived === true) return null;
   return shop;
 }
 

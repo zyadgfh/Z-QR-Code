@@ -39,7 +39,12 @@ module.exports = function shopRoutes(ctx) {
       const { user } = await authenticate(ctx, req, { enforceMfa: false });
       const mems = await db.query('memberships', [{ field: 'user_id', value: user.id }]);
       if (!mems.length) throw new HttpError(403, 'NO_SHOP', 'لا يوجد محل مرتبط بهذا الحساب');
-      const shopId = mems[0].shop_id;
+      const mem = mems[0];
+      // نفس قاعدة hasPerm: البث الحي للطلبات يحتاج صلاحية الطلبات (SEC-01)
+      const memPerms = mem.perms || { orders: true };
+      if (mem.role !== 'owner' && memPerms.orders !== true)
+        throw new HttpError(403, 'PERM_REQUIRED', 'لا تملك صلاحية عرض الطلبات');
+      const shopId = mem.shop_id;
       res.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-cache, no-transform',
@@ -208,6 +213,9 @@ module.exports = function shopRoutes(ctx) {
   r.get(
     '/orders',
     h(async (req, res) => {
+      // صلاحية الطلبات، أو إدارة المالية (صفحة الصندوق تحتاج القائمة لتحصيل الطلبات)
+      if (!hasPerm(req, 'orders') && !hasPerm(req, 'finance_manage'))
+        requirePerm(req, 'orders', 'لا تملك صلاحية عرض الطلبات');
       // Cheap polling: a per-shop change marker answers 304 with one read,
       // the order list is only read when something actually changed.
       const branch = req.member.branch_id || null;
@@ -275,6 +283,7 @@ module.exports = function shopRoutes(ctx) {
   r.post(
     '/orders/:id/accept',
     h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية قبول الطلبات');
       const updated = await ordersService.accept(db, req.member.shop_id, req.params.id, req.body && req.body.eta_minutes, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null });
       // واجهة إشعار الزبون متوافقة مع SMS؛ القناة الافتراضية ملغاة.
       const shopDoc = await db.get('shops', req.member.shop_id);
@@ -307,6 +316,7 @@ module.exports = function shopRoutes(ctx) {
   r.post(
     '/orders/:id/stage',
     h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية تغيير حالة الطلبات');
       const updated = await ordersService.setStage(db, req.member.shop_id, req.params.id, req.body && req.body.stage, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null });
       await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
       // إشعار الزبون «طلبك جاهز» عند وصول المرحلة للجاهز — fire and forget

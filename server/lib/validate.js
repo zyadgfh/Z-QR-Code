@@ -60,8 +60,14 @@ function parseUserIdentifier(raw, fallbackCountry = '20') {
   return null;
 }
 
+// مسارات الواجهة/الخادم التي تُطابق قبل /:slug — محل بهذا الاسم لن يفتح منيوه أبدًا (BUG-03)
+const RESERVED_SLUGS = new Set([
+  'admin', 'api', 'dash', 'privacy', 'terms', 'assets', 'media', 'branding', 'static',
+  'health', 'login', 'logout', 'signup', 'register', 'www', 'app', 'help', 'support',
+]);
+
 function isSlug(v) {
-  return typeof v === 'string' && /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(v);
+  return typeof v === 'string' && /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(v) && !RESERVED_SLUGS.has(v);
 }
 
 /** image links we render in <img>: https, http, or our own relative paths only */
@@ -76,4 +82,4 @@ function roundMoney(n) {
   return Math.round(n * 100) / 100;
 }
 
-module.exports = { asStr, asInt, asMoney, asBool, isEmail, isPhoneLogin, parseUserIdentifier, isSlug, roundMoney, asImageUrl };
+module.exports = { asStr, asInt, asMoney, asBool, isEmail, isPhoneLogin, parseUserIdentifier, isSlug, RESERVED_SLUGS, roundMoney, asImageUrl };
