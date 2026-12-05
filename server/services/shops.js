@@ -151,6 +151,19 @@ async function updateSettings(db, shopId, patch) {
     out.logo_url = patch.logo_url === null || patch.logo_url === '' ? null : require('../lib/validate').asImageUrl(patch.logo_url);
     if (patch.logo_url && !out.logo_url) throw new HttpError(400, 'INVALID_LOGO_URL', 'رابط اللوجو لازم يبدأ بـ https');
   }
+  if (patch.cover_url !== undefined) {
+    out.cover_url = patch.cover_url === null || patch.cover_url === '' ? null : require('../lib/validate').asImageUrl(patch.cover_url);
+    if (patch.cover_url && !out.cover_url) throw new HttpError(400, 'INVALID_COVER_URL', 'رابط صورة الغلاف لازم يبدأ بـ https');
+  }
+  if (patch.tagline !== undefined) {
+    if (patch.tagline === null || String(patch.tagline).trim() === '') {
+      out.tagline = null;
+    } else {
+      const v = asStr(patch.tagline, { max: 140, min: 2 });
+      if (!v) throw new HttpError(400, 'INVALID_TAGLINE', 'النبذة الترحيبية بين 2 و140 حرفًا');
+      out.tagline = v;
+    }
+  }
   if (patch.default_eta_minutes !== undefined) {
     const v = asInt(patch.default_eta_minutes, { min: 1, max: 300 });
     if (!v) throw new HttpError(400, 'INVALID_ETA', 'الوقت الافتراضي بين 1 و300 دقيقة');
@@ -368,6 +381,8 @@ async function staffMembership(db, shopId, userId) {
 
 async function updateStaff(db, shopId, userId, patch = {}) {
   const { membership, user } = await staffMembership(db, shopId, userId);
+  if (patch.active === false && await require('./finance').activeShift(db, shopId, { user_id: userId }))
+    throw new HttpError(409, 'SHIFT_OPEN', 'أغلق وردية الموظف قبل تعطيل حسابه');
   const memberPatch = {};
   const userPatch = {};
   if (patch.role !== undefined) {
@@ -412,13 +427,15 @@ async function resetStaffPassword(db, shopId, userId, password) {
 }
 
 /** تحديث مصفوفة صلاحيات موظف (F-12) — مفاتيح محصورة، الفرض في مسارات الخادم */
-const STAFF_PERMS = ['orders', 'menu', 'settings', 'prices'];
+const STAFF_PERMS = ['orders', 'menu', 'settings', 'prices', 'finance_read', 'finance_manage'];
 async function setStaffPerms(db, shopId, userId, patch) {
   const mems = await db.query('memberships', [
     { field: 'shop_id', value: shopId },
     { field: 'user_id', value: userId },
   ]);
   if (!mems.length || mems[0].role === 'owner') throw new HttpError(404, 'NOT_FOUND', 'الموظف غير موجود');
+  if (patch?.orders === false && await require('./finance').activeShift(db, shopId, { user_id: userId }))
+    throw new HttpError(409, 'SHIFT_OPEN', 'أغلق وردية الموظف قبل سحب صلاحية الطلبات');
   const unknown = Object.keys(patch || {}).filter((key) => !STAFF_PERMS.includes(key));
   if (unknown.length) throw new HttpError(400, 'UNKNOWN_PERMISSION', `صلاحية غير مسموحة: ${unknown[0]}`);
   const cur = mems[0].perms || { orders: true, menu: false, settings: false, prices: false };
@@ -435,6 +452,8 @@ async function removeStaff(db, shopId, userId) {
     { field: 'user_id', value: userId },
   ]);
   if (!mems.length || mems[0].role === 'owner') throw new HttpError(404, 'NOT_FOUND', 'الموظف غير موجود');
+  if (await require('./finance').activeShift(db, shopId, { user_id: userId }))
+    throw new HttpError(409, 'SHIFT_OPEN', 'أغلق وردية الموظف قبل حذف حسابه');
   await db.delete('memberships', mems[0].id);
   await db.delete('users', userId);
 }
@@ -443,7 +462,7 @@ async function removeStaff(db, shopId, userId) {
 async function exportShop(db, shopId) {
   const shop = await db.get('shops', shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-  const [categories, items, option_groups, options, branches, discounts, orders, loyalty_accounts] = await Promise.all([
+  const [categories, items, option_groups, options, branches, discounts, orders, loyalty_accounts, finance_events, finance_shifts] = await Promise.all([
     db.query('categories', [{ field: 'shop_id', value: shopId }]),
     db.query('items', [{ field: 'shop_id', value: shopId }]),
     db.query('option_groups', [{ field: 'shop_id', value: shopId }]),
@@ -452,6 +471,8 @@ async function exportShop(db, shopId) {
     db.query('discounts', [{ field: 'shop_id', value: shopId }]),
     db.query('orders', [{ field: 'shop_id', value: shopId }]),
     db.query('loyalty_accounts', [{ field: 'shop_id', value: shopId }]),
+    db.query('finance_events', [{ field: 'shop_id', value: shopId }]),
+    db.query('finance_shifts', [{ field: 'shop_id', value: shopId }]),
   ]);
   orders.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
   return {
@@ -466,6 +487,8 @@ async function exportShop(db, shopId) {
     discounts,
     orders: orders.slice(0, 2000),
     loyalty_accounts,
+    finance_events,
+    finance_shifts,
   };
 }
 

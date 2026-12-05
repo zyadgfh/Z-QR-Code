@@ -26,8 +26,8 @@ export default function CartPage() {
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // طلب خارجي (F-11) + كود خصم (F-06)
-  const [service, setService] = useState<'takeaway' | 'delivery' | null>(null);
+  // طلب خارجي (F-11) + كود خصم (F-06) — عند الدخول من صفحة هبوط الكافيه دون طاولة نختار التيك أواي افتراضيًا
+  const [service, setService] = useState<'takeaway' | 'delivery' | null>(() => (table ? null : 'takeaway'));
   const [phone, setPhone] = useState('');
   const [discountCode, setDiscountCode] = useState('');
   // الولاء (F-17): رصيد بالهاتف + التحقق من الملكية عبر تيليجرام أو Google Authenticator

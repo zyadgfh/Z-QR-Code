@@ -34,7 +34,7 @@ type Status = {
   tax_total: number;
   rating: { stars: number; comment: string } | null;
   total: number;
-  payment_status?: 'paid' | 'unpaid';
+  payment_status?: 'paid' | 'unpaid' | 'refunded';
   items: { name: string; name_en: string | null; qty: number; unit_price: number; options: { group_name: string; option_name: string; price_delta: number }[]; line_total: number }[];
   note: string;
   shop: { name: string; phone: string; menu_language: Lang; currency?: string } | null;
@@ -277,6 +277,8 @@ export default function OrderStatus() {
           </p>
         )}
 
+        {st.payment_status === 'refunded' && <p className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-center text-xs font-black text-amber-800">{lang === 'ar' ? 'تم تسجيل استرداد المبلغ' : 'Refund recorded'}</p>}
+
         {/* نداء الويتر بضغطة واحدة — فوق زر المحادثة */}
         {st.table_number > 0 && <WaiterCall slug={slug} table={st.table_number} lang={lang} bottomClass="bottom-20" />}
 
@@ -436,7 +438,7 @@ export function printCustomerReceipt(st: Status, lang: Lang) {
   <div class="sub">#${esc(st.id.slice(0, 8))} · ${new Date(st.created_at).toLocaleString(ar ? 'ar-EG' : 'en-GB')} · ${esc(where)}${st.branch_name ? ` · ${esc(st.branch_name)}` : ''}</div>
   <table>${items}</table><br/>
   <table>${rows}<tr class="total"><td>${ar ? 'الإجمالي' : 'Total'}</td><td style="text-align:left;white-space:nowrap">${m(st.total)}</td></tr></table>
-  <div class="row"><span>${ar ? 'الدفع' : 'Payment'}</span><span>${st.payment_status === 'paid' ? (ar ? 'مدفوع' : 'Paid') : (ar ? 'لسه ما اتدفعش، الدفع في الكافيه' : 'Not paid yet. Pay at the café')}</span></div>
+  <div class="row"><span>${ar ? 'الدفع' : 'Payment'}</span><span>${st.payment_status === 'paid' ? (ar ? 'مدفوع' : 'Paid') : st.payment_status === 'refunded' ? (ar ? 'تم تسجيل الاسترداد' : 'Refund recorded') : (ar ? 'لسه ما اتدفعش، الدفع في الكافيه' : 'Not paid yet. Pay at the café')}</span></div>
   ${(st.points_earned || 0) > 0 ? `<div class="row"><span>${ar ? 'نقاط مكتسبة' : 'Points earned'}</span><span>+${st.points_earned}</span></div>` : ''}
   ${st.shop?.phone ? `<div class="row"><span>${ar ? 'للتواصل' : 'Contact'}</span><span dir="ltr">${esc(st.shop.phone)}</span></div>` : ''}
   <div class="thanks">${ar ? 'شكرًا لزيارتك، بالهنا والشفا' : 'Thanks for visiting. Enjoy!'}</div>
