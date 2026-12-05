@@ -173,11 +173,29 @@ jobs:
           fi
 
   emulator-resume-smoke:
-    name: Android release launch and resume smoke test
+    name: Android release resume and authentication tests
     needs: analyze-and-test
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.x'
+          channel: stable
+          cache: true
+      - name: Prepare Flutter Android test app
+        working-directory: mobile
+        run: |
+          flutter create --platforms=android --org com.zqrmenu --project-name z_qr_code_mobile .
+          rm -f test/widget_test.dart android/build.gradle android/settings.gradle android/app/build.gradle
+          rm -rf android/app/src/main/kotlin/com/zqrmenu/z_qr_code_mobile
+          sed -i 's|gradle-[0-9.]*-all\.zip|gradle-8.10.2-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
+          flutter pub get
       - uses: actions/download-artifact@v4
         with:
           name: Z-QR-Menu-Subscribers-v1.2.0-release-apk
@@ -208,6 +226,9 @@ jobs:
             adb install emulator-apks/subscriber/Z-QR-Menu-Subscribers-v1.2.0-release.apk
             adb install emulator-apks/admin/Z-QR-SuperAdmin-v1.2.0-release.apk
             bash mobile/scripts/emulator-resume-smoke.sh
+            cd mobile
+            flutter test --flavor subscriber integration_test/auth_session_test.dart
+            flutter test --flavor superadmin integration_test/auth_session_test.dart
       - name: Upload emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -216,3 +237,29 @@ jobs:
           path: emulator-results/
           if-no-files-found: warn
           retention-days: 7
+
+  ios-simulator-auth:
+    name: iOS simulator authentication tests
+    runs-on: macos-14
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.x'
+          channel: stable
+          cache: true
+      - name: Prepare Flutter iOS test app
+        run: |
+          flutter create --platforms=ios --org com.zqrmenu --project-name z_qr_code_mobile .
+          rm -f test/widget_test.dart
+          flutter pub get
+      - name: Boot simulator and test authentication with platform secure storage
+        run: |
+          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for devices in d["devices"].values() for x in devices if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          flutter test -d "$DEVICE_ID" integration_test/auth_session_test.dart
