@@ -227,8 +227,8 @@ jobs:
             adb install emulator-apks/admin/Z-QR-SuperAdmin-v1.2.0-release.apk
             bash mobile/scripts/emulator-resume-smoke.sh
             cd mobile
-            flutter test --flavor subscriber integration_test/auth_session_test.dart
-            flutter test --flavor superadmin integration_test/auth_session_test.dart
+            bash scripts/run-integration-test.sh --flavor subscriber
+            bash scripts/run-integration-test.sh --flavor superadmin
       - name: Upload emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -262,4 +262,4 @@ jobs:
           DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for devices in d["devices"].values() for x in devices if x["name"].startswith("iPhone")))')
           xcrun simctl boot "$DEVICE_ID" || true
           xcrun simctl bootstatus "$DEVICE_ID" -b
-          flutter test -d "$DEVICE_ID" integration_test/auth_session_test.dart
+          bash scripts/run-integration-test.sh -d "$DEVICE_ID"
