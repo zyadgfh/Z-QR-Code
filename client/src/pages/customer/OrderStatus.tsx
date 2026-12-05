@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { brandStyle } from '../../lib/brand';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { readClientToken } from '../../lib/clientSession';
@@ -103,14 +104,14 @@ export default function OrderStatus() {
 
   if (gone)
     return (
-      <div dir="rtl" className="flex min-h-dvh items-center justify-center bg-[#f5f5f7] p-6 text-center">
+      <div dir="rtl" className="tint-scope flex min-h-dvh items-center justify-center bg-grouped p-6 text-center" style={brandStyle(slug)}>
         <p className="font-bold text-stone-500">لم يتم العثور على هذا الطلب</p>
       </div>
     );
   if (!st) return <Spinner />;
 
   return (
-    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="mx-auto min-h-dvh max-w-lg bg-[#f5f5f7] pb-10">
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="tint-scope mx-auto min-h-dvh max-w-lg bg-grouped pb-10" style={brandStyle(slug)}>
       <header className="glass sticky top-0 z-30 flex items-center gap-3 px-4 py-3">
         <Link to={`/${slug}${st.table_number ? `/t/${st.table_number}` : ''}`} className="rounded-full bg-white/80 px-3 py-1.5 text-sm font-bold text-stone-600 shadow-sm backdrop-blur">
           ‹ {t('back')}
@@ -281,7 +282,7 @@ export default function OrderStatus() {
             className="mt-4 flex items-center justify-center gap-2 rounded-[18px] bg-[#25D366] px-4 py-3 text-sm font-black text-white shadow-apple"
           >
             <SocialBrandIcon platform="whatsapp" size={18} />
-            <span>{lang === 'ar' ? 'ابعت الطلب على واتساب المحل' : 'Send this order on WhatsApp'}</span>
+            <span>{lang === 'ar' ? 'ابعت الطلب على واتساب الكافيه' : 'Send this order on WhatsApp'}</span>
           </a>
         )}
 
@@ -414,7 +415,7 @@ export function printCustomerReceipt(st: Status, lang: Lang) {
   if (!w) return;
   w.document.write(`<!doctype html><html dir="${ar ? 'rtl' : 'ltr'}" lang="${lang}"><head><meta charset="utf-8"><title>${esc(st.shop?.name || '')} — ${ar ? 'إيصال' : 'Receipt'}</title>
   <style>
-    body{font-family:system-ui,'Cairo',sans-serif;max-width:320px;margin:16px auto;color:#111}
+    body{font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;max-width:320px;margin:16px auto;color:#111}
     h2{margin:0 0 2px;text-align:center} .sub{text-align:center;color:#555;font-size:12px;margin-bottom:10px}
     table{width:100%;border-collapse:collapse;font-size:13px} td{padding:3px 0}
     .total td{font-weight:900;border-top:1px dashed #999;padding-top:6px;font-size:15px}
@@ -425,10 +426,10 @@ export function printCustomerReceipt(st: Status, lang: Lang) {
   <div class="sub">#${esc(st.id.slice(0, 8))} · ${new Date(st.created_at).toLocaleString(ar ? 'ar-EG' : 'en-GB')} · ${esc(where)}${st.branch_name ? ` · ${esc(st.branch_name)}` : ''}</div>
   <table>${items}</table><br/>
   <table>${rows}<tr class="total"><td>${ar ? 'الإجمالي' : 'Total'}</td><td style="text-align:left;white-space:nowrap">${m(st.total)}</td></tr></table>
-  <div class="row"><span>${ar ? 'الدفع' : 'Payment'}</span><span>${st.payment_status === 'paid' ? (ar ? 'مدفوع' : 'Paid') : (ar ? 'غير مدفوع — يُدفع في المحل' : 'Unpaid — pay at the shop')}</span></div>
+  <div class="row"><span>${ar ? 'الدفع' : 'Payment'}</span><span>${st.payment_status === 'paid' ? (ar ? 'مدفوع' : 'Paid') : (ar ? 'لسه ما اتدفعش، الدفع في الكافيه' : 'Not paid yet. Pay at the café')}</span></div>
   ${(st.points_earned || 0) > 0 ? `<div class="row"><span>${ar ? 'نقاط مكتسبة' : 'Points earned'}</span><span>+${st.points_earned}</span></div>` : ''}
   ${st.shop?.phone ? `<div class="row"><span>${ar ? 'للتواصل' : 'Contact'}</span><span dir="ltr">${esc(st.shop.phone)}</span></div>` : ''}
-  <div class="thanks">${ar ? 'شكرًا لزيارتكم — بالهنا والشفا' : 'Thanks for your visit — enjoy!'}</div>
+  <div class="thanks">${ar ? 'شكرًا لزيارتك، بالهنا والشفا' : 'Thanks for visiting. Enjoy!'}</div>
   </body></html>`);
   w.document.close();
   w.focus();

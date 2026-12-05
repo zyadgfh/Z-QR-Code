@@ -16,7 +16,7 @@
     if (html) e.innerHTML = html; (parent || stage).appendChild(e); return e;
   };
   const px = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? v + 'px' : v]));
-  const CHECK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#2dd4bf"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#062a26" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const CHECK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#0a84ff"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#1c1c1e" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const STAR = '<svg viewBox="0 0 24 24" width="40" height="40"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" fill="#f5b942"/></svg>';
   const IN = (t, d = 0.6) => ({duration: d, ease: 'power3.out', immediateRender: false});
   const show = (e, at, from = {}, d = 0.6) => {
@@ -116,7 +116,7 @@
   }
   function packet(parent, x0, y0, x1, y1, at) {
     for (let k = 0; k < 3; k++) {
-      const d = el('div', '', parent, px({position: 'absolute', left: x0, top: y0, width: 22, height: 22, margin: '-11px 0 0 -11px', borderRadius: '50%', background: '#2dd4bf', boxShadow: '0 0 24px #2dd4bf', visibility: 'hidden', zIndex: 9}));
+      const d = el('div', '', parent, px({position: 'absolute', left: x0, top: y0, width: 22, height: 22, margin: '-11px 0 0 -11px', borderRadius: '50%', background: '#0a84ff', boxShadow: '0 0 24px #0a84ff', visibility: 'hidden', zIndex: 9}));
       const t0 = at + k * 0.12;
       tl.set(d, {visibility: 'visible'}, t0);
       tl.fromTo(d, {x: 0}, {x: x1 - x0, duration: 0.9, ease: 'power1.inOut', immediateRender: false}, t0);
@@ -194,7 +194,7 @@
       tl.fromTo(o, {v: 0}, {v: 15, duration: b.dur - 3, ease: 'power2.in', immediateRender: false, onUpdate: () => { const m = Math.floor(o.v), sec = Math.floor((o.v % 1) * 60); tm.textContent = `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`; }}, s + 2.6);
     }
     if (k === 'question') {
-      const tx = el('div', 'big', L, px(P({left: 160, top: 120, width: 1600, fontSize: 64}, {left: 40, top: 1100 - 260, width: 1000, fontSize: 50})), 'منيو لكل ترابيزة… <span style="color:#2dd4bf">والطلب على شاشتك في ثانية؟</span>');
+      const tx = el('div', 'big', L, px(P({left: 160, top: 120, width: 1600, fontSize: 64}, {left: 40, top: 1100 - 260, width: 1000, fontSize: 50})), 'منيو لكل ترابيزة… <span style="color:#0a84ff">والطلب على شاشتك في ثانية؟</span>');
       if (F45) { tx.style.top = '435px'; tx.style.fontSize = '42px'; }
       show(tx, s + 0.3, {y: 30});
     }
@@ -219,18 +219,18 @@
   };
   B.chapter = (b, L) => {
     const s = b.start;
-    const wipe = el('div', '', L, px({position: 'absolute', left: 0, top: 0, width: W, height: H, background: 'linear-gradient(120deg,#0f766e,#0e7490)', transformOrigin: 'right'}));
+    const wipe = el('div', '', L, px({position: 'absolute', left: 0, top: 0, width: W, height: H, background: 'linear-gradient(120deg,#0a84ff,#5e5ce6)', transformOrigin: 'right'}));
     tl.fromTo(wipe, {scaleX: 0}, {scaleX: 1, duration: 0.45, ease: 'power3.inOut', immediateRender: false}, s - 0.1);
     tl.to(wipe, {opacity: 0.0, duration: 0.6}, s + 0.6);
-    const n = el('div', 'num', L, px(P({right: 160, top: 250, fontSize: 300, color: 'transparent', WebkitTextStroke: '4px #2dd4bf'}, {right: 70, top: 330, fontSize: 260, color: 'transparent', WebkitTextStroke: '4px #2dd4bf'})), b.v.n);
+    const n = el('div', 'num', L, px(P({right: 160, top: 250, fontSize: 300, color: 'transparent', WebkitTextStroke: '4px #0a84ff'}, {right: 70, top: 330, fontSize: 260, color: 'transparent', WebkitTextStroke: '4px #0a84ff'})), b.v.n);
     const t = el('div', 'h1', L, px(P({right: 160, top: 580, fontSize: 104}, {right: 70, top: 640, fontSize: 92, width: 940})), b.v.title);
     const sub = el('div', '', L, px(P({position: 'absolute', right: 164, top: 730, fontSize: 38, fontWeight: 600, color: 'rgba(255,255,255,.75)'}, {position: 'absolute', right: 74, top: 790, width: 940, fontSize: 34, fontWeight: 600, color: 'rgba(255,255,255,.75)'})), b.v.sub);
-    const line = el('div', '', L, px(P({position: 'absolute', right: 164, top: 714, width: 420, height: 6, background: '#2dd4bf', borderRadius: 3, transformOrigin: 'right'}, {position: 'absolute', right: 74, top: 770, width: 380, height: 6, background: '#2dd4bf', borderRadius: 3, transformOrigin: 'right'})));
+    const line = el('div', '', L, px(P({position: 'absolute', right: 164, top: 714, width: 420, height: 6, background: '#0a84ff', borderRadius: 3, transformOrigin: 'right'}, {position: 'absolute', right: 74, top: 770, width: 380, height: 6, background: '#0a84ff', borderRadius: 3, transformOrigin: 'right'})));
     show(n, s + 0.15, {x: -120}, 0.7); show(t, s + 0.3, {y: 50}, 0.7); show(sub, s + 0.55, {y: 30});
     tl.fromTo(line, {scaleX: 0}, {scaleX: 1, duration: 0.6, ease: 'power3.out', immediateRender: false}, s + 0.5);
     // decorative QR dots
     for (let i = 0; i < 18; i++) {
-      const d = el('div', '', L, px({position: 'absolute', left: P(150, 60) + (i % 6) * 56, top: P(300, 1000) + Math.floor(i / 6) * 56, width: 40, height: 40, borderRadius: 8, background: i % 4 ? 'rgba(45,212,191,.18)' : '#2dd4bf'}));
+      const d = el('div', '', L, px({position: 'absolute', left: P(150, 60) + (i % 6) * 56, top: P(300, 1000) + Math.floor(i / 6) * 56, width: 40, height: 40, borderRadius: 8, background: i % 4 ? 'rgba(10,132,255,.18)' : '#0a84ff'}));
       tl.fromTo(d, {scale: 0}, {scale: 1, duration: 0.3, ease: 'back.out(2)', immediateRender: false}, s + 0.3 + ((i * 7) % 18) * 0.04);
       if (F45 && i >= 12) d.remove();
     }
@@ -263,7 +263,7 @@
       const card = el('div', '', L, px({position: 'absolute', left: P(60, 600), top: P(640, 880), width: 260, height: 300, borderRadius: 26, background: '#f7efe4', boxShadow: '0 30px 60px rgba(0,0,0,.5)', padding: 22, color: '#2a1d14', textAlign: 'center', fontWeight: 800, fontSize: 26, zIndex: 7}), 'ركن البُن<br>ترابيزة 7');
       const g = qrGrid(card, plan.qr.site, 5, {position: 'relative', left: 0, top: 0, margin: '10px auto 0', padding: 10, borderRadius: 12, boxShadow: 'none'});
       g.g.style.position = 'relative'; g.g.style.display = 'inline-grid';
-      const scan = el('div', '', card, px({position: 'absolute', left: 30, right: 30, top: 100, height: 4, background: '#2dd4bf', boxShadow: '0 0 18px #2dd4bf'}));
+      const scan = el('div', '', card, px({position: 'absolute', left: 30, right: 30, top: 100, height: 4, background: '#0a84ff', boxShadow: '0 0 18px #0a84ff'}));
       show(card, s + 0.1, {y: 60, rotation: -8}, 0.6);
       tl.fromTo(scan, {y: 0}, {y: 160, duration: 0.9, ease: 'sine.inOut', yoyo: true, repeat: 3, immediateRender: false}, s + 0.6);
     }
@@ -291,7 +291,7 @@
       const kp = [['315', 'طلب'], ['34168', 'ج.م إيراد'], ['108', 'ج.م متوسط الفاتورة'], ['4.4', 'متوسط التقييم']];
       const row = el('div', '', L, px(P({position: 'absolute', left: 0, width: W, top: 760, display: 'flex', gap: '22px', justifyContent: 'center', zIndex: 8}, {position: 'absolute', left: 0, width: W, top: 690, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', padding: '0 40px', zIndex: 8})));
       kp.forEach(([v, l], i) => {
-        const c = el('div', '', row, {background: 'rgba(5,12,14,.9)', border: '2px solid #2dd4bf', borderRadius: '24px', padding: '16px 30px', textAlign: 'center', minWidth: '240px'}, `<div style="font-size:56px;font-weight:800;direction:ltr">${i === 3 ? STAR : ''}<span class="v">0</span></div><div style="font-size:24px;font-weight:600;opacity:.8">${l}</div>`);
+        const c = el('div', '', row, {background: 'rgba(11,13,19,.9)', border: '2px solid #0a84ff', borderRadius: '24px', padding: '16px 30px', textAlign: 'center', minWidth: '240px'}, `<div style="font-size:56px;font-weight:800;direction:ltr">${i === 3 ? STAR : ''}<span class="v">0</span></div><div style="font-size:24px;font-weight:600;opacity:.8">${l}</div>`);
         const at = b.speechStart + 1.6 + i * 1.1; show(c, at, {y: 40}, 0.45);
         const o = {v: 0}, tgt = parseFloat(v), span = c.querySelector('.v');
         tl.fromTo(o, {v: 0}, {v: tgt, duration: 1, ease: 'power2.out', immediateRender: false, onUpdate: () => { span.textContent = v.includes('.') ? o.v.toFixed(1) : Math.round(o.v).toLocaleString('en-US'); }}, at);
@@ -356,8 +356,8 @@
     const ph = phone(L, P(300, (1080 - 400) / 2), P(110, 170), h, ['c01-menu']);
     tl.set(ph.imgs[0], {visibility: 'visible'}, s);
     show(ph.root, s, {y: 100}, 0.8);
-    const tx = el('div', 'big', L, px(P({right: 170, top: 330, width: 900, fontSize: 84, textAlign: 'right'}, {left: 40, top: 1000, width: 1000, fontSize: 60})), 'متاح على<br><span style="color:#2dd4bf">أندرويد وآيفون</span>');
-    if (F45) tx.innerHTML = 'متاح على <span style="color:#2dd4bf">أندرويد وآيفون</span>';
+    const tx = el('div', 'big', L, px(P({right: 170, top: 330, width: 900, fontSize: 84, textAlign: 'right'}, {left: 40, top: 1000, width: 1000, fontSize: 60})), 'متاح على<br><span style="color:#0a84ff">أندرويد وآيفون</span>');
+    if (F45) tx.innerHTML = 'متاح على <span style="color:#0a84ff">أندرويد وآيفون</span>';
     show(tx, s + 0.4, {y: 40}, 0.7);
     const row = el('div', '', L, px(P({position: 'absolute', right: 170, top: 600, display: 'flex', gap: '18px'}, {position: 'absolute', left: 0, width: 1080, top: 95, display: 'flex', gap: '16px', justifyContent: 'center'})));
     ['Android', 'iPhone'].forEach((t, i) => { const p = el('div', 'chip', row, {direction: 'ltr', fontSize: '34px'}, t); show(p, s + 0.9 + i * 0.3, {y: 30}, 0.4); });
@@ -366,11 +366,11 @@
     const s = b.start, k = b.v.k;
     if (k === 'trial') {
       const R = P(250, 230), cx = W / 2, cy = P(470, 520);
-      const svg = el('div', '', L, px({position: 'absolute', left: cx - R - 20, top: cy - R - 20, width: 2 * R + 40, height: 2 * R + 40}), `<svg width="${2 * R + 40}" height="${2 * R + 40}"><circle cx="${R + 20}" cy="${R + 20}" r="${R}" stroke="rgba(255,255,255,.1)" stroke-width="22" fill="none"/><circle class="arc" cx="${R + 20}" cy="${R + 20}" r="${R}" stroke="#2dd4bf" stroke-width="22" fill="none" stroke-linecap="round" stroke-dasharray="${2 * Math.PI * R}" stroke-dashoffset="${2 * Math.PI * R}" transform="rotate(-90 ${R + 20} ${R + 20})"/></svg>`);
+      const svg = el('div', '', L, px({position: 'absolute', left: cx - R - 20, top: cy - R - 20, width: 2 * R + 40, height: 2 * R + 40}), `<svg width="${2 * R + 40}" height="${2 * R + 40}"><circle cx="${R + 20}" cy="${R + 20}" r="${R}" stroke="rgba(255,255,255,.1)" stroke-width="22" fill="none"/><circle class="arc" cx="${R + 20}" cy="${R + 20}" r="${R}" stroke="#0a84ff" stroke-width="22" fill="none" stroke-linecap="round" stroke-dasharray="${2 * Math.PI * R}" stroke-dashoffset="${2 * Math.PI * R}" transform="rotate(-90 ${R + 20} ${R + 20})"/></svg>`);
       tl.to(svg.querySelector('.arc'), {attr: {'stroke-dashoffset': 0}, duration: 1.6, ease: 'power2.inOut'}, s + 0.3);
       const n = el('div', 'num', L, px({left: cx - 200, width: 400, top: cy - P(190, 175), fontSize: P(300, 280), textAlign: 'center'}), '7');
       show(n, s + 0.4, {scale: 0.4}, 0.6);
-      const t = el('div', 'h1', L, px({left: 0, width: W, top: cy + R + P(50, 60), textAlign: 'center', fontSize: P(72, 64)}), 'أيام تجربة <span style="color:#2dd4bf">مجانًا</span>');
+      const t = el('div', 'h1', L, px({left: 0, width: W, top: cy + R + P(50, 60), textAlign: 'center', fontSize: P(72, 64)}), 'أيام تجربة <span style="color:#0a84ff">مجانًا</span>');
       show(t, s + 0.8, {y: 40});
     }
     if (k === 'price') {
@@ -381,7 +381,7 @@
       const u = el('div', 'h1', L, px({left: 0, width: W, top: P(450, 500), textAlign: 'center', fontSize: P(58, 54)}), 'جنيه في الشهر');
       show(u, s + 0.7, {y: 30});
       const z = el('div', 'stamp', L, px(P({left: 1380, top: 210}, {left: 640, top: 120}), {}), '0% عمولة');
-      Object.assign(z.style, {borderColor: '#2dd4bf', color: '#2dd4bf', fontSize: P('54px', '44px')});
+      Object.assign(z.style, {borderColor: '#0a84ff', color: '#0a84ff', fontSize: P('54px', '44px')});
       tl.fromTo(z, {opacity: 0, scale: 2.2}, {opacity: 1, scale: 1, duration: 0.3, ease: 'power4.in', immediateRender: false}, b.speechStart + b.speech * 0.35);
       const pr = el('div', 'payrow', L, px({left: 0, width: W, top: P(620, 680), justifyContent: 'center'}));
       [['voda', 'Vodafone Cash'], ['insta', 'InstaPay']].forEach(([c, t], i) => { const p = el('div', 'pchip ' + c, pr, {}, t); show(p, b.speechStart + b.speech * 0.68 + i * 0.35, {y: 40, scale: 0.7}, 0.4); });
@@ -401,13 +401,13 @@
     // one SVG path (no per-module seams) with a 2-module quiet zone, so phones and decoders read it cleanly
     let d = ''; rows.forEach((r, y) => [...r].forEach((v, x) => { if (v === '1') d += `M${x + 2} ${y + 2}h1v1h-1z`; }));
     const qs = el('div', '', card, {width: (n + 4) * cell + 'px', height: (n + 4) * cell + 'px', margin: '0 auto'});
-    qs.innerHTML = `<svg viewBox="0 0 ${n + 4} ${n + 4}" width="100%" height="100%"><rect width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#062a26"/></svg>`;
-    el('div', '', card, {marginTop: '18px', fontSize: '30px', fontWeight: 800, color: '#128c4b'}, 'امسح الكود — واتساب');
+    qs.innerHTML = `<svg viewBox="0 0 ${n + 4} ${n + 4}" width="100%" height="100%"><rect width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#1c1c1e"/></svg>`;
+    el('div', '', card, {marginTop: '18px', fontSize: '30px', fontWeight: 800, color: '#128c4b'}, 'امسح الكود وكلمنا واتساب');
     show(card, s + 0.1, {y: 60, scale: 0.9}, 0.7);
     const right = P({right: 160}, {left: 40, width: 1000, textAlign: 'center'});
     const h = el('div', 'h1', L, px({...right, top: P(255, 740), fontSize: P(84, 62)}), 'ابعتلنا <span style="color:#25d366">واتساب</span> دلوقتي');
     const num = el('div', 'num', L, px({...right, top: P(395, 840), fontSize: P(78, 64), direction: 'ltr'}), plan.offer.whatsapp);
-    const site = el('div', '', L, px({position: 'absolute', ...right, top: P(515, 935), fontSize: P(44, 38), fontWeight: 800, color: '#2dd4bf', direction: 'ltr'}), plan.offer.site);
+    const site = el('div', '', L, px({position: 'absolute', ...right, top: P(515, 935), fontSize: P(44, 38), fontWeight: 800, color: '#0a84ff', direction: 'ltr'}), plan.offer.site);
     const meta = el('div', '', L, px({position: 'absolute', ...right, top: P(625, 1005), fontSize: P(36, 30), fontWeight: 600, color: 'rgba(255,255,255,.8)'}), '7 أيام مجانًا · 399 ج.م شهريًا · بدون عمولة');
     if (!F45) [num, site].forEach((e) => { e.style.textAlign = 'right'; });
     show(h, s + 0.3, {y: 40}); show(num, s + 0.6, {y: 30}); show(site, s + 0.9, {y: 30}); show(meta, s + 1.2, {y: 30});

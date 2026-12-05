@@ -41,7 +41,7 @@ export default function ChangePasswordCard() {
   };
 
   return (
-    <div className="rounded-3xl bg-white p-5 shadow-sm">
+    <div className="group-card p-5">
       <h3 className="mb-3 inline-flex items-center gap-1.5 text-sm font-black text-stone-400">
         <AnimIcon name="key" size={15} />
         <span>{t('changePassword')}</span>

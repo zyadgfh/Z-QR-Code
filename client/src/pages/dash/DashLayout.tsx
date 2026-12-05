@@ -10,7 +10,7 @@ import { fadeInUp } from '../../lib/anim';
 import MfaGate from '../../components/MfaGate';
 import { useIdleLogout } from '../../components/useIdleLogout';
 
-/** هيكل لوحة المحل بأسلوب macOS: شريط علوي زجاجي، جانب أنيق، محتوى ناعم */
+/** هيكل لوحة الكافيه بأسلوب ميزان: خلفية رمادية مجمّعة، شريط جانبي كبطاقة، وشريط تبويب عائم على الموبايل */
 export default function DashLayout() {
   const { token, me, loadMe, logout } = useAuth();
   const { lang, set: setLang } = useDashLang();
@@ -60,7 +60,7 @@ export default function DashLayout() {
     if (me.user.role === 'platform_admin') return <Navigate to="/admin" replace />;
     return (
       <Center>
-        <p className="font-bold text-stone-500">لا يوجد محل مرتبط بهذا الحساب</p>
+        <p className="font-bold text-stone-500">{lang === 'ar' ? 'الحساب ده مش مربوط بأي كافيه' : 'This account isn’t linked to a café'}</p>
         <Btn variant="ghost" onClick={logout}>{t('logout')}</Btn>
       </Center>
     );
@@ -86,28 +86,28 @@ export default function DashLayout() {
   const navItems = rawNavItems.filter((n) => n.show);
 
   return (
-    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="dashboard-shell accent-blue-scope min-h-dvh">
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="dashboard-shell min-h-dvh">
       {/* شريط علوي زجاجي */}
       <header className="dashboard-header glass no-print sticky top-0 z-30">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-strong)] text-sm font-black text-white shadow-apple">
+            <div className="brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--tint)] text-base font-bold text-[var(--on-tint)]">
               {shop.name.trim().charAt(0)}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-extrabold text-stone-900">{shop.name}</p>
-              <p className="text-[11px] font-semibold text-stone-400" dir="ltr">/{shop.slug}</p>
+              <p className="truncate text-[15px] font-bold text-label">{shop.name}</p>
+              <p className="hidden text-[11px] font-semibold text-stone-400 sm:block" dir="ltr">/{shop.slug}</p>
             </div>
-            <StatusChip status={shop.status} t={t} />
+            <span className="hidden sm:inline-flex"><StatusChip status={shop.status} t={t} /></span>
           </div>
           <button
             onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
-            className="rounded-full bg-white/80 px-3 py-1.5 text-xs font-extrabold text-stone-600 shadow-sm backdrop-blur transition hover:bg-white"
+            className="min-h-9 rounded-full bg-fill px-3 py-1.5 text-xs font-bold text-label-2 transition hover:brightness-95"
           >
             {lang === 'ar' ? 'EN' : 'ع'}
           </button>
-          <ThemeSwitcher lang={lang} />
-          <button onClick={() => { logout(); navigate('/dash/login'); }} className="rounded-full px-3 py-1.5 text-xs font-bold text-stone-400 transition hover:bg-black/5">
+          <div className="hidden sm:block"><ThemeSwitcher lang={lang} /></div>
+          <button onClick={() => { logout(); navigate('/dash/login'); }} className="min-h-9 rounded-full px-3 py-1.5 text-xs font-semibold text-tint transition hover:bg-[var(--accent-soft)]">
             {t('logout')}
           </button>
         </div>
@@ -115,21 +115,21 @@ export default function DashLayout() {
 
       <div className="dashboard-frame mx-auto flex max-w-6xl gap-5 p-4 sm:p-6">
         {/* تنقل جانبي بأسلوب macOS */}
-        <nav aria-label={lang === 'ar' ? 'تنقل لوحة التحكم' : 'Dashboard navigation'} className="dashboard-sidebar no-print sticky top-24 hidden h-fit w-52 shrink-0 flex-col gap-1 rounded-[26px] p-2 sm:flex">
+        <nav aria-label={lang === 'ar' ? 'تنقل لوحة التحكم' : 'Dashboard navigation'} className="dashboard-sidebar no-print sticky top-24 hidden h-fit w-56 shrink-0 flex-col gap-0.5 rounded-[22px] p-2 sm:flex">
           {navItems.map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
               end={n.to === '/dash'}
               className={({ isActive }) =>
-                `flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm font-bold transition ${
+                `ease-apple flex items-center gap-2.5 rounded-[14px] px-3 py-2.5 text-[15px] font-semibold transition ${
                   isActive
-                    ? 'bg-gradient-to-r from-[var(--accent)] to-[var(--accent-strong)] text-white shadow-apple'
-                    : 'text-stone-600 hover:bg-black/5'
+                    ? 'tint-soft'
+                    : 'text-label hover:bg-[var(--surface-2)]'
                 }`
               }
             >
-              <AnimIcon name={n.icon} size={16} />
+              <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[var(--tint)] text-[var(--on-tint)]"><AnimIcon name={n.icon} size={15} /></span>
               <span>{n.label}</span>
             </NavLink>
           ))}
@@ -137,29 +137,29 @@ export default function DashLayout() {
 
         <main ref={mainRef} className="dashboard-content min-w-0 flex-1">
           {/* تنقل سفلي (موبايل) */}
-          <nav aria-label={lang === 'ar' ? 'تنقل سريع' : 'Quick navigation'} className="dashboard-mobile-tabs glass-float no-print fixed inset-x-3 bottom-3 z-40 flex gap-1 overflow-x-auto rounded-[24px] p-1.5 shadow-apple sm:hidden safe-bottom">
+          <nav aria-label={lang === 'ar' ? 'تنقل سريع' : 'Quick navigation'} className="dashboard-mobile-tabs glass-float no-print fixed inset-x-3 bottom-3 z-40 flex gap-0.5 overflow-x-auto rounded-[28px] p-1.5 shadow-apple sm:hidden safe-bottom">
             {navItems.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
                 end={n.to === '/dash'}
                 className={({ isActive }) =>
-                  `inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[18px] px-3.5 py-2 text-xs font-extrabold transition ${
+                  `inline-flex min-h-12 min-w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-[22px] px-2.5 py-1.5 text-[11px] font-semibold transition ${
                     isActive
-                      ? 'bg-teal-700 text-white shadow-sm'
-                      : 'text-stone-600 hover:bg-black/5 dark:text-stone-300'
+                      ? 'tint-soft'
+                      : 'text-label-3 hover:bg-[var(--surface-2)]'
                   }`
                 }
               >
-                <AnimIcon name={n.icon} size={14} />
-                <span>{n.label}</span>
+                <AnimIcon name={n.icon} size={19} />
+                <span className="whitespace-nowrap">{n.label}</span>
               </NavLink>
             ))}
           </nav>
 
           {/* تنبيه التجربة/الاشتراك */}
           {warnDays && (
-            <div className="mb-3 inline-flex w-full items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-extrabold text-amber-800">
+            <div className="mb-3 inline-flex w-full items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800">
               <AnimIcon name="hourglass" size={16} live />
               <span>{warnText}</span>
             </div>
@@ -170,12 +170,12 @@ export default function DashLayout() {
             role === 'owner' ? (
               <RenewCard mem={mem} />
             ) : (
-              <div className="rounded-3xl border border-black/[0.04] bg-white p-8 text-center shadow-apple">
+              <div className="group-card p-8 text-center shadow-apple">
                 <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-2xl bg-stone-100 text-stone-500">
                   <AnimIcon name="lock" size={26} />
                 </div>
-                <p className="text-lg font-extrabold text-stone-700">الاشتراك منتهي</p>
-                <p className="mt-1 text-sm text-stone-500">تواصل مع صاحب المحل لتفعيل الاشتراك</p>
+                <p className="text-lg font-bold text-stone-700">{lang === 'ar' ? 'الاشتراك خلص' : 'Subscription ended'}</p>
+                <p className="mt-1 text-sm text-stone-500">{lang === 'ar' ? 'كلّم صاحب الكافيه عشان يجدد' : 'Ask the café owner to renew'}</p>
               </div>
             )
           ) : (
@@ -200,17 +200,17 @@ function RenewCard({ mem }: { mem: Membership }) {
   }, []);
 
   return (
-    <div className="mx-auto max-w-lg rounded-3xl border border-black/[0.04] bg-white p-7 text-center shadow-apple">
+    <div className="mx-auto max-w-lg group-card p-7 text-center shadow-apple">
       <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-stone-100 text-stone-500">
         <AnimIcon name="lock" size={30} />
       </div>
-      <h2 className="text-xl font-extrabold text-stone-900">{t('renewTitle')}</h2>
+      <h2 className="text-xl font-bold text-stone-900">{t('renewTitle')}</h2>
       <p className="mt-2 text-sm text-stone-500">{t('renewBody')}</p>
       {details && (
         <div className="mt-4 rounded-2xl bg-[#f5f5f7] p-4 text-start">
           <p className="mb-1 text-sm">
             <span className="font-bold text-stone-500">{t('monthlyPrice')}: </span>
-            <span className="font-extrabold text-teal-700">{details.monthly_price} ج.م</span>
+            <span className="font-bold text-teal-700">{details.monthly_price} ج.م</span>
           </p>
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-stone-600">{details.payment_instructions}</p>
         </div>
@@ -233,7 +233,7 @@ function ThemeSwitcher({ lang }: { lang: 'ar' | 'en' }) {
       value={theme}
       onChange={(t) => {
         setTheme(t);
-        toast(lang === 'ar' ? (t === 'dark' ? 'الوضع الداكن مفعّل' : t === 'light' ? 'الوضع الفاتح مفعّل' : 'حسب إعداد نظامك') : (t === 'dark' ? 'Dark mode on' : t === 'light' ? 'Light mode on' : 'Following your system'));
+        toast(lang === 'ar' ? (t === 'dark' ? 'الوضع الداكن شغال' : t === 'light' ? 'الوضع الفاتح شغال' : 'هيمشي مع إعداد جهازك') : (t === 'dark' ? 'Dark mode on' : t === 'light' ? 'Light mode on' : 'Following your system'));
       }}
       options={[
         { value: 'light', label: <AnimIcon name="sun" size={14} />, title: lang === 'ar' ? 'فاتح' : 'Light' },

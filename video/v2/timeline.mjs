@@ -69,8 +69,7 @@ export const BEATS = [
     v: {t: 'desk', shots: ['t16-analytics'], pan: true, focus: [0.5, 0.1, 1.15], counters: true}},
   {id: 's4', s: 'N', text: 'وكل كافيه بلغته وعملته. ده موكا لين، بالإنجليزي وبالريال السعودي، على نفس المنصة.',
     v: {t: 'multi', shots: ['m01-mocha-menu', 'm02-mocha-item'], labels: ['Mocha Lane', 'SAR']}},
-  {id: 's5', s: 'N', text: 'والتطبيق متاح كمان على أندرويد وآيفون.',
-    v: {t: 'app'}},
+  // s5 (mobile app line) dropped: the store apps are not released yet.
 
   // ---------- OFFER ----------
   {id: 'f1', s: 'A', text: 'عايز تجربه على كافيهك؟ سبع أيام مجانًا.', v: {t: 'offer', k: 'trial'}},

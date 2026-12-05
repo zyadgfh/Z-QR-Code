@@ -9,8 +9,8 @@
 
 | الملف | المقاس | الاستخدام |
 |---|---|---|
-| `deliverables/QR-Menu-film-16x9.mp4` | 1920×1080 · 3:40 | يوتيوب، صفحة الموقع، العرض على اللابتوب للعميل |
-| `deliverables/QR-Menu-film-4x5.mp4` | 1080×1350 · 3:40 | فيسبوك وإنستجرام (فيد) |
+| `deliverables/QR-Menu-film-16x9.mp4` | 1920×1080 · 3:37 | يوتيوب، صفحة الموقع، العرض على اللابتوب للعميل |
+| `deliverables/QR-Menu-film-4x5.mp4` | 1080×1350 · 3:37 | فيسبوك وإنستجرام (فيد) |
 | `deliverables/QR-Menu-cut30-4x5.mp4` | 1080×1350 · 0:31 | إعلان ممول (Meta) |
 | `deliverables/QR-Menu-cut15-4x5.mp4` | 1080×1350 · 0:15 | ريلز، ستوري، إعلان قصير |
 | `deliverables/thumbnail-16x9.jpg` | 1280×720 | غلاف يوتيوب |

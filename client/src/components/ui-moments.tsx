@@ -18,7 +18,7 @@ import {
  * حزمة مكونات UI Moments التفاعلية — مستوردة ومطوّرة وفق:
  * - UI Moments (guanmo-ai/ui-moments & delineate/ui-moments — MIT)
  * - مهارة /appledesign1 (apple-design · gestures · choreograph · animation-performance)
- * - نظام تصميم المنصة (أسطح هادئة + لون تمييز واحد #0f766e / #2dd4bf + دعم RTL وDark Mode كامل)
+ * - نظام تصميم ميزان (أسطح رمادية مجمّعة + لون تمييز واحد من الثيم --tint + دعم RTL والوضع الداكن)
  */
 
 // ============================================================================
@@ -112,7 +112,7 @@ export function LiquidSegmented<T extends string>({
     <div
       role="tablist"
       className={clsx(
-        'inline-flex flex-wrap items-center gap-0.5 rounded-full bg-stone-200/75 p-1 dark:bg-stone-800/90',
+        'inline-flex flex-wrap items-center gap-0.5 rounded-full bg-[var(--surface-3)] p-1',
         className
       )}
     >
@@ -136,7 +136,7 @@ export function LiquidSegmented<T extends string>({
               <motion.span
                 layoutId={`seg-pill-${groupId}`}
                 transition={reduced ? { duration: 0 } : APPLE_SPRINGS.critical}
-                className="absolute inset-0 -z-10 rounded-full bg-white shadow-sm dark:bg-stone-700"
+                className="absolute inset-0 -z-10 rounded-full bg-white shadow-sm dark:bg-[#3a3d48]"
               />
             )}
             <span className="relative">{o.label}</span>
@@ -679,7 +679,7 @@ export function StepTrack({
                   className={clsx(
                     'flex h-8 w-8 items-center justify-center rounded-full text-xs font-black transition-colors duration-200',
                     done
-                      ? 'bg-teal-700 text-white shadow-xs dark:bg-teal-500 dark:text-stone-950'
+                      ? 'bg-teal-700 text-white shadow-xs'
                       : 'bg-stone-200 text-stone-500 dark:bg-stone-700 dark:text-stone-400'
                   )}
                 >
