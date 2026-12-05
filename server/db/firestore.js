@@ -58,26 +58,35 @@ class FirestoreDB {
     return this.db.collection((this._prefix || '') + name);
   }
 
-  /** اشتراك لحظي بتغييرات طلبات محل (F-01) — عبر onSnapshot؛ يُرجع دالة إلغاء */
+  /** اشتراك لحظي بتغييرات طلبات وتنبيهات محل (F-01) — عبر onSnapshot؛ يُرجع دالة إلغاء */
   onOrders(shopId, cb) {
-    // Only the latest orders: a listener on the whole history would re-read
-    // every order the shop ever had on each (re)connect.
-    let unsub = () => {};
+    // Only the latest orders + active staff alerts: avoids reading historical docs on reconnect.
+    let unsubOrders = () => {};
+    let unsubAlerts = () => {};
+    const notify = () => {
+      try { cb(); } catch { /* dead listener */ }
+    };
     try {
-      unsub = this._col('orders')
+      unsubOrders = this._col('orders')
         .where('shop_id', '==', shopId)
         .orderBy('created_at', 'desc')
         .limit(50)
-        .onSnapshot(
-          () => {
-            try { cb(); } catch { /* dead listener */ }
-          },
-          (err) => { warnIndex('orders(stream)', err); }
-        );
+        .onSnapshot(notify, (err) => { warnIndex('orders(stream)', err); });
     } catch (err) {
       warnIndex('orders(stream)', err);
     }
-    return unsub;
+    try {
+      unsubAlerts = this._col('staff_alerts')
+        .where('shop_id', '==', shopId)
+        .limit(20)
+        .onSnapshot(notify, (err) => { warnIndex('staff_alerts(stream)', err); });
+    } catch (err) {
+      warnIndex('staff_alerts(stream)', err);
+    }
+    return () => {
+      try { unsubOrders(); } catch { /* noop */ }
+      try { unsubAlerts(); } catch { /* noop */ }
+    };
   }
 
   async get(c, id) {
@@ -153,7 +162,9 @@ class FirestoreDB {
   async set(c, id, doc) {
     const full = { ...doc, id };
     await this._col(c).doc(id).set(full);
-    if (c === 'orders' && full.shop_id) await this.bumpRev(`orders:${full.shop_id}`);
+    if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && full.shop_id) {
+      await this.bumpRev(`orders:${full.shop_id}`);
+    }
     return { ...full };
   }
 
@@ -161,14 +172,63 @@ class FirestoreDB {
   async create(c, id, doc) {
     const full = { ...doc, id };
     await this._col(c).doc(id).create(full);
+    if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && full.shop_id) {
+      await this.bumpRev(`orders:${full.shop_id}`);
+    }
     return { ...full };
   }
 
   async update(c, id, patch) {
     await this._col(c).doc(id).update(patch);
     const doc = await this.get(c, id);
-    if (c === 'orders' && doc && doc.shop_id) await this.bumpRev(`orders:${doc.shop_id}`);
+    if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && doc && doc.shop_id) {
+      await this.bumpRev(`orders:${doc.shop_id}`);
+    }
     return doc;
+  }
+
+  /** معاملة ذرية فوق Firestore Admin SDK */
+  async runTransaction(fn) {
+    const touchedShops = new Set();
+    const out = await this.db.runTransaction(async (t) => {
+      touchedShops.clear();
+      const tx = {
+        get: async (c, id) => {
+          const snap = await t.get(this._col(c).doc(id));
+          return snap.exists ? { id: snap.id, ...snap.data() } : null;
+        },
+        set: (c, id, doc) => {
+          const full = { ...doc, id };
+          if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && full.shop_id) {
+            touchedShops.add(full.shop_id);
+          }
+          t.set(this._col(c).doc(id), full);
+          return { ...full };
+        },
+        create: (c, id, doc) => {
+          const full = { ...doc, id };
+          if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && full.shop_id) {
+            touchedShops.add(full.shop_id);
+          }
+          t.create(this._col(c).doc(id), full);
+          return { ...full };
+        },
+        update: (c, id, patch) => {
+          if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && patch && patch.shop_id) {
+            touchedShops.add(patch.shop_id);
+          }
+          t.update(this._col(c).doc(id), patch);
+        },
+        delete: (c, id) => {
+          t.delete(this._col(c).doc(id));
+        },
+      };
+      return fn(tx);
+    });
+    if (touchedShops.size) {
+      await Promise.all([...touchedShops].map((sid) => this.bumpRev(`orders:${sid}`)));
+    }
+    return out;
   }
 
   // Recheck and consume inside a Firestore transaction, including on concurrent retries.
@@ -187,7 +247,7 @@ class FirestoreDB {
   }
 
   async delete(c, id) {
-    const shopId = c === 'orders' ? (await this.get(c, id))?.shop_id : null;
+    const shopId = (c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') ? (await this.get(c, id))?.shop_id : null;
     await this._col(c).doc(id).delete();
     if (shopId) await this.bumpRev(`orders:${shopId}`);
   }

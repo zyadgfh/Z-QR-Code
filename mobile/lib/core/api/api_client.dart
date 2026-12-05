@@ -818,7 +818,7 @@ class ZQrApiClient {
     return _demoPlatformSettings;
   }
 
-  Future<bool> registerPlatformAdminFcmToken(String token) async {
+  Future<bool> registerPlatformAdminFcmToken(String token, {String platform = 'android'}) async {
     final role = await readRole();
     final session = await readToken();
     if (role != 'platform_admin' || session == null || session.isEmpty || isDemoSession) return false;
@@ -826,7 +826,7 @@ class ZQrApiClient {
       final res = await _http.post(
         Uri.parse('$_baseUrl/api/admin/notifications/fcm-token'),
         headers: {'content-type': 'application/json', 'authorization': 'Bearer $session'},
-        body: jsonEncode({'token': token, 'platform': 'android'}),
+        body: jsonEncode({'token': token, 'platform': platform}),
       ).timeout(const Duration(seconds: 7));
       return res.statusCode == 201;
     } catch (_) {
@@ -869,6 +869,117 @@ class ZQrApiClient {
       }
     } catch (_) {}
     return const [];
+  }
+
+  Future<void> markAllPlatformNotificationsRead() async {
+    if (isDemoSession) return;
+    final token = await readToken();
+    if (token == null || (await readRole()) != 'platform_admin') return;
+    try {
+      await _http
+          .post(
+            Uri.parse('$_baseUrl/api/admin/notifications/read-all'),
+            headers: {'authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {}
+  }
+
+  Future<({bool ok, String? normalizedUsername, String? error})> submitSignupRequest({
+    required String shopName,
+    required String username,
+    required String password,
+  }) async {
+    try {
+      final res = await _http
+          .post(
+            Uri.parse('$_baseUrl/api/public/signup-requests'),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({
+              'shop_name': shopName.trim(),
+              'username': username.trim(),
+              'password': password,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode == 201 || res.statusCode == 200) {
+        return (
+          ok: true,
+          normalizedUsername: '${data['username_normalized'] ?? username.trim()}',
+          error: null,
+        );
+      }
+      final errObj = data['error'] as Map<String, dynamic>?;
+      return (
+        ok: false,
+        normalizedUsername: null,
+        error: '${errObj?['message'] ?? 'تعذر إرسال طلب التسجيل'}',
+      );
+    } catch (_) {
+      return (
+        ok: false,
+        normalizedUsername: null,
+        error: 'تعذر الاتصال بالخادم لإرسال طلب فتح الحساب',
+      );
+    }
+  }
+
+  Future<List<SignupRequestModel>> fetchSignupRequests({String? status}) async {
+    if (isDemoSession) return const [];
+    final token = await readToken();
+    if (token == null || (await readRole()) != 'platform_admin') return const [];
+    try {
+      final q = (status != null && status.isNotEmpty) ? '?status=${Uri.encodeQueryComponent(status)}' : '';
+      final res = await _http
+          .get(
+            Uri.parse('$_baseUrl/api/admin/signup-requests$q'),
+            headers: {'authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 7));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        return (data['items'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(SignupRequestModel.fromJson)
+            .toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<({bool ok, String? error})> reviewSignupRequest(
+    String id,
+    String decision, {
+    String? slug,
+    String? reason,
+  }) async {
+    final token = await readToken();
+    if (token == null || (await readRole()) != 'platform_admin') {
+      return (ok: false, error: 'غير مصرح');
+    }
+    try {
+      final res = await _http
+          .post(
+            Uri.parse('$_baseUrl/api/admin/signup-requests/$id/review'),
+            headers: {
+              'content-type': 'application/json',
+              'authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'decision': decision,
+              if (slug != null && slug.trim().isNotEmpty) 'slug': slug.trim(),
+              if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) return (ok: true, error: null);
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final errObj = data['error'] as Map<String, dynamic>?;
+      return (ok: false, error: '${errObj?['message'] ?? 'تعذر مراجعة الطلب'}');
+    } catch (_) {
+      return (ok: false, error: 'تعذر الاتصال بالخادم');
+    }
   }
 
   Future<({bool ok, PlatformSettingsModel? settings, String? error})> updatePlatformSettings(
@@ -1106,6 +1217,37 @@ class ZQrApiClient {
             body: jsonEncode({'stage': nextStatus}),
           );
         }
+      } catch (_) {}
+    }
+  }
+
+  Future<void> callOrderPickup(OrderTicket order) async {
+    final token = await readToken();
+    if (token != null && token != _demoMerchantToken && token != _demoAdminToken) {
+      try {
+        await _http.post(
+          Uri.parse('$_baseUrl/api/shop/orders/${order.id}/call-pickup'),
+          headers: {
+            'content-type': 'application/json',
+            'authorization': 'Bearer $token',
+          },
+        );
+      } catch (_) {}
+    }
+  }
+
+  Future<void> sendBaristaAlert({required String target, required String message}) async {
+    final token = await readToken();
+    if (token != null && token != _demoMerchantToken && token != _demoAdminToken) {
+      try {
+        await _http.post(
+          Uri.parse('$_baseUrl/api/shop/staff-alerts'),
+          headers: {
+            'content-type': 'application/json',
+            'authorization': 'Bearer $token',
+          },
+          body: jsonEncode({'target': target, 'message': message}),
+        );
       } catch (_) {}
     }
   }

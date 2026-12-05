@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { dashT } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
-import { alertBeep, ensureAudio } from '../lib/sound';
+import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon } from './ui';
 
 /**
@@ -32,7 +32,7 @@ export default function ChatSessions() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const sinceRef = useRef<Record<string, number>>({});
-  const pendingRef = useRef<number>(0);
+  const seenStampRef = useRef<Map<string, string>>(new Map());
   const expandedRef = useRef<string | null>(null);
   expandedRef.current = expanded;
 
@@ -40,12 +40,20 @@ export default function ChatSessions() {
     try {
       const d = await api<Session[]>('/api/shop/chats');
       setSessions(d);
-      const pending = d.length;
-      if (pending > pendingRef.current) {
-        ensureAudio();
-        alertBeep();
+      let shouldBeep = false;
+      const nextMap = new Map<string, string>();
+      for (const s of d) {
+        const stamp = `${s.unread_staff || 0}:${s.last_message?.sender === 'customer' ? s.last_message.created_at : 0}`;
+        const prev = seenStampRef.current.get(s.id);
+        nextMap.set(s.id, stamp);
+        if ((s.unread_staff || 0) > 0 && prev !== stamp) {
+          shouldBeep = true;
+        } else if (prev === undefined && s.last_message?.sender === 'customer') {
+          shouldBeep = true;
+        }
       }
-      pendingRef.current = pending;
+      seenStampRef.current = nextMap;
+      if (shouldBeep) playAlertIfEnabled();
       setError(null);
       // تحديث المحادثة المفتوحة فورًا
       const id = expandedRef.current;
@@ -71,8 +79,13 @@ export default function ChatSessions() {
 
   useEffect(() => {
     load();
-    const iv = setInterval(load, 6000);
-    return () => clearInterval(iv);
+    const iv = setInterval(load, 5000);
+    const onLive = () => { void load(); };
+    window.addEventListener('qm-shop-changed', onLive);
+    return () => {
+      clearInterval(iv);
+      window.removeEventListener('qm-shop-changed', onLive);
+    };
   }, [load]);
 
   useEffect(() => {

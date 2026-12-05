@@ -13,6 +13,8 @@ const shopsService = require('../services/shops');
 const chatService = require('../services/chat');
 const waiterService = require('../services/waiter');
 const telegramLink = require('../services/telegramLink');
+const loyaltyService = require('../services/loyalty');
+const signupRequestsService = require('../services/signupRequests');
 
 module.exports = function publicRoutes(ctx) {
   const { db, env, notifier } = ctx;
@@ -46,7 +48,7 @@ module.exports = function publicRoutes(ctx) {
       keyFn: (req) => `order:${req.ip || 'x'}:${req.params.slug}`,
     }),
     h(async (req, res) => {
-      const result = await ordersService.createPublicOrder(db, req.params.slug, req.body || {});
+      const result = await ordersService.createPublicOrder(db, req.params.slug, req.body || {}, { env });
       // إشعار المالك عبر القنوات المتاحة (NOTIF-01/02/04) — fire and forget
       try {
         const shops = await db.query('shops', [{ field: 'slug', value: req.params.slug }]);
@@ -70,7 +72,7 @@ module.exports = function publicRoutes(ctx) {
     '/orders/:id/phone',
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'ophone:' + (req.ip || 'x') }),
     h(async (req, res) => {
-      res.json(await ordersService.setPhone(db, req.params.id, req.body?.phone, req.get('x-client-session')));
+      res.json(await ordersService.setPhone(db, req.params.id, req.body?.phone, req.get('x-client-session'), env));
     })
   );
 
@@ -132,6 +134,9 @@ module.exports = function publicRoutes(ctx) {
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
       if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
       const out = await waiterService.createOrGet(db, shop, Math.floor(Number((req.body || {}).table)) || 0, req.get('x-client-session'));
+      if (!out.existed && notifier && typeof notifier.waiterCalled === 'function') {
+        notifier.waiterCalled(shop, out.call).catch(() => {});
+      }
       res.status(201).json(out);
     })
   );
@@ -191,26 +196,92 @@ module.exports = function publicRoutes(ctx) {
     '/platform',
     h(async (req, res) => {
       const s = await adminService.getSettings(db);
-      res.json({ name: s.platform_name, description: s.platform_description, support_email: s.support_email || null, default_language: s.default_language });
+      res.json({
+        name: s.platform_name,
+        description: s.platform_description,
+        support_email: s.support_email || null,
+        default_language: s.default_language,
+        shop_creation_enabled: s.shop_creation_enabled !== false,
+      });
     })
   );
 
-  // ---------- رصيد الولاء للزبون (F-17): مسار مقيّد بالمعدل ----------
+  // ---------- طلب تسجيل حساب كافيه جديد من الزوار (يُرسل للسوبر أدمن عبر تيليجرام والتطبيق وشريط الإشعارات) ----------
+  r.post(
+    '/signup-requests',
+    rateLimit({ windowMs: 10 * 60 * 1000, max: 8, keyFn: (req) => 'signupreq:' + (req.ip || 'x') }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      const out = await signupRequestsService.submitRequest(db, req.body || {}, {
+        env,
+        platformNotifications: ctx.platformNotifications,
+      });
+      res.status(201).json(out);
+    })
+  );
+
+  // ---------- رصيد الولاء والتحقق من ملكية الرقم للزبون (F-17): Telegram Bot أو Google Authenticator ----------
   r.get(
     '/shops/:slug/loyalty',
-    rateLimit({ windowMs: 60000, max: 15, keyFn: (req) => 'loyalty:' + (req.ip || 'x') + ':' + req.params.slug }),
+    rateLimit({ windowMs: 60000, max: 25, keyFn: (req) => 'loyalty:' + (req.ip || 'x') + ':' + req.params.slug }),
     h(async (req, res) => {
-      const shops = require('../services/shops');
-      const loyalty = require('../services/loyalty');
-      const shop = await shops.findBySlug(db, req.params.slug);
+      const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
       const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
       if (!phone) throw new HttpError(400, 'PHONE_REQUIRED', 'رقم الهاتف مطلوب');
-      res.json(await loyalty.publicBalance(db, shop, phone));
+      const loyaltyToken = req.get('x-loyalty-token') || (typeof req.query.loyalty_token === 'string' ? req.query.loyalty_token : null);
+      res.json(await loyaltyService.publicBalance(db, shop, phone, { env, loyaltyToken }));
     })
   );
 
-  // ---------- ويب هوك تيليجرام: رمز صادر للمالك ويُستهلك مرة واحدة ----------
+  r.post(
+    '/shops/:slug/loyalty/totp/setup',
+    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'loytotp:' + (req.ip || 'x') + ':' + req.params.slug }),
+    h(async (req, res) => {
+      const shop = await shopsService.findBySlug(db, req.params.slug);
+      if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      const body = req.body || {};
+      const loyaltyToken = req.get('x-loyalty-token') || body.loyalty_token || null;
+      res.set('cache-control', 'no-store');
+      res.json(await loyaltyService.setupTotp(db, env, body.phone, loyaltyToken));
+    })
+  );
+
+  r.post(
+    '/shops/:slug/loyalty/telegram/start-link',
+    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'loytglink:' + (req.ip || 'x') + ':' + req.params.slug }),
+    h(async (req, res) => {
+      const shop = await shopsService.findBySlug(db, req.params.slug);
+      if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      res.set('cache-control', 'no-store');
+      res.json(await loyaltyService.startTelegramLink(db, env, (req.body || {}).phone));
+    })
+  );
+
+  r.post(
+    '/shops/:slug/loyalty/telegram/send-code',
+    rateLimit({ windowMs: 60000, max: 6, keyFn: (req) => 'loytgotp:' + (req.ip || 'x') + ':' + req.params.slug }),
+    h(async (req, res) => {
+      const shop = await shopsService.findBySlug(db, req.params.slug);
+      if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      res.set('cache-control', 'no-store');
+      res.json(await loyaltyService.sendTelegramOtp(db, env, notifier, (req.body || {}).phone));
+    })
+  );
+
+  r.post(
+    '/shops/:slug/loyalty/verify',
+    rateLimit({ windowMs: 60000, max: 15, keyFn: (req) => 'loyverify:' + (req.ip || 'x') + ':' + req.params.slug }),
+    h(async (req, res) => {
+      const shop = await shopsService.findBySlug(db, req.params.slug);
+      if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      const body = req.body || {};
+      res.set('cache-control', 'no-store');
+      res.json(await loyaltyService.verifyCode(db, env, body.phone, body));
+    })
+  );
+
+  // ---------- ويب هوك تيليجرام: ربط إشعارات المالك + تأكيد أرقام ولاء العملاء ----------
   r.post(
     '/notify/telegram',
     h(async (req, res) => {
@@ -221,13 +292,24 @@ module.exports = function publicRoutes(ctx) {
         return res.status(401).end();
       }
       const msg = req.body && req.body.message;
-      const chat = msg && msg.chat;
-      const text = String((msg && msg.text) || '');
-      const match = text.match(/^\/start\s+([A-Za-z0-9_-]{32})\s*$/);
-      if (chat && chat.type === 'private' && Number.isSafeInteger(chat.id) && match) {
-        const shop = await telegramLink.consume(db, match[1], String(chat.id));
-        if (shop) {
-          await notifier.sendTelegram(String(chat.id), `تم ربط هذه المحادثة بمحل «${shop.name}» بنجاح — ستصلك إشعارات الطلبات الجديدة هنا.`);
+      const handledLoyalty = await loyaltyService.handleTelegramWebhook(db, env, notifier, msg);
+      if (!handledLoyalty) {
+        const chat = msg && msg.chat;
+        const text = String((msg && msg.text) || '');
+        const adminMatch = text.match(/^\/start\s+(adm_[A-Za-z0-9_-]{20,48})\s*$/);
+        if (chat && chat.type === 'private' && Number.isSafeInteger(chat.id) && adminMatch) {
+          const ok = await adminService.consumeAdminTelegramLink(db, adminMatch[1], String(chat.id));
+          if (ok) {
+            await notifier.sendTelegram(String(chat.id), 'تم ربط هذه المحادثة بحساب السوبر أدمن بنجاح — ستصلك طلبات تسجيل الكافيهات الجديدة وطلبات الدفع هنا فورًا.');
+          }
+        } else {
+          const match = text.match(/^\/start\s+([A-Za-z0-9_-]{32})\s*$/);
+          if (chat && chat.type === 'private' && Number.isSafeInteger(chat.id) && match) {
+            const shop = await telegramLink.consume(db, match[1], String(chat.id));
+            if (shop) {
+              await notifier.sendTelegram(String(chat.id), `تم ربط هذه المحادثة بمحل «${shop.name}» بنجاح — ستصلك إشعارات الطلبات الجديدة هنا.`);
+            }
+          }
         }
       }
       res.json({ ok: true });

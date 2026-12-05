@@ -314,6 +314,7 @@ const DEFAULT_SETTINGS = {
   support_email: '',
   default_language: 'ar',
   shop_creation_enabled: true,
+  admin_telegram_chat_id: '',
 };
 
 async function getSettings(db) {
@@ -335,6 +336,7 @@ async function getSettings(db) {
     support_email: s.support_email ?? '',
     default_language: s.default_language ?? DEFAULT_SETTINGS.default_language,
     shop_creation_enabled: s.shop_creation_enabled !== false,
+    admin_telegram_chat_id: s.admin_telegram_chat_id ?? '',
   };
 }
 
@@ -390,8 +392,58 @@ async function updateSettings(db, patch = {}) {
     if (!['ar', 'en'].includes(patch.default_language)) throw new HttpError(400, 'INVALID_LANGUAGE', 'اللغة الافتراضية يجب أن تكون ar أو en');
     out.default_language = patch.default_language;
   }
-  await db.set('platform_settings', 'default', { ...out, updated_at: Date.now() });
+  if (patch.admin_telegram_chat_id !== undefined) {
+    const v = typeof patch.admin_telegram_chat_id === 'string' ? patch.admin_telegram_chat_id.trim().slice(0, 40) : '';
+    if (v && !/^-?\d{4,25}$/.test(v)) throw new HttpError(400, 'INVALID_CHAT_ID', 'معرّف محادثة تيليجرام غير صحيح');
+    out.admin_telegram_chat_id = v;
+  }
+  const existingRaw = (await db.get('platform_settings', 'default')) || {};
+  await db.set('platform_settings', 'default', {
+    ...existingRaw,
+    ...out,
+    updated_at: Date.now(),
+  });
   return out;
+}
+
+/** إصدار رمز ربط تيليجرام مؤقت للسوبر أدمن لاستقبال طلبات التسجيل والدفع */
+async function issueAdminTelegramLink(db, env) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
+    throw new HttpError(503, 'TELEGRAM_NOT_CONFIGURED', 'إشعارات تيليجرام غير مهيأة بعد');
+  }
+  const crypto = require('crypto');
+  const code = 'adm_' + crypto.randomBytes(21).toString('base64url');
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+  const cur = (await db.get('platform_settings', 'default')) || { ...DEFAULT_SETTINGS };
+  await db.set('platform_settings', 'default', {
+    ...cur,
+    admin_telegram_link_hash: crypto.createHash('sha256').update(code).digest('hex'),
+    admin_telegram_link_expires_at: expiresAt,
+  });
+  return {
+    code,
+    bot_username: env.TELEGRAM_BOT_USERNAME || null,
+    deep_link: env.TELEGRAM_BOT_USERNAME ? `https://t.me/${env.TELEGRAM_BOT_USERNAME}?start=${code}` : null,
+    expires_at: expiresAt,
+  };
+}
+
+async function consumeAdminTelegramLink(db, code, chatId) {
+  if (typeof code !== 'string' || !code.startsWith('adm_')) return false;
+  const crypto = require('crypto');
+  const hash = crypto.createHash('sha256').update(code).digest('hex');
+  const cur = await db.get('platform_settings', 'default');
+  if (!cur || !cur.admin_telegram_link_hash) return false;
+  if (cur.admin_telegram_link_hash !== hash) return false;
+  if (!cur.admin_telegram_link_expires_at || Date.now() > cur.admin_telegram_link_expires_at) return false;
+  await db.set('platform_settings', 'default', {
+    ...cur,
+    admin_telegram_chat_id: String(chatId),
+    admin_telegram_link_hash: null,
+    admin_telegram_link_expires_at: null,
+    updated_at: Date.now(),
+  });
+  return true;
 }
 
 module.exports = {
@@ -413,4 +465,6 @@ module.exports = {
   resetOwnerPassword,
   getSettings,
   updateSettings,
+  issueAdminTelegramLink,
+  consumeAdminTelegramLink,
 };

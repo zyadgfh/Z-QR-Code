@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/api/api_client.dart';
 import '../../core/i18n/strings.dart';
 import '../../core/models/models.dart';
@@ -59,10 +60,78 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
 
   List<OrderTicket> get _visibleOrders {
     if (_isOwner) return _orders;
-    if (_isCashier) return _orders.where((o) => o.status == 'pending').toList();
+    if (_isCashier) return _orders.where((o) => o.status != 'done').toList();
     if (_isBarista) return _orders.where((o) => o.status == 'preparing').toList();
-    if (_isWaiter) return _orders.where((o) => o.status == 'ready').toList();
+    if (_isWaiter) return _orders.where((o) => o.status == 'preparing' || o.status == 'ready').toList();
     return const [];
+  }
+
+  final Set<String> _calledOrderIds = <String>{};
+
+  void _triggerAlertSound() {
+    if (!_soundAlerts) return;
+    SystemSound.play(SystemSoundType.alert);
+    HapticFeedback.mediumImpact();
+  }
+
+  Future<void> _openBaristaReportDialog(AppStrings s) async {
+    String target = 'both';
+    final controller = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: Text(s.isAr ? 'تنبيه للمدير أو الكاشير' : 'Notify Manager or Cashier'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: target,
+                items: [
+                  DropdownMenuItem(value: 'both', child: Text(s.isAr ? 'المدير والكاشير' : 'Manager & Cashier')),
+                  DropdownMenuItem(value: 'owner', child: Text(s.isAr ? 'المدير فقط' : 'Manager only')),
+                  DropdownMenuItem(value: 'cashier', child: Text(s.isAr ? 'الكاشير فقط' : 'Cashier only')),
+                ],
+                onChanged: (v) => setModalState(() => target = v ?? 'both'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                maxLines: 3,
+                maxLength: 400,
+                decoration: InputDecoration(
+                  hintText: s.isAr
+                      ? 'اكتب ما يحتاج تعديلًا أو تجهيزًا…'
+                      : 'Write what needs attention or adjustment…',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(s.isAr ? 'إلغاء' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final text = controller.text.trim();
+                if (text.length < 2) return;
+                await widget.api.sendBaristaAlert(target: target, message: text);
+                _triggerAlertSound();
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(s.isAr ? 'تم إرسال التنبيه فورًا' : 'Alert sent immediately')),
+                  );
+                }
+              },
+              child: Text(s.isAr ? 'إرسال' : 'Send'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -110,6 +179,12 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
         ),
         backgroundColor: Colors.transparent,
         actions: [
+          if (_isBarista || _isOwner)
+            IconButton(
+              tooltip: s.isAr ? 'تنبيه للمدير / الكاشير' : 'Notify Manager / Cashier',
+              onPressed: () => _openBaristaReportDialog(s),
+              icon: const Icon(Icons.campaign_outlined),
+            ),
           IconButton(
             tooltip: 'Logout',
             onPressed: () async {
@@ -210,15 +285,28 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
                           });
                         },
                       )
-                    else if (ord.status == 'preparing' && (_isOwner || _isBarista))
+                    else if (ord.status == 'preparing' && _isBarista)
                       MorphActionPill(
-                        label: s.readyBump,
+                        leadingIcon: Icons.notifications_active_outlined,
+                        label: _calledOrderIds.contains(ord.id)
+                            ? (s.isAr ? 'إعادة نداء الويتر والكاشير' : 'Ring Waiter & Cashier Again')
+                            : (s.isAr ? 'نداء الويتر والكاشير للاستلام' : 'Call Waiter & Cashier'),
+                        onPressed: () {
+                          setState(() => _calledOrderIds.add(ord.id));
+                          _triggerAlertSound();
+                          widget.api.callOrderPickup(ord);
+                        },
+                      )
+                    else if (ord.status == 'preparing' && (_isOwner || _isWaiter || _isCashier))
+                      MorphActionPill(
+                        label: s.isAr ? 'تم الاستلام للتقديم' : 'Picked Up (Ready)',
                         onPressed: () {
                           setState(() => ord.status = 'ready');
+                          _triggerAlertSound();
                           widget.api.updateOrderStage(ord, 'ready');
                         },
                       )
-                    else if (ord.status == 'ready' && (_isOwner || _isWaiter))
+                    else if (ord.status == 'ready' && (_isOwner || _isWaiter || _isCashier))
                       MorphActionPill(
                         label: s.completedOrder,
                         onPressed: () {
@@ -308,11 +396,14 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
                 const SizedBox(height: 12),
                 if (ord.status == 'preparing' && (_isOwner || _isBarista))
                   MorphActionPill(
-                    leadingIcon: Icons.check_circle_outline_rounded,
-                    label: s.readyBump,
+                    leadingIcon: Icons.notifications_active_outlined,
+                    label: _calledOrderIds.contains(ord.id)
+                        ? (s.isAr ? 'إعادة نداء الويتر والكاشير' : 'Ring Waiter & Cashier Again')
+                        : (s.isAr ? 'نداء الويتر والكاشير للاستلام' : 'Call Waiter & Cashier'),
                     onPressed: () {
-                      setState(() => ord.status = 'ready');
-                      widget.api.updateOrderStage(ord, 'ready');
+                      setState(() => _calledOrderIds.add(ord.id));
+                      _triggerAlertSound();
+                      widget.api.callOrderPickup(ord);
                     },
                   ),
               ],

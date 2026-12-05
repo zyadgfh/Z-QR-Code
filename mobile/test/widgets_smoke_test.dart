@@ -10,7 +10,7 @@ import 'package:z_qr_code_mobile/features/merchant/merchant_login_screen.dart';
 import 'package:z_qr_code_mobile/widgets/ui_moments/ui_moments_widgets.dart';
 
 void main() {
-  testWidgets('ZQrCodeApp boots in RTL Arabic with UI Moments Lab & Platform Owner Portal',
+  testWidgets('ZQrCodeApp subscriber edition boots in RTL Arabic with Cafe Sign In & Signup without Super Admin card',
       (tester) async {
     await tester.pumpWidget(const ZQrCodeApp());
     await tester.pumpAndSettle();
@@ -19,6 +19,7 @@ void main() {
     expect(find.byType(StretchSwitch), findsOneWidget);
     expect(find.byType(OdometerStepper), findsOneWidget);
     expect(find.byType(PebbleRating), findsOneWidget);
+    expect(find.text('إدارة المنصة'), findsNothing);
 
     // التبديل إلى الإنجليزية والتحقق من تحديث النصوص
     await tester.tap(find.text('EN'));
@@ -26,7 +27,23 @@ void main() {
     expect(find.text('Interactive UI Moments Lab'), findsOneWidget);
   });
 
-  testWidgets('Platform Owner (platform_admin) login routes to PlatformAdminShellScreen',
+  testWidgets('ZQrCodeApp superAdmin edition boots directly into dedicated Super Admin login',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(430, 932));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final api = ZQrApiClient(baseUrl: 'https://invalid.local.test');
+    await tester.pumpWidget(
+      ZQrCodeApp(apiClient: api, edition: AppEdition.superAdmin),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Z QR Admin'), findsOneWidget);
+    expect(find.text('دخول مالك المنصة'), findsOneWidget);
+    expect(find.text('امسح رمز QR الطاولة'), findsNothing);
+  });
+
+  testWidgets('Platform Owner (platform_admin) login routes to PlatformAdminShellScreen with Signups tab',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(430, 932));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -63,6 +80,7 @@ void main() {
 
     expect(find.byType(PlatformAdminShellScreen), findsOneWidget);
     expect(find.text('نظرة عامة'), findsOneWidget);
+    expect(find.text('الحسابات'), findsOneWidget);
     expect(find.text('المتاجر'), findsOneWidget);
   });
 

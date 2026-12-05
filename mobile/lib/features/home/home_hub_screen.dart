@@ -6,7 +6,6 @@ import '../../core/motion/gsap_timeline.dart';
 import '../../core/theme/apple_tokens.dart';
 import '../../core/theme/liquid_glass.dart';
 import '../../widgets/ui_moments/ui_moments_widgets.dart';
-import '../admin/platform_admin_shell_screen.dart';
 import '../customer/customer_menu_screen.dart';
 import '../merchant/merchant_login_screen.dart';
 import '../merchant/merchant_shell_screen.dart';
@@ -80,31 +79,19 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
     }
   }
 
-  Future<void> _openPortal(String targetRole) async {
+  Future<void> _openMerchantPortal() async {
     final existingToken = await widget.api.readToken();
     final existingRole = await widget.api.readRole();
     if (!mounted) return;
 
-    Widget page;
-    if (existingToken != null && existingToken.isNotEmpty) {
-      if (targetRole == 'platform_admin' && existingRole == 'platform_admin') {
-        page = PlatformAdminShellScreen(api: widget.api, strings: widget.strings);
-      } else if (targetRole != 'platform_admin' && existingRole != 'platform_admin') {
-        page = MerchantShellScreen(api: widget.api, strings: widget.strings, role: existingRole);
-      } else {
-        page = MerchantLoginScreen(
-          api: widget.api,
-          strings: widget.strings,
-          initialRole: targetRole,
-        );
-      }
-    } else {
-      page = MerchantLoginScreen(
-        api: widget.api,
-        strings: widget.strings,
-        initialRole: targetRole,
-      );
-    }
+    final Widget page = (existingToken != null && existingToken.isNotEmpty && existingRole != 'platform_admin')
+        ? MerchantShellScreen(api: widget.api, strings: widget.strings, role: existingRole)
+        : MerchantLoginScreen(
+            api: widget.api,
+            strings: widget.strings,
+            initialRole: 'merchant',
+            lockRole: true,
+          );
 
     Navigator.of(context).push(
       PageRouteBuilder<void>(
@@ -114,6 +101,170 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
           secondaryAnimation: secAnim,
           transitionType: SharedAxisTransitionType.vertical,
           child: child,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openSignupRequestSheet() async {
+    final s = widget.strings;
+    final shopCtrl = TextEditingController();
+    final userCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+    bool obscure = true;
+    bool submitting = false;
+    String? errText;
+    String? successUser;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            8,
+            20,
+            MediaQuery.viewInsetsOf(ctx).bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: successUser != null
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AnimatedStrokeCheck(
+                        style: CheckStyle.celebrate,
+                        size: 44,
+                        color: AppleTokens.lightAccent,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        s.isAr ? 'تم إرسال طلب فتح الحساب بنجاح' : 'Account Request Sent',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        s.isAr
+                            ? 'وصل طلبك فورًا لإدارة المنصة للتفعيل. بعد الموافقة ادخل من بوابة الكافيه بنفس كلمة المرور واسم المستخدم:'
+                            : 'Sent to Platform Admin. Once approved, sign in with:',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      const SizedBox(height: 10),
+                      SelectableText(
+                        successUser!,
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w900),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: Text(s.isAr ? 'حسناً' : 'Done'),
+                      ),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        s.createNewAccount,
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        s.isAr
+                            ? 'أنشئ اسم المستخدم (ببريدك الإلكتروني أو رقم هاتفك) وكلمة المرور لإرسال طلبك للسوبر أدمن.'
+                            : 'Choose an email or phone number and password to send an account request.',
+                        style: const TextStyle(fontSize: 12, color: Colors.grey),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: shopCtrl,
+                        decoration: InputDecoration(
+                          labelText: s.isAr ? 'اسم الكافيه أو المطعم' : 'Cafe / Restaurant Name',
+                          prefixIcon: const Icon(Icons.storefront_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: userCtrl,
+                        textDirection: TextDirection.ltr,
+                        decoration: InputDecoration(
+                          labelText: s.emailOrPhone,
+                          hintText: 'owner@cafe.com / 01012345678',
+                          prefixIcon: const Icon(Icons.alternate_email_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: passCtrl,
+                        obscureText: obscure,
+                        textDirection: TextDirection.ltr,
+                        decoration: InputDecoration(
+                          labelText: s.isAr ? 'كلمة المرور (8 أحرف على الأقل)' : 'Password (min 8 chars)',
+                          prefixIcon: const Icon(Icons.lock_outline_rounded),
+                          suffixIcon: IconButton(
+                            onPressed: () => setSheet(() => obscure = !obscure),
+                            icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                          ),
+                        ),
+                      ),
+                      if (errText != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          errText!,
+                          style: const TextStyle(
+                            color: AppleTokens.lightDanger,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                        onPressed: submitting
+                            ? null
+                            : () async {
+                                if (shopCtrl.text.trim().length < 2) {
+                                  setSheet(() => errText = s.isAr ? 'اكتب اسم الكافيه (حرفين على الأقل)' : 'Enter cafe name');
+                                  return;
+                                }
+                                if (passCtrl.text.length < 8) {
+                                  setSheet(() => errText = s.isAr ? 'كلمة المرور 8 أحرف على الأقل' : 'Password must be 8+ chars');
+                                  return;
+                                }
+                                setSheet(() {
+                                  submitting = true;
+                                  errText = null;
+                                });
+                                final out = await widget.api.submitSignupRequest(
+                                  shopName: shopCtrl.text,
+                                  username: userCtrl.text,
+                                  password: passCtrl.text,
+                                );
+                                setSheet(() {
+                                  submitting = false;
+                                  if (out.ok) {
+                                    successUser = out.normalizedUsername ?? userCtrl.text.trim();
+                                  } else {
+                                    errText = out.error;
+                                  }
+                                });
+                              },
+                        icon: const Icon(Icons.rocket_launch_rounded, size: 18),
+                        label: Text(
+                          submitting
+                              ? '...'
+                              : (s.isAr ? 'إرسال طلب فتح الحساب' : 'Submit Account Request'),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
@@ -366,7 +517,7 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
               ),
               const SizedBox(height: 18),
 
-              // بوابة التاجر وشاشة المطبخ ونقطة البيع
+              // بوابة الكافيهات المشتركة (المالك والفريق) + طلب تسجيل حساب كافيه جديد
               Card(
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
@@ -385,17 +536,17 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
                   ),
                   subtitle: Text(
                     s.isAr
-                        ? 'الطلبات اللحظية · شاشة المطبخ KDS · نقطة البيع POS · التحليلات'
-                        : 'Live Orders · Kitchen KDS · Counter POS · Analytics',
+                        ? 'دخول الكافيهات المشتركة · الطلبات اللحظية · المطبخ KDS · الكاشير POS'
+                        : 'Subscribed Cafes Sign In · Live Orders · Kitchen KDS · POS',
                     style: const TextStyle(fontSize: 12),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _openPortal('merchant'),
+                  onTap: _openMerchantPortal,
                 ),
               ),
               const SizedBox(height: 12),
 
-              // بوابة مالك المنصة (platform_admin)
+              // تسجيل حساب كافيه جديد (يصل الطلب للسوبر أدمن عبر تيليجرام وتطبيق السوبر أدمن)
               Card(
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
@@ -407,20 +558,22 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: const Icon(
-                      Icons.admin_panel_settings_rounded,
+                      Icons.person_add_alt_1_rounded,
                       color: Color(0xFF0EA5E9),
                     ),
                   ),
                   title: Text(
-                    s.platformOwnerPortal,
+                    s.createNewAccount,
                     style: const TextStyle(fontWeight: FontWeight.w900),
                   ),
                   subtitle: Text(
-                    s.platformOwnerSubtitle,
+                    s.isAr
+                        ? 'أنشئ اسم المستخدم ببريدك أو رقم هاتفك وكلمة المرور للتفعيل الفوري'
+                        : 'Sign up with email or phone number & password for quick activation',
                     style: const TextStyle(fontSize: 12),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _openPortal('platform_admin'),
+                  onTap: _openSignupRequestSheet,
                 ),
               ),
             ],

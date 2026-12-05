@@ -27,8 +27,37 @@ function asBool(v) {
   return v === true;
 }
 
+const { toE164 } = require('./sms');
+
 function isEmail(v) {
   return typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+}
+
+/** رقم هاتف صالح لتسجيل الدخول: أرقام وعلامات هاتف فقط (8..15 خانة رقمية) */
+function isPhoneLogin(v) {
+  if (typeof v !== 'string') return false;
+  const s = v.trim();
+  if (!s || !/^\+?[\d\s\-()]+$/.test(s)) return false;
+  const digits = s.replace(/\D/g, '');
+  return digits.length >= 8 && digits.length <= 15;
+}
+
+/** تحليل اسم المستخدم: يقبل بريدًا إلكترونيًا أو رقم هاتف ويوحّده إلى صيغة معيارية */
+function parseUserIdentifier(raw, fallbackCountry = '20') {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s || s.length > 160) return null;
+  if (s.includes('@')) {
+    if (!isEmail(s)) return null;
+    const lower = s.toLowerCase();
+    return { kind: 'email', value: lower, email: lower, phone: null };
+  }
+  if (isPhoneLogin(s)) {
+    const e164 = toE164(s, fallbackCountry);
+    if (!/^\+\d{8,15}$/.test(e164)) return null;
+    return { kind: 'phone', value: e164, email: e164, phone: e164 };
+  }
+  return null;
 }
 
 function isSlug(v) {
@@ -47,4 +76,4 @@ function roundMoney(n) {
   return Math.round(n * 100) / 100;
 }
 
-module.exports = { asStr, asInt, asMoney, asBool, isEmail, isSlug, roundMoney, asImageUrl };
+module.exports = { asStr, asInt, asMoney, asBool, isEmail, isPhoneLogin, parseUserIdentifier, isSlug, roundMoney, asImageUrl };

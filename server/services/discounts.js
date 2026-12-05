@@ -83,11 +83,7 @@ async function remove(db, shopId, id) {
   await db.delete('discounts', id);
 }
 
-/**
- * التحقق والحساب داخل مسار إنشاء الطلب — يرمي 400 برسالة موحدة
- * عند أي فشل (لا نكشف سبب الفشل بالتفصيل لتجنب الهندسة العكسية).
- */
-async function validateForOrder(db, shopId, rawCode, subtotal) {
+async function findByCode(db, shopId, rawCode) {
   const code = normalizeCode(rawCode);
   if (!code) return null;
   const rows = await db.query('discounts', [
@@ -95,7 +91,11 @@ async function validateForOrder(db, shopId, rawCode, subtotal) {
     { field: 'code', value: code },
   ]);
   const d = rows[0];
-  const now = Date.now();
+  if (!d) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم غير صالح');
+  return d;
+}
+
+function validateDoc(d, subtotal, now = Date.now()) {
   if (!d || d.active === false) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم غير صالح');
   if (d.expires_at && now >= d.expires_at) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم غير صالح');
   if (d.max_uses !== null && (d.used_count || 0) >= d.max_uses) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم غير صالح');
@@ -105,4 +105,15 @@ async function validateForOrder(db, shopId, rawCode, subtotal) {
   return { id: d.id, code: d.code, amount: roundMoney(Math.min(amount, subtotal)) };
 }
 
-module.exports = { listForShop, create, remove, validateForOrder, normalizeCode };
+/**
+ * التحقق والحساب داخل مسار إنشاء الطلب — يرمي 400 برسالة موحدة
+ * عند أي فشل (لا نكشف سبب الفشل بالتفصيل لتجنب الهندسة العكسية).
+ */
+async function validateForOrder(db, shopId, rawCode, subtotal) {
+  const code = normalizeCode(rawCode);
+  if (!code) return null;
+  const d = await findByCode(db, shopId, code);
+  return validateDoc(d, subtotal);
+}
+
+module.exports = { listForShop, create, remove, findByCode, validateDoc, validateForOrder, normalizeCode };

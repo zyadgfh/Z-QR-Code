@@ -14,6 +14,7 @@ import {
   StepTrack,
 } from '../../components/ui';
 import { popIn, haloPulse } from '../../lib/anim';
+import { playAlertIfEnabled } from '../../lib/sound';
 import ChatWidget from '../../components/ChatWidget';
 import WaiterCall from '../../components/WaiterCall';
 
@@ -69,11 +70,20 @@ export default function OrderStatus() {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
 
+  const prevStateRef = useRef<'waiting' | 'accepted' | null>(null);
+
   useEffect(() => {
     let alive = true;
     const load = () =>
       api<Status>(`/api/public/orders/${orderId}`)
-        .then((d) => alive && setSt(d))
+        .then((d) => {
+          if (!alive) return;
+          if (prevStateRef.current === 'waiting' && d.state === 'accepted') {
+            playAlertIfEnabled();
+          }
+          prevStateRef.current = d.state;
+          setSt(d);
+        })
         .catch(() => alive && setGone(true));
     load();
     const poll = setInterval(load, 5000);

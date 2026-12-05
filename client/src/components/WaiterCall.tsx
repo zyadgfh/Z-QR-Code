@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { readClientToken, saveClientToken } from '../lib/clientSession';
 import { Lang, custT } from '../lib/i18n';
+import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon, AnimatedCheck } from './ui';
 
 /**
@@ -27,9 +28,15 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
     callTokenRef.current = readClientToken('waiter', `${slug}:${table}`);
   }, [slug, table]);
 
+  const prevStatusRef = useRef<Call['status'] | null>(null);
+
   const poll = useCallback(async () => {
     try {
       const d = await api<{ call: Call | null }>(`/api/public/shops/${slug}/waiter-call?table=${table}`);
+      if (prevStatusRef.current === 'pending' && d.call?.status === 'on_the_way') {
+        playAlertIfEnabled();
+      }
+      prevStatusRef.current = d.call?.status || null;
       setCall(d.call);
       setError(null);
     } catch {
@@ -49,6 +56,7 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
 
   const send = async () => {
     if (busy || call) return;
+    ensureAudio();
     setBusy(true);
     setError(null);
     try {

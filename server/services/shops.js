@@ -4,7 +4,7 @@ const crypto = require('crypto');
 
 const { HttpError } = require('../lib/errors');
 const { hashPassword } = require('../lib/auth');
-const { asStr, asInt, asMoney, isEmail, isSlug } = require('../lib/validate');
+const { asStr, asInt, asMoney, isEmail, parseUserIdentifier, isSlug } = require('../lib/validate');
 
 const TRIAL_DAYS = 7;
 const PAID_DAYS = 30;
@@ -43,34 +43,49 @@ async function slugTaken(db, slug) {
   return Boolean(await findBySlug(db, slug));
 }
 
-async function emailTaken(db, email) {
-  const rows = await db.query('users', [{ field: 'email', value: email.trim().toLowerCase() }]);
-  return rows[0] || null;
+async function emailTaken(db, email, fallbackCountry = '20') {
+  const parsed = parseUserIdentifier(email, fallbackCountry);
+  const key = parsed ? parsed.value : String(email || '').trim().toLowerCase();
+  if (!key) return null;
+  const rows = await db.query('users', [{ field: 'email', value: key }]);
+  if (rows[0]) return rows[0];
+  if (parsed && parsed.phone) {
+    const byPhone = await db.query('users', [{ field: 'phone_login', value: parsed.phone }]);
+    if (byPhone[0]) return byPhone[0];
+  }
+  return null;
 }
 
 /**
- * إنشاء محل + حساب المالك (الأدمن فقط من يستدعي هذا).
+ * إنشاء محل + حساب المالك (يقبل بريدًا إلكترونيًا أو رقم هاتف كاسم مستخدم للمالك).
  */
 async function createShop(
   db,
-  { name, slug, phone, menu_language = 'ar', table_count = 5, owner_email, owner_password, currency = 'EGP' }
+  { name, slug, phone, menu_language = 'ar', table_count = 5, owner_email, owner_password, owner_password_hash = null, currency = 'EGP', fallbackCountry = '20' }
 ) {
   const sName = asStr(name, { max: 60, min: 2 });
-  const sSlug = asStr(slug, { max: 40, min: 3 }).toLowerCase();
-  const sPhone = asStr(phone, { max: 20, min: 6 });
-  const sEmail = asStr(owner_email, { max: 120, min: 5 }).toLowerCase();
+  const sSlug = (asStr(slug, { max: 40, min: 3 }) || '').toLowerCase();
+  const parsedOwner = parseUserIdentifier(asStr(owner_email, { max: 160, min: 3 }) || '', fallbackCountry);
+  const sPhone = asStr(phone, { max: 20, min: 6 }) || (parsedOwner && parsedOwner.phone ? parsedOwner.phone : null);
   if (!sName) throw new HttpError(400, 'INVALID_NAME', 'اسم المحل مطلوب (2-60 حرف)');
   if (!sSlug || !isSlug(sSlug)) throw new HttpError(400, 'INVALID_SLUG', 'الرابط المختصر يجب أن يكون حروفًا إنجليزية صغيرة وأرقامًا وشرطات (3-40)');
   if (!sPhone) throw new HttpError(400, 'INVALID_PHONE', 'رقم تليفون المحل مطلوب');
   if (!MENU_LANGS.includes(menu_language)) throw new HttpError(400, 'INVALID_LANG', 'اللغة غير مدعومة');
   const tables = asInt(table_count, { min: 1, max: 100 });
   if (!tables) throw new HttpError(400, 'INVALID_TABLES', 'عدد الترابيزات بين 1 و100');
-  if (!isEmail(sEmail)) throw new HttpError(400, 'INVALID_EMAIL', 'بريد المالك غير صحيح');
-  if (typeof owner_password !== 'string' || owner_password.length < 8)
-    throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة سر صاحب الكافيه لازم تكون 8 حروف أو أكتر');
+  if (!parsedOwner) throw new HttpError(400, 'INVALID_EMAIL', 'بريد المالك أو رقم هاتفه غير صحيح');
+  const sEmail = parsedOwner.value;
+  let finalPasswordHash = null;
+  if (typeof owner_password_hash === 'string' && owner_password_hash.includes(':')) {
+    finalPasswordHash = owner_password_hash;
+  } else {
+    if (typeof owner_password !== 'string' || owner_password.length < 8)
+      throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة سر صاحب الكافيه لازم تكون 8 حروف أو أكتر');
+    finalPasswordHash = hashPassword(owner_password);
+  }
 
   if (await slugTaken(db, sSlug)) throw new HttpError(400, 'SLUG_TAKEN', 'هذا الرابط مستخدم بالفعل، اختر رابطًا آخر');
-  if (await emailTaken(db, sEmail)) throw new HttpError(400, 'EMAIL_TAKEN', 'هذا البريد مستخدم بالفعل');
+  if (await emailTaken(db, sEmail, fallbackCountry)) throw new HttpError(400, 'EMAIL_TAKEN', 'هذا البريد أو رقم الهاتف مستخدم بالفعل');
 
   const now = Date.now();
   const shopId = `shop_${sSlug.replace(/-/g, '_')}`;
@@ -93,7 +108,8 @@ async function createShop(
   });
   await db.set('users', userId, {
     email: sEmail,
-    password_hash: hashPassword(owner_password),
+    phone_login: parsedOwner.phone || null,
+    password_hash: finalPasswordHash,
     role: 'owner',
     created_at: now,
   });

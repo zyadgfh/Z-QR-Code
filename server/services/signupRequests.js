@@ -1,0 +1,186 @@
+'use strict';
+
+const crypto = require('node:crypto');
+const { HttpError } = require('../lib/errors');
+const { hashPassword } = require('../lib/auth');
+const { asStr, asInt, parseUserIdentifier, isSlug } = require('../lib/validate');
+const { toE164 } = require('../lib/sms');
+const shops = require('./shops');
+const adminService = require('./admin');
+
+/** اشتقاق رابط مختصر آمن من اسم المحل أو اسم المستخدم مع ضمان التفرّد عند التفعيل */
+function buildSuggestedSlug(shopName, usernameValue) {
+  const fromName = String(shopName || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 26);
+  const suffix = crypto.randomBytes(2).toString('hex');
+  if (fromName.length >= 3) {
+    const candidate = `${fromName}-${suffix}`.slice(0, 38);
+    if (isSlug(candidate)) return candidate;
+  }
+  const fromUser = String(usernameValue || '')
+    .split('@')[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 20);
+  if (fromUser.length >= 3) {
+    const candidate = `cafe-${fromUser}-${suffix}`.slice(0, 38);
+    if (isSlug(candidate)) return candidate;
+  }
+  return `cafe-${crypto.randomBytes(4).toString('hex')}`;
+}
+
+function publicView(doc) {
+  if (!doc) return null;
+  const { password_hash, ...safe } = doc;
+  return safe;
+}
+
+async function submitRequest(db, input = {}, { env = {}, platformNotifications = null } = {}) {
+  const settings = await adminService.getSettings(db);
+  if (settings.shop_creation_enabled === false) {
+    throw new HttpError(403, 'SHOP_CREATION_DISABLED', 'استقبال طلبات الحسابات الجديدة متوقف مؤقتًا من إدارة المنصة');
+  }
+
+  const rawUsername = asStr(input.username ?? input.identifier ?? input.email, { min: 3, max: 160 });
+  const fallbackCountry = env.DEFAULT_PHONE_COUNTRY_CODE || '20';
+  const parsed = parseUserIdentifier(rawUsername || '', fallbackCountry);
+  if (!parsed) {
+    throw new HttpError(400, 'INVALID_USERNAME', 'أدخل بريدًا إلكترونيًا صحيحًا أو رقم هاتف صحيحًا ليكون اسم المستخدم');
+  }
+
+  const password = typeof input.password === 'string' ? input.password : '';
+  if (password.length < 8 || password.length > 200) {
+    throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة المرور يجب أن تكون 8 أحرف على الأقل');
+  }
+
+  const rawShopName = asStr(input.shop_name ?? input.name, { min: 2, max: 60 });
+  const shopName = rawShopName || (parsed.kind === 'email' ? `كافيه ${parsed.value.split('@')[0].slice(0, 24)}` : `كافيه ${parsed.value.slice(-4)}`);
+
+  const rawContactPhone = asStr(input.phone, { min: 6, max: 20 });
+  const contactPhone = parsed.phone || (rawContactPhone ? toE164(rawContactPhone, fallbackCountry) : '');
+  const note = asStr(input.note, { min: 0, max: 300 }) || '';
+
+  if (await shops.emailTaken(db, parsed.value, fallbackCountry)) {
+    throw new HttpError(409, 'ACCOUNT_EXISTS', 'هذا البريد الإلكتروني أو رقم الهاتف مسجّل بالفعل — يمكنك تسجيل الدخول مباشرة');
+  }
+
+  const existingReqs = await db.query('signup_requests', [{ field: 'username_normalized', value: parsed.value }]);
+  if (existingReqs.some((r) => r.status === 'pending')) {
+    throw new HttpError(409, 'REQUEST_PENDING', 'لديك طلب تسجيل حساب قيد المراجعة بالفعل لدى إدارة المنصة');
+  }
+
+  const now = Date.now();
+  const id = `sreq_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+  const doc = {
+    id,
+    shop_name: shopName,
+    suggested_slug: buildSuggestedSlug(shopName, parsed.value),
+    username_raw: rawUsername.trim(),
+    username_normalized: parsed.value,
+    identifier_kind: parsed.kind,
+    phone_e164: contactPhone || null,
+    note,
+    password_hash: hashPassword(password),
+    status: 'pending',
+    created_at: now,
+    reviewed_at: null,
+    reviewed_by: null,
+    rejection_reason: null,
+    created_shop_id: null,
+    created_slug: null,
+  };
+
+  await db.set('signup_requests', id, doc);
+
+  if (platformNotifications && typeof platformNotifications.notifyAdmins === 'function') {
+    await platformNotifications.notifyAdmins('signup_created', doc).catch(() => {});
+  }
+
+  return publicView(doc);
+}
+
+async function listRequests(db, { status = null } = {}) {
+  const filters = status ? [{ field: 'status', value: String(status) }] : [];
+  const rows = await db.query('signup_requests', filters);
+  return rows
+    .sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0))
+    .map(publicView);
+}
+
+async function ensureUniqueSlug(db, baseSlug) {
+  let candidate = String(baseSlug || '').toLowerCase().trim();
+  if (!isSlug(candidate)) {
+    candidate = `cafe-${crypto.randomBytes(3).toString('hex')}`;
+  }
+  if (!(await shops.slugTaken(db, candidate))) return candidate;
+  for (let i = 2; i <= 15; i += 1) {
+    const next = `${candidate.slice(0, 34)}-${i}`;
+    if (isSlug(next) && !(await shops.slugTaken(db, next))) return next;
+  }
+  return `cafe-${crypto.randomBytes(4).toString('hex')}`;
+}
+
+async function reviewRequest(db, id, { decision, reviewerId, slug, name, table_count, reason, env = {}, platformNotifications = null } = {}) {
+  if (!['approved', 'rejected'].includes(decision)) {
+    throw new HttpError(400, 'INVALID_DECISION', 'القرار يجب أن يكون approved أو rejected');
+  }
+
+  const reqDoc = await db.get('signup_requests', id);
+  if (!reqDoc) throw new HttpError(404, 'NOT_FOUND', 'طلب التسجيل غير موجود');
+  if (reqDoc.status !== 'pending') {
+    throw new HttpError(409, 'ALREADY_REVIEWED', 'تمت مراجعة طلب التسجيل هذا مسبقًا');
+  }
+
+  const now = Date.now();
+  const fallbackCountry = env.DEFAULT_PHONE_COUNTRY_CODE || '20';
+
+  if (decision === 'rejected') {
+    const cleanReason = asStr(reason, { min: 0, max: 240 }) || null;
+    const updated = await db.update('signup_requests', id, {
+      status: 'rejected',
+      reviewed_at: now,
+      reviewed_by: reviewerId || null,
+      rejection_reason: cleanReason,
+    });
+    if (platformNotifications && typeof platformNotifications.notifyAdmins === 'function') {
+      await platformNotifications.notifyAdmins('signup_reviewed', updated).catch(() => {});
+    }
+    return { request: publicView(updated), shop: null };
+  }
+
+  // موافقة وتفعيل فوري للحساب والمحل بنفس اسم المستخدم وكلمة المرور المشفرة التي اختارها العميل
+  const finalName = asStr(name, { min: 2, max: 60 }) || reqDoc.shop_name;
+  const requestedSlug = slug ? String(slug).toLowerCase().trim() : reqDoc.suggested_slug;
+  if (slug && !isSlug(requestedSlug)) {
+    throw new HttpError(400, 'INVALID_SLUG', 'الرابط المختصر يجب أن يكون حروفًا إنجليزية صغيرة وأرقامًا وشرطات (3-40)');
+  }
+  const finalSlug = slug ? requestedSlug : await ensureUniqueSlug(db, requestedSlug);
+  const finalTables = table_count !== undefined ? (asInt(table_count, { min: 1, max: 100 }) || 10) : 10;
+  const finalPhone = reqDoc.phone_e164 || '+201000000000';
+
+  const createdShop = await shops.createShop(db, {
+    name: finalName,
+    slug: finalSlug,
+    phone: finalPhone,
+    table_count: finalTables,
+    owner_email: reqDoc.username_normalized,
+    owner_password_hash: reqDoc.password_hash,
+    fallbackCountry,
+  });
+
+  const updated = await db.update('signup_requests', id, {
+    status: 'approved',
+    reviewed_at: now,
+    reviewed_by: reviewerId || null,
+    created_shop_id: createdShop.id,
+    created_slug: createdShop.slug,
+  });
+
+  return { request: publicView(updated), shop: createdShop };
+}
+
+module.exports = { submitRequest, listRequests, reviewRequest };

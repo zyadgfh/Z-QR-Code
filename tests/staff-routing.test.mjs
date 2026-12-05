@@ -75,7 +75,7 @@ test('المالك لا يستطيع تعطيل آخر مالك عبر إدار�
   assert.equal(res.status, 404);
 });
 
-test('مسار الطلب يفرض انتقالات cashier ثم barista ثم waiter', async () => {
+test('مسار الطلب: الكاشير يقبل ثم الباريستا يرن جرس الاستلام ثم الويتر يستلم ويسلم', async () => {
   const { base } = await startServer();
   const ownerToken = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const accounts = [
@@ -115,20 +115,37 @@ test('مسار الطلب يفرض انتقالات cashier ثم barista ثم wa
   assert.equal(accepted.status, 200);
   assert.equal(accepted.json.accepted_by, 'cashier2@nile.app');
 
-  const cashierReady = await api(base, `/api/shop/orders/${id}/stage`, {
-    token: tokens.cashier,
-    method: 'POST',
-    body: { stage: 'ready' },
-  });
-  assert.equal(cashierReady.status, 403);
-
-  const ready = await api(base, `/api/shop/orders/${id}/stage`, {
+  // الباريستا لا ينقل الطلب إلى ready أو done بنفسه
+  const baristaReady = await api(base, `/api/shop/orders/${id}/stage`, {
     token: tokens.barista,
     method: 'POST',
     body: { stage: 'ready' },
   });
+  assert.equal(baristaReady.status, 403);
+
+  // بدلًا من ذلك يرن جرس الاستلام فينبه الويتر والكاشير فورًا
+  const pickupBell = await api(base, `/api/shop/orders/${id}/call-pickup`, {
+    token: tokens.barista,
+    method: 'POST',
+  });
+  assert.equal(pickupBell.status, 201);
+
+  const waiterAlerts = await api(base, '/api/shop/staff-alerts', { token: tokens.waiter });
+  assert.equal(waiterAlerts.status, 200);
+  assert.ok(waiterAlerts.json.some((a) => a.kind === 'pickup_call' && a.order_id === id));
+
+  const cashierAlerts = await api(base, '/api/shop/staff-alerts', { token: tokens.cashier });
+  assert.equal(cashierAlerts.status, 200);
+  assert.ok(cashierAlerts.json.some((a) => a.kind === 'pickup_call' && a.order_id === id));
+
+  // الويتر يستلم الطلب للتقديم (ready) فيختفي نداء الاستلام تلقائيًا
+  const ready = await api(base, `/api/shop/orders/${id}/stage`, {
+    token: tokens.waiter,
+    method: 'POST',
+    body: { stage: 'ready' },
+  });
   assert.equal(ready.status, 200);
-  assert.equal(ready.json.ready_by, 'barista2@nile.app');
+  assert.equal(ready.json.ready_by, 'waiter2@nile.app');
 
   const baristaDone = await api(base, `/api/shop/orders/${id}/stage`, {
     token: tokens.barista,

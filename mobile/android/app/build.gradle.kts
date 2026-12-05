@@ -55,6 +55,18 @@ android {
         manifestPlaceholders["applinksHost"] = appLinksHost
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        create("subscriber") {
+            dimension = "edition"
+            applicationId = "com.zqrmenu.app"
+        }
+        create("superadmin") {
+            dimension = "edition"
+            applicationId = "com.zqrmenu.admin"
+        }
+    }
+
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {

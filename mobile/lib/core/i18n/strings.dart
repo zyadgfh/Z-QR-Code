@@ -57,6 +57,11 @@ class AppStrings {
   String get roleMerchantTab => isAr ? 'تاجر / كاشير' : 'Merchant / Staff';
   String get rolePlatformTab => isAr ? 'مالك المنصة' : 'Platform Owner';
   String get email => isAr ? 'البريد الإلكتروني' : 'Email';
+  String get emailOrPhone =>
+      isAr ? 'البريد الإلكتروني أو رقم الهاتف' : 'Email or phone number';
+  String get createNewAccount =>
+      isAr ? 'تسجيل حساب كافيه جديد' : 'Create New Cafe Account';
+  String get signupsTab => isAr ? 'الحسابات' : 'Signups';
   String get password => isAr ? 'كلمة المرور' : 'Password';
   String get signIn => isAr ? 'تسجيل الدخول' : 'Sign In';
   String get mfaCode =>
