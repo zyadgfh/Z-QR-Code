@@ -71,7 +71,14 @@ function parseDataUrl(dataUrl) {
   const m = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl);
   if (!m) return null;
   const buffer = Buffer.from(m[3], 'base64');
-  if (!buffer.length || buffer.length > 4 * 1024 * 1024) return null;
+  // 3MB of image is about 4MB as base64, which is what the JSON body limit
+  // (and Vercel's 4.5MB request cap) can actually carry
+  if (!buffer.length || buffer.length > 3 * 1024 * 1024) return null;
+  // the bytes must really be the declared image type (uploads are stored public)
+  const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isPng = buffer.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
+  const isWebp = buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+  if ((m[1] === 'image/jpeg' && !isJpeg) || (m[1] === 'image/png' && !isPng) || (m[1] === 'image/webp' && !isWebp)) return null;
   return { mime: m[1], data: m[3].replace(/\s/g, '') };
 }
 

@@ -11,6 +11,10 @@ const totp = require('../lib/totp');
 const shops = require('../services/shops');
 
 const ACCESS_TTL = 12 * 60 * 60 * 1000; // جلسة لوحة: 12 ساعة مطلقة
+// compared against when the email does not exist, so both paths cost the same scrypt time
+const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
+const loginEmailKey = (req) => 'loginacct:' + String((req.body && req.body.email) || '').trim().toLowerCase().slice(0, 120);
+const bearerKey = (prefix) => (req) => prefix + crypto.createHash('sha256').update(String(req.headers.authorization || req.ip || 'x')).digest('hex').slice(0, 32);
 const MFA_TTL = 5 * 60 * 1000;
 
 module.exports = function authRoutes(ctx) {
@@ -18,7 +22,9 @@ module.exports = function authRoutes(ctx) {
   const r = express.Router();
 
   const secret = () => env.JWT_SECRET || 'dev-secret-change-me';
-  const pepper = () => env.JWT_SECRET || 'qm-pepper';
+  // MFA_PEPPER lets JWT_SECRET be rotated without breaking recovery codes.
+  // Without it we keep using JWT_SECRET, so codes issued before this change still work.
+  const pepper = () => env.MFA_PEPPER || env.JWT_SECRET || 'qm-pepper';
   const mfaEnforcedEnv = () => (env.MFA_ENFORCED || '1') !== '0';
 
   async function authUser(req) {
@@ -32,7 +38,8 @@ module.exports = function authRoutes(ctx) {
     const row = {
       user_id: user.id,
       ua: String((req && req.headers['user-agent']) || '').slice(0, 180),
-      ip: String((req && (req.headers['x-forwarded-for'] || req.ip)) || '').split(',')[0].trim().slice(0, 60),
+      // req.ip honours the trust proxy setting; the raw header is whatever the client sent
+      ip: String((req && req.ip) || '').slice(0, 60),
       created_at: Date.now(),
       last_seen: Date.now(),
       revoked_at: null,
@@ -54,18 +61,21 @@ module.exports = function authRoutes(ctx) {
   r.post(
     '/login',
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => `login:${req.ip || 'x'}` }),
+    // per account too: guessing one owner's password from many IPs is capped
+    rateLimit({ windowMs: 15 * 60000, max: 20, keyFn: loginEmailKey }),
     h(async (req, res) => {
       const email = asStr(req.body && req.body.email, { max: 120, min: 3 }).toLowerCase();
       const password = typeof (req.body && req.body.password) === 'string' ? req.body.password : '';
       if (!email || !isEmail(email)) throw new HttpError(400, 'INVALID_EMAIL', 'البريد الإلكتروني غير صحيح');
       const rows = await db.query('users', [{ field: 'email', value: email }]);
       const user = rows[0];
-      if (!user || user.active === false || !verifyPassword(password, user.password_hash)) {
+      const passwordOk = verifyPassword(password, user ? user.password_hash : DUMMY_HASH);
+      if (!user || user.active === false || !passwordOk) {
         throw new HttpError(401, 'BAD_CREDENTIALS', 'البريد الإلكتروني أو كلمة المرور غير صحيحة');
       }
       // حساب مفعّل بـ 2FA → خطوة تحدٍّ ثانية بلا توكن كامل
       if (user.mfa_enabled) {
-        const mfa_token = signToken(user.id, secret(), { expiresMs: MFA_TTL, tv: user.token_version || 0, kind: 'mfa' });
+        const mfa_token = signToken(user.id, secret(), { expiresMs: MFA_TTL, tv: user.token_version || 0, kind: 'mfa', jti: 'mfa_' + crypto.randomBytes(12).toString('hex') });
         return res.json({ mfa_required: true, mfa_token, user: { id: user.id, email: user.email, role: user.role } });
       }
       const { token } = await createSession(req, user);
@@ -101,6 +111,16 @@ module.exports = function authRoutes(ctx) {
       if (await shops.emailTaken(db, email))
         throw new HttpError(400, 'EMAIL_TAKEN', 'هذا البريد مستخدم بالفعل');
       const id = 'user_platform_admin';
+      // two first requests racing: only one may claim the platform admin slot
+      if (await db.get('users', id))
+        throw new HttpError(403, 'ALREADY_INITIALIZED', 'يوجد حساب أدمن بالفعل — استخدم صفحة تسجيل الدخول');
+      if (typeof db.create === 'function') {
+        try {
+          await db.create('bootstrap_locks', 'platform_admin', { at: Date.now() });
+        } catch (e) {
+          throw new HttpError(403, 'ALREADY_INITIALIZED', 'يوجد حساب أدمن بالفعل — استخدم صفحة تسجيل الدخول');
+        }
+      }
       await db.set('users', id, {
         email: email.toLowerCase(),
         password_hash: hashPassword(password),
@@ -128,7 +148,8 @@ module.exports = function authRoutes(ctx) {
       if (!verifyPassword(current, user.password_hash))
         throw new HttpError(400, 'WRONG_PASSWORD', 'كلمة المرور الحالية غير صحيحة');
       if (next.length < 8)
-        throw new HttpError(400, 'WEAK_PASSWORD', 'كلمة المرور الجديدة 8 أحرف على الأقل');
+        throw new HttpError(400, 'WEAK_PASSWORD', 'كلمة السر الجديدة لازم تكون 8 حروف أو أكتر');
+      if (next === current) throw new HttpError(400, 'SAME_PASSWORD', 'كلمة السر الجديدة لازم تختلف عن القديمة');
       await db.update('users', user.id, { password_hash: hashPassword(next), token_version: (user.token_version || 0) + 1 });
       await revokeAllSessions(user.id, payload.jti);
       const fresh = await db.get('users', user.id);
@@ -249,13 +270,19 @@ module.exports = function authRoutes(ctx) {
   r.post(
     '/2fa/challenge',
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => `mfa:${req.ip || 'x'}` }),
+    // a 6 digit code: cap attempts per login attempt (mfa token), not only per IP
+    rateLimit({ windowMs: 5 * 60000, max: 6, keyFn: bearerKey('mfatok:') }),
     h(async (req, res) => {
       const token = bearerToken(req);
       const payload = token ? verifyToken(token, secret()) : null;
       if (!payload || payload.kind !== 'mfa')
         throw new HttpError(401, 'UNAUTHORIZED', 'ابدأ تسجيل الدخول من جديد');
       const user = await db.get('users', payload.sub);
-      if (!user || !user.mfa_enabled) throw new HttpError(401, 'UNAUTHORIZED', 'ابدأ تسجيل الدخول من جديد');
+      if (!user || !user.mfa_enabled || user.active === false || (payload.tv || 0) !== (user.token_version || 0))
+        throw new HttpError(401, 'UNAUTHORIZED', 'ابدأ تسجيل الدخول من جديد');
+      // one login step = one session: a used mfa token cannot be replayed
+      if (payload.jti && (await db.get('used_mfa_tokens', payload.jti)))
+        throw new HttpError(401, 'UNAUTHORIZED', 'ابدأ تسجيل الدخول من جديد');
       const code = typeof (req.body && req.body.code) === 'string' ? req.body.code.trim() : '';
       let usedRecovery = false;
       let ok = totp.verifyTotp(user.mfa_secret, code);
@@ -271,6 +298,7 @@ module.exports = function authRoutes(ctx) {
         }
       }
       if (!ok) throw new HttpError(401, 'BAD_CODE', 'الرمز غير صحيح');
+      if (payload.jti) await db.set('used_mfa_tokens', payload.jti, { user_id: user.id, expires_at: payload.exp, created_at: Date.now() });
       const { token: accessToken } = await createSession(req, user);
       res.json({
         token: accessToken,

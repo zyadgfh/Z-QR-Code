@@ -41,8 +41,9 @@ module.exports = function publicRoutes(ctx) {
     '/shops/:slug/orders',
     rateLimit({
       windowMs: 60000,
-      max: 10,
-      keyFn: (req) => `order:${req.ip || 'x'}`,
+      // a busy cafe puts many phones behind one Wi-Fi IP: limit per IP and cafe
+      max: 40,
+      keyFn: (req) => `order:${req.ip || 'x'}:${req.params.slug}`,
     }),
     h(async (req, res) => {
       const result = await ordersService.createPublicOrder(db, req.params.slug, req.body || {});
@@ -58,7 +59,7 @@ module.exports = function publicRoutes(ctx) {
   // متابعة حالة الطلب برقم غير قابل للتخمين
   r.get(
     '/orders/:id',
-    rateLimit({ windowMs: 60000, max: 120, keyFn: (req) => 'status:' + (req.ip || 'x') }),
+    rateLimit({ windowMs: 60000, max: 600, keyFn: (req) => 'status:' + (req.ip || 'x') }),
     h(async (req, res) => {
       sendWithEtag(req, res, await ordersService.publicStatus(db, req.params.id));
     })
@@ -86,20 +87,26 @@ module.exports = function publicRoutes(ctx) {
   // جلسة لكل ترابيزة تعيش الزيارة كاملة (طلبات متعددة) وتُحذف بعد المحاسبة من اللوحة.
   r.get(
     '/shops/:slug/chat',
+    // customers poll this every few seconds and a whole cafe can share one
+    // Wi-Fi IP, so the limit is per IP and cafe, and generous
+    rateLimit({ windowMs: 60000, max: 600, keyFn: (req) => 'chatread:' + (req.ip || 'x') + ':' + req.params.slug }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
       if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
       const table = Math.floor(Number(req.query.table)) || 0;
-      const session = await chatService.getOrCreateSession(db, shop, table, req.get('x-client-session'));
-      const msgs = await chatService.messagesSince(db, session.id, req.query.since);
-      res.json({ session: chatService.viewSession(session), client_token: session.client_token || null, messages: msgs });
+      if (table < 1 || table > (shop.table_count || 1))
+        throw new HttpError(400, 'INVALID_TABLE', `رقم الترابيزة لازم يكون من 1 لـ ${shop.table_count || 1}`);
+      // read only: no session is created just by opening the menu
+      const session = await chatService.findClientSession(db, shop, table, req.get('x-client-session'));
+      const msgs = session ? await chatService.messagesSince(db, session.id, req.query.since) : [];
+      res.json({ session: session ? chatService.viewSession(session) : null, client_token: null, messages: msgs });
     })
   );
 
   r.post(
     '/shops/:slug/chat/messages',
-    rateLimit({ windowMs: 60000, max: 20, keyFn: (req) => 'chat:' + (req.ip || 'x') }),
+    rateLimit({ windowMs: 60000, max: 60, keyFn: (req) => 'chat:' + (req.ip || 'x') + ':' + req.params.slug }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -119,7 +126,7 @@ module.exports = function publicRoutes(ctx) {
   // إنشاء النداء (أو إعادة النشط إن وُجد) + حالة النداء للترابيزة + الإلغاء قبل قدوم النادل
   r.post(
     '/shops/:slug/waiter-call',
-    rateLimit({ windowMs: 60000, max: 8, keyFn: (req) => 'waiter:' + (req.ip || 'x') }),
+    rateLimit({ windowMs: 60000, max: 30, keyFn: (req) => 'waiter:' + (req.ip || 'x') + ':' + req.params.slug }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -131,6 +138,7 @@ module.exports = function publicRoutes(ctx) {
 
   r.get(
     '/shops/:slug/waiter-call',
+    rateLimit({ windowMs: 60000, max: 600, keyFn: (req) => 'waiterread:' + (req.ip || 'x') + ':' + req.params.slug }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -190,7 +198,7 @@ module.exports = function publicRoutes(ctx) {
   // ---------- رصيد الولاء للزبون (F-17): مسار مقيّد بالمعدل ----------
   r.get(
     '/shops/:slug/loyalty',
-    rateLimit({ windowMs: 60000, max: 30, keyFn: (req) => 'loyalty:' + (req.ip || 'x') }),
+    rateLimit({ windowMs: 60000, max: 15, keyFn: (req) => 'loyalty:' + (req.ip || 'x') + ':' + req.params.slug }),
     h(async (req, res) => {
       const shops = require('../services/shops');
       const loyalty = require('../services/loyalty');
@@ -207,7 +215,9 @@ module.exports = function publicRoutes(ctx) {
     '/notify/telegram',
     h(async (req, res) => {
       if (!env.TELEGRAM_WEBHOOK_SECRET) return res.status(503).end();
-      if (req.headers['x-telegram-bot-api-secret-token'] !== env.TELEGRAM_WEBHOOK_SECRET) {
+      const got = Buffer.from(String(req.headers['x-telegram-bot-api-secret-token'] || ''));
+      const want = Buffer.from(String(env.TELEGRAM_WEBHOOK_SECRET));
+      if (got.length !== want.length || !require('crypto').timingSafeEqual(got, want)) {
         return res.status(401).end();
       }
       const msg = req.body && req.body.message;

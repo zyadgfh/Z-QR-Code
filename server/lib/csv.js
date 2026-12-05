@@ -4,10 +4,17 @@
  * تصدير الطلبات CSV (ECO-02) — ترميز UTF-8 مع BOM ليفتح Excel عربيًا مباشرة،
  * حقول مقتبسة مع تهريب الاقتباس المزدوج.
  */
-function ordersCsv(orders) {
-  const q = (v) => `"${String(v === null || v === undefined ? '' : v).replace(/"/g, '""')}"`;
+function ordersCsv(orders, { timeZone = 'Africa/Cairo' } = {}) {
+  // cells that start with = + - @ are formulas in Excel/Sheets: prefix them so a
+  // customer-typed value can never run as a formula when the owner opens the file
+  const q = (v) => {
+    let str = String(v === null || v === undefined ? '' : v);
+    // plain numbers such as +201221194577 or -5 are left alone
+    if (/^[=+\-@\t\r]/.test(str) && !/^[+-]?[\d\s.]+$/.test(str)) str = `'${str}`;
+    return `"${str.replace(/"/g, '""')}"`;
+  };
   const serviceLabel = (o) =>
-    o.service === 'takeaway' ? 'تاك أوي' : o.service === 'delivery' ? 'توصيل' : o.table_number || '—';
+    o.service === 'takeaway' ? 'تيك أواي' : o.service === 'delivery' ? 'توصيل' : o.table_number || '—';
   const statusLabel = { pending: 'بانتظار القبول', preparing: 'قيد التحضير', ready: 'جاهز', done: 'تم' };
   const lines = [
     ['رقم الطلب', 'التاريخ', 'النوع', 'الهاتف', 'الأصناف', 'الخصم', 'رسوم التوصيل', 'الإجمالي', 'الحالة']
@@ -21,7 +28,7 @@ function ordersCsv(orders) {
     lines.push(
       [
         (o.id || '').slice(-8),
-        new Date(o.created_at).toLocaleString('ar-EG'),
+        new Date(o.created_at).toLocaleString('ar-EG', { timeZone }),
         serviceLabel(o),
         o.customer_phone || '',
         items,

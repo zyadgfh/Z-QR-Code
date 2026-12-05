@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, api, login, NILE_STAFF, NILE_OWNER } from './helpers.mjs';
+import { randomBytes } from 'node:crypto';
+
+const deviceToken = () => randomBytes(32).toString('base64url');
 
 const TEA = { item_id: 'nit_tea', qty: 1, option_ids: [] };
 
@@ -8,8 +11,7 @@ test('محادثة الترابيزة: إنشاء الجلسة ورسائل ال
   const { base } = await startServer();
 
   // الزبون على طاولة 3 يفتح المحادثة ويحصل على توكن الجلسة
-  const opened = await api(base, '/api/public/shops/nile-cafe/chat?table=3');
-  const clientToken = opened.json.client_token;
+  const clientToken = deviceToken();
   const m1 = await api(base, '/api/public/shops/nile-cafe/chat/messages', {
     method: 'POST',
     clientToken,
@@ -54,8 +56,7 @@ test('طلبات متعددة في جلسة واحدة: الجلسة تدوم ع
   // الطلب الأول ثم رسالة مربوطة به
   const o1 = await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: { table: 2, items: [TEA] } });
   assert.equal(o1.status, 201);
-  const opened = await api(base, '/api/public/shops/nile-cafe/chat?table=2');
-  const clientToken = opened.json.client_token;
+  const clientToken = deviceToken();
   const m1 = await api(base, '/api/public/shops/nile-cafe/chat/messages', {
     method: 'POST',
     clientToken,
@@ -86,8 +87,7 @@ test('طلبات متعددة في جلسة واحدة: الجلسة تدوم ع
 
 test('المحاسبة والمغادرة: إغلاق الجلسة يحذفها ورسائلها نهائيًا والمحادثة التالية تبدأ جلسة جديدة', async () => {
   const { base, db } = await startServer();
-  const opened = await api(base, '/api/public/shops/nile-cafe/chat?table=4');
-  const clientToken = opened.json.client_token;
+  const clientToken = deviceToken();
   await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', clientToken, body: { table: 4, body: 'رسالة قبل المحاسبة' } });
   const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=4', { clientToken });
   const sid = chat.json.session.id;
@@ -106,11 +106,15 @@ test('المحاسبة والمغادرة: إغلاق الجلسة يحذفها 
   const list = await api(base, '/api/shop/chats', { token: staffT });
   assert.equal(list.json.find((s) => s.id === sid), undefined);
 
-  // الزبون يعيد فتح المحادثة → جلسة جديدة تمامًا وبلا أي رسالة قديمة
-  const chat2 = await api(base, '/api/public/shops/nile-cafe/chat?table=4');
-  assert.ok(chat2.json.session.id.startsWith('CS-'));
-  assert.notEqual(chat2.json.session.id, sid);
+  // الزبون يعيد فتح المحادثة → مفيش جلسة لحد ما يبعت، وأول رسالة تفتح جلسة جديدة تمامًا
+  const chat2 = await api(base, '/api/public/shops/nile-cafe/chat?table=4', { clientToken });
+  assert.equal(chat2.json.session, null);
   assert.equal(chat2.json.messages.length, 0);
+  await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', clientToken, body: { table: 4, body: 'زيارة جديدة' } });
+  const chat3 = await api(base, '/api/public/shops/nile-cafe/chat?table=4', { clientToken });
+  assert.ok(chat3.json.session.id.startsWith('CS-'));
+  assert.notEqual(chat3.json.session.id, sid);
+  assert.equal(chat3.json.messages.length, 1);
 
   // الرد على الجلسة المغلقة مرفوض
   const r2 = await api(base, `/api/shop/chats/${sid}/reply`, { token: staffT, method: 'POST', body: { body: 'x' } });
@@ -123,7 +127,7 @@ test('العزل والصحة: رسالة فارغة 400، طاولة خارج �
   assert.equal((await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', body: { table: 99, body: 'x' } })).status, 400);
 
   const burgerOrd = await api(base, '/api/public/shops/burger-spot/orders', { method: 'POST', body: { service: 'takeaway', items: [{ item_id: (await api(base, '/api/public/shops/burger-spot/menu')).json.items[0].id, qty: 1, option_ids: [] }] } });
-  const nileOpened = await api(base, '/api/public/shops/nile-cafe/chat?table=1');
+  const nileOpened = { json: { client_token: deviceToken() } };
   assert.equal((await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', clientToken: nileOpened.json.client_token, body: { table: 1, body: 'x', order_id: burgerOrd.json.id } })).status, 404);
 
   // جلسة نيل → موظف برجر لا يراها ولا يرد عليها
@@ -146,7 +150,7 @@ test('العزل والصحة: رسالة فارغة 400، طاولة خارج �
 
 test('الخمول: جلسة بلا نشاط أكثر من 3 ساعات تُحذف تلقائيًا مع رسائلها عند أول قراءة', async () => {
   const { base, db } = await startServer();
-  const opened = await api(base, '/api/public/shops/nile-cafe/chat?table=6');
+  const opened = { json: { client_token: deviceToken() } };
   await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', clientToken: opened.json.client_token, body: { table: 6, body: 'قديمة' } });
   const chat = await api(base, '/api/public/shops/nile-cafe/chat?table=6', { clientToken: opened.json.client_token });
   const sid = chat.json.session.id;
@@ -163,4 +167,30 @@ test('الخمول: جلسة بلا نشاط أكثر من 3 ساعات تُحذ
   assert.equal(await db.get('chat_sessions', sid), null);
   const left = await db.query('chat_messages', [{ field: 'session_id', value: sid }]);
   assert.equal(left.length, 0);
+});
+
+test('two phones at the same table each get their own chat, and neither sees the other', async () => {
+  const { base } = await startServer();
+  const a = deviceToken();
+  const b = deviceToken();
+  const ma = await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', clientToken: a, body: { table: 5, body: 'from A' } });
+  const mb = await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', clientToken: b, body: { table: 5, body: 'from B' } });
+  assert.equal(ma.status, 201);
+  assert.equal(mb.status, 201);
+  const ca = await api(base, '/api/public/shops/nile-cafe/chat?table=5', { clientToken: a });
+  const cb = await api(base, '/api/public/shops/nile-cafe/chat?table=5', { clientToken: b });
+  assert.notEqual(ca.json.session.id, cb.json.session.id);
+  assert.deepEqual(ca.json.messages.map((m) => m.body), ['from A']);
+  assert.deepEqual(cb.json.messages.map((m) => m.body), ['from B']);
+  // a phone with no token yet: no session, nothing leaks, nothing is created
+  const anon = await api(base, '/api/public/shops/nile-cafe/chat?table=5');
+  assert.equal(anon.status, 200);
+  assert.equal(anon.json.session, null);
+  assert.equal(anon.json.messages.length, 0);
+  // first message without a token gets a token back
+  const fresh = await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', body: { table: 5, body: 'no token' } });
+  assert.equal(fresh.status, 201);
+  assert.ok(fresh.json.client_token && fresh.json.client_token.length >= 32);
+  // invalid tables are rejected on read too
+  assert.equal((await api(base, '/api/public/shops/nile-cafe/chat?table=999')).status, 400);
 });

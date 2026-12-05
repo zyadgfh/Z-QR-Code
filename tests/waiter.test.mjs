@@ -88,8 +88,15 @@ test('الخمول: نداء بلا إتمام لأكثر من 30 دقيقة ي�
   // نرجع وقت النداء 40 دقيقة خلفنا
   const old = Date.now() - 40 * 60 * 1000;
   await db.update('waiter_calls', c.json.call.id, { created_at: old });
-  // أول قراءة تنظفه
+  // قراءة الزبون مبتشوفهوش (والقراءة دي مبتكتبش في القاعدة)
   const status = await api(base, `/api/public/shops/nile-cafe/waiter-call?table=8`);
   assert.equal(status.json.call, null);
+  // أول قراءة من الكاشير تنظفه فعليًا
+  const staffT = await login(base, NILE_STAFF.email, NILE_STAFF.password);
+  const list = await api(base, '/api/shop/waiter-calls', { token: staffT });
+  assert.equal(list.json.find((x) => x.id === c.json.call.id), undefined);
   assert.equal(await db.get('waiter_calls', c.json.call.id), null);
+  // ونداء جديد على نفس الترابيزة بيتعمل عادي مش بيرجع القديم
+  const again = await api(base, '/api/public/shops/nile-cafe/waiter-call', { method: 'POST', body: { table: 8 } });
+  assert.equal(again.json.existed, false);
 });

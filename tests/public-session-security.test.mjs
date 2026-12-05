@@ -48,20 +48,24 @@ test('توكن نداء طاولة لا يستطيع إلغاء نداء طاو�
   assert.equal(right.status, 200);
 });
 
-test('جلسة محادثة طاولة لا تُقرأ أو تُكتب من جلسة طاولة أخرى', async () => {
+test('جلسة محادثة طاولة لا تُقرأ من جهاز تاني أو من طاولة تانية', async () => {
   const { base } = await startServer();
-  const tableOne = await api(base, '/api/public/shops/nile-cafe/chat?table=1');
-  const tableTwo = await api(base, '/api/public/shops/nile-cafe/chat?table=2');
-  assert.equal(tableOne.status, 200);
-  assert.equal(tableTwo.status, 200);
+  const { randomBytes } = await import('node:crypto');
+  const one = randomBytes(32).toString('base64url');
+  const two = randomBytes(32).toString('base64url');
+  await api(base, '/api/public/shops/nile-cafe/chat/messages', { method: 'POST', clientToken: two, body: { table: 2, body: 'سر طاولة 2' } });
 
-  const wrongRead = await api(base, '/api/public/shops/nile-cafe/chat?table=2', { clientToken: tableOne.json.client_token });
-  assert.equal(wrongRead.status, 403);
-  assert.equal(wrongRead.json.error.code, 'CLIENT_SESSION_REQUIRED');
+  // device one asks for table 2: it gets no session and none of table 2's messages
+  const wrongRead = await api(base, '/api/public/shops/nile-cafe/chat?table=2', { clientToken: one });
+  assert.equal(wrongRead.status, 200);
+  assert.equal(wrongRead.json.session, null);
+  assert.equal(wrongRead.json.messages.length, 0);
 
-  const wrongWrite = await api(base, '/api/public/shops/nile-cafe/chat/messages', {
-    method: 'POST', clientToken: tableOne.json.client_token, body: { table: 2, body: 'رسالة غير مصرح بها' },
+  // device one writing for table 2 opens its own session; table 2's owner never sees it
+  const otherWrite = await api(base, '/api/public/shops/nile-cafe/chat/messages', {
+    method: 'POST', clientToken: one, body: { table: 2, body: 'رسالة من جهاز تاني' },
   });
-  assert.equal(wrongWrite.status, 403);
-  assert.equal(wrongWrite.json.error.code, 'CLIENT_SESSION_REQUIRED');
+  assert.equal(otherWrite.status, 201);
+  const ownerView = await api(base, '/api/public/shops/nile-cafe/chat?table=2', { clientToken: two });
+  assert.deepEqual(ownerView.json.messages.map((m) => m.body), ['سر طاولة 2']);
 });
