@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'apple_tokens.dart';
 
@@ -28,119 +26,46 @@ class LiquidGlassSurface extends StatelessWidget {
         : (floating ? const Color(0xD1FFFFFF) : const Color(0xB8FFFFFF));
     final borderColor = isDark ? const Color(0x18FFFFFF) : const Color(0x14000000);
 
-    return ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: fillColor,
-            borderRadius: borderRadius,
-            border: Border.all(color: borderColor, width: 1),
-            boxShadow: floating ? AppleTokens.shadowApple(isDark) : null,
-          ),
-          child: Padding(
-            padding: padding,
-            child: child,
-          ),
-        ),
+    // A translucent tinted surface avoids repeated full-screen backdrop blur
+    // while scrolling or animating on lower-end devices.
+    return Container(
+      decoration: BoxDecoration(
+        color: fillColor,
+        borderRadius: borderRadius,
+        border: Border.all(color: borderColor, width: 1),
+        boxShadow: floating ? AppleTokens.shadowApple(isDark) : null,
       ),
+      padding: padding,
+      child: child,
     );
   }
 }
 
-/// خلفية محيطية هادئة مع كرات ضوء طافية (تطابق .auth-ambient وتجمد تلقائيًا عند تقليل الحركة)
-class AmbientGlassBackground extends StatefulWidget {
+/// Static ambient background: no continuous repaints behind glass surfaces.
+class AmbientGlassBackground extends StatelessWidget {
   const AmbientGlassBackground({super.key, required this.child});
 
   final Widget child;
 
   @override
-  State<AmbientGlassBackground> createState() => _AmbientGlassBackgroundState();
-}
-
-class _AmbientGlassBackgroundState extends State<AmbientGlassBackground>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _orbController;
-
-  bool get _shouldAnimateOrbs {
-    if (MediaQuery.disableAnimationsOf(context)) return false;
-    final bindingName = WidgetsBinding.instance.runtimeType.toString();
-    return !bindingName.contains('Test');
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _orbController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 16),
-    );
-    final bindingName = WidgetsBinding.instance.runtimeType.toString();
-    if (!bindingName.contains('Test')) {
-      _orbController.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_shouldAnimateOrbs && _orbController.isAnimating) {
-      _orbController.stop();
-    } else if (_shouldAnimateOrbs && !_orbController.isAnimating) {
-      _orbController.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _orbController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isDark ? const Color(0xFF0E0E10) : AppleTokens.lightBg;
-
     return ColoredBox(
-      color: bg,
+      color: isDark ? const Color(0xFF0E0E10) : AppleTokens.lightBg,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          AnimatedBuilder(
-            animation: _orbController,
-            builder: (context, _) {
-              final t = _orbController.value;
-              final dx = math.sin(t * math.pi) * 24;
-              final dy = math.cos(t * math.pi) * 18;
-              return Stack(
-                children: [
-                  Positioned(
-                    top: -90 + dy,
-                    right: -70 + dx,
-                    child: _GlowOrb(
-                      size: 300,
-                      color: isDark
-                          ? const Color(0x2860A5FA)
-                          : const Color(0x3D60A5FA),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -80 - dy,
-                    left: -60 - dx,
-                    child: _GlowOrb(
-                      size: 260,
-                      color: isDark
-                          ? const Color(0x1E93C5FD)
-                          : const Color(0x4793C5FD),
-                    ),
-                  ),
-                ],
-              );
-            },
+          Positioned(
+            top: -72,
+            right: -70,
+            child: _GlowOrb(size: 300, color: isDark ? const Color(0x2860A5FA) : const Color(0x3D60A5FA)),
           ),
-          widget.child,
+          Positioned(
+            bottom: -98,
+            left: -60,
+            child: _GlowOrb(size: 260, color: isDark ? const Color(0x1E93C5FD) : const Color(0x4793C5FD)),
+          ),
+          child,
         ],
       ),
     );

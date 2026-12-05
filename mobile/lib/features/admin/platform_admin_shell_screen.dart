@@ -9,6 +9,7 @@ import '../../core/motion/gsap_timeline.dart';
 import '../../core/theme/apple_tokens.dart';
 import '../../core/theme/liquid_glass.dart';
 import '../../core/notifications/platform_push_service.dart';
+import '../../core/notifications/firebase_bootstrap.dart';
 import '../../widgets/ui_moments/ui_moments_widgets.dart';
 
 class PlatformAdminShellScreen extends StatefulWidget {
@@ -35,7 +36,7 @@ class PlatformAdminShellScreen extends StatefulWidget {
   State<PlatformAdminShellScreen> createState() => _PlatformAdminShellScreenState();
 }
 
-class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
+class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> with WidgetsBindingObserver {
   String _tab = 'overview';
   bool _loading = true;
   bool _showArchived = false;
@@ -47,6 +48,8 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
   List<PlatformNotificationModel> _notifications = const [];
   Set<String>? _seenPendingIds;
   Timer? _pollTimer;
+  bool _reloadInProgress = false;
+  bool _refreshAfterResume = false;
   StreamSubscription<dynamic>? _pushSub;
 
   // حقول إعدادات المنصة
@@ -64,7 +67,15 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _reloadAll();
+    _initPush();
+    _startPolling();
+  }
+
+  Future<void> _initPush() async {
+    await initializeFirebase();
+    if (!mounted) return;
     const push = PlatformPushService();
     push.registerIfPlatformAdmin(widget.api);
     _pushSub = push.listenForegroundAlerts((title, body) {
@@ -73,13 +84,32 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
       _showToast('$title — $body');
       _reloadAll(silent: true);
     });
-    _pollTimer = Timer.periodic(const Duration(seconds: 20), (_) {
-      _reloadAll(silent: true);
-    });
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(seconds: 20), (_) => _reloadAll(silent: true));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startPolling();
+      if (_reloadInProgress) {
+        _refreshAfterResume = true;
+      } else {
+        _reloadAll(silent: true);
+      }
+    } else {
+      _refreshAfterResume = false;
+      _pollTimer?.cancel();
+      _pollTimer = null;
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     _pushSub?.cancel();
     _platformNameCtrl.dispose();
@@ -93,53 +123,63 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
   }
 
   Future<void> _reloadAll({bool silent = false}) async {
-    if (!silent) setState(() => _loading = true);
-    final results = await Future.wait<Object>([
-      widget.api.fetchPlatformOverview(),
-      widget.api.fetchPlatformShops(query: _searchQuery, archived: _showArchived),
-      widget.api.fetchPlatformSettings(),
-      widget.api.fetchPaymentRequests(),
-      widget.api.fetchPlatformNotifications(),
-      widget.api.fetchSignupRequests(),
-    ]);
-    if (!mounted) return;
-    final overview = results[0] as PlatformOverviewModel;
-    final shops = results[1] as List<PlatformShopRecord>;
-    final settings = results[2] as PlatformSettingsModel;
-    final payments = results[3] as List<PaymentRequestModel>;
-    final notifications = results[4] as List<PlatformNotificationModel>;
-    final signups = results[5] as List<SignupRequestModel>;
+    if (_reloadInProgress) return;
+    _reloadInProgress = true;
+    try {
+      if (!silent) setState(() => _loading = true);
+      final results = await Future.wait<Object>([
+        widget.api.fetchPlatformOverview(),
+        widget.api.fetchPlatformShops(query: _searchQuery, archived: _showArchived),
+        widget.api.fetchPlatformSettings(),
+        widget.api.fetchPaymentRequests(),
+        widget.api.fetchPlatformNotifications(),
+        widget.api.fetchSignupRequests(),
+      ]);
+      if (!mounted) return;
+      final overview = results[0] as PlatformOverviewModel;
+      final shops = results[1] as List<PlatformShopRecord>;
+      final settings = results[2] as PlatformSettingsModel;
+      final payments = results[3] as List<PaymentRequestModel>;
+      final notifications = results[4] as List<PlatformNotificationModel>;
+      final signups = results[5] as List<SignupRequestModel>;
 
-    final currentPending = <String>{
-      ...payments.where((p) => p.status == 'pending').map((p) => 'pay:${p.id}'),
-      ...signups.where((r) => r.status == 'pending').map((r) => 'sig:${r.id}'),
-      ...notifications.where((n) => n.isUnread).map((n) => 'ntf:${n.id}'),
-    };
-    if (_seenPendingIds != null && currentPending.difference(_seenPendingIds!).isNotEmpty) {
-      SystemSound.play(SystemSoundType.alert);
-      HapticFeedback.mediumImpact();
+      final currentPending = <String>{
+        ...payments.where((p) => p.status == 'pending').map((p) => 'pay:${p.id}'),
+        ...signups.where((r) => r.status == 'pending').map((r) => 'sig:${r.id}'),
+        ...notifications.where((n) => n.isUnread).map((n) => 'ntf:${n.id}'),
+      };
+      if (_seenPendingIds != null && currentPending.difference(_seenPendingIds!).isNotEmpty) {
+        SystemSound.play(SystemSoundType.alert);
+        HapticFeedback.mediumImpact();
+      }
+      _seenPendingIds = currentPending;
+
+      if (!silent) {
+        _platformNameCtrl.text = settings.platformName;
+        _platformDescCtrl.text = settings.platformDescription;
+        _supportEmailCtrl.text = settings.supportEmail;
+        _monthlyPriceCtrl.text = settings.monthlyPrice.round().toString();
+        _paymentInstructionsCtrl.text = settings.paymentInstructions;
+        _freeItemsCtrl.text = settings.freeItemLimit.toString();
+        _freeOrdersCtrl.text = settings.freeOrderLimit.toString();
+      }
+
+      setState(() {
+        _overview = overview;
+        _shops = shops;
+        _payments = payments;
+        _signups = signups;
+        _notifications = notifications;
+        _shopCreationEnabled = settings.shopCreationEnabled;
+        _loading = false;
+      });
+    } finally {
+      _reloadInProgress = false;
+      if (_refreshAfterResume && mounted) {
+        _refreshAfterResume = false;
+        unawaited(_reloadAll(silent: true));
+      }
     }
-    _seenPendingIds = currentPending;
-
-    if (!silent) {
-      _platformNameCtrl.text = settings.platformName;
-      _platformDescCtrl.text = settings.platformDescription;
-      _supportEmailCtrl.text = settings.supportEmail;
-      _monthlyPriceCtrl.text = settings.monthlyPrice.round().toString();
-      _paymentInstructionsCtrl.text = settings.paymentInstructions;
-      _freeItemsCtrl.text = settings.freeItemLimit.toString();
-      _freeOrdersCtrl.text = settings.freeOrderLimit.toString();
-    }
-
-    setState(() {
-      _overview = overview;
-      _shops = shops;
-      _payments = payments;
-      _signups = signups;
-      _notifications = notifications;
-      _shopCreationEnabled = settings.shopCreationEnabled;
-      _loading = false;
-    });
   }
 
   Future<void> _refreshShopsOnly() async {

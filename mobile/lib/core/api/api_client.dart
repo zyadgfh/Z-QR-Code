@@ -25,7 +25,8 @@ class ZQrApiClient {
     String? baseUrl,
     http.Client? httpClient,
     FlutterSecureStorage? secureStorage,
-  })  : _baseUrl = _sanitizeBaseUrl(
+  })  : _useStorageInTests = secureStorage != null,
+        _baseUrl = _sanitizeBaseUrl(
           baseUrl ??
               const String.fromEnvironment(
                 'ZQR_API_BASE_URL',
@@ -45,14 +46,20 @@ class ZQrApiClient {
   String _baseUrl;
   final http.Client _http;
   final FlutterSecureStorage _storage;
+  final bool _useStorageInTests;
+  bool get _skipStorage => _isTestBinding && !_useStorageInTests;
+  bool _sessionLoaded = false;
   String? _memoryToken;
   String? _memoryRole;
   String? _memoryEmail;
+  bool _persistSession = false;
+  Future<void>? _endpointInitialization;
 
   static const _kTokenKey = 'zqr_merchant_jwt';
   static const _kRoleKey = 'zqr_session_role';
   static const _kEmailKey = 'zqr_session_email';
   static const _kCustomUrlKey = 'zqr_custom_base_url';
+  static const _kSessionUrlKey = 'zqr_session_base_url';
   static const _kClientSessionPrefix = 'zqr_client_session_';
 
   static const _demoAdminToken = 'demo_platform_admin_session';
@@ -94,8 +101,10 @@ class ZQrApiClient {
     }
   }
 
-  Future<void> initSavedEndpoint() async {
-    if (_isTestBinding) return;
+  Future<void> initSavedEndpoint() => _endpointInitialization ??= _loadSavedEndpoint();
+
+  Future<void> _loadSavedEndpoint() async {
+    if (_skipStorage) return;
     try {
       final saved = await _storage.read(key: _kCustomUrlKey);
       if (saved != null && saved.trim().isNotEmpty) {
@@ -106,17 +115,27 @@ class ZQrApiClient {
 
   Future<void> setCustomBaseUrl(String rawUrl) async {
     final clean = _sanitizeBaseUrl(rawUrl);
+    await initSavedEndpoint();
+    if (clean != _baseUrl) await logout();
     _baseUrl = clean;
-    if (_isTestBinding) return;
+    if (_skipStorage) return;
     try {
       await _storage.write(key: _kCustomUrlKey, value: clean);
     } catch (_) {}
   }
 
   Future<String?> readToken() async {
-    if (_memoryToken != null || _isTestBinding) return _memoryToken;
+    await initSavedEndpoint();
+    if (_sessionLoaded || _skipStorage) return _memoryToken;
     try {
+      final sessionUrl = await _storage.read(key: _kSessionUrlKey);
+      if (sessionUrl != _baseUrl) {
+        await logout();
+        return null;
+      }
       _memoryToken = await _storage.read(key: _kTokenKey);
+      _sessionLoaded = true;
+      _persistSession = _memoryToken != null;
       return _memoryToken;
     } catch (_) {
       return _memoryToken;
@@ -124,8 +143,9 @@ class ZQrApiClient {
   }
 
   Future<String> readRole() async {
+    await readToken();
     if (_memoryRole != null && _memoryRole!.isNotEmpty) return _memoryRole!;
-    if (!_isTestBinding) {
+    if (!_skipStorage) {
       try {
         final stored = await _storage.read(key: _kRoleKey);
         if (stored != null && stored.isNotEmpty) {
@@ -140,7 +160,8 @@ class ZQrApiClient {
   }
 
   Future<String?> readEmail() async {
-    if (_memoryEmail != null || _isTestBinding) return _memoryEmail;
+    await readToken();
+    if (_memoryEmail != null || _skipStorage) return _memoryEmail;
     try {
       _memoryEmail = await _storage.read(key: _kEmailKey);
       return _memoryEmail;
@@ -154,16 +175,19 @@ class ZQrApiClient {
     String? role,
     String? email,
   }) async {
+    _sessionLoaded = true;
     _memoryToken = token;
     _memoryRole = role;
     _memoryEmail = email;
-    if (_isTestBinding) return;
+    if (_skipStorage) return;
     try {
-      if (token == null || token.isEmpty) {
+      if (token == null || token.isEmpty || !_persistSession) {
         await _storage.delete(key: _kTokenKey);
         await _storage.delete(key: _kRoleKey);
         await _storage.delete(key: _kEmailKey);
+        await _storage.delete(key: _kSessionUrlKey);
       } else {
+        await _storage.write(key: _kSessionUrlKey, value: _baseUrl);
         await _storage.write(key: _kTokenKey, value: token);
         if (role != null && role.isNotEmpty) {
           await _storage.write(key: _kRoleKey, value: role);
@@ -179,7 +203,15 @@ class ZQrApiClient {
 
   Future<void> saveToken(String? token) => saveSession(token: token);
 
+  /// Only persist an authenticated session after all required MFA steps.
+  Future<void> rememberCurrentSession() async {
+    if (_memoryToken == null || _memoryToken!.isEmpty) return;
+    _persistSession = true;
+    await saveSession(token: _memoryToken, role: _memoryRole, email: _memoryEmail);
+  }
+
   Future<void> logout() async {
+    _persistSession = false;
     await saveSession(token: null, role: null, email: null);
   }
 
@@ -207,6 +239,8 @@ class ZQrApiClient {
     required String email,
     required String password,
   }) async {
+    await initSavedEndpoint();
+    await logout();
     final trimmedEmail = email.trim().toLowerCase();
     final demoMatch = _matchBuiltInDemoAccount(trimmedEmail, password);
 
@@ -441,6 +475,7 @@ class ZQrApiClient {
 
   /// فحص وجود أول مالك منصة على الخادم (GET /api/auth/admin-exists)
   Future<bool?> checkAdminExists() async {
+    await initSavedEndpoint();
     if (_baseUrl.endsWith('.local.test')) return true;
     try {
       final res = await _http
@@ -459,6 +494,8 @@ class ZQrApiClient {
     required String email,
     required String password,
   }) async {
+    await initSavedEndpoint();
+    await logout();
     final trimmedEmail = email.trim().toLowerCase();
     try {
       final res = await _http

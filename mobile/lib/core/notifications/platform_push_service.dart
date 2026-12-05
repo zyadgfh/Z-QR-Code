@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import '../api/api_client.dart';
+import 'firebase_bootstrap.dart';
 
 class PlatformPushService {
   const PlatformPushService();
@@ -10,6 +11,7 @@ class PlatformPushService {
     try {
       final role = await api.readRole();
       if (role != 'platform_admin') return;
+      await initializeFirebase();
       final messaging = FirebaseMessaging.instance;
       await messaging.requestPermission(
         alert: true,
