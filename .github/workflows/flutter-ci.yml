@@ -252,8 +252,4 @@ jobs:
           rm -f test/widget_test.dart
           flutter pub get
       - name: Boot simulator and test authentication with platform secure storage
-        run: |
-          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for devices in d["devices"].values() for x in devices if x["name"].startswith("iPhone")))')
-          xcrun simctl boot "$DEVICE_ID" || true
-          xcrun simctl bootstatus "$DEVICE_ID" -b
-          bash scripts/run-integration-test.sh -d "$DEVICE_ID"
+        run: bash scripts/run-logged.sh bash scripts/run-ios-simulator.sh
