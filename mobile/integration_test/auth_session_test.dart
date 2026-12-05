@@ -161,6 +161,7 @@ void main() {
     expect(role, isEmpty);
     expect(await _client().readToken(), isNull);
     await tester.enterText(find.byType(TextField), '123456');
+    await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '123456');
     FocusManager.instance.primaryFocus?.unfocus();
     await _tapVisible(tester, find.text('Verify & Continue'));
