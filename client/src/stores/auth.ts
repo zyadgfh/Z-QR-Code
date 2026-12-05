@@ -24,6 +24,8 @@ export type Membership = {
   shop_id: string;
   role: StaffRole;
   display_name?: string | null;
+  branch_id?: string | null;
+  perms?: { orders?: boolean; finance_read?: boolean; finance_manage?: boolean };
   phone?: string | null;
   shop: Shop;
 };

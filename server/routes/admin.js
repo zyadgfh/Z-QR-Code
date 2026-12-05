@@ -10,6 +10,7 @@ const ordersService = require('../services/orders');
 const { ordersCsv } = require('../lib/csv');
 const paymentRequestsService = require('../services/paymentRequests');
 const analyticsService = require('../services/analytics');
+const financeService = require('../services/finance');
 const signupRequestsService = require('../services/signupRequests');
 
 module.exports = function adminRoutes(ctx) {
@@ -71,6 +72,10 @@ module.exports = function adminRoutes(ctx) {
     await adminService.removeStaff(db, req.params.id, req.params.userId);
     await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'staff.delete', req.params.userId);
     res.status(204).end();
+  }));
+
+  r.get('/shops/:id/finance/report', h(async (req, res) => {
+    res.json(await financeService.report(db, req.params.id, null, req.query.days));
   }));
 
   r.get('/shops/:id/orders', h(async (req, res) => {

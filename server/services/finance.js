@@ -1,0 +1,156 @@
+'use strict';
+
+const crypto = require('crypto');
+const { HttpError } = require('../lib/errors');
+const { asMoney, asStr, roundMoney } = require('../lib/validate');
+
+const METHODS = ['cash', 'card', 'instapay', 'wallet'];
+const pointerId = (shopId, userId) => crypto.createHash('sha256').update(`${shopId}:${userId}`).digest('hex');
+const money = (v, allowZero = false) => {
+  const n = asMoney(v);
+  if (n === null || (!allowZero && n <= 0)) throw new HttpError(400, 'INVALID_AMOUNT', 'المبلغ غير صحيح');
+  return n;
+};
+const label = (v) => {
+  const text = asStr(v, { min: 2, max: 200 });
+  if (!text) throw new HttpError(400, 'INVALID_DESCRIPTION', 'الوصف مطلوب (2 إلى 200 حرف)');
+  return text;
+};
+
+// A fixed pointer per user ensures concurrent opens and closes serialize in Firestore.
+async function readActive(tx, shopId, actor) {
+  const pointer = await tx.get('finance_active_shifts', pointerId(shopId, actor.user_id));
+  const shift = pointer?.shift_id ? await tx.get('finance_shifts', pointer.shift_id) : null;
+  if (shift && (shift.status !== 'open' || shift.shop_id !== shopId)) throw new HttpError(409, 'SHIFT_INVALID', 'الوردية غير متاحة');
+  return shift;
+}
+function addShiftEvent(tx, shift, event) {
+  if (!shift) return;
+  if ((shift.branch_id || null) !== (event.branch_id || null)) throw new HttpError(403, 'BRANCH_SCOPE', 'الوردية تتبع فرعًا مختلفًا');
+  const totals = { cash: 0, card: 0, instapay: 0, wallet: 0, ...(shift.totals || {}) };
+  let cashExpenses = shift.cash_expenses || 0;
+  if (event.type === 'payment') totals[event.method] = roundMoney(totals[event.method] + event.amount);
+  if (event.type === 'refund') totals[event.method] = roundMoney(totals[event.method] - event.amount);
+  if (event.type === 'expense' && event.method === 'cash') cashExpenses = roundMoney(cashExpenses + event.amount);
+  tx.update('finance_shifts', shift.id, { totals, cash_expenses: cashExpenses });
+}
+function writeEvent(tx, shift, event) {
+  addShiftEvent(tx, shift, event);
+  tx.create('finance_events', crypto.randomUUID(), { ...event, shift_id: shift?.id || null });
+}
+
+async function openShift(db, shopId, actor, body) {
+  const opening = money(body.opening_cash, true);
+  const branchId = actor.branch_id || (typeof body.branch_id === 'string' && body.branch_id ? body.branch_id : null);
+  if (actor.branch_id && body.branch_id && body.branch_id !== actor.branch_id) throw new HttpError(403, 'BRANCH_SCOPE', 'الفرع غير مسموح');
+  if (branchId) {
+    const branch = await db.get('branches', branchId);
+    if (!branch || branch.shop_id !== shopId || branch.active === false) throw new HttpError(400, 'INVALID_BRANCH', 'الفرع غير صحيح');
+  }
+  const id = crypto.randomUUID();
+  return db.runTransaction(async (tx) => {
+    const current = await readActive(tx, shopId, actor);
+    if (current) throw new HttpError(409, 'SHIFT_ALREADY_OPEN', 'لديك وردية مفتوحة بالفعل');
+    const row = { shop_id: shopId, user_id: actor.user_id, user_name: actor.user_name, branch_id: branchId, opening_cash: opening, status: 'open', opened_at: Date.now(), totals: { cash: 0, card: 0, instapay: 0, wallet: 0 }, cash_expenses: 0 };
+    tx.create('finance_shifts', id, row);
+    tx.set('finance_active_shifts', pointerId(shopId, actor.user_id), { shop_id: shopId, user_id: actor.user_id, shift_id: id });
+    return { id, ...row };
+  });
+}
+async function activeShift(db, shopId, actor) {
+  const pointer = await db.get('finance_active_shifts', pointerId(shopId, actor.user_id));
+  const shift = pointer?.shift_id ? await db.get('finance_shifts', pointer.shift_id) : null;
+  return shift?.shop_id === shopId && shift.status === 'open' ? shift : null;
+}
+async function closeShift(db, shopId, actor, body) {
+  const counted = money(body.counted_cash, true);
+  return db.runTransaction(async (tx) => {
+    const shift = await readActive(tx, shopId, actor);
+    if (!shift) throw new HttpError(409, 'NO_OPEN_SHIFT', 'لا توجد وردية مفتوحة');
+    const expected = roundMoney(shift.opening_cash + (shift.totals?.cash || 0) - (shift.cash_expenses || 0));
+    const patch = { status: 'closed', closed_at: Date.now(), counted_cash: counted, expected_cash: expected, difference: roundMoney(counted - expected) };
+    tx.update('finance_shifts', shift.id, patch);
+    tx.set('finance_active_shifts', pointerId(shopId, actor.user_id), { shop_id: shopId, user_id: actor.user_id, shift_id: null });
+    return { ...shift, ...patch };
+  });
+}
+async function expense(db, shopId, actor, body, pettyOnly = false) {
+  const amount = money(body.amount);
+  const description = label(body.description);
+  const method = body.method || 'cash';
+  if (!METHODS.includes(method) || (pettyOnly && method !== 'cash')) throw new HttpError(400, 'INVALID_PAYMENT_METHOD', 'طريقة الدفع غير صحيحة');
+  const requestedBranch = typeof body.branch_id === 'string' && body.branch_id ? body.branch_id : null;
+  if (actor.branch_id && requestedBranch && requestedBranch !== actor.branch_id) throw new HttpError(403, 'BRANCH_SCOPE', 'الفرع غير مسموح');
+  if (requestedBranch) {
+    const branch = await db.get('branches', requestedBranch);
+    if (!branch || branch.shop_id !== shopId) throw new HttpError(400, 'INVALID_BRANCH', 'الفرع غير صحيح');
+  }
+  const id = crypto.randomUUID();
+  return db.runTransaction(async (tx) => {
+    const shift = await readActive(tx, shopId, actor);
+    if (pettyOnly && !shift) throw new HttpError(409, 'NO_OPEN_SHIFT', 'المصروف النثري يحتاج وردية مفتوحة');
+    const branchId = actor.branch_id || requestedBranch || shift?.branch_id || null;
+    const event = { shop_id: shopId, branch_id: branchId, user_id: actor.user_id, user_name: actor.user_name, type: 'expense', amount, method, description, created_at: Date.now() };
+    addShiftEvent(tx, shift, event);
+    tx.create('finance_events', id, { ...event, shift_id: shift?.id || null });
+    return { id, ...event, shift_id: shift?.id || null };
+  });
+}
+async function payOrder(db, shopId, actor, orderId, method) {
+  if (!METHODS.includes(method)) throw new HttpError(400, 'INVALID_PAYMENT_METHOD', 'طريقة الدفع غير صحيحة');
+  return db.runTransaction(async (tx) => {
+    const order = await tx.get('orders', orderId);
+    const shift = await readActive(tx, shopId, actor);
+    if (!order || order.shop_id !== shopId || (actor.branch_id && order.branch_id !== actor.branch_id)) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+    if (order.payment_status === 'paid' || order.payment_status === 'refunded') throw new HttpError(409, 'ALREADY_PAID', 'تمت معالجة الدفع مسبقًا');
+    const now = Date.now();
+    const event = { shop_id: shopId, branch_id: order.branch_id || null, user_id: actor.user_id, user_name: actor.user_name, type: 'payment', order_id: orderId, amount: order.total, tax: order.tax_total || 0, tip: order.tip || 0, method, created_at: now };
+    addShiftEvent(tx, shift, event);
+    tx.create('finance_events', crypto.randomUUID(), { ...event, shift_id: shift?.id || null });
+    tx.update('orders', orderId, { shop_id: shopId, payment_status: 'paid', payment_method: method, paid_at: now, paid_by: actor.user_id, payment_shift_id: shift?.id || null });
+    return { ok: true, payment_status: 'paid', shift_id: shift?.id || null };
+  });
+}
+async function refundOrder(db, shopId, actor, orderId, body) {
+  const description = label(body.description);
+  return db.runTransaction(async (tx) => {
+    const order = await tx.get('orders', orderId);
+    const shift = await readActive(tx, shopId, actor);
+    if (!order || order.shop_id !== shopId || (actor.branch_id && order.branch_id !== actor.branch_id)) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+    if (order.payment_status !== 'paid' || !METHODS.includes(order.payment_method)) throw new HttpError(409, 'NOT_PAID', 'الطلب غير مدفوع أو مسترد بالفعل');
+    if (!order.paid_by) throw new HttpError(409, 'LEGACY_PAYMENT', 'لا يمكن استرداد دفعة سابقة لإنشاء السجل المالي من هنا');
+    const now = Date.now();
+    const event = { shop_id: shopId, branch_id: order.branch_id || null, user_id: actor.user_id, user_name: actor.user_name, type: 'refund', order_id: orderId, amount: order.total, tax: order.tax_total || 0, tip: order.tip || 0, method: order.payment_method, description, created_at: now };
+    addShiftEvent(tx, shift, event);
+    tx.create('finance_events', crypto.randomUUID(), { ...event, shift_id: shift?.id || null });
+    tx.update('orders', orderId, { shop_id: shopId, payment_status: 'refunded', refunded_at: now, refunded_by: actor.user_id, refund_reason: description });
+    return { ok: true, amount: order.total, method: order.payment_method };
+  });
+}
+async function report(db, shopId, branchId, days) {
+  const shop = await db.get('shops', shopId);
+  if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  const n = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
+  const since = Date.now() - n * 86400000;
+  const filters = [{ field: 'shop_id', value: shopId }];
+  const [allEvents, allShifts] = await Promise.all([db.queryOrdered('finance_events', [...filters, { field: 'created_at', op: '>=', value: since }], { orderBy: 'created_at', direction: 'desc' }), db.query('finance_shifts', filters)]);
+  const events = allEvents.filter(e => e.created_at >= since && (!branchId || e.branch_id === branchId)).sort((a, b) => b.created_at - a.created_at);
+  const shifts = allShifts.filter(s => (!branchId || s.branch_id === branchId) && (s.opened_at >= since || s.status === 'open')).sort((a, b) => b.opened_at - a.opened_at);
+  const totals = { payments: 0, refunds: 0, expenses: 0, tax: 0, tips: 0, cash: 0, card: 0, instapay: 0, wallet: 0, unassigned_payments: 0 };
+  for (const e of events) {
+    if (e.type === 'expense') totals.expenses += e.amount;
+    if (e.type === 'payment' || e.type === 'refund') {
+      const sign = e.type === 'payment' ? 1 : -1;
+      totals[e.type === 'payment' ? 'payments' : 'refunds'] += e.amount;
+      totals[e.method] += sign * e.amount;
+      totals.tax += sign * (e.tax || 0);
+      totals.tips += sign * (e.tip || 0);
+      if (e.type === 'payment' && !e.shift_id) totals.unassigned_payments += e.amount;
+    }
+  }
+  for (const k of Object.keys(totals)) totals[k] = roundMoney(totals[k]);
+  totals.net_sales = roundMoney(totals.payments - totals.refunds - totals.tax - totals.tips);
+  totals.operating_result = roundMoney(totals.net_sales - totals.expenses);
+  return { days: n, since, currency: shop.currency || 'EGP', branch_id: branchId || null, totals, events: events.slice(0, 200), shifts: shifts.slice(0, 100) };
+}
+module.exports = { METHODS, readActive, writeEvent, openShift, activeShift, closeShift, expense, payOrder, refundOrder, report };

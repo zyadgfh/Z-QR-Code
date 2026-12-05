@@ -128,15 +128,24 @@ class ShopMenuPayload {
     required this.currency,
     required this.categories,
     required this.items,
+    this.tagline,
+    this.phone,
+    this.defaultEtaMinutes = 15,
+    this.loyaltyEnabled = true,
   });
 
   factory ShopMenuPayload.fromJson(String fallbackSlug, Map<String, dynamic> json) {
     final shop = (json['shop'] as Map<String, dynamic>?) ?? const {};
+    final loyalty = shop['loyalty'] as Map<String, dynamic>?;
     return ShopMenuPayload(
       open: json['open'] != false,
       slug: '${shop['slug'] ?? fallbackSlug}',
       shopName: '${shop['name'] ?? fallbackSlug}',
       currency: '${shop['currency'] ?? 'EGP'}',
+      tagline: shop['tagline'] as String?,
+      phone: shop['phone'] as String?,
+      defaultEtaMinutes: (shop['default_eta_minutes'] as num?)?.toInt() ?? 15,
+      loyaltyEnabled: loyalty != null && loyalty['enabled'] != false,
       categories: ((json['categories'] as List<dynamic>?) ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(MenuCategory.fromJson)
@@ -152,6 +161,10 @@ class ShopMenuPayload {
   final String slug;
   final String shopName;
   final String currency;
+  final String? tagline;
+  final String? phone;
+  final int defaultEtaMinutes;
+  final bool loyaltyEnabled;
   final List<MenuCategory> categories;
   final List<MenuItemModel> items;
 
@@ -161,6 +174,10 @@ class ShopMenuPayload {
       slug: slug,
       shopName: slug == 'nile-cafe' ? 'كافيه النيل المختص' : slug,
       currency: 'EGP',
+      tagline: 'قهوة مختصة محضّرة بشغف ومخبوزات طازجة يوميًا — اطلب من طاولتك مباشرة',
+      phone: '01001234567',
+      defaultEtaMinutes: 12,
+      loyaltyEnabled: true,
       categories: const [
         MenuCategory(id: 'cat_coffee', name: 'القهوة المختصة', nameEn: 'Specialty Coffee'),
         MenuCategory(id: 'cat_iced', name: 'مشروبات باردة', nameEn: 'Iced Drinks'),
