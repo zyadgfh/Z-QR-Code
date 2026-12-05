@@ -84,7 +84,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
   String get _roleLabel => switch (widget.role) {
         'cashier' || 'staff' => widget.strings.isAr ? 'كاشير' : 'Cashier',
         'barista' => widget.strings.isAr ? 'باريستا' : 'Barista',
-        'waiter' => widget.strings.isAr ? 'نادل' : 'Waiter',
+        'waiter' => widget.strings.isAr ? 'ويتر' : 'Waiter',
         _ => widget.strings.isAr ? 'مالك المحل' : 'Owner',
       };
 

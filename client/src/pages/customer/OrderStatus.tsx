@@ -267,10 +267,10 @@ export default function OrderStatus() {
           </p>
         )}
 
-        {/* نداء النادل بضغطة واحدة — فوق زر المحادثة */}
+        {/* نداء الويتر بضغطة واحدة — فوق زر المحادثة */}
         {st.table_number > 0 && <WaiterCall slug={slug} table={st.table_number} lang={lang} bottomClass="bottom-20" />}
 
-        {/* نداء النادل — محادثة نصية حية مع الكاشير (جلسة لكل ترابيزة، طلبات متعددة) */}
+        {/* نداء الويتر — محادثة نصية حية مع الكاشير (جلسة لكل ترابيزة، طلبات متعددة) */}
         {st.table_number > 0 && <ChatWidget slug={slug} table={st.table_number} orderId={orderId} lang={lang} />}
 
         {/* إرسال الطلب على واتساب المحل — مجاني بدون عمولة */}

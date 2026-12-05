@@ -13,6 +13,9 @@ import { AnimIcon, LiquidSegmented, RollingNumber, SocialBrandIcon, type AnimIco
 // رقم المبيعات الرسمي هو الافتراضي، ويتغير من VITE_SALES_WHATSAPP لو لزم
 const SALES_WA = ((import.meta.env.VITE_SALES_WHATSAPP as string | undefined) || '201221194577').replace(/\D/g, '');
 const PRICE = (import.meta.env.VITE_MONTHLY_PRICE as string | undefined) || '399';
+// باقات الفروع: فرعين وتلات فروع بسعر ثابت، وأكتر من كده بالاتفاق مع الدعم
+const PRICE_2 = (import.meta.env.VITE_PRICE_2_BRANCHES as string | undefined) || '599';
+const PRICE_3 = (import.meta.env.VITE_PRICE_3_BRANCHES as string | undefined) || '799';
 const DEMO = (import.meta.env.VITE_DEMO_SLUG as string | undefined)?.trim() || '';
 const BRAND = (import.meta.env.VITE_BRAND as string | undefined) || 'QR Menu';
 const FILM = '/media/z-qr-film.mp4';
@@ -48,7 +51,7 @@ const SCREENS = [
 const FOR_GUEST: ReadonlyArray<readonly [AnimIconName | 'whatsapp', string, string, string]> = [
   ['image', '#FF9500', 'صورة لكل صنف', 'مع الأحجام والإضافات وسعر كل حاجة'],
   ['globe', '#007AFF', 'عربي وإنجليزي', 'الزبون يقلب اللغة بضغطة'],
-  ['waiter', '#AF52DE', 'نداء الجرسون', 'زرار من الترابيزة بيوصل للوحة'],
+  ['waiter', '#AF52DE', 'نداء الويتر', 'زرار من الترابيزة بيوصل للوحة'],
   ['timer', '#34C759', 'متابعة الطلب', 'يعرف طلبه وصل ولا لسه بيتحضر'],
   ['whatsapp', '#25D366', 'كلّم الكافيه على واتساب', 'زرار بيفتح المحادثة وفيها تفاصيل الطلب'],
 ];
@@ -56,7 +59,7 @@ const FOR_GUEST: ReadonlyArray<readonly [AnimIconName | 'whatsapp', string, stri
 const FOR_YOU: ReadonlyArray<readonly [AnimIconName | 'whatsapp', string, string, string]> = [
   ['chef', '#FF3B30', 'شاشة مطبخ وشاشة كاونتر', 'افتحهم على أي تابلت أو شاشة'],
   ['users', '#5856D6', 'حسابات للفريق', 'كل موظف بصلاحياته، والإعدادات ليك انت'],
-  ['building', '#8E8E93', 'أكتر من فرع', 'كل فرع بطلباته وعنوانه'],
+  ['building', '#8E8E93', 'أكتر من فرع', `كل فرع بطلباته وعنوانه. فرعين بـ ${PRICE_2} و3 فروع بـ ${PRICE_3}`],
   ['gift', '#FF2D55', 'نقاط ولاء وكوبونات', 'عشان الزبون يرجع تاني'],
   ['upload', '#007AFF', 'المنيو من ملف CSV', 'وتصدّر الطلبات CSV وقت ما تحب'],
 ];
@@ -65,6 +68,7 @@ const FAQS = [
   ['محتاج أجهزة أو برنامج؟', 'لا. اللوحة بتفتح من المتصفح على أي موبايل أو تابلت أو لابتوب عندك.'],
   ['مين بيجهز المنيو؟', 'تقدر تضيف الأصناف بنفسك من اللوحة أو ترفعها من ملف CSV. ولو حابب، ابعتلنا المنيو على واتساب ونجهزه معاك.'],
   ['فيه عمولة على الطلبات؟', `لا. بتدفع ${PRICE} جنيه في الشهر وبس، ومفيش نسبة على أي طلب.`],
+  ['عندي أكتر من فرع؟', `الاشتراك الأساسي لفرع واحد. فرعين بـ ${PRICE_2} جنيه في الشهر، و3 فروع بـ ${PRICE_3}. لو أكتر من 3، كلمنا على واتساب ونتفق على السعر.`],
   ['الدفع إزاي؟', 'فودافون كاش أو إنستا باي. بترفع صورة التحويل من الإعدادات، والاشتراك بيتفعّل بعد المراجعة.'],
   ['لو وقفت الاشتراك؟', 'المنيو بيتقفل لحد ما تجدد، وأصنافك وبياناتك بتفضل محفوظة زي ما هي.'],
 ] as const;
@@ -300,11 +304,12 @@ export default function Landing() {
         <div className="group-card mx-auto max-w-xl overflow-hidden text-center">
           <div className="px-6 pb-6 pt-8" style={{ background: 'var(--hero-glow)' }}>
             <p className="section-label">السعر</p>
-            <h2 className="mt-1 text-[26px] font-bold">سعر واحد، من غير مفاجآت</h2>
+            <h2 className="mt-1 text-[26px] font-bold">سعر واضح، من غير مفاجآت</h2>
             <p className="mt-4 text-[56px] font-bold leading-none text-tint">
               <RollingNumber value={numericPrice} />
               <span className="ms-2 text-[18px] font-semibold text-label-2">ج.م في الشهر</span>
             </p>
+            <p className="mt-2 text-[15px] font-semibold text-label-2">لفرع واحد</p>
             <p className="mt-3 text-[15px] text-label-2">أول 7 أيام مجانًا، ومن غير ما تدفع حاجة مقدّم.</p>
           </div>
           <ul className="group-rows border-t-[0.5px] hairline text-start">
@@ -315,6 +320,21 @@ export default function Landing() {
               </li>
             ))}
           </ul>
+          <div className="border-t-[0.5px] hairline px-6 py-4 text-start">
+            <p className="mb-2 text-[13px] font-semibold text-label-3">عندك أكتر من فرع؟</p>
+            <dl className="grid gap-2 text-[15px]">
+              {[
+                ['فرعين', `${PRICE_2} ج.م في الشهر`],
+                ['3 فروع', `${PRICE_3} ج.م في الشهر`],
+                ['أكتر من 3 فروع', 'كلمنا على واتساب'],
+              ].map(([k, v]) => (
+                <div key={k} className="flex items-center justify-between gap-3 rounded-xl bg-[var(--surface-2)] px-4 py-2.5">
+                  <dt className="font-semibold">{k}</dt>
+                  <dd className="font-bold text-tint">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
           <div className="p-6 pt-4">
             <a
               href={cta}

@@ -6,9 +6,9 @@ const { HttpError } = require('../lib/errors');
 const publicSession = require('../lib/publicSession');
 
 /**
- * نداء النادل بضغطة واحدة — إجراء خادمي نقي بلا أي مفاتيح خارجية:
- * الزبون على الترابيزة يضغط زر نداء النادل → نداء يصل للكاشير («طاولة 7 تطلب النادل»)،
- * والنادل يضغط «قادم إليك» فيرى الزبون رسالة الطمأنة.
+ * نداء الويتر بضغطة واحدة — إجراء خادمي نقي بلا أي مفاتيح خارجية:
+ * الزبون على الترابيزة يضغط زر نداء الويتر → نداء يصل للكاشير («طاولة 7 تطلب الويتر»)،
+ * والويتر يضغط «قادم إليك» فيرى الزبون رسالة الطمأنة.
  * نداء واحد نشط لكل ترابيزة، ويُحذف نهائيًا بعد إتمام الخدمة،
  * وأي نداء بلا إتمام لأكثر من CALL_IDLE_MS يُحذف تلقائيًا عند أي قراءة.
  */
@@ -96,7 +96,7 @@ async function mustShopCall(db, shopId, callId) {
 /** «قادم إليك» — pending → on_the_way */
 async function acknowledge(db, shopId, callId, staffUser) {
   const c = await mustShopCall(db, shopId, callId);
-  if (c.status !== 'pending') throw new HttpError(409, 'ALREADY_ACKNOWLEDGED', 'تم الإشعار بأن النادل قادم من قبل');
+  if (c.status !== 'pending') throw new HttpError(409, 'ALREADY_ACKNOWLEDGED', 'تم الإشعار بأن الويتر قادم من قبل');
   await db.update('waiter_calls', callId, { status: 'on_the_way', acknowledged_at: Date.now(), staff_user_id: staffUser.id });
   return view({ ...c, status: 'on_the_way', acknowledged_at: Date.now() });
 }
@@ -108,7 +108,7 @@ async function complete(db, shopId, callId) {
   return { ok: true, deleted: true };
 }
 
-/** إلغاء من الزبون قبل قدوم النادل */
+/** إلغاء من الزبون قبل قدوم الويتر */
 async function cancelByCustomer(db, shop, callId, clientToken) {
   const c = await db.get('waiter_calls', callId);
   if (!c || c.shop_id !== shop.id || c.status !== 'pending') throw new HttpError(404, 'NOT_FOUND', 'النداء غير موجود');

@@ -4,7 +4,7 @@ import { startServer, api, login, NILE_STAFF } from './helpers.mjs';
 
 const TEA = { item_id: 'nit_tea', qty: 1, option_ids: [] };
 
-test('نداء النادل: إنشاء → ظهور للكاشير → «قادم إليك» → الزبون يرى رسالة الطمأنة → «تم» يحذف نهائيًا', async () => {
+test('نداء الويتر: إنشاء → ظهور للكاشير → «قادم إليك» → الزبون يرى رسالة الطمأنة → «تم» يحذف نهائيًا', async () => {
   const { base, db } = await startServer();
 
   // الزبون على طاولة 5 يضغط 
@@ -22,7 +22,7 @@ test('نداء النادل: إنشاء → ظهور للكاشير → «قاد
   assert.equal(c2.json.call.id, c1.json.call.id);
   assert.equal(c2.json.existed, true);
 
-  // الكاشير يرى: طاولة 5 تطلب النادل
+  // الكاشير يرى: طاولة 5 تطلب الويتر
   const staffT = await login(base, NILE_STAFF.email, NILE_STAFF.password);
   const list = await api(base, '/api/shop/waiter-calls', { token: staffT });
   const found = list.json.find((c) => c.id === c1.json.call.id);
@@ -59,7 +59,7 @@ test('العزل والصحة: طاولة غير صحيحة 400، إلغاء ا�
   assert.equal((await api(base, '/api/public/shops/nile-cafe/waiter-call', { method: 'POST', body: { table: 99 } })).status, 400);
   assert.equal((await api(base, '/api/public/shops/nile-cafe/waiter-call?table=0')).json.call, null);
 
-  // إنشاء ثم إلغاء من الزبون قبل قدوم النادل → اختفى
+  // إنشاء ثم إلغاء من الزبون قبل قدوم الويتر → اختفى
   const c = await api(base, '/api/public/shops/nile-cafe/waiter-call', { method: 'POST', body: { table: 2 } });
   assert.equal(c.status, 201);
   const cancel = await api(base, `/api/public/shops/nile-cafe/waiter-call/${c.json.call.id}/cancel`, { method: 'POST', clientToken: c.json.client_token });

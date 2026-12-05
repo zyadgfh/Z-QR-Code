@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const { HttpError } = require('../lib/errors');
 const adminService = require('./admin');
+const branchPlans = require('../lib/branchPlans');
 
 // سقف تخزين الإثباتات: تخزن داخل وثيقة Firestore (بديل Storage المفتوح) —
 // حد الوثيقة 1MiB فالخام الآمن ~700KB قبل تضخيم base64 (4/3)
@@ -58,6 +59,16 @@ async function createPaymentRequest(db, shopId, input) {
   if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   const proof = validateProof(input.proof);
   const settings = await adminService.getSettings(db);
+  // which branch package the owner is paying for (1, 2 or 3); default: the current one.
+  // More than 3 branches is arranged with support and keeps the agreed custom price.
+  const current = branchPlans.branchLimit(shop);
+  let tier = input.branch_limit === undefined || input.branch_limit === null ? current : Math.floor(Number(input.branch_limit));
+  if (!Number.isInteger(tier) || tier < 1) throw new HttpError(400, 'INVALID_BRANCH_LIMIT', 'اختار باقة الفروع');
+  if (tier > branchPlans.SELF_SERVE_MAX && tier !== current)
+    throw new HttpError(400, 'CONTACT_SUPPORT', 'لأكتر من 3 فروع كلمنا على واتساب ونظبطلك الباقة');
+  const amount = tier === current
+    ? branchPlans.shopMonthlyPrice(shop, settings)
+    : branchPlans.branchPrices(settings)[tier];
   const id = crypto.randomUUID();
   const key = `${id}-${crypto.randomBytes(12).toString('hex')}`;
   await db.savePrivateProof(key, proof.buffer, proof.mime, proof.filename);
@@ -66,7 +77,8 @@ async function createPaymentRequest(db, shopId, input) {
     id,
     shop_id: shopId,
     status: 'pending',
-    amount: Math.round(Number(settings.monthly_price) || 399),
+    amount: Math.round(Number(amount) || Number(settings.monthly_price) || 399),
+    branch_limit: tier,
     currency: 'EGP',
     proof_storage_key: key,
     proof_filename: proof.filename,
