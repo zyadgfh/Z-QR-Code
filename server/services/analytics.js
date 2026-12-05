@@ -23,7 +23,7 @@ function dayKey(ts, tz = tzLib.DEFAULT_TZ) {
  * ملخص تحليلي كامل للمحل ضمن آخر `days` يومًا.
  * يشمل: series (سلسلة يومية للإيراد والطلبات)، prev (إجمالي النافذة السابقة للمقارنة).
  */
-async function shopAnalytics(db, shopId, days) {
+async function shopAnalytics(db, shopId, days, branchId = null) {
   const windowDays = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
   const now = Date.now();
   const since = now - windowDays * DAY;
@@ -35,8 +35,8 @@ async function shopAnalytics(db, shopId, days) {
     { field: 'shop_id', value: shopId },
     { field: 'created_at', op: '>=', value: prevSince },
   ], {});
-  const orders = all.filter((o) => o.created_at >= since);
-  const prevOrders = all.filter((o) => o.created_at >= prevSince && o.created_at < since);
+  const orders = all.filter((o) => (!branchId || o.branch_id === branchId) && o.created_at >= since);
+  const prevOrders = all.filter((o) => (!branchId || o.branch_id === branchId) && o.created_at >= prevSince && o.created_at < since);
 
   let revenue = 0;
   let tips = 0;

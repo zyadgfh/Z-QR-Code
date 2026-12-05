@@ -10,6 +10,7 @@ const loyalty = require('./loyalty');
 const branches = require('./branches');
 const adminService = require('./admin');
 const publicSession = require('../lib/publicSession');
+const finance = require('./finance');
 
 /**
  * إنشاء طلب من العميل — التحقق الكامل يقع على الخادم:
@@ -190,6 +191,9 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       ? await loyalty.readAccountTx(tx, shop.id, customerPhone, options.env)
       : null;
 
+    const activeShift = options.actor && paymentStatus === 'paid'
+      ? await finance.readActive(tx, shop.id, options.actor) : null;
+
     // 2) التحقق والحسابات النقية
     const discount = discountCandidate ? discounts.validateDoc(freshDiscount, total, now) : null;
     let grandTotal = roundMoney(Math.max(0, total - (discount ? discount.amount : 0)) + deliveryFee);
@@ -245,6 +249,9 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       tip,
       payment_method: paymentMethod,
       payment_status: paymentStatus,
+      paid_at: paymentStatus === 'paid' ? now : null,
+      paid_by: paymentStatus === 'paid' ? options.actor?.user_id || null : null,
+      payment_shift_id: activeShift?.id || null,
       source: options.allowPos ? 'pos' : 'qr',
       total: grandTotal,
       status: 'pending',
@@ -256,6 +263,9 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       client_session_hash: clientSessionHash,
     };
 
+    if (options.actor && paymentStatus === 'paid') {
+      finance.writeEvent(tx, activeShift, { shop_id: shop.id, branch_id: branchId, user_id: options.actor.user_id, user_name: options.actor.user_name, type: 'payment', order_id: id, amount: grandTotal, tax: taxTotal, tip, method: paymentMethod, created_at: now });
+    }
     tx.create('orders', id, order);
 
     if (freshDiscount) {
@@ -302,7 +312,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
 }
 
 /** إنشاء طلب من شاشة POS بعد المصادقة؛ يعيد استخدام تحقق الأسعار نفسه. */
-async function createShopOrder(db, shopId, payload = {}, branchId = null, env = process.env) {
+async function createShopOrder(db, shopId, payload = {}, branchId = null, env = process.env, actor = null) {
   const shop = await db.get('shops', shopId);
   if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   if (branchId && payload.branch_id && payload.branch_id !== branchId)
@@ -311,7 +321,7 @@ async function createShopOrder(db, shopId, payload = {}, branchId = null, env = 
     db,
     shop.slug,
     { ...payload, branch_id: branchId || payload.branch_id, service: payload.service || 'pos' },
-    { allowPos: true, env }
+    { allowPos: true, env, actor }
   );
 }
 
@@ -417,8 +427,9 @@ async function listForShop(db, shopId, branchId = null) {
 }
 
 /** Orders in a time window (CSV export). Not capped at 100 like the live list. */
-async function listRange(db, shopId, { from = 0, to = Infinity, limit = 10000 } = {}) {
+async function listRange(db, shopId, { from = 0, to = Infinity, limit = 10000, branchId = null } = {}) {
   const filters = [{ field: 'shop_id', value: shopId }];
+  if (branchId) filters.push({ field: 'branch_id', value: branchId });
   if (Number.isFinite(from) && from > 0) filters.push({ field: 'created_at', op: '>=', value: from });
   if (Number.isFinite(to)) filters.push({ field: 'created_at', op: '<=', value: to });
   return db.queryOrdered('orders', filters, { orderBy: 'created_at', direction: 'desc', limit });
