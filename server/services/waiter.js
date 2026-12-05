@@ -21,13 +21,15 @@ function active(c) {
 
 /** تنظيف النداءات المنتهية للمحل — الحذف نهائي (النداء لا يحتاج تاريخًا) */
 async function pruneExpired(db, shopId) {
+  if (!require('../lib/throttle').shouldRun(db, 'waiterprune:' + shopId, 60 * 1000)) return;
   const cutoff = Date.now() - CALL_IDLE_MS;
   const rows = await db.query('waiter_calls', [{ field: 'shop_id', value: shopId }]);
-  for (const c of rows) {
-    const last = c.acknowledged_at || c.created_at;
-    if (!active(c) || last < cutoff) await db.delete('waiter_calls', c.id).catch(() => {});
-  }
+  await Promise.all(rows
+    .filter((c) => !active(c) || (c.acknowledged_at || c.created_at) < cutoff)
+    .map((c) => db.delete('waiter_calls', c.id).catch(() => {})));
 }
+
+const fresh = (c) => active(c) && (c.acknowledged_at || c.created_at) >= Date.now() - CALL_IDLE_MS;
 
 function view(c) {
   return {
@@ -43,15 +45,17 @@ function view(c) {
 async function createOrGet(db, shop, tableNumber, providedToken) {
   if (!Number.isInteger(tableNumber) || tableNumber < 1 || tableNumber > (shop.table_count || 1))
     throw new HttpError(400, 'INVALID_TABLE', `رقم الترابيزة يجب أن يكون بين 1 و${shop.table_count || 1}`);
-  await pruneExpired(db, shop.id);
+  // stale calls are ignored here and deleted by the throttled cleanup on the staff list
   const rows = await db.query('waiter_calls', [
     { field: 'shop_id', value: shop.id },
     { field: 'table_number', value: tableNumber },
   ]);
-  const existing = rows.find(active);
+  const existing = rows.find(fresh);
   if (existing) {
-    publicSession.requireMatch(providedToken, existing.client_session_hash);
-    return { call: view(existing), client_token: null, existed: true };
+    // someone else at this table already called: show the same call (no duplicate
+    // alert for staff) but only the phone that made it can cancel it
+    const mine = publicSession.matches(providedToken, existing.client_session_hash);
+    return { call: view(existing), client_token: null, existed: true, can_cancel: mine };
   }
   const id = 'WC-' + crypto.randomBytes(8).toString('hex').toUpperCase();
   const clientToken = publicSession.issue();
@@ -66,18 +70,19 @@ async function createOrGet(db, shop, tableNumber, providedToken) {
     client_session_hash: publicSession.digest(clientToken),
   };
   await db.set('waiter_calls', id, call);
-  return { call: view(call), client_token: clientToken, existed: false };
+  return { call: view(call), client_token: clientToken, existed: false, can_cancel: true };
 }
 
 /** حالة النداء للترابيزة (للزبون) — null إن لم يوجد نداء نشط */
 async function statusFor(db, shop, tableNumber) {
   if (!Number.isInteger(tableNumber) || tableNumber < 1 || tableNumber > (shop.table_count || 1)) return null;
-  await pruneExpired(db, shop.id);
+  // polled by every phone at the table: read only, cleanup happens on create and on the staff list
+  const cutoff = Date.now() - CALL_IDLE_MS;
   const rows = await db.query('waiter_calls', [
     { field: 'shop_id', value: shop.id },
     { field: 'table_number', value: tableNumber },
   ]);
-  const c = rows.find(active);
+  const c = rows.find((x) => active(x) && (x.acknowledged_at || x.created_at) >= cutoff);
   return c ? view(c) : null;
 }
 
@@ -117,7 +122,7 @@ async function listActive(db, shopId) {
   await pruneExpired(db, shopId);
   const rows = await db.query('waiter_calls', [{ field: 'shop_id', value: shopId }]);
   return rows
-    .filter(active)
+    .filter(fresh)
     .sort((a, b) => (a.status === 'pending' ? -1 : 1) - (b.status === 'pending' ? -1 : 1) || b.created_at - a.created_at)
     .map(view);
 }

@@ -147,7 +147,20 @@ module.exports = function shopRoutes(ctx) {
   r.get(
     '/orders',
     h(async (req, res) => {
-      sendWithEtag(req, res, await ordersService.listForShop(db, req.member.shop_id, req.member.branch_id || null));
+      // Cheap polling: a per-shop change marker answers 304 with one read,
+      // the order list is only read when something actually changed.
+      const branch = req.member.branch_id || null;
+      const rev = typeof db.getRev === 'function' ? await db.getRev(`orders:${req.member.shop_id}`) : null;
+      const tag = rev ? `W/"o-${rev}-${branch || 'all'}"` : null;
+      if (tag && req.headers['if-none-match'] === tag) {
+        res.set('etag', tag);
+        return res.status(304).end();
+      }
+      const list = await ordersService.listForShop(db, req.member.shop_id, branch);
+      if (!tag) return sendWithEtag(req, res, list);
+      res.set('etag', tag);
+      res.set('cache-control', 'private, no-cache');
+      res.json(list);
     })
   );
 
@@ -456,10 +469,12 @@ module.exports = function shopRoutes(ctx) {
 
   r.post(
     '/uploads',
+    rateLimit({ windowMs: 60000, max: 30, keyFn: (req) => 'upload:' + req.member.shop_id }),
     h(async (req, res) => {
-      requirePerm(req, 'settings');
+      // item photos come from the menu editor (menu perm), the logo from settings
+      if (!hasPerm(req, 'menu') && !hasPerm(req, 'settings')) requirePerm(req, 'menu');
       const parsed = parseDataUrl(req.body && req.body.dataUrl);
-      if (!parsed) throw new HttpError(400, 'INVALID_IMAGE', 'صورة غير صالحة (JPG/PNG/WebP حتى 4MB)');
+      if (!parsed) throw new HttpError(400, 'INVALID_IMAGE', 'الصورة لازم تكون JPG أو PNG أو WebP وحجمها لحد 3MB');
       const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${parsed.mime.split('/')[1]}`;
       const url = await db.saveImage(req.member.shop_id, filename, parsed.data ? Buffer.from(parsed.data, 'base64') : parsed.buffer, parsed.mime);
       res.status(201).json({ url });
@@ -469,6 +484,7 @@ module.exports = function shopRoutes(ctx) {
   // ---------- ترجمة المنيو AI (A-01): اقتراح للمراجعة — بلا كتابة في القاعدة ----------
   r.post(
     '/menu/translate',
+    rateLimit({ windowMs: 60000, max: 5, keyFn: (req) => 'translate:' + req.member.shop_id }),
     h(async (req, res) => {
       requirePerm(req, 'menu');
       const full = await menuService.listFull(db, req.member.shop_id);
@@ -485,7 +501,7 @@ module.exports = function shopRoutes(ctx) {
   // ---------- توليد صورة صنف بالذكاء الاصطناعي من الاسم (D7) — صلاحية menu، محدود المعدل ----------
   r.post(
     '/items/:id/generate-image',
-    rateLimit({ windowMs: 60000, max: 12, keyFn: (req) => 'imgen:' + (req.member && req.member.user_id) || req.ip || 'x' }),
+    rateLimit({ windowMs: 60000, max: 12, keyFn: (req) => 'imgen:' + ((req.member && req.member.shop_id) || req.ip || 'x') }),
     h(async (req, res) => {
       requirePerm(req, 'menu');
       const item = await db.get('items', req.params.id);
@@ -559,16 +575,13 @@ module.exports = function shopRoutes(ctx) {
     ownerOnly(req);
     const shop = await shopsService.byId(db, req.member.shop_id);
     const settings = await adminService.getSettings(db);
-    const monthStart = new Date();
-    monthStart.setDate(1);
-    monthStart.setHours(0, 0, 0, 0);
     const items = await db.query('items', [{ field: 'shop_id', value: req.member.shop_id }]);
-    const orders = await db.query('orders', [{ field: 'shop_id', value: req.member.shop_id }]);
+    const ordersThisMonth = await ordersService.monthOrderCount(db, shop || req.member.shop_id);
     res.json({
       plan: (shop && shop.plan) || 'free',
       items_used: items.filter((i) => i.available !== false).length,
       item_limit: settings.free_item_limit,
-      orders_this_month: orders.filter((o) => o.created_at >= monthStart.getTime()).length,
+      orders_this_month: ordersThisMonth,
       order_limit: settings.free_order_limit,
       delivery_fee: (shop && shop.delivery_fee) || 0,
       monthly_price: settings.monthly_price,
@@ -578,13 +591,14 @@ module.exports = function shopRoutes(ctx) {
   // ---------- تصدير الطلبات CSV (ECO-02) — مالك فقط ----------
   r.get('/orders/export', h(async (req, res) => {
     ownerOnly(req);
-    const all = await ordersService.listForShop(db, req.member.shop_id);
+    // the export used to reuse the live list and silently stopped at the latest 100 orders
     const from = Number(req.query.from) || 0;
     const to = Number(req.query.to) || Infinity;
-    const rows = all.filter((o) => o.created_at >= from && o.created_at <= to);
+    const rows = await ordersService.listRange(db, req.member.shop_id, { from, to });
     res.set('content-type', 'text/csv; charset=utf-8');
     res.set('content-disposition', `attachment; filename="orders-${req.member.shop_id}.csv"`);
-    res.send(ordersCsv(rows));
+    const shopDoc = await db.get('shops', req.member.shop_id);
+    res.send(ordersCsv(rows, { timeZone: require('../lib/tz').shopTz(shopDoc || {}) }));
   }));
 
   // ---------- الموظفين (مالك فقط) ----------
@@ -716,6 +730,7 @@ module.exports = function shopRoutes(ctx) {
   // ---------- استيراد المنيو بالـ AI (مالك فقط) ----------
   r.post(
     '/ai/extract-menu',
+    rateLimit({ windowMs: 60000, max: 5, keyFn: (req) => 'extract:' + req.member.shop_id }),
     h(async (req, res) => {
       ownerOnly(req);
       const draft = await aiService.extractMenu({

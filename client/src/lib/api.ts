@@ -17,15 +17,21 @@ export async function api<T = unknown>(
   { method = 'GET', body, clientToken }: { method?: string; body?: unknown; clientToken?: string | null } = {}
 ): Promise<T> {
   const token = useAuth.getState().token;
-  const res = await fetch(BASE + path, {
-    method,
-    headers: {
-      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(clientToken ? { 'x-client-session': clientToken } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      method,
+      headers: {
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(clientToken ? { 'x-client-session': clientToken } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    // the browser's own text here is English ("Failed to fetch")
+    throw new ApiError(0, 'NETWORK', 'النت فاصل أو ضعيف. اتأكد من الاتصال وجرب تاني');
+  }
   let json: any = null;
   try {
     json = await res.json();
@@ -35,7 +41,13 @@ export async function api<T = unknown>(
   if (!res.ok) {
     const err = json?.error || {};
     if (res.status === 401 && token) useAuth.getState().logout();
-    throw new ApiError(res.status, err.code || 'ERROR', err.message || 'حدث خطأ غير متوقع، حاول مرة أخرى');
+    // errors from the hosting layer (not our API) come back without our JSON shape
+    const fallback =
+      res.status === 413 ? 'الملف أو البيانات أكبر من المسموح. صغّر الصورة وجرب تاني'
+      : res.status === 429 ? 'محاولات كتير ورا بعض. استنى دقيقة وجرب تاني'
+      : res.status === 504 || res.status === 502 || res.status === 503 ? 'السيرفر اتأخر في الرد. جرب تاني بعد شوية'
+      : 'حصلت مشكلة غير متوقعة. جرب تاني';
+    throw new ApiError(res.status, err.code || 'ERROR', err.message || fallback);
   }
   return json as T;
 }

@@ -47,7 +47,13 @@ function rateLimit({ windowMs = 60000, max = 10, keyFn = (req) => req.ip || 'unk
         .then((count) => {
           if (count === null) return memoryAllow(req, key, windowMs, max) ? next() : blocked(res);
           const first = Number(count) === 1;
-          const p = first ? redis.safe('PEXPIRE', rk, String(windowMs)) : Promise.resolve(1);
+          // if the PEXPIRE after the first INCR was lost, the key would never expire
+          // and block that IP forever: repair the TTL whenever a request is over the limit
+          const p = first
+            ? redis.safe('PEXPIRE', rk, String(windowMs))
+            : Number(count) > max
+              ? redis.safe('PTTL', rk).then((ttl) => (ttl !== null && Number(ttl) < 0 ? redis.safe('PEXPIRE', rk, String(windowMs)) : 1))
+              : Promise.resolve(1);
           return p.then(() => (Number(count) > max ? blocked(res) : next()));
         })
         .catch(() => (memoryAllow(req, key, windowMs, max) ? next() : blocked(res)));

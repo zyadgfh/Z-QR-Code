@@ -37,7 +37,8 @@ test('ينشئ الفهارس بschema v1beta1 ويستطلع الجاهزية',
   const { calls, fetchFn } = makeFetchFn({ withPrefix: true });
   const out = await ensureFirestoreIndexes({ env: { ...ENV, FIRESTORE_COLLECTION_PREFIX: 'stg_' }, fetchFn, makeClient: fakeMakeClient });
   const posts = calls.filter((c) => c.method === 'POST');
-  assert.equal(posts.length, 12); // 6 تعريفات × مساحتا الأسماء
+  const defs = require('../firestore.indexes.json').indexes.length;
+  assert.equal(posts.length, defs * 2); // كل تعريف × مساحتا الأسماء
   assert.equal(out.apiVersion, 'v1beta1');
   assert.ok(calls[0].url.includes('projects/test-proj/databases/(default)/indexes'));
   assert.equal(calls[0].body.collectionId, 'orders'); // schema v1beta1: collectionId
@@ -57,5 +58,5 @@ test('يرفض غياب الـSA ويسجل فشل تعريف مع استطلا�
   assert.ok(calls[0].url.includes('databases/staging/indexes'));
   assert.equal(out.failedCount, 1);
   assert.equal(out.ready, false); // CREATING لا يُعد جاهزًا حتى نهاية المحاولات
-  assert.equal(out.total, 6);
+  assert.equal(out.total, require('../firestore.indexes.json').indexes.length);
 });

@@ -195,13 +195,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
   // حدود الخطة المجانية (BIZ-02) — مفرضة على مستوى الخادم
   if ((shop.plan || 'free') !== 'pro') {
     const settings = await adminService.getSettings(db);
-    const monthStart = new Date();
-    monthStart.setDate(1);
-    monthStart.setHours(0, 0, 0, 0);
-    const monthOrders = (await db.query('orders', [{ field: 'shop_id', value: shop.id }])).filter(
-      (o) => o.created_at >= monthStart.getTime()
-    );
-    if (monthOrders.length >= settings.free_order_limit)
+    if ((await monthOrderCount(db, shop)) >= settings.free_order_limit)
       throw new HttpError(402, 'PLAN_LIMIT', 'بلغ هذا المحل حد الطلبات الشهري للخطة المجانية — تُرفض الطلبات حتى الترقية أو تجديد الدورة');
   }
 
@@ -301,7 +295,8 @@ async function publicStatus(db, orderId) {
       line_total: i.line_total,
     })),
     note: order.note || '',
-    customer_phone: order.customer_phone || null,
+    // the status link can be shared or screenshotted: never echo the full number
+    customer_phone: order.customer_phone ? '••••' + String(order.customer_phone).replace(/\D/g, '').slice(-3) : null,
     points_earned: order.points_earned || 0,
     shop: shop ? { name: shop.name, phone: shop.phone, menu_language: shop.menu_language, currency: shop.currency || 'EGP' } : null,
   };
@@ -311,7 +306,7 @@ async function publicStatus(db, orderId) {
 async function setPhone(db, orderId, phone, clientToken) {
   if (typeof orderId !== 'string' || orderId.length < 8) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   phone = typeof phone === 'string' ? phone.trim().slice(0, 20) : '';
-  if (phone.length < 6) throw new HttpError(400, 'PHONE_INVALID', 'رقم الهاتف غير صالح');
+  if (!/^[+\d][\d\s-]{5,19}$/.test(phone)) throw new HttpError(400, 'PHONE_INVALID', 'رقم الموبايل مش صحيح');
   const order = await db.get('orders', orderId);
   if (!order) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   publicSession.requireMatch(clientToken, order.client_session_hash);
@@ -347,8 +342,32 @@ async function rateOrder(db, orderId, payload = {}, clientToken) {
 async function listForShop(db, shopId, branchId = null) {
   const filters = [{ field: 'shop_id', value: shopId }];
   if (branchId) filters.push({ field: 'branch_id', value: branchId });
-  const rows = await db.query('orders', filters);
-  return rows.sort((a, b) => b.created_at - a.created_at).slice(0, 100);
+  // Indexed read of the latest 100 only; the old version read the full history on every poll.
+  return db.queryOrdered('orders', filters, { orderBy: 'created_at', direction: 'desc', limit: 100 });
+}
+
+/** Orders in a time window (CSV export). Not capped at 100 like the live list. */
+async function listRange(db, shopId, { from = 0, to = Infinity, limit = 10000 } = {}) {
+  const filters = [{ field: 'shop_id', value: shopId }];
+  if (Number.isFinite(from) && from > 0) filters.push({ field: 'created_at', op: '>=', value: from });
+  if (Number.isFinite(to)) filters.push({ field: 'created_at', op: '<=', value: to });
+  return db.queryOrdered('orders', filters, { orderBy: 'created_at', direction: 'desc', limit });
+}
+
+/** Start of the current month in the cafe's time zone */
+function monthStartMs(shop = null, now = Date.now()) {
+  const tz = require('../lib/tz');
+  return tz.monthStartMs(tz.shopTz(shop), now);
+}
+
+/** Orders created this month: an aggregate count, no document reads */
+async function monthOrderCount(db, shop) {
+  const s = typeof shop === 'string' ? await db.get('shops', shop) : shop;
+  if (!s) return 0;
+  return db.count('orders', [
+    { field: 'shop_id', value: s.id },
+    { field: 'created_at', op: '>=', value: monthStartMs(s) },
+  ]);
 }
 
 /** قبول الطلب: جديد → قيد التحضير + تحديد الوقت المتوقع */
@@ -394,4 +413,4 @@ async function mustShopOrder(db, shopId, orderId, branchId = null) {
   return order;
 }
 
-module.exports = { createPublicOrder, createShopOrder, publicStatus, setPhone, rateOrder, listForShop, accept, setStage };
+module.exports = { createPublicOrder, createShopOrder, publicStatus, setPhone, rateOrder, listForShop, listRange, monthStartMs, monthOrderCount, accept, setStage };

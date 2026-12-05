@@ -13,7 +13,7 @@ test('isOpenNow: نافذة أمس النهارية (09:00→22:00) لا تفت�
       .fill(null)
       .map((_, i) => (i === 1 ? { open: '09:00', close: '22:00' } : null)),
   };
-  const mk = (day, h, m) => new Date(2024, 0, 7 + day, h, m).getTime();
+  const mk = (day, h, m) => Date.UTC(2024, 0, 7 + day, h, m) - 2 * 60 * 60 * 1000; // Cairo wall clock
 
   assert.equal(shopsService.isOpenNow(shop, mk(1, 12, 0)), true, 'الاثنين ظهرًا مفتوح');
   assert.equal(shopsService.isOpenNow(shop, mk(2, 11, 0)), false, 'الثلاثاء المغلق يجب ألا يرث نافذة الاثنين النهارية');

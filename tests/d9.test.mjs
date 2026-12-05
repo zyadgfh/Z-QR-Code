@@ -179,7 +179,7 @@ test('D9 إعادة التدقيق: حد معدل الطلبات يرفض الس
 
   // سبام الطلبات: البذرة نفسها بعد الحد الأقصى 10/د → 429
   let last = 0;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 42; i++) { // limit: 40 orders/min per IP and cafe
     const r = await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: { service: 'takeaway', items: [] } });
     last = r.status;
   }
