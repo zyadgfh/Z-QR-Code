@@ -1,5 +1,19 @@
 'use strict';
 
+const { applyQuery, newRev } = require('./filters');
+
+const warnedIndexes = new Set();
+/** Firestore code 9 = FAILED_PRECONDITION (composite index missing or still building) */
+function isMissingIndex(err) {
+  return Boolean(err && (err.code === 9 || /FAILED_PRECONDITION|requires an index/i.test(String(err.message || ''))));
+}
+function warnIndex(c, err) {
+  const key = c + ':' + String(err && err.message).slice(0, 80);
+  if (warnedIndexes.has(key)) return;
+  warnedIndexes.add(key);
+  console.warn(`[firestore] missing index for ${c}, using slower fallback. Deploy firestore.indexes.json. ${String(err && err.message).slice(0, 300)}`);
+}
+
 /**
  * محوّل Firebase (Firestore + Storage) — للإنتاج.
  * كل الوصول للبيانات يتم من الخادم فقط عبر Admin SDK،
@@ -46,11 +60,23 @@ class FirestoreDB {
 
   /** اشتراك لحظي بتغييرات طلبات محل (F-01) — عبر onSnapshot؛ يُرجع دالة إلغاء */
   onOrders(shopId, cb) {
-    const unsub = this._col('orders')
-      .where('shop_id', '==', shopId)
-      .onSnapshot(() => {
-        try { cb(); } catch { /* مستمع ميت */ }
-      });
+    // Only the latest orders: a listener on the whole history would re-read
+    // every order the shop ever had on each (re)connect.
+    let unsub = () => {};
+    try {
+      unsub = this._col('orders')
+        .where('shop_id', '==', shopId)
+        .orderBy('created_at', 'desc')
+        .limit(50)
+        .onSnapshot(
+          () => {
+            try { cb(); } catch { /* dead listener */ }
+          },
+          (err) => { warnIndex('orders(stream)', err); }
+        );
+    } catch (err) {
+      warnIndex('orders(stream)', err);
+    }
     return unsub;
   }
 
@@ -75,15 +101,74 @@ class FirestoreDB {
     return { items: snap.docs.map((d) => ({ id: d.id, ...d.data() })), total: countSnap.data().count };
   }
 
+  /** filtered + ordered + limited read; falls back to an in-memory pass if the index is missing */
+  async queryOrdered(c, filters = [], { orderBy, direction = 'desc', limit } = {}) {
+    try {
+      let q = this._col(c);
+      for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
+      if (orderBy) q = q.orderBy(orderBy, direction);
+      if (Number.isFinite(limit) && limit > 0) q = q.limit(limit);
+      const snap = await q.get();
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (err) {
+      if (!isMissingIndex(err)) throw err;
+      warnIndex(c, err);
+      const eq = filters.filter((f) => (f.op || '==') === '==');
+      return applyQuery(await this.query(c, eq), filters, { orderBy, direction, limit });
+    }
+  }
+
+  async count(c, filters = []) {
+    try {
+      let q = this._col(c);
+      for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
+      const snap = await q.count().get();
+      return snap.data().count;
+    } catch (err) {
+      if (!isMissingIndex(err)) throw err;
+      warnIndex(c, err);
+      const eq = filters.filter((f) => (f.op || '==') === '==');
+      return applyQuery(await this.query(c, eq), filters).length;
+    }
+  }
+
+  /** change marker per key (e.g. orders:<shopId>) so pollers can get a 304 with one read */
+  _revRef(key) {
+    return this._col('revs').doc(String(key).replace(/[^A-Za-z0-9_-]/g, '_'));
+  }
+
+  async getRev(key) {
+    const ref = this._revRef(key);
+    const snap = await ref.get();
+    if (snap.exists && snap.data().v) return snap.data().v;
+    const v = newRev();
+    await ref.set({ v, at: Date.now() });
+    return v;
+  }
+
+  async bumpRev(key) {
+    await this._revRef(key).set({ v: newRev(), at: Date.now() }).catch(() => {});
+  }
+
   async set(c, id, doc) {
     const full = { ...doc, id };
     await this._col(c).doc(id).set(full);
+    if (c === 'orders' && full.shop_id) await this.bumpRev(`orders:${full.shop_id}`);
+    return { ...full };
+  }
+
+  /** create-only write: Firestore rejects it atomically when the document exists */
+  async create(c, id, doc) {
+    const full = { ...doc, id };
+    await this._col(c).doc(id).create(full);
     return { ...full };
   }
 
   async update(c, id, patch) {
     await this._col(c).doc(id).update(patch);
-    return this.get(c, id);
+    const doc = await this.get(c, id);
+    if (c === 'orders' && doc && doc.shop_id) await this.bumpRev(`orders:${doc.shop_id}`);
+    return doc;
   }
 
   // Recheck and consume inside a Firestore transaction, including on concurrent retries.
@@ -102,7 +187,9 @@ class FirestoreDB {
   }
 
   async delete(c, id) {
+    const shopId = c === 'orders' ? (await this.get(c, id))?.shop_id : null;
     await this._col(c).doc(id).delete();
+    if (shopId) await this.bumpRev(`orders:${shopId}`);
   }
 
   /** رفع صورة إلى Firebase Storage وجعلها قراءة عامة، وإرجاع رابطها */

@@ -1,5 +1,7 @@
 'use strict';
 
+const { matchAll, applyQuery, newRev } = require('./filters');
+
 /**
  * محوّل قاعدة بيانات في الذاكرة — للتطوير والاختبار وللعرض الحي فقط.
  * نفس واجهة FirestoreDB بالضبط، فكل منطق الأعمال يُكتب مرة واحدة.
@@ -13,9 +15,11 @@ class MemoryDB {
     this.fileCounter = 0;
     // اشتراكات البث اللحظي للطلبات (F-01): shopId -> Set<callback>
     this.ordersSubs = new Map();
+    this.revs = new Map();
   }
 
   _notifyOrders(shopId) {
+    this.bumpRev(`orders:${shopId}`);
     const subs = this.ordersSubs.get(shopId);
     if (!subs) return;
     for (const cb of subs) {
@@ -45,18 +49,28 @@ class MemoryDB {
   async query(c, filters = []) {
     const out = [];
     for (const doc of this.col(c).values()) {
-      let ok = true;
-      for (const f of filters) {
-        const op = f.op || '==';
-        if (op === '==') {
-          if (doc[f.field] !== f.value) { ok = false; break; }
-        } else if (op === 'in') {
-          if (!Array.isArray(f.value) || !f.value.includes(doc[f.field])) { ok = false; break; }
-        }
-      }
-      if (ok) out.push({ ...doc });
+      if (matchAll(doc, filters)) out.push({ ...doc });
     }
     return out;
+  }
+
+  /** filtered + ordered + limited read (Firestore: uses a composite index) */
+  async queryOrdered(c, filters = [], opts = {}) {
+    return applyQuery(await this.query(c, []), filters, opts);
+  }
+
+  async count(c, filters = []) {
+    return (await this.query(c, filters)).length;
+  }
+
+  /** change marker per key (e.g. orders:<shopId>) for cheap 304 polling */
+  async getRev(key) {
+    if (!this.revs.has(key)) this.revs.set(key, newRev());
+    return this.revs.get(key);
+  }
+
+  bumpRev(key) {
+    this.revs.set(key, newRev());
   }
 
   async queryPaged(c, filters = [], { limit = 50, offset = 0, orderBy, direction = 'desc' } = {}) {
@@ -70,6 +84,16 @@ class MemoryDB {
     this.col(c).set(id, full);
     if (c === 'orders') this._notifyOrders(full.shop_id);
     return { ...full };
+  }
+
+  /** create-only write: fails when the document already exists */
+  async create(c, id, doc) {
+    if (this.col(c).has(id)) {
+      const err = new Error(`already exists: ${c}/${id}`);
+      err.code = 'ALREADY_EXISTS';
+      throw err;
+    }
+    return this.set(c, id, doc);
   }
 
   async update(c, id, patch) {
@@ -93,10 +117,12 @@ class MemoryDB {
   }
 
   async delete(c, id) {
+    const doc = c === 'orders' ? this.col(c).get(id) : null;
     this.col(c).delete(id);
+    if (doc) this._notifyOrders(doc.shop_id);
   }
 
-    async saveImage(shopId, filename, buffer, mime) {
+  async saveImage(shopId, filename, buffer, mime) {
     const id = `f${++this.fileCounter}${Math.random().toString(36).slice(2, 8)}`;
     this.files.set(id, { buffer, mime });
     return `/api/files/${id}`;

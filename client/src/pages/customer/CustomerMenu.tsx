@@ -293,13 +293,15 @@ export default function CustomerMenu() {
       <CartBar slug={slug} table={table} lang={lang} currency={data.shop?.currency || 'EGP'} onOpen={() => navigate(`/${slug}/cart${table ? `?t=${table}` : ''}`)} />
 
       {/* اسأل المنيو (D6) — زر عائم + ورقة إجابة */}
-      {data?.open && <AskMenu slug={slug} lang={lang} />}
+      {/* floating buttons stack on the photo side (inline start), above the cart bar,
+          so none of them sits on an item's add button */}
+      {data?.open && <AskMenu slug={slug} lang={lang} bottomClass={table ? 'bottom-56' : 'bottom-24'} />}
 
       {/* نداء النادل بضغطة واحدة — فوق زر اسأل المنيو */}
-      {data?.open && !!table && <WaiterCall slug={slug} table={table} lang={lang} bottomClass="bottom-[9.75rem]" />}
+      {data?.open && !!table && <WaiterCall slug={slug} table={table} lang={lang} side="start" bottomClass="bottom-40" />}
 
       {/* نداء النادل — محادثة نصية مع الكاشير (للترابيزات فقط، جلسة للزيارة كاملة) */}
-      {data?.open && !!table && <ChatWidget slug={slug} table={table} lang={lang} />}
+      {data?.open && !!table && <ChatWidget slug={slug} table={table} lang={lang} side="start" bottomClass="bottom-24" panelBottomClass="bottom-40" />}
       
       {/* روابط قانونية (D6) */}
       <div className="mt-10 flex justify-center gap-4 pb-2 text-[11px] font-bold text-stone-400" dir={dir}>
@@ -628,7 +630,7 @@ function BranchChip({ slug, id, name, address }: { slug: string; id: string; nam
 }
 
 /** «اسأل المنيو» (D6): نداء خادمي بـ Gemini على بيانات هذا المحل حصرًا */
-function AskMenu({ slug, lang }: { slug: string; lang: Lang }) {
+function AskMenu({ slug, lang, bottomClass = 'bottom-24' }: { slug: string; lang: Lang; bottomClass?: string }) {
   const t = custT(lang);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -653,13 +655,16 @@ function AskMenu({ slug, lang }: { slug: string; lang: Lang }) {
 
   return (
     <>
+      {/* on phones a 48px round button: the old text pill covered item names and prices while scrolling */}
       <button
         onClick={() => setOpen(true)}
-        className="glass-float fixed bottom-24 z-40 inline-flex items-center gap-2 rounded-[22px] border border-white/60 px-4 py-2.5 text-sm font-extrabold text-stone-900 shadow-apple transition active:scale-95"
+        aria-label={t('askMenu')}
+        title={t('askMenu')}
+        className={`no-print glass-float fixed ${bottomClass} z-40 inline-flex h-12 w-12 items-center justify-center gap-2 rounded-full border border-white/60 text-sm font-extrabold text-stone-900 shadow-apple transition active:scale-95 sm:h-auto sm:w-auto sm:rounded-[22px] sm:px-4 sm:py-2.5`}
         style={{ insetInlineStart: '1rem' }}
       >
-        <AnimIcon name="sparkles" size={16} className="text-teal-700" />
-        <span>{t('askMenu')}</span>
+        <AnimIcon name="sparkles" size={18} className="text-[var(--tint,#007aff)]" />
+        <span className="hidden sm:inline">{t('askMenu')}</span>
       </button>
 
       <FluidSheet open={open} onClose={() => setOpen(false)} dir={dir} maxWidthClass="sm:max-w-md">

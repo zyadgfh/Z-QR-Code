@@ -75,7 +75,7 @@ test('الأدمن ينشئ محلًا جديدًا بصاحبه ويُسجَّ�
   const dup = await api(base, '/api/admin/shops', {
     token: adminT,
     method: 'POST',
-    body: { name: 'مكرر', slug: 'nile-cafe', phone: '0100000000', table_count: 3, menu_language: 'ar', owner_email: 'new@x.app', owner_password: 'pass123' },
+    body: { name: 'مكرر', slug: 'nile-cafe', phone: '0100000000', table_count: 3, menu_language: 'ar', owner_email: 'new@x.app', owner_password: 'pass1234' },
   });
   assert.equal(dup.status, 400);
   assert.equal(dup.json.error.code, 'SLUG_TAKEN');
@@ -83,11 +83,11 @@ test('الأدمن ينشئ محلًا جديدًا بصاحبه ويُسجَّ�
   const created = await api(base, '/api/admin/shops', {
     token: adminT,
     method: 'POST',
-    body: { name: 'محل الاختبار', slug: 'test-shop', phone: '01234567890', table_count: 4, menu_language: 'ar', owner_email: 'newowner@x.app', owner_password: 'pass123' },
+    body: { name: 'محل الاختبار', slug: 'test-shop', phone: '01234567890', table_count: 4, menu_language: 'ar', owner_email: 'newowner@x.app', owner_password: 'pass1234' },
   });
   assert.equal(created.status, 201);
 
-  const ownerT = await login(base, 'newowner@x.app', 'pass123');
+  const ownerT = await login(base, 'newowner@x.app', 'pass1234');
   const sum = await api(base, '/api/shop/summary', { token: ownerT });
   assert.equal(sum.status, 200);
   assert.equal(sum.json.shop.slug, 'test-shop');

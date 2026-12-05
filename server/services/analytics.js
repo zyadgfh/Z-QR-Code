@@ -13,9 +13,10 @@ function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
-function dayKey(ts) {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const tzLib = require('../lib/tz');
+
+function dayKey(ts, tz = tzLib.DEFAULT_TZ) {
+  return tzLib.dayKey(ts, tz);
 }
 
 /**
@@ -27,7 +28,13 @@ async function shopAnalytics(db, shopId, days) {
   const now = Date.now();
   const since = now - windowDays * DAY;
   const prevSince = since - windowDays * DAY;
-  const all = await db.query('orders', [{ field: 'shop_id', value: shopId }]);
+  const shopDoc = await db.get('shops', shopId);
+  const tz = tzLib.shopTz(shopDoc);
+  // only the two windows we compare, not the whole order history
+  const all = await db.queryOrdered('orders', [
+    { field: 'shop_id', value: shopId },
+    { field: 'created_at', op: '>=', value: prevSince },
+  ], {});
   const orders = all.filter((o) => o.created_at >= since);
   const prevOrders = all.filter((o) => o.created_at >= prevSince && o.created_at < since);
 
@@ -49,7 +56,7 @@ async function shopAnalytics(db, shopId, days) {
   const dayMap = new Map();
   for (let i = windowDays - 1; i >= 0; i -= 1) {
     const ts = now - i * DAY;
-    dayMap.set(dayKey(ts), { date: dayKey(ts), ts, revenue: 0, orders: 0 });
+    dayMap.set(dayKey(ts, tz), { date: dayKey(ts, tz), ts, revenue: 0, orders: 0 });
   }
 
   for (const o of orders) {
@@ -60,9 +67,9 @@ async function shopAnalytics(db, shopId, days) {
     loyaltyDiscount += o.loyalty_discount || 0;
     pointsEarned += o.points_earned || 0;
     if (statusCounts[o.status] !== undefined) statusCounts[o.status] += 1;
-    hourly[new Date(o.created_at).getHours()] += 1;
+    hourly[tzLib.zonedParts(o.created_at, tz).hour] += 1;
 
-    const dk = dayMap.get(dayKey(o.created_at));
+    const dk = dayMap.get(dayKey(o.created_at, tz));
     if (dk) {
       dk.revenue = round2(dk.revenue + (o.total || 0));
       dk.orders += 1;
@@ -130,7 +137,8 @@ async function platformAnalytics(db, days) {
 
   const [shops, orders, payments, settings] = await Promise.all([
     db.query('shops', []),
-    db.query('orders', []),
+    // single-field range filter: served by Firestore's automatic index
+    db.query('orders', [{ field: 'created_at', op: '>=', value: since }]),
     db.query('payment_requests', []),
     db.get('platform_settings', 'default'),
   ]);

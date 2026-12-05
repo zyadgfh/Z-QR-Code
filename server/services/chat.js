@@ -24,36 +24,54 @@ const MAX_MESSAGES_KEPT = 200; // سقف الرسائل داخل الجلسة ا
 
 /** تنظيف الجلسات الخاملة للمحل — حذف الجلسة ورسائلها معًا */
 async function pruneExpired(db, shopId) {
+  // at most once a minute per cafe; idle sessions are hidden from reads anyway
+  if (!require('../lib/throttle').shouldRun(db, 'chatprune:' + shopId, 60 * 1000)) return;
   const cutoff = Date.now() - CHAT_IDLE_MS;
   const rows = await db.query('chat_sessions', [{ field: 'shop_id', value: shopId }]);
-  for (const s of rows) {
-    const last = s.last_message_at || s.created_at;
-    if (s.status !== 'open' || last < cutoff) {
+  await Promise.all(rows
+    .filter((s) => s.status !== 'open' || (s.last_message_at || s.created_at) < cutoff)
+    .map(async (s) => {
       await deleteSessionMessages(db, s.id);
       await db.delete('chat_sessions', s.id).catch(() => {});
-    }
-  }
+    }));
 }
 
 async function deleteSessionMessages(db, sessionId) {
   const msgs = await db.query('chat_messages', [{ field: 'session_id', value: sessionId }]);
-  for (const m of msgs) await db.delete('chat_messages', m.id).catch(() => {});
+  await Promise.all(msgs.map((m) => db.delete('chat_messages', m.id).catch(() => {})));
 }
 
-/** الجلسة المفتوحة للترابيزة أو إنشاء واحدة جديدة — رسائل الجلسة السابقة لا تظهر أبدًا */
-async function getOrCreateSession(db, shop, tableNumber, clientToken) {
-  await pruneExpired(db, shop.id);
+/**
+ * Each device at a table has its own session (keyed by its client token).
+ * Before, the first phone at a table owned the only session, so a friend at
+ * the same table, or the next customers when staff forgot to close it, got a
+ * silent 403 on every poll and could not reach the cashier.
+ */
+function validTable(shop, tableNumber) {
+  return Number.isInteger(tableNumber) && tableNumber >= 1 && tableNumber <= (shop.table_count || 1);
+}
+
+/** the open session that belongs to this device, or null (read only, never writes) */
+async function findClientSession(db, shop, tableNumber, clientToken) {
+  if (!validTable(shop, tableNumber) || !publicSession.digest(clientToken)) return null;
   const rows = await db.query('chat_sessions', [
     { field: 'shop_id', value: shop.id },
     { field: 'table_number', value: tableNumber },
   ]);
-  const open = rows.find((s) => s.status === 'open');
-  if (open) {
-    publicSession.requireMatch(clientToken, open.client_session_hash);
-    return open;
-  }
+  const cutoff = Date.now() - CHAT_IDLE_MS;
+  return rows.find((s) => s.status === 'open'
+    && (s.last_message_at || s.created_at) >= cutoff
+    && publicSession.matches(clientToken, s.client_session_hash)) || null;
+}
+
+/** this device's session, created on its first message */
+async function getOrCreateSession(db, shop, tableNumber, clientToken) {
+  if (!validTable(shop, tableNumber))
+    throw new HttpError(400, 'INVALID_TABLE', `رقم الترابيزة لازم يكون من 1 لـ ${shop.table_count || 1}`);
+  const mine = await findClientSession(db, shop, tableNumber, clientToken);
+  if (mine) return mine;
   const id = 'CS-' + crypto.randomBytes(8).toString('hex').toUpperCase();
-  const token = publicSession.issue();
+  const token = publicSession.digest(clientToken) ? clientToken : publicSession.issue();
   const session = {
     id,
     shop_id: shop.id,
@@ -66,7 +84,7 @@ async function getOrCreateSession(db, shop, tableNumber, clientToken) {
     client_session_hash: publicSession.digest(token),
   };
   await db.set('chat_sessions', id, session);
-  return { ...session, client_token: token };
+  return { ...session, client_token: token === clientToken ? null : token };
 }
 
 function viewSession(s) {
@@ -92,10 +110,13 @@ function viewMessage(m) {
 }
 
 async function messagesSince(db, sessionId, since = 0) {
-  const rows = await db.query('chat_messages', [{ field: 'session_id', value: sessionId }]);
   const min = Number(since) || 0;
+  const filters = [{ field: 'session_id', value: sessionId }];
+  if (min > 0) filters.push({ field: 'created_at', op: '>', value: min });
+  const rows = typeof db.queryOrdered === 'function'
+    ? await db.queryOrdered('chat_messages', filters, { orderBy: 'created_at', direction: 'desc', limit: MAX_MESSAGES_KEPT })
+    : (await db.query('chat_messages', [filters[0]])).filter((m) => m.created_at > min);
   return rows
-    .filter((m) => m.created_at > min)
     .sort((a, b) => a.created_at - b.created_at)
     .slice(-MAX_MESSAGES_KEPT)
     .map(viewMessage);
@@ -107,14 +128,17 @@ async function sendCustomerMessage(db, shop, { tableNumber, body, orderId = null
     throw new HttpError(400, 'INVALID_TABLE', `رقم الترابيزة يجب أن يكون بين 1 و${shop.table_count || 1}`);
   const text = typeof body === 'string' ? body.trim().slice(0, MAX_BODY) : '';
   if (!text) throw new HttpError(400, 'EMPTY_MESSAGE', 'اكتب رسالتك أولًا');
-  const session = await getOrCreateSession(db, shop, tableNumber, clientToken);
-  if (session.client_token) throw new HttpError(403, 'CLIENT_SESSION_REQUIRED', 'افتح جلسة الطاولة أولًا');
-  if (orderId && !session.order_ids.includes(orderId)) {
+  if (orderId) {
     const ord = await db.get('orders', orderId);
     if (!ord || ord.shop_id !== shop.id) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
-    await db.update('chat_sessions', session.id, { order_ids: [...session.order_ids, orderId].slice(-20) });
   }
-  return appendMessage(db, session.id, 'customer', text);
+  const session = await getOrCreateSession(db, shop, tableNumber, clientToken);
+  const orderIds = session.order_ids || [];
+  if (orderId && !orderIds.includes(orderId)) {
+    await db.update('chat_sessions', session.id, { order_ids: [...orderIds, orderId].slice(-20) });
+  }
+  const msg = await appendMessage(db, session.id, 'customer', text);
+  return { ...msg, client_token: session.client_token || null };
 }
 
 /** رد الموظف — الجلسة المفتوحة فقط */
@@ -152,17 +176,16 @@ async function mustOpenSession(db, shopId, sessionId) {
 /** قائمة الجلسات المفتوحة للمحل — بعد تنظيف الخاملة، مع آخر رسالة كمعاينة */
 async function listOpen(db, shopId) {
   await pruneExpired(db, shopId);
-  const [sessions, allMsgs] = await Promise.all([
-    db.query('chat_sessions', [{ field: 'shop_id', value: shopId }]),
-    db.query('chat_messages', []),
-  ]);
+  // messages of this shop's open sessions only (this used to read every chat
+  // message of every shop on the platform, on each 6 second staff poll)
+  const cutoff = Date.now() - CHAT_IDLE_MS;
+  const sessions = (await db.query('chat_sessions', [{ field: 'shop_id', value: shopId }]))
+    .filter((s) => s.status === 'open' && (s.last_message_at || s.created_at) >= cutoff);
   const bySession = new Map();
-  for (const m of allMsgs) {
-    if (!bySession.has(m.session_id)) bySession.set(m.session_id, []);
-    bySession.get(m.session_id).push(m);
-  }
+  await Promise.all(sessions.map(async (s) => {
+    bySession.set(s.id, await db.query('chat_messages', [{ field: 'session_id', value: s.id }]));
+  }));
   return sessions
-    .filter((s) => s.status === 'open')
     .sort((a, b) => (b.last_message_at || b.created_at) - (a.last_message_at || a.created_at))
     .map((s) => {
       const msgs = (bySession.get(s.id) || []).sort((a, b) => a.created_at - b.created_at);
@@ -194,6 +217,7 @@ async function markSeen(db, shopId, sessionId) {
 
 module.exports = {
   getOrCreateSession,
+  findClientSession,
   sendCustomerMessage,
   sendStaffMessage,
   messagesSince,

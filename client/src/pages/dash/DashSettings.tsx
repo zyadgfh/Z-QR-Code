@@ -178,26 +178,43 @@ export default function DashSettings() {
 
   const submitPaymentProof = async () => {
     if (!paymentFile) return;
-    if (paymentFile.size > 10 * 1024 * 1024) {
-      setPaymentMessage(lang === 'ar' ? 'حجم الملف يتجاوز 10MB.' : 'The file exceeds 10MB.');
+    if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'].includes(paymentFile.type)) {
+      setPaymentMessage(lang === 'ar' ? 'اختار صورة أو ملف PDF.' : 'Choose an image or a PDF.');
       return;
     }
-    if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'].includes(paymentFile.type)) {
-      setPaymentMessage(lang === 'ar' ? 'اختر صورة أو ملف PDF صالحًا.' : 'Choose a valid image or PDF.');
+    // proofs are stored inside the database, so the server keeps them under 700KB.
+    // Phone screenshots are often bigger: shrink images here instead of failing.
+    const MAX_PROOF = 690_000;
+    if (paymentFile.type === 'application/pdf' && paymentFile.size > MAX_PROOF) {
+      setPaymentMessage(lang === 'ar' ? 'ملف الـ PDF أكبر من 700KB. ابعت سكرين شوت للتحويل بدل منه.' : 'The PDF is over 700KB. Send a screenshot of the transfer instead.');
       return;
     }
     setPaymentBusy(true);
     setPaymentMessage(null);
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error(lang === 'ar' ? 'الملف ده مش بيتقري، جرب ملف تاني.' : 'Could not read the file.'));
-        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
-        reader.readAsDataURL(paymentFile);
-      });
+      let mime = paymentFile.type;
+      let filename = paymentFile.name;
+      let base64 = '';
+      const b64Bytes = (b: string) => Math.floor((b.length * 3) / 4);
+      if (mime !== 'application/pdf' && paymentFile.size > MAX_PROOF) {
+        for (const [dim, q] of [[1600, 0.82], [1280, 0.72], [1000, 0.62]] as const) {
+          base64 = (await compressImage(paymentFile, dim, q)).split(',')[1] || '';
+          if (b64Bytes(base64) <= MAX_PROOF) break;
+        }
+        if (b64Bytes(base64) > MAX_PROOF) throw new Error(lang === 'ar' ? 'الصورة كبيرة جدًا حتى بعد الضغط. قص الجزء اللي فيه التحويل وابعته.' : 'The image is still too large. Crop it to the transfer details.');
+        mime = 'image/jpeg';
+        filename = filename.replace(/\.[a-z0-9]+$/i, '') + '.jpg';
+      } else {
+        base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error(lang === 'ar' ? 'الملف ده مش بيتقري، جرب ملف تاني.' : 'Could not read the file.'));
+          reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+          reader.readAsDataURL(paymentFile);
+        });
+      }
       const created = await api<PaymentRequest>('/api/shop/payment-requests', {
         method: 'POST',
-        body: { proof: { filename: paymentFile.name, mime: paymentFile.type, base64 } },
+        body: { proof: { filename, mime, base64 } },
       });
       setPaymentRequests((items) => [created, ...items]);
       setPaymentFile(null);
@@ -509,8 +526,8 @@ export default function DashSettings() {
           />
           <div className="rounded-2xl bg-[#f5f5f7] p-3.5 text-sm leading-relaxed text-stone-600">
             {lang === 'ar'
-              ? `المبلغ المطلوب: ${summary.subscription?.monthly_price ?? 399} ج.م، وأقصى حجم للملف 10MB.`
-              : `Amount due: ${summary.subscription?.monthly_price ?? 399} EGP — maximum file size is 10MB.`}
+              ? `المبلغ المطلوب: ${summary.subscription?.monthly_price ?? 399} ج.م. ابعت سكرين شوت التحويل، وإحنا بنصغّر الصورة لو كبيرة.`
+              : `Amount due: ${summary.subscription?.monthly_price ?? 399} EGP. Send a screenshot of the transfer; large images are shrunk automatically.`}
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-stone-200 px-3.5 py-2.5 text-sm font-bold text-stone-600 transition hover:bg-stone-50 active:scale-[0.97]">

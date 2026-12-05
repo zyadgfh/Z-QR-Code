@@ -87,7 +87,7 @@ test('حقول الصنف: وصف إنجليزي + مسببات حساسية + �
 test('مواعيد العمل: اليوم المغلق يغلق الطلبات (423 SHOP_HOURS) والنافذة النهارية تسمح', async () => {
   const { base } = await startServer();
   const t = await ownerToken(base);
-  const today = new Date().getDay();
+  const today = require('../server/lib/tz').zonedParts(Date.now(), 'Africa/Cairo').weekday; // cafe-local weekday
 
   // كل الأيام مغلقة → المنيو يظهر لكن مغلق + الطلب مرفوض
   const allClosed = Array(7).fill(null);
@@ -129,8 +129,8 @@ test('مواعيد العمل: اليوم المغلق يغلق الطلبات (
 test('isOpenNow: نافذة تعبر منتصف الليل (22:00→02:00) صحيحة عند 23:30 و01:00 ومغلقة 03:00', async () => {
   const shop = { hours: Array(7).fill(null).map((_, i) => (i === 1 ? { open: '22:00', close: '02:00' } : null)) };
   const mk = (day, h, m) => {
-    // الأسبوع 2024-01-07 = أحد (day=0) … الاثنين day=1
-    return new Date(2024, 0, 7 + day, h, m).getTime();
+    // الأسبوع 2024-01-07 = أحد (day=0) … الاثنين day=1، بتوقيت القاهرة (UTC+2 في يناير)
+    return Date.UTC(2024, 0, 7 + day, h, m) - 2 * 60 * 60 * 1000;
   };
   assert.equal(shopsService.isOpenNow(shop, mk(1, 23, 30)), true);
   assert.equal(shopsService.isOpenNow(shop, mk(2, 0, 30)), true); // بعد منتصف الليل من يوم الاثنين

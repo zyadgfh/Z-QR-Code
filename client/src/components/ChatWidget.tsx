@@ -15,7 +15,12 @@ import { AnimIcon, AnimatedCross } from './ui';
 type Msg = { id: string; sender: 'customer' | 'staff'; body: string; created_at: number };
 type Session = { id: string; table_number: number; status: 'open' | 'closed'; order_ids: string[] };
 
-export default function ChatWidget({ slug, table, orderId, lang }: { slug: string; table: number; orderId?: string; lang: Lang }) {
+/**
+ * side 'start' puts the button on the photo side of the menu rows, so it never
+ * covers the add (+) buttons, which sit on the end side.
+ */
+export default function ChatWidget({ slug, table, orderId, lang, side = 'end', bottomClass = 'bottom-4', panelBottomClass = 'bottom-20' }: { slug: string; table: number; orderId?: string; lang: Lang; side?: 'start' | 'end'; bottomClass?: string; panelBottomClass?: string }) {
+  const sideStyle = side === 'start' ? { insetInlineStart: '1rem' } : { insetInlineEnd: '1rem' };
   const t = custT(lang);
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
@@ -69,7 +74,7 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
     if (inFlightRef.current === scope) return;
     inFlightRef.current = scope;
     try {
-      const getMessages = (since: number) => api<{ session: Session; client_token?: string | null; messages: Msg[] }>(
+      const getMessages = (since: number) => api<{ session: Session | null; client_token?: string | null; messages: Msg[] }>(
         `/api/public/shops/${encodeURIComponent(slug)}/chat?table=${table}&since=${since}`,
         { clientToken: chatTokenRef.current }
       );
@@ -79,6 +84,17 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
         chatTokenRef.current = d.client_token;
         saveClientToken('chat', `${slug}:${table}`, d.client_token);
       }
+      // no session yet: this device has not sent a message (or staff closed it)
+      if (!d.session) {
+        if (sessionIdRef.current !== null) {
+          sessionIdRef.current = null;
+          sinceRef.current = 0;
+          seenIdsRef.current.clear();
+          setMessages([]);
+        }
+        setSession(null);
+        return;
+      }
       const changed = sessionIdRef.current !== null && sessionIdRef.current !== d.session.id;
       if (changed) {
         d = await getMessages(0);
@@ -87,7 +103,7 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
         seenIdsRef.current.clear();
         setUnread(0);
       }
-      sessionIdRef.current = d.session.id;
+      sessionIdRef.current = d.session!.id;
       setSession(d.session);
       setMessages((messages) => mergeChatMessages(messages, d.messages, changed));
       if (d.messages.length) {
@@ -137,12 +153,17 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
     setSending(true);
     setError(null);
     try {
-      await api(`/api/public/shops/${slug}/chat/messages`, {
+      const sent = await api<{ client_token?: string | null }>(`/api/public/shops/${encodeURIComponent(slug)}/chat/messages`, {
         method: 'POST',
         clientToken: chatTokenRef.current,
         body: { table, body, order_id: orderId || undefined },
       });
       if (scopeRef.current !== scope) return;
+      // the first message opens this device's session and returns its token
+      if (sent && sent.client_token) {
+        chatTokenRef.current = sent.client_token;
+        saveClientToken('chat', `${slug}:${table}`, sent.client_token);
+      }
       setDraft((current) => current.trim() === body ? '' : current);
       await poll();
     } catch (e: unknown) {
@@ -165,9 +186,9 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
         onClick={toggle}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        aria-label={`${open ? t('chatClose') : t('callWaiter')}${unread ? `, ${t('chatUnread', { n: unread })}` : ''}`}
-        className="no-print fixed bottom-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-teal-700 text-2xl text-white shadow-apple transition active:scale-90"
-        style={{ insetInlineEnd: '1rem' }}
+        aria-label={`${open ? t('chatClose') : t('chatTitle')}${unread ? `, ${t('chatUnread', { n: unread })}` : ''}`}
+        className={`no-print fixed ${bottomClass} z-40 flex h-12 w-12 items-center justify-center rounded-full bg-teal-700 text-2xl text-white shadow-apple transition active:scale-90`}
+        style={sideStyle}
       >
         {unread > 0 && (
           <span aria-hidden="true" className="absolute -top-1 -end-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-red-500 px-1.5 text-xs font-black">
@@ -193,8 +214,8 @@ export default function ChatWidget({ slug, table, orderId, lang }: { slug: strin
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: 10 }}
           transition={reduced ? { duration: 0.12 } : { type: 'spring', bounce: 0.08, duration: 0.32 }}
-          className="no-print fixed bottom-20 z-40 flex max-h-[70dvh] w-[calc(100%-2rem)] max-w-sm flex-col overflow-hidden rounded-[24px] border border-black/[0.06] bg-white shadow-apple ltr:origin-bottom-right rtl:origin-bottom-left"
-          style={{ insetInlineEnd: '1rem' }}
+          className={`no-print fixed ${panelBottomClass} z-50 flex max-h-[60dvh] w-[calc(100%-2rem)] max-w-sm flex-col overflow-hidden rounded-[24px] border border-black/[0.06] bg-white shadow-apple ${side === 'start' ? 'ltr:origin-bottom-left rtl:origin-bottom-right' : 'ltr:origin-bottom-right rtl:origin-bottom-left'}`}
+          style={sideStyle}
         >
           <div className="flex items-center gap-2 bg-teal-700 px-4 py-3 text-white">
             <AnimIcon name="chat" size={18} />

@@ -190,18 +190,21 @@ async function setArchived(db, shopId, archived) {
 
 /** نظرة عامة على المنصة: مقاييس المحلات والطلبات والإيراد المتوقع */
 async function overview(db) {
-  const [rows, orders, items, settings] = await Promise.all([
+  const tz = require('../lib/tz');
+  const now = Date.now();
+  const today = tz.zonedParts(now, tz.DEFAULT_TZ);
+  const dayStartMs = tz.zonedToUtc(today.year, today.month, today.day, 0, 0, tz.DEFAULT_TZ);
+  const monthStartMs = tz.monthStartMs(tz.DEFAULT_TZ, now);
+  const [rows, orders, itemsTotal, settings] = await Promise.all([
     db.query('shops', []),
-    db.query('orders', []),
-    db.query('items', []),
+    // this month only (single-field range, automatic index), not every order ever placed
+    db.query('orders', [{ field: 'created_at', op: '>=', value: Math.min(dayStartMs, monthStartMs) }]),
+    typeof db.count === 'function' ? db.count('items', []) : db.query('items', []).then((r) => r.length),
     getSettings(db),
   ]);
   const live = rows.filter((s) => s.archived !== true);
-  const dayStart = new Date();
-  dayStart.setHours(0, 0, 0, 0);
-  const monthStart = new Date();
-  monthStart.setDate(1);
-  monthStart.setHours(0, 0, 0, 0);
+  const dayStart = { getTime: () => dayStartMs };
+  const monthStart = { getTime: () => monthStartMs };
   const counts = { free: 0, pro: 0, trial: 0, active: 0, locked: 0 };
   for (const s of live) {
     counts[s.plan || 'free'] += 1;
@@ -217,7 +220,7 @@ async function overview(db) {
     shops_archived: rows.length - live.length,
     orders_today: orders.filter((o) => o.created_at >= dayStart.getTime()).length,
     orders_month: orders.filter((o) => o.created_at >= monthStart.getTime()).length,
-    items_total: items.length,
+    items_total: itemsTotal,
     mrr_estimate: Math.round(counts.pro * settings.monthly_price),
     monthly_price: settings.monthly_price,
   };
@@ -240,7 +243,7 @@ async function resetOwnerPassword(db, shopId, password) {
   let pw;
   let generated = false;
   if (typeof password === 'string' && password.length > 0) {
-    if (password.length < 6) throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة المرور 6 أحرف على الأقل');
+    if (password.length < 8) throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة السر لازم تكون 8 حروف أو أكتر');
     pw = password;
   } else {
     pw = genPassword();

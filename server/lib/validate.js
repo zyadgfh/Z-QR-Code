@@ -35,8 +35,16 @@ function isSlug(v) {
   return typeof v === 'string' && /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(v);
 }
 
+/** image links we render in <img>: https, http, or our own relative paths only */
+function asImageUrl(v) {
+  const s = asStr(v, { max: 500 });
+  if (!s) return null;
+  if (/^https?:\/\/[^\s"'<>]+$/i.test(s) || /^\/[^\s"'<>]*$/.test(s)) return s;
+  return null;
+}
+
 function roundMoney(n) {
   return Math.round(n * 100) / 100;
 }
 
-module.exports = { asStr, asInt, asMoney, asBool, isEmail, isSlug, roundMoney };
+module.exports = { asStr, asInt, asMoney, asBool, isEmail, isSlug, roundMoney, asImageUrl };
