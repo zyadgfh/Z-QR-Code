@@ -14,8 +14,8 @@ const publicSession = require('../lib/publicSession');
 /**
  * إنشاء طلب من العميل — التحقق الكامل يقع على الخادم:
  * المحل مفتوح، رقم الترابيزة صحيح، الأصناف موجودة ومتاحة وتخص هذا المحل،
- * الخيارات صحيحة ومربوطة بالأصناف، والإجمالي يُحسب من قاعدة البيانات فقط
- * (أي أسعار يرسلها العميل تُهمَل تمامًا).
+ * الخيارات صحيحة ومربوطة بالأصناف، والإجمالي يُحسب من قاعدة البيانات فقط،
+ * وتسجيل الطلب وخصم الكوبون واسترداد/كسب نقاط الولاء يتم داخل معاملة ذرية واحدة.
  */
 async function createPublicOrder(db, slug, payload = {}, options = {}) {
   const shop = await shops.findBySlug(db, slug);
@@ -45,7 +45,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
   let customerPhone = null;
   if (payload.customer_phone !== undefined && payload.customer_phone !== null && payload.customer_phone !== '') {
     const phone = asStr(payload.customer_phone, { min: 6, max: 20 });
-    if (!/^[+\d][\d\s-]{5,19}$/.test(phone)) throw new HttpError(400, 'INVALID_PHONE_ORDER', 'رقم الهاتف غير صحيح');
+    if (!/^[+\d][\d\s()-]{5,19}$/.test(phone)) throw new HttpError(400, 'INVALID_PHONE_ORDER', 'رقم الهاتف غير صحيح');
     customerPhone = phone;
   }
   // الفرع (F-04): اختياري — يجب أن يكون فرعًا نشطًا من فروع هذا المحل
@@ -90,13 +90,6 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     if (!item) throw new HttpError(400, 'INVALID_ITEM', 'أحد الأصناف غير موجود في هذا المحل');
     if (item.available === false) throw new HttpError(400, 'ITEM_UNAVAILABLE', `«${item.name}» غير متاح حاليًا`);
     if (item.sold_out === true) throw new HttpError(400, 'ITEM_SOLD_OUT', `«${item.name}» نفد اليوم — جرّب صنفًا آخر`);
-    // المخزون (الطور 5): الصنف المتتبع — نفاد أو كمية غير كافية تُرفض خادميًا
-    const stockTracked = item.stock_qty !== null && item.stock_qty !== undefined;
-    if (stockTracked) {
-      if (item.stock_qty <= 0) throw new HttpError(400, 'ITEM_SOLD_OUT', `«${item.name}» نفدت كميته — جرّب صنفًا آخر`);
-      if (qty > item.stock_qty)
-        throw new HttpError(400, 'INSUFFICIENT_STOCK', `«${item.name}» المتاح ${item.stock_qty} فقط`);
-    }
 
     // الخيارات المختارة
     let chosenIds = raw.option_ids === undefined ? [] : raw.option_ids;
@@ -146,51 +139,32 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
 
   if (total <= 0) throw new HttpError(400, 'INVALID_TOTAL', 'إجمالي الطلب غير صحيح');
 
-  // كود الخصم (F-06): التحقق والحساب خادمي حصريًا ثم تُخصم من المجموع
-  let discount = null;
+  // البحث المبدئي عن وثيقة كود الخصم (يُعاد التحقق من حالتها وعدّادها ذريًا داخل المعاملة)
   const rawCode = typeof payload.discount_code === 'string' ? payload.discount_code : '';
-  if (rawCode.trim()) {
-    discount = await discounts.validateForOrder(db, shop.id, rawCode, total);
-  }
+  const discountCandidate = rawCode.trim() ? await discounts.findByCode(db, shop.id, rawCode) : null;
 
-  // رسوم التوصيل (F-11): تُحدد بالمحل وتطبق على توصيل فقط
-  const deliveryFee = service === 'delivery' ? Math.max(0, asMoney(shop.delivery_fee) || 0) : 0;
-  let grandTotal = roundMoney(Math.max(0, total - (discount ? discount.amount : 0)) + deliveryFee);
-  if (grandTotal <= 0) throw new HttpError(400, 'INVALID_TOTAL', 'إجمالي الطلب غير صحيح');
-
-  // استرداد نقاط الولاء (F-17): تحقق خادمي من الرصيد والسقف ثم الخصم والخصم الفوري من الرصيد
-  let loyaltyUse = null;
-  if (payload.redeem_points !== undefined && payload.redeem_points !== null && Number(payload.redeem_points) > 0) {
-    loyaltyUse = await loyalty.applyRedeem(db, shop, customerPhone, payload.redeem_points, grandTotal);
-    grandTotal = roundMoney(Math.max(0, grandTotal - loyaltyUse.discount));
-    if (grandTotal <= 0) throw new HttpError(400, 'INVALID_TOTAL', 'إجمالي الطلب غير صحيح');
-  }
-
-  // الضريبة (D8): على القيمة الخاضعة = المجموع − خصم الكود − خصم النقاط (لا على التوصيل ولا الإكرامية)
-  let taxTotal = 0;
-  const taxPctRaw = Number(shop.tax_percent);
-  const taxPct = Number.isFinite(taxPctRaw) && taxPctRaw > 0 ? Math.min(30, Math.round(taxPctRaw * 100) / 100) : 0;
-  if (taxPct > 0) {
-    const taxable = Math.max(0, roundMoney(total - (discount ? discount.amount : 0) - (loyaltyUse ? loyaltyUse.discount : 0)));
-    taxTotal = Math.round(taxable * taxPct) / 100;
-    grandTotal = roundMoney(grandTotal + taxTotal);
-  }
-
-  // الإكرامية (D6): تُضاف آخرًا فوق كل شيء — لا تخضع للخصومات ولا سقف الاسترداد
+  // التحقق المسبق من الإكرامية وطريقة الدفع قبل دخول المعاملة
   let tip = 0;
   if (payload.tip !== undefined && payload.tip !== null && payload.tip !== '') {
     tip = Math.round(Number(payload.tip) * 100) / 100;
     if (!Number.isFinite(tip) || tip < 0 || tip > 1000)
       throw new HttpError(400, 'INVALID_TIP', 'الإكرامية يجب أن تكون بين 0 و1000');
-    grandTotal = roundMoney(grandTotal + tip);
   }
 
-  // الدفع لا يُقبل من الطلبات العامة؛ يُسجّل فقط من شاشة POS بعد المصادقة.
   const paymentMethods = ['cash', 'card', 'instapay', 'wallet', 'unpaid'];
   if (options.allowPos && payload.payment_method !== undefined && !paymentMethods.includes(String(payload.payment_method)))
     throw new HttpError(400, 'INVALID_PAYMENT_METHOD', 'طريقة الدفع غير صحيحة');
   const paymentMethod = options.allowPos ? String(payload.payment_method || 'cash') : 'unpaid';
   const paymentStatus = options.allowPos && paymentMethod !== 'unpaid' ? 'paid' : 'unpaid';
+
+  // التحقق من مصادقة رقم الولاء قبل الاسترداد
+  const loyaltyCfg = await loyalty.getConfig(db, shop);
+  const wantsRedeem = payload.redeem_points !== undefined && payload.redeem_points !== null && Number(payload.redeem_points) > 0;
+  if (wantsRedeem) {
+    if (!loyaltyCfg.enabled) throw new HttpError(400, 'LOYALTY_OFF', 'برنامج الولاء غير مفعل في هذا المحل');
+    if (!customerPhone) throw new HttpError(400, 'PHONE_REQUIRED', 'الاسترداد يحتاج رقم الهاتف');
+    await loyalty.requireVerifiedSession(db, customerPhone, payload.loyalty_token, options.env);
+  }
 
   // حدود الخطة المجانية (BIZ-02) — مفرضة على مستوى الخادم
   if ((shop.plan || 'free') !== 'pro') {
@@ -199,63 +173,146 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       throw new HttpError(402, 'PLAN_LIMIT', 'بلغ هذا المحل حد الطلبات الشهري للخطة المجانية — تُرفض الطلبات حتى الترقية أو تجديد الدورة');
   }
 
+  const deliveryFee = service === 'delivery' ? Math.max(0, asMoney(shop.delivery_fee) || 0) : 0;
+  const taxPctRaw = Number(shop.tax_percent);
+  const taxPct = Number.isFinite(taxPctRaw) && taxPctRaw > 0 ? Math.min(30, Math.round(taxPctRaw * 100) / 100) : 0;
+
   const id = crypto.randomUUID();
   const clientToken = publicSession.issue();
-  const now = Date.now();
-  const order = {
-    shop_id: shop.id,
-    table_number: table || null,
-    service,
-    customer_phone: customerPhone,
-    branch_id: branchId,
-    branch_name: branchName,
-    note,
-    subtotal: total,
-    discount_code: discount ? discount.code : null,
-    discount_amount: discount ? discount.amount : 0,
-    loyalty_points_used: loyaltyUse ? loyaltyUse.points_used : 0,
-    loyalty_discount: loyaltyUse ? loyaltyUse.discount : 0,
-    delivery_fee: deliveryFee,
-    tax_percent: taxPct,
-    tax_total: taxTotal,
-    tip,
-    payment_method: paymentMethod,
-    payment_status: paymentStatus,
-    source: options.allowPos ? 'pos' : 'qr',
-    total: grandTotal,
-    status: 'pending',
-    eta_minutes: null,
-    accepted_at: null,
-    created_at: now,
-    items: snapshots,
-    client_session_hash: publicSession.digest(clientToken),
-  };
-  await db.set('orders', id, order);
-  // خصم المخزون (الطور 5) — بعد نجاح الإنشاء حصرًا (الطلبات المرفوضة لا تخصم)
-  for (const snap of snapshots) {
-    const it = itemsById.get(snap.item_id);
-    if (it && it.stock_qty !== null && it.stock_qty !== undefined) {
-      await db.update('items', it.id, { stock_qty: Math.max(0, it.stock_qty - snap.qty) });
+  const clientSessionHash = publicSession.digest(clientToken);
+
+  // المعاملة الذرية: قراءة الكوبون ورصيد الولاء ← حساب وتحقق ← كتابة الطلب وتحديث الكوبون والرصيد معًا
+  return db.runTransaction(async (tx) => {
+    const now = Date.now();
+    // 1) جميع القراءات أولًا (عقد معاملات Firestore)
+    const freshDiscount = discountCandidate ? await tx.get('discounts', discountCandidate.id) : null;
+    const accState = loyaltyCfg.enabled && customerPhone
+      ? await loyalty.readAccountTx(tx, shop.id, customerPhone, options.env)
+      : null;
+
+    // 2) التحقق والحسابات النقية
+    const discount = discountCandidate ? discounts.validateDoc(freshDiscount, total, now) : null;
+    let grandTotal = roundMoney(Math.max(0, total - (discount ? discount.amount : 0)) + deliveryFee);
+    if (grandTotal < 0) throw new HttpError(400, 'INVALID_TOTAL', 'إجمالي الطلب غير صحيح');
+
+    let loyaltyUse = null;
+    if (wantsRedeem) {
+      loyaltyUse = loyalty.computeRedeem(
+        loyaltyCfg,
+        accState ? accState.doc.points : 0,
+        customerPhone,
+        payload.redeem_points,
+        grandTotal
+      );
+      grandTotal = roundMoney(Math.max(0, grandTotal - loyaltyUse.discount));
+      if (grandTotal < 0) throw new HttpError(400, 'INVALID_TOTAL', 'إجمالي الطلب غير صحيح');
     }
-  }
-  // كسب نقاط الولاء من الإجمالي النهائي — مرة واحدة لكل طلب (F-17)
-  const pointsEarned = await loyalty.credit(db, shop, customerPhone, grandTotal);
-  if (pointsEarned > 0) await db.update('orders', id, { points_earned: pointsEarned, loyalty_credited: true });
-  if (discount) {
-    // عدّاد الاستخدام: قراءة → كتابة (تسلسل كافٍ داخل نسخة واحدة)
-    const rows = await db.query('discounts', [{ field: 'id', value: discount.id }]);
-    if (rows[0]) await db.update('discounts', discount.id, { used_count: (rows[0].used_count || 0) + 1 });
-  }
-  return { id, client_token: clientToken, total: grandTotal, subtotal: total, discount_amount: order.discount_amount, loyalty_discount: order.loyalty_discount, tax_total: taxTotal, points_earned: pointsEarned, delivery_fee: deliveryFee, tip, table_number: order.table_number, branch_name: branchName, service, payment_method: paymentMethod, payment_status: paymentStatus, source: order.source, created_at: now };
+
+    let taxTotal = 0;
+    if (taxPct > 0) {
+      const taxable = Math.max(0, roundMoney(total - (discount ? discount.amount : 0) - (loyaltyUse ? loyaltyUse.discount : 0)));
+      taxTotal = Math.round(taxable * taxPct) / 100;
+      grandTotal = roundMoney(grandTotal + taxTotal);
+    }
+
+    if (tip > 0) {
+      grandTotal = roundMoney(grandTotal + tip);
+    }
+
+    const pointsEarned = loyaltyCfg.enabled && customerPhone
+      ? Math.max(0, Math.floor(grandTotal * loyaltyCfg.points_per_unit))
+      : 0;
+
+    // 3) جميع الكتابات معًا بشكل ذري
+    const order = {
+      shop_id: shop.id,
+      table_number: table || null,
+      service,
+      customer_phone: customerPhone,
+      branch_id: branchId,
+      branch_name: branchName,
+      note,
+      subtotal: total,
+      discount_code: discount ? discount.code : null,
+      discount_amount: discount ? discount.amount : 0,
+      loyalty_points_used: loyaltyUse ? loyaltyUse.points_used : 0,
+      loyalty_discount: loyaltyUse ? loyaltyUse.discount : 0,
+      points_earned: pointsEarned,
+      loyalty_credited: pointsEarned > 0,
+      delivery_fee: deliveryFee,
+      tax_percent: taxPct,
+      tax_total: taxTotal,
+      tip,
+      payment_method: paymentMethod,
+      payment_status: paymentStatus,
+      source: options.allowPos ? 'pos' : 'qr',
+      total: grandTotal,
+      status: 'pending',
+      eta_minutes: null,
+      accepted_at: null,
+      pickup_called_at: null,
+      created_at: now,
+      items: snapshots,
+      client_session_hash: clientSessionHash,
+    };
+
+    tx.create('orders', id, order);
+
+    if (freshDiscount) {
+      tx.update('discounts', freshDiscount.id, {
+        shop_id: shop.id,
+        used_count: (freshDiscount.used_count || 0) + 1,
+      });
+    }
+
+    if (accState) {
+      loyalty.writeAccountDeltaTx(
+        tx,
+        shop.id,
+        customerPhone,
+        accState,
+        {
+          pointsUsed: loyaltyUse ? loyaltyUse.points_used : 0,
+          pointsEarned,
+        },
+        now
+      );
+    }
+
+    return {
+      id,
+      client_token: clientToken,
+      total: grandTotal,
+      subtotal: total,
+      discount_amount: order.discount_amount,
+      loyalty_discount: order.loyalty_discount,
+      tax_total: taxTotal,
+      points_earned: pointsEarned,
+      delivery_fee: deliveryFee,
+      tip,
+      table_number: order.table_number,
+      branch_name: branchName,
+      service,
+      payment_method: paymentMethod,
+      payment_status: paymentStatus,
+      source: order.source,
+      created_at: now,
+    };
+  });
 }
 
-/** إنشاء طلب من شاشة POS بعد المصادقة؛ يعيد استخدام تحقق الأسعار والمخزون نفسه. */
-async function createShopOrder(db, shopId, payload = {}, branchId = null) {
+/** إنشاء طلب من شاشة POS بعد المصادقة؛ يعيد استخدام تحقق الأسعار نفسه. */
+async function createShopOrder(db, shopId, payload = {}, branchId = null, env = process.env) {
   const shop = await db.get('shops', shopId);
   if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   if (branchId && payload.branch_id && payload.branch_id !== branchId)
     throw new HttpError(403, 'BRANCH_SCOPE', 'لا تملك صلاحية هذا الفرع');
-  return createPublicOrder(db, shop.slug, { ...payload, branch_id: branchId || payload.branch_id, service: payload.service || 'pos' }, { allowPos: true });
+  return createPublicOrder(
+    db,
+    shop.slug,
+    { ...payload, branch_id: branchId || payload.branch_id, service: payload.service || 'pos' },
+    { allowPos: true, env }
+  );
 }
 
 /** حالة الطلب للعميل — بدون كشف مراحل العمل الداخلية */
@@ -302,25 +359,39 @@ async function publicStatus(db, orderId) {
   };
 }
 
-/** تسجيل هاتف الزبون على طلب ترابيزة (F-17) — يكسب نقاط الولاء مرة واحدة فقط */
-async function setPhone(db, orderId, phone, clientToken) {
+/** تسجيل هاتف الزبون على طلب ترابيزة (F-17) — ذري ويكسب نقاط الولاء مرة واحدة فقط */
+async function setPhone(db, orderId, phone, clientToken, env = process.env) {
   if (typeof orderId !== 'string' || orderId.length < 8) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   phone = typeof phone === 'string' ? phone.trim().slice(0, 20) : '';
-  if (!/^[+\d][\d\s-]{5,19}$/.test(phone)) throw new HttpError(400, 'PHONE_INVALID', 'رقم الموبايل مش صحيح');
-  const order = await db.get('orders', orderId);
-  if (!order) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
-  publicSession.requireMatch(clientToken, order.client_session_hash);
-  const firstTime = !order.customer_phone;
-  await db.update('orders', orderId, { customer_phone: phone });
-  let pointsEarned = order.points_earned || 0;
-  if (firstTime && !order.loyalty_credited) {
-    const shop = await db.get('shops', order.shop_id);
-    if (shop) {
-      pointsEarned = (await loyalty.credit(db, shop, phone, order.total)) || 0;
-      if (pointsEarned > 0) await db.update('orders', orderId, { loyalty_credited: true, points_earned: pointsEarned });
+  if (!/^[+\d][\d\s()-]{5,19}$/.test(phone)) throw new HttpError(400, 'PHONE_INVALID', 'رقم الموبايل مش صحيح');
+
+  return db.runTransaction(async (tx) => {
+    const order = await tx.get('orders', orderId);
+    if (!order) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+    publicSession.requireMatch(clientToken, order.client_session_hash);
+
+    const firstTime = !order.customer_phone && !order.loyalty_credited;
+    const shop = firstTime ? await tx.get('shops', order.shop_id) : null;
+    const cfg = shop ? await loyalty.getConfig(db, shop) : null;
+    const accState = firstTime && cfg && cfg.enabled
+      ? await loyalty.readAccountTx(tx, order.shop_id, phone, env)
+      : null;
+
+    let pointsEarned = order.points_earned || 0;
+    const now = Date.now();
+    const patch = { shop_id: order.shop_id, customer_phone: phone };
+    if (firstTime && cfg && cfg.enabled && accState) {
+      const earned = Math.max(0, Math.floor((order.total || 0) * cfg.points_per_unit));
+      if (earned > 0) {
+        pointsEarned = earned;
+        patch.loyalty_credited = true;
+        patch.points_earned = earned;
+        loyalty.writeAccountDeltaTx(tx, order.shop_id, phone, accState, { pointsUsed: 0, pointsEarned: earned }, now);
+      }
     }
-  }
-  return { ok: true, points_earned: pointsEarned };
+    tx.update('orders', orderId, patch);
+    return { ok: true, points_earned: pointsEarned };
+  });
 }
 
 /** تقييم الطلب (D6) — مرة واحدة لكل طلب؛ النجوم 1..5 وتعليق اختياري */
@@ -342,7 +413,6 @@ async function rateOrder(db, orderId, payload = {}, clientToken) {
 async function listForShop(db, shopId, branchId = null) {
   const filters = [{ field: 'shop_id', value: shopId }];
   if (branchId) filters.push({ field: 'branch_id', value: branchId });
-  // Indexed read of the latest 100 only; the old version read the full history on every poll.
   return db.queryOrdered('orders', filters, { orderBy: 'created_at', direction: 'desc', limit: 100 });
 }
 
@@ -387,22 +457,42 @@ async function accept(db, shopId, orderId, etaMinutes, actor = {}) {
   });
 }
 
-/** تقدم المراحل: قيد التحضير → جاهز → تم */
+/**
+ * تقدم المراحل: قيد التحضير → جاهز → تم.
+ * الباريستا لم يعد يغيّر المرحلة إلى ready؛ بدلًا من ذلك يستخدم جرس استلام الطلب
+ * لينتقل الويتر أو الكاشير لاستلام الطلب وتحديث مرحلته.
+ */
 const TRANSITIONS = { preparing: 'ready', ready: 'done' };
 
 async function setStage(db, shopId, orderId, stage, actor = {}) {
-  const allowed = stage === 'ready' ? ['platform_admin', 'owner', 'barista', 'staff'] : stage === 'done' ? ['platform_admin', 'owner', 'waiter', 'staff'] : [];
-  if (!allowed.includes(actor.role))
-    throw new HttpError(403, 'ROLE_REQUIRED', stage === 'ready' ? 'تجهيز الطلب يحتاج دور الباريستا' : 'تسليم الطلب يحتاج دور الويتر');
+  const allowed = stage === 'ready' || stage === 'done'
+    ? ['platform_admin', 'owner', 'waiter', 'cashier', 'staff']
+    : [];
+  if (!allowed.includes(actor.role)) {
+    throw new HttpError(
+      403,
+      'ROLE_REQUIRED',
+      stage === 'ready'
+        ? 'اعتماد جاهزية الطلب للاستلام مخصص للويتر أو الكاشير'
+        : 'تسليم الطلب يحتاج دور الويتر أو الكاشير'
+    );
+  }
   const order = await mustShopOrder(db, shopId, orderId, actor.branch_id || null);
   const expected = TRANSITIONS[order.status];
   if (stage !== 'ready' && stage !== 'done')
     throw new HttpError(400, 'INVALID_STAGE', 'المرحلة غير صحيحة');
   if (expected !== stage)
     throw new HttpError(400, 'INVALID_TRANSITION', 'لا يمكن نقل الطلب لهذه المرحلة من حالته الحالية');
-  const fields = { status: stage };
-  if (stage === 'ready') { fields.ready_by = actor.user?.email || actor.user?.id || null; fields.prepared_by = fields.ready_by; fields.ready_at = Date.now(); }
-  if (stage === 'done') { fields.delivered_by = actor.user?.email || actor.user?.id || null; fields.delivered_at = Date.now(); }
+  const fields = { status: stage, pickup_called_at: null };
+  if (stage === 'ready') {
+    fields.ready_by = actor.user?.email || actor.user?.id || null;
+    fields.prepared_by = order.pickup_called_by || fields.ready_by;
+    fields.ready_at = Date.now();
+  }
+  if (stage === 'done') {
+    fields.delivered_by = actor.user?.email || actor.user?.id || null;
+    fields.delivered_at = Date.now();
+  }
   return db.update('orders', orderId, fields);
 }
 

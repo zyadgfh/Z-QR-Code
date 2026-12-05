@@ -14,11 +14,23 @@ class MerchantLoginScreen extends StatefulWidget {
     required this.api,
     required this.strings,
     this.initialRole = 'merchant',
+    this.lockRole = false,
+    this.isStandaloneAdminApp = false,
+    this.onAuthenticated,
+    this.onLangToggle,
+    this.onThemeCycle,
+    this.themeIcon,
   });
 
   final ZQrApiClient api;
   final AppStrings strings;
   final String initialRole; // 'merchant' | 'platform_admin'
+  final bool lockRole;
+  final bool isStandaloneAdminApp;
+  final ValueChanged<String>? onAuthenticated;
+  final VoidCallback? onLangToggle;
+  final VoidCallback? onThemeCycle;
+  final IconData? themeIcon;
 
   @override
   State<MerchantLoginScreen> createState() => _MerchantLoginScreenState();
@@ -70,8 +82,43 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
 
   Future<void> _navigateForRole(String role) async {
     if (!mounted) return;
+    final s = widget.strings;
+    if (widget.lockRole) {
+      if (widget.initialRole == 'platform_admin' && role != 'platform_admin') {
+        await widget.api.logout();
+        if (!mounted) return;
+        setState(() {
+          _stage = _AuthStage.credentials;
+          _error = s.isAr
+              ? 'هذا التطبيق مخصص حصريًا للسوبر أدمن (إدارة المنصة)'
+              : 'This app is exclusively for the Platform Super Admin';
+        });
+        return;
+      }
+      if (widget.initialRole != 'platform_admin' && role == 'platform_admin') {
+        await widget.api.logout();
+        if (!mounted) return;
+        setState(() {
+          _stage = _AuthStage.credentials;
+          _error = s.isAr
+              ? 'حساب السوبر أدمن يعمل عبر تطبيق Z QR Admin المخصص فقط'
+              : 'Please sign in using the dedicated Z QR Admin app';
+        });
+        return;
+      }
+    }
+
+    if (widget.onAuthenticated != null) {
+      widget.onAuthenticated!(role);
+      return;
+    }
+
     final Widget destination = role == 'platform_admin'
-        ? PlatformAdminShellScreen(api: widget.api, strings: widget.strings)
+        ? PlatformAdminShellScreen(
+            api: widget.api,
+            strings: widget.strings,
+            isStandaloneAdminApp: widget.isStandaloneAdminApp,
+          )
         : MerchantShellScreen(api: widget.api, strings: widget.strings, role: role);
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => destination),
@@ -277,8 +324,44 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.isStandaloneAdminApp,
         backgroundColor: Colors.transparent,
+        title: widget.isStandaloneAdminApp
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: AppleTokens.lightAccent,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Icon(Icons.shield_rounded, color: Colors.white, size: 17),
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Z QR Admin',
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                  ),
+                ],
+              )
+            : null,
         actions: [
+          if (widget.onThemeCycle != null)
+            IconButton(
+              tooltip: s.isAr ? 'تبديل المظهر' : 'Theme',
+              onPressed: widget.onThemeCycle,
+              icon: Icon(widget.themeIcon ?? Icons.brightness_auto_rounded),
+            ),
+          if (widget.onLangToggle != null)
+            TextButton(
+              onPressed: widget.onLangToggle,
+              child: Text(
+                s.isAr ? 'EN' : 'عربي',
+                style: const TextStyle(fontWeight: FontWeight.w900),
+              ),
+            ),
           IconButton(
             tooltip: s.isAr ? 'إعداد رابط الخادم' : 'Server URL',
             onPressed: _openEndpointDialog,
@@ -299,7 +382,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (_stage == _AuthStage.credentials) ...[
+                    if (_stage == _AuthStage.credentials && !widget.lockRole) ...[
                       LiquidSegmented<String>(
                         value: _roleTab,
                         onChanged: (next) {
@@ -392,10 +475,11 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
                         ),
                       TextField(
                         controller: _emailCtrl,
-                        keyboardType: TextInputType.emailAddress,
+                        keyboardType: TextInputType.text,
                         textDirection: TextDirection.ltr,
                         decoration: InputDecoration(
-                          labelText: s.email,
+                          labelText: isPlatformTab ? s.email : s.emailOrPhone,
+                          hintText: isPlatformTab ? 'admin@platform.app' : 'owner@cafe.com / 01012345678',
                           prefixIcon: const Icon(Icons.alternate_email_rounded),
                         ),
                       ),

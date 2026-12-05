@@ -165,25 +165,23 @@ test('D9 إعادة التدقيق: ترويسات الأمان على كل ال
   }
 });
 
-test('D9 إعادة التدقيق: حد معدل الطلبات يرفض السبام 429 + حجب أرقام المخزون عن الزبون', async () => {
+test('D9 إعادة التدقيق: حد معدل الطلبات يرفض السبام 429 + إلغاء حقول المخزون عن الزبون', async () => {
   const { base } = await startServer();
   const t = await login(base, NILE_OWNER.email, NILE_OWNER.password);
 
-  // مخزون متتبع نفد — الزبون يرى sold_out بلا أرقام
-  await api(base, '/api/shop/items/nit_tea', { token: t, method: 'PUT', body: { stock_qty: 0 } });
+  // إيقاف صنف كـ «نفد اليوم» يدويًا — الزبون يرى sold_out بلا أي حقول مخزون
+  await api(base, '/api/shop/items/nit_tea', { token: t, method: 'PUT', body: { sold_out: true } });
   const pub = (await api(base, '/api/public/shops/nile-cafe/menu')).json;
   const tea = pub.items.find((i) => i.id === 'nit_tea');
   assert.equal(tea.sold_out, true);
   assert.ok(!('stock_qty' in tea));
   assert.ok(!('low_stock_threshold' in tea));
 
-  // سبام الطلبات: البذرة نفسها بعد الحد الأقصى 10/د → 429
+  // سبام الطلبات: البذرة نفسها بعد الحد الأقصى → 429
   let last = 0;
   for (let i = 0; i < 42; i++) { // limit: 40 orders/min per IP and cafe
     const r = await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: { service: 'takeaway', items: [] } });
     last = r.status;
   }
   assert.equal(last, 429);
-
-  // ملاحظة: الطلب الفارغ قد يفشل بالتحقق 400 قبل حد المعدل — إن فشل الأول بالتحقق فالحد أعمى لا يزال يعمل
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../stores/auth';
 import { useDashLang, useDocDir } from '../../stores/dashlang';
 import { dashT } from '../../lib/i18n';
@@ -215,12 +215,25 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
 
   return frame(
     <>
-      <Field label={t('email')}>
-        <Input type="email" dir="ltr" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+      <Field label={lang === 'ar' ? 'البريد الإلكتروني أو رقم الهاتف' : 'Email or phone number'}>
+        <Input
+          type="text"
+          dir="ltr"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="owner@cafe.com / 01012345678"
+          autoComplete="username"
+        />
       </Field>
       <PassField t={t} label={t('password')} autoComplete="current-password" value={password} onChange={setPassword} />
-      <div className="flex justify-end">
-        <button type="button" onClick={() => { setView('forgot'); setError(null); setNotice(null); }} className="text-[13px] font-semibold text-tint hover:underline">
+      <div className="flex items-center justify-between gap-2">
+        {!admin && (
+          <Link to="/?signup=1" className="text-[13px] font-bold text-tint hover:underline">
+            {lang === 'ar' ? 'تسجيل حساب كافيه جديد' : 'Create new cafe account'}
+          </Link>
+        )}
+        <button type="button" onClick={() => { setView('forgot'); setError(null); setNotice(null); }} className="ms-auto text-[13px] font-semibold text-tint hover:underline">
           {t('forgot')}
         </button>
       </div>

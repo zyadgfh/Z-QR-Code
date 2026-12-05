@@ -21,6 +21,7 @@ const auditService = require('../services/audit');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
 const waiterService = require('../services/waiter');
+const staffAlertsService = require('../services/staffAlerts');
 const telegramLink = require('../services/telegramLink');
 const paymentRequestsService = require('../services/paymentRequests');
 const { ordersCsv } = require('../lib/csv');
@@ -180,7 +181,7 @@ module.exports = function shopRoutes(ctx) {
     requirePerm(req, 'orders', 'لا تملك صلاحية إنشاء طلبات');
     const body = { ...(req.body || {}) };
     body.service = body.service === 'takeaway' ? 'takeaway' : 'pos';
-    const created = await ordersService.createShopOrder(db, req.member.shop_id, body, req.member.branch_id || null);
+    const created = await ordersService.createShopOrder(db, req.member.shop_id, body, req.member.branch_id || null, env);
     auditService.log(db, req.member, 'order.pos_create', `${created.id}:${created.total}`).catch(() => {});
     res.status(201).json(created);
   }));
@@ -228,10 +229,32 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
+  // جرس الباريستا: نداء فوري بالصوت للويتر والكاشير لاستلام الطلب المجهز
+  r.post(
+    '/orders/:id/call-pickup',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية نداء الاستلام');
+      const actor = {
+        role: req.member.role,
+        display_name: req.member.display_name || null,
+        user: req.user,
+        branch_id: req.member.branch_id || null,
+      };
+      const out = await staffAlertsService.callPickup(db, req.member.shop_id, req.params.id, actor);
+      const shopDoc = await db.get('shops', req.member.shop_id);
+      if (shopDoc && ctx.notifier && typeof ctx.notifier.baristaPickupCall === 'function') {
+        ctx.notifier.baristaPickupCall(shopDoc, out.order).catch(() => {});
+      }
+      auditService.log(db, req.member, 'order.call_pickup', req.params.id).catch(() => {});
+      res.status(201).json(out);
+    })
+  );
+
   r.post(
     '/orders/:id/stage',
     h(async (req, res) => {
       const updated = await ordersService.setStage(db, req.member.shop_id, req.params.id, req.body && req.body.stage, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null });
+      await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
       // إشعار الزبون «طلبك جاهز» عند وصول المرحلة للجاهز — fire and forget
       if (updated.status === 'ready') {
         const shopDoc = await db.get('shops', req.member.shop_id);
@@ -242,6 +265,46 @@ module.exports = function shopRoutes(ctx) {
         if (shopDoc) ctx.notifier.orderDone?.(shopDoc, updated).catch(() => {});
       }
       res.json(updated);
+    })
+  );
+
+  // ---------- تنبيهات فريق العمل وجرس الباريستا وتنبيهات الملاحظات للمدير/الكاشير ----------
+  r.get(
+    '/staff-alerts',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية عرض التنبيهات');
+      res.json(await staffAlertsService.listActive(db, req.member.shop_id, req.member));
+    })
+  );
+
+  r.post(
+    '/staff-alerts',
+    rateLimit({ windowMs: 60000, max: 20, keyFn: (req) => 'staff-alert:' + req.user.id }),
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية إرسال التنبيهات');
+      const actor = {
+        role: req.member.role,
+        display_name: req.member.display_name || null,
+        user: req.user,
+        branch_id: req.member.branch_id || null,
+      };
+      const alert = await staffAlertsService.createNote(db, req.member.shop_id, req.body || {}, actor);
+      const shopDoc = await db.get('shops', req.member.shop_id);
+      if (shopDoc && ctx.notifier && typeof ctx.notifier.baristaNote === 'function') {
+        ctx.notifier.baristaNote(shopDoc, alert).catch(() => {});
+      }
+      auditService.log(db, req.member, 'staff_alert.create', `${alert.target}:${alert.message.slice(0, 60)}`).catch(() => {});
+      res.status(201).json(alert);
+    })
+  );
+
+  r.post(
+    '/staff-alerts/:id/resolve',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية إنهاء التنبيهات');
+      const out = await staffAlertsService.resolve(db, req.member.shop_id, req.params.id, req.member);
+      auditService.log(db, req.member, 'staff_alert.resolve', req.params.id).catch(() => {});
+      res.json(out);
     })
   );
 

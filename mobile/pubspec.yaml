@@ -3,7 +3,7 @@ description: >-
   تطبيق Z-QR-Code الرسمي الموثّق لنظامي Android وiOS — قوائم مطاعم وكافيهات برمز QR،
   طلبات لحظية، شاشة مطبخ، ونقطة بيع بلغة تصميم Apple Liquid Glass وفيزياء UI Moments.
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
