@@ -87,7 +87,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               DropdownButtonFormField<String>(
-                initialValue: target,
+                value: target,
                 items: [
                   DropdownMenuItem(value: 'both', child: Text(s.isAr ? 'المدير والكاشير' : 'Manager & Cashier')),
                   DropdownMenuItem(value: 'owner', child: Text(s.isAr ? 'المدير فقط' : 'Manager only')),
@@ -173,7 +173,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
             Text(s.merchantPortal, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
             Text(
               '$_roleLabel · ${s.isAr ? 'تشغيل المطعم' : 'Restaurant operations'}',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppleTokens.lightAccent),
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppleTokens.lightAccent),
             ),
           ],
         ),
