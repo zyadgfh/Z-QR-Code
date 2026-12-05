@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { startServer, api, login, NILE_OWNER } from './helpers.mjs';
 
 test('موظف الفرع لا يرى أو يقبل أو ينشئ POS خارج فرعه', async () => {
-  const { base } = await startServer();
+  const { base, db } = await startServer();
+  await db.update('shops', 'shop_nile', { branch_limit: 2 }); // two-branch package
   const owner = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const branchA = (await api(base, '/api/shop/branches', { token: owner, method: 'POST', body: { name: 'فرع أ' } })).json;
   const branchB = (await api(base, '/api/shop/branches', { token: owner, method: 'POST', body: { name: 'فرع ب' } })).json;

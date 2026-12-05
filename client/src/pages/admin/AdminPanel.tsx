@@ -41,6 +41,7 @@ import {
   retryShopWorkspaceResource,
   type ShopWorkspaceResource,
 } from './shopWorkspaceLoad.mjs';
+import { tierLabel } from '../../lib/branchPlan';
 
 type AdminShop = {
   id: string;
@@ -54,11 +55,13 @@ type AdminShop = {
   status: 'trial' | 'active' | 'locked';
   table_count: number;
   plan?: 'free' | 'pro';
+  branch_limit?: number;
+  custom_price?: number | null;
   archived?: boolean;
   logo_url?: string | null;
 };
 
-type PlatformSettings = { monthly_price: number; payment_instructions: string; free_item_limit?: number; free_order_limit?: number; platform_name?: string;
+type PlatformSettings = { monthly_price: number; price_2_branches?: number; price_3_branches?: number; payment_instructions: string; free_item_limit?: number; free_order_limit?: number; platform_name?: string;
   platform_description?: string;
   support_email?: string;
   default_language?: 'ar' | 'en';
@@ -108,7 +111,7 @@ type AdminShopDetails = AdminShop & {
 
 type AdminStaff = { id: string; email: string; created_at: number; perms: Record<'orders' | 'menu' | 'settings' | 'prices', boolean> };
 type AdminOrder = { id: string; status: 'pending' | 'preparing' | 'ready' | 'done'; total: number; created_at: number; table_number?: number; customer_phone?: string; items?: unknown[] };
-type PaymentRequest = { id: string; shop_id: string; status: 'pending' | 'approved' | 'rejected'; amount: number; currency: string; proof_filename: string; proof_mime: string; created_at: number; rejection_reason?: string | null };
+type PaymentRequest = { id: string; shop_id: string; status: 'pending' | 'approved' | 'rejected'; amount: number; currency: string; proof_filename: string; proof_mime: string; branch_limit?: number; created_at: number; rejection_reason?: string | null };
 
 const fmtEGP = (n: number) => `${n.toLocaleString('en-US')} EGP`;
 
@@ -259,6 +262,19 @@ export default function AdminPanel() {
     }
   };
 
+  // branch package: 1/2/3 at the platform prices, more than 3 needs an agreed monthly price
+  const setBranchPlan = (shop: AdminShop, value: string) => {
+    if (value !== 'custom') {
+      act(() => api(`/api/admin/shops/${shop.id}/branch-plan`, { method: 'POST', body: { branch_limit: Number(value) } }));
+      return;
+    }
+    const n = Number(window.prompt(lang === 'ar' ? 'عدد الفروع (أكتر من 3):' : 'Number of branches (more than 3):', String(Math.max(4, shop.branch_limit || 4))));
+    if (!Number.isInteger(n) || n < 4) return;
+    const price = Number(window.prompt(lang === 'ar' ? 'السعر الشهري المتفق عليه (ج.م):' : 'Agreed monthly price (EGP):', String(shop.custom_price || '')));
+    if (!(price > 0)) return;
+    act(() => api(`/api/admin/shops/${shop.id}/branch-plan`, { method: 'POST', body: { branch_limit: n, custom_price: price } }));
+  };
+
   const saveSection = async (key: string, patch: Record<string, unknown>) => {
     setError(null);
     setSecBusy(key);
@@ -348,6 +364,21 @@ export default function AdminPanel() {
               >
                 <option value="free">{t('planFree')}</option>
                 <option value="pro">{t('planPro')}</option>
+              </select>
+              <select
+                value={(r.branch_limit || 1) > 3 ? 'custom' : String(r.branch_limit || 1)}
+                onChange={(e) => setBranchPlan(r, e.target.value)}
+                aria-label={lang === 'ar' ? 'باقة الفروع' : 'Branch package'}
+                className="rounded-xl border border-stone-300 px-2 py-1.5 text-xs font-extrabold text-stone-600"
+              >
+                <option value="1">{tierLabel(1, lang)}</option>
+                <option value="2">{tierLabel(2, lang)}</option>
+                <option value="3">{tierLabel(3, lang)}</option>
+                <option value="custom">
+                  {(r.branch_limit || 1) > 3
+                    ? `${tierLabel(r.branch_limit || 4, lang)} · ${r.custom_price ?? '?'}`
+                    : lang === 'ar' ? 'أكتر من 3…' : 'More than 3…'}
+                </option>
               </select>
               <Btn variant="soft" onClick={() => act(() => api(`/api/admin/shops/${r.id}/mark-paid`, { method: 'POST', body: { months: 1 } }))}>
                 <AnimIcon name="credit-card" size={14} />
@@ -603,7 +634,7 @@ export default function AdminPanel() {
                   return (
                     <div key={request.id} className="grid gap-3 rounded-2xl border border-stone-100 p-3 sm:grid-cols-[1fr_auto_auto] sm:items-center">
                       <div>
-                        <p className="font-extrabold text-stone-700">{request.shop_id} · {request.amount} {request.currency}</p>
+                        <p className="font-extrabold text-stone-700">{request.shop_id} · {request.amount} {request.currency}{request.branch_limit ? ` · ${tierLabel(request.branch_limit, lang)}` : ''}</p>
                         <p className="text-xs text-stone-400">{request.proof_filename} · {new Date(request.created_at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB')}</p>
                         {request.rejection_reason && <p className="mt-1 text-xs font-bold text-red-600">{request.rejection_reason}</p>}
                       </div>
@@ -670,17 +701,25 @@ export default function AdminPanel() {
 
                 <Card data-card>
                   <CardHead icon="credit-card" title={t('settingsBilling')} desc={t('settingsBillingDesc')} />
-                  <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
+                  <div className="grid gap-4 sm:grid-cols-3">
                     <Field label={t('monthlyPrice')}>
                       <Input type="number" min={1} dir="ltr" value={settings.monthly_price} onChange={(e) => setSettings({ ...settings, monthly_price: Number(e.target.value) })} />
                     </Field>
-                    <Field label={t('paymentInstructions')}>
-                      <Textarea rows={3} value={settings.payment_instructions} onChange={(e) => setSettings({ ...settings, payment_instructions: e.target.value })} />
+                    <Field label={lang === 'ar' ? 'باقة فرعين (ج.م/شهر)' : '2 branches (EGP/mo)'}>
+                      <Input type="number" min={1} dir="ltr" value={settings.price_2_branches ?? 599} onChange={(e) => setSettings({ ...settings, price_2_branches: Number(e.target.value) })} />
                     </Field>
+                    <Field label={lang === 'ar' ? 'باقة 3 فروع (ج.م/شهر)' : '3 branches (EGP/mo)'}>
+                      <Input type="number" min={1} dir="ltr" value={settings.price_3_branches ?? 799} onChange={(e) => setSettings({ ...settings, price_3_branches: Number(e.target.value) })} />
+                    </Field>
+                    <div className="sm:col-span-3">
+                      <Field label={t('paymentInstructions')}>
+                        <Textarea rows={3} value={settings.payment_instructions} onChange={(e) => setSettings({ ...settings, payment_instructions: e.target.value })} />
+                      </Field>
+                    </div>
                   </div>
                   <div className="mt-4 flex items-center gap-2">
                     <Btn
-                      onClick={() => saveSection('billing', { monthly_price: settings.monthly_price, payment_instructions: settings.payment_instructions })}
+                      onClick={() => saveSection('billing', { monthly_price: settings.monthly_price, price_2_branches: settings.price_2_branches ?? 599, price_3_branches: settings.price_3_branches ?? 799, payment_instructions: settings.payment_instructions })}
                       disabled={secBusy === 'billing'}
                     >
                       {secBusy === 'billing' ? '…' : t('saveThisSection')}

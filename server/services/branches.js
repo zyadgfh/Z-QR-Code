@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
 const { asStr } = require('../lib/validate');
+const branchPlans = require('../lib/branchPlans');
 
 // ---------- الفروع (F-04) — كيان تحت المحل، فاتورة اشتراك واحدة للمحل الأم ----------
 
@@ -27,9 +28,14 @@ async function byId(db, shopId, branchId) {
 }
 
 async function create(db, shopId, body) {
-  // سقف عملي لعدد الفروع لكل محل
-  const existing = await db.query('branches', [{ field: 'shop_id', value: shopId }]);
-  if (existing.length >= 50) throw new HttpError(402, 'PLAN_LIMIT', 'الحد الأقصى 50 فرعًا لكل محل');
+  // the branch package decides how many branches a cafe may have (1 during the trial)
+  const [existing, shop] = await Promise.all([
+    db.query('branches', [{ field: 'shop_id', value: shopId }]),
+    db.get('shops', shopId),
+  ]);
+  const limit = branchPlans.branchLimit(shop);
+  if (existing.length >= limit)
+    throw new HttpError(402, 'BRANCH_LIMIT', 'يرجى ترقية الخطة لإضافة فروع جديدة');
   const name = asStr(body && body.name, { min: 2, max: 60 });
   if (!name) throw new HttpError(400, 'INVALID_NAME', 'اسم الفرع مطلوب (2-60 حرف)');
   const id = `br_${crypto.randomUUID().slice(0, 8)}`;

@@ -33,11 +33,13 @@ import LoyaltyCard from '../../components/LoyaltyCard';
 import TelegramLinkCard from '../../components/TelegramLinkCard';
 import DashboardThemeCard from '../../components/DashboardThemeCard';
 import { popIn, staggerCards } from '../../lib/anim';
+import { type BranchPlan, CHOOSE_TIER_EVENT, supportLink, tierLabel } from '../../lib/branchPlan';
 
 type Summary = {
   shop: Shop & { currency?: string };
   my_role: string;
   subscription?: { monthly_price: number; payment_instructions: string };
+  branch_plan?: BranchPlan;
 };
 
 type PaymentRequest = {
@@ -46,6 +48,7 @@ type PaymentRequest = {
   amount: number;
   currency: string;
   proof_filename: string;
+  branch_limit?: number;
   created_at: number;
   reviewed_at?: number | null;
   rejection_reason?: string | null;
@@ -79,6 +82,8 @@ export default function DashSettings() {
   const [paymentFile, setPaymentFile] = useState<File | null>(null);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
+  // which branch package the owner pays for (null = keep the current one)
+  const [tier, setTier] = useState<number | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   // هوية المحل
@@ -141,6 +146,16 @@ export default function DashSettings() {
     const mm = popIn(logoRef.current);
     return () => mm?.revert();
   }, [logoUrl]);
+
+  useEffect(() => {
+    const onChoose = (e: Event) => {
+      const n = Number((e as CustomEvent).detail) || null;
+      setTier(n);
+      document.getElementById('pay-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    window.addEventListener(CHOOSE_TIER_EVENT, onChoose);
+    return () => window.removeEventListener(CHOOSE_TIER_EVENT, onChoose);
+  }, []);
 
   if (!summary) return <Spinner label={t('loading')} />;
   const shop = summary.shop;
@@ -214,7 +229,7 @@ export default function DashSettings() {
       }
       const created = await api<PaymentRequest>('/api/shop/payment-requests', {
         method: 'POST',
-        body: { proof: { filename, mime, base64 } },
+        body: { proof: { filename, mime, base64 }, branch_limit: tier ?? undefined },
       });
       setPaymentRequests((items) => [created, ...items]);
       setPaymentFile(null);
@@ -508,6 +523,13 @@ export default function DashSettings() {
                 <span className="font-bold text-stone-400">{t('monthlyPrice')}: </span>
                 <span className="font-extrabold text-teal-700">{summary.subscription.monthly_price} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
               </p>
+              {summary.branch_plan && (
+                <p>
+                  <span className="font-bold text-stone-400">{lang === 'ar' ? 'باقتك' : 'Your package'}: </span>
+                  <span className="font-extrabold">{tierLabel(summary.branch_plan.branch_limit, lang)}</span>
+                  <span className="text-xs font-bold text-stone-400"> · {lang === 'ar' ? `مستخدم ${summary.branch_plan.branches_used}` : `${summary.branch_plan.branches_used} in use`}</span>
+                </p>
+              )}
               <p className="rounded-2xl bg-[#f5f5f7] p-3.5 text-xs font-semibold leading-relaxed text-stone-600 sm:col-span-2">
                 {summary.subscription.payment_instructions}
               </p>
@@ -518,16 +540,59 @@ export default function DashSettings() {
 
       {/* ---------- الدفع اليدوي وإثبات التحويل ---------- */}
       {summary.my_role === 'owner' && (
-        <Card data-card>
+        <Card data-card id="pay-card" className="scroll-mt-24">
           <CardHead
             icon="upload"
             title={lang === 'ar' ? 'إرسال إثبات الدفع' : 'Submit payment proof'}
             desc={lang === 'ar' ? 'حوّل عبر المحفظة أو InstaPay ثم ارفع صورة أو PDF للمراجعة.' : 'Pay by wallet or InstaPay, then upload an image or PDF for review.'}
           />
+          {summary.branch_plan && (() => {
+            const plan = summary.branch_plan;
+            const custom = plan.branch_limit > plan.self_serve_max;
+            const tiers = [1, 2, 3];
+            const chosen = tier ?? plan.branch_limit;
+            return (
+              <div className="mb-3">
+                <p className="mb-2 text-xs font-extrabold text-stone-500">{lang === 'ar' ? 'باقة الفروع' : 'Branch package'}</p>
+                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={lang === 'ar' ? 'باقة الفروع' : 'Branch package'}>
+                  {tiers.map((n) => {
+                    const active = !custom && chosen === n;
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        disabled={custom}
+                        onClick={() => setTier(n === plan.branch_limit ? null : n)}
+                        className={`rounded-2xl border px-2 py-3 text-center transition active:scale-[0.97] disabled:opacity-40 ${active ? 'border-[var(--tint,#007aff)] bg-[var(--tint,#007aff)]/10' : 'border-stone-200 bg-white'}`}
+                      >
+                        <span className="block text-sm font-black text-stone-800">{tierLabel(n, lang)}</span>
+                        <span className="mt-0.5 block text-xs font-extrabold text-stone-500">{plan.prices[String(n)]} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
+                        {n === plan.branch_limit && <span className="mt-1 block text-[10px] font-bold text-stone-400">{lang === 'ar' ? 'باقتك دلوقتي' : 'Current'}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-xs font-bold text-stone-500">
+                  {custom
+                    ? (lang === 'ar' ? `باقتك ${tierLabel(plan.branch_limit, lang)} بسعر متفق عليه. للتغيير كلمنا على واتساب.` : `Your custom package covers ${tierLabel(plan.branch_limit, lang)}. Message us on WhatsApp to change it.`)
+                    : (lang === 'ar' ? 'أكتر من 3 فروع؟ ' : 'More than 3 branches? ')}
+                  <a href={supportLink(plan, lang)} target="_blank" rel="noopener noreferrer" className="font-extrabold text-[var(--tint,#007aff)] underline">
+                    {lang === 'ar' ? 'كلمنا على واتساب' : 'Message us on WhatsApp'}
+                  </a>
+                </p>
+              </div>
+            );
+          })()}
           <div className="rounded-2xl bg-[#f5f5f7] p-3.5 text-sm leading-relaxed text-stone-600">
-            {lang === 'ar'
-              ? `المبلغ المطلوب: ${summary.subscription?.monthly_price ?? 399} ج.م. ابعت سكرين شوت التحويل، وإحنا بنصغّر الصورة لو كبيرة.`
-              : `Amount due: ${summary.subscription?.monthly_price ?? 399} EGP. Send a screenshot of the transfer; large images are shrunk automatically.`}
+            {(() => {
+              const plan = summary.branch_plan;
+              const amount = tier && plan ? plan.prices[String(tier)] : summary.subscription?.monthly_price ?? 399;
+              return lang === 'ar'
+                ? `المبلغ المطلوب: ${amount} ج.م في الشهر. ابعت سكرين شوت التحويل، وإحنا بنصغّر الصورة لو كبيرة.`
+                : `Amount due: ${amount} EGP a month. Send a screenshot of the transfer; large images are shrunk automatically.`;
+            })()}
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-stone-200 px-3.5 py-2.5 text-sm font-bold text-stone-600 transition hover:bg-stone-50 active:scale-[0.97]">
@@ -561,6 +626,7 @@ export default function DashSettings() {
                 <div key={request.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-100 px-3.5 py-3 text-sm">
                   <div>
                     <p className="font-extrabold text-stone-700">{request.proof_filename}</p>
+                    {request.branch_limit && <p className="text-xs font-bold text-stone-500">{tierLabel(request.branch_limit, lang)} · {request.amount} {lang === 'ar' ? 'ج.م' : 'EGP'}</p>}
                     <p className="text-xs text-stone-400">{new Date(request.created_at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB')}</p>
                     {request.status === 'rejected' && request.rejection_reason && <p className="mt-1 text-xs font-bold text-red-600">{request.rejection_reason}</p>}
                   </div>

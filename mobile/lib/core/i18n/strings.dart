@@ -44,9 +44,9 @@ class AppStrings {
   String get rateOrder => isAr ? 'كيف كانت تجربتك؟' : 'How was your experience?';
   String get submitRating => isAr ? 'إرسال التقييم' : 'Submit Rating';
   String get thanksRating => isAr ? 'شكرًا لتقييمك!' : 'Thanks for your rating!';
-  String get callWaiter => isAr ? 'نداء النادل' : 'Call Waiter';
+  String get callWaiter => isAr ? 'نداء الويتر' : 'Call Waiter';
   String get waiterCalled =>
-      isAr ? 'تم إشعار النادل — قادم إليك' : 'Waiter notified — on the way';
+      isAr ? 'تم إشعار الويتر — قادم إليك' : 'Waiter notified — on the way';
   String get askMenuAi => isAr ? 'مساعد المنيو' : 'Menu Assistant';
 
   // التاجر ومالك المنصة والدخول الموحّد

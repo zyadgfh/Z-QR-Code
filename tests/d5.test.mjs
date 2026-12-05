@@ -83,7 +83,8 @@ test('F-12: صلاحية settings تفتح الإعدادات والفروع —
 // ================= F-04 الفروع =================
 
 test('F-04: دورة الفروع — إنشاء/تحديث، القائمة العامة النشطة فقط، حذف', async () => {
-  const { base } = await startServer();
+  const { base, db } = await startServer();
+  await db.update('shops', 'shop_nile', { branch_limit: 2 }); // two-branch package
   const t = await owner(base);
   const b1 = await api(base, '/api/shop/branches', { token: t, method: 'POST', body: { name: 'الفرع الرئيسي', address: 'شارع النيل', phone: '0100' } });
   assert.equal(b1.status, 201);

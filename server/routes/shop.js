@@ -14,6 +14,7 @@ const aiService = require('../services/ai');
 const { parseDataUrl } = require('../services/ai');
 const discountsService = require('../services/discounts');
 const branchesService = require('../services/branches');
+const branchPlans = require('../lib/branchPlans');
 const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
 const auditService = require('../services/audit');
@@ -89,6 +90,7 @@ module.exports = function shopRoutes(ctx) {
     try { buffer = Buffer.from(String(p.base64 || ''), 'base64'); } catch { buffer = Buffer.alloc(0); }
     const out = await paymentRequestsService.createPaymentRequest(db, req.member.shop_id, {
       proof: { filename: p.filename, mime: p.mime, buffer },
+      branch_limit: req.body?.branch_limit,
     });
     ctx.platformNotifications.notifyAdmins('payment_created', out).catch(() => {});
     res.status(201).json(out);
@@ -137,7 +139,11 @@ module.exports = function shopRoutes(ctx) {
       };
       if (req.member.role === 'owner') {
         const settings = await adminService.getSettings(db);
-        out.subscription = settings;
+        const used = (await db.query('branches', [{ field: 'shop_id', value: shop.id }])).length;
+        const plan = branchPlans.planInfo(shop, settings, used);
+        // monthly_price here is what this cafe pays for its branch package
+        out.subscription = { ...settings, monthly_price: plan.monthly_price || settings.monthly_price, base_price: settings.monthly_price };
+        out.branch_plan = plan;
       }
       res.json(out);
     })
@@ -239,7 +245,7 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
-  // ---------- محادثات الترابيزات (نداء النادل نصيًا) — الموظف بصلاحية الطلبات أو المالك ----------
+  // ---------- محادثات الترابيزات (نداء الويتر نصيًا) — الموظف بصلاحية الطلبات أو المالك ----------
   r.get(
     '/chats',
     h(async (req, res) => {
@@ -287,7 +293,7 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
-  // ---------- نداءات النادل بضغطة واحدة — الموظف بصلاحية الطلبات أو المالك ----------
+  // ---------- نداءات الويتر بضغطة واحدة — الموظف بصلاحية الطلبات أو المالك ----------
   r.get(
     '/waiter-calls',
     h(async (req, res) => {
@@ -584,7 +590,9 @@ module.exports = function shopRoutes(ctx) {
       orders_this_month: ordersThisMonth,
       order_limit: settings.free_order_limit,
       delivery_fee: (shop && shop.delivery_fee) || 0,
-      monthly_price: settings.monthly_price,
+      monthly_price: branchPlans.shopMonthlyPrice(shop, settings) || settings.monthly_price,
+      branch_limit: branchPlans.branchLimit(shop),
+      branches_used: (await db.query('branches', [{ field: 'shop_id', value: req.member.shop_id }])).length,
     });
   }));
 
@@ -665,6 +673,18 @@ module.exports = function shopRoutes(ctx) {
   );
 
   // ---------- الفروع (F-04) — صلاحية الإعدادات ----------
+  r.get(
+    '/branch-plan',
+    h(async (req, res) => {
+      requirePerm(req, 'settings');
+      const [shop, settings, rows] = await Promise.all([
+        shopsService.byId(db, req.member.shop_id),
+        adminService.getSettings(db),
+        db.query('branches', [{ field: 'shop_id', value: req.member.shop_id }]),
+      ]);
+      res.json(branchPlans.planInfo(shop, settings, rows.length));
+    })
+  );
   r.get(
     '/branches',
     h(async (req, res) => {

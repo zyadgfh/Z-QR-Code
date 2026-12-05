@@ -99,7 +99,7 @@ if (run('dash-order')) {
   await wait(c, 3500); await c.reload(); await wait(c, 1800);
   await shot(c, 'c11-status-preparing');
   // waiter call from the table
-  await c.getByRole('button', {name: 'نادي الجرسون'}).first().click(); await wait(c, 1500);
+  await c.getByRole('button', {name: 'نادي الويتر'}).first().click(); await wait(c, 1500);
   await shot(c, 'c12-waiter-called');
   await d.reload(); await wait(d, 2500);
   await shot(d, 'd04-waiter-call');
@@ -108,7 +108,7 @@ if (run('dash-order')) {
   await wait(c, 3500);
   await shot(c, 'c13-waiter-coming');
   // chat
-  await c.getByRole('button', {name: 'نادي الجرسون'}).last().click(); await wait(c);
+  await c.getByRole('button', {name: 'نادي الويتر'}).last().click(); await wait(c);
   await c.getByPlaceholder(/اكتب رسالتك/).fill('ممكن مية ساقعة مع الطلب؟');
   await c.getByPlaceholder(/اكتب رسالتك/).press('Enter'); await wait(c, 1500);
   await shot(c, 'c14-chat-sent');

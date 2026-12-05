@@ -297,10 +297,10 @@ export default function CustomerMenu() {
           so none of them sits on an item's add button */}
       {data?.open && <AskMenu slug={slug} lang={lang} bottomClass={table ? 'bottom-56' : 'bottom-24'} />}
 
-      {/* نداء النادل بضغطة واحدة — فوق زر اسأل المنيو */}
+      {/* نداء الويتر بضغطة واحدة — فوق زر اسأل المنيو */}
       {data?.open && !!table && <WaiterCall slug={slug} table={table} lang={lang} side="start" bottomClass="bottom-40" />}
 
-      {/* نداء النادل — محادثة نصية مع الكاشير (للترابيزات فقط، جلسة للزيارة كاملة) */}
+      {/* نداء الويتر — محادثة نصية مع الكاشير (للترابيزات فقط، جلسة للزيارة كاملة) */}
       {data?.open && !!table && <ChatWidget slug={slug} table={table} lang={lang} side="start" bottomClass="bottom-24" panelBottomClass="bottom-40" />}
       
       {/* روابط قانونية (D6) */}
