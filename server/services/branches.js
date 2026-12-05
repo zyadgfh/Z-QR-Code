@@ -69,6 +69,16 @@ async function patchBranch(db, shopId, branchId, patch) {
 
 async function remove(db, shopId, branchId) {
   await byId(db, shopId, branchId);
+  // لا نترك موظفين أو ورديات مفتوحة تشير لفرع محذوف (FUNC-07). الطلبات القديمة تحتفظ
+  // بـ branch_name للتقارير. البديل الآمن للإيقاف المؤقت: active=false.
+  const [staff, openShifts] = await Promise.all([
+    db.query('memberships', [{ field: 'shop_id', value: shopId }, { field: 'branch_id', value: branchId }]),
+    db.query('finance_shifts', [{ field: 'shop_id', value: shopId }, { field: 'branch_id', value: branchId }, { field: 'status', value: 'open' }]),
+  ]);
+  if (staff.length)
+    throw new HttpError(409, 'BRANCH_HAS_STAFF', `انقل أو احذف موظفي الفرع أولًا (${staff.length}) — أو أوقف الفرع بدل حذفه`);
+  if (openShifts.length)
+    throw new HttpError(409, 'BRANCH_HAS_OPEN_SHIFT', 'أغلق ورديات الفرع المفتوحة قبل حذفه');
   await db.delete('branches', branchId);
   return { ok: true };
 }

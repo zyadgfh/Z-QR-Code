@@ -137,7 +137,7 @@ async function removeStaff(db, shopId, userId) {
 async function listOrders(db, shopId, { status, limit = 50, offset = 0 } = {}) {
   const shop = await shops.byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-  const allowedStatuses = new Set(['pending', 'preparing', 'ready', 'done']);
+  const allowedStatuses = new Set(['pending', 'preparing', 'ready', 'done', 'cancelled']);
   if (status && !allowedStatuses.has(status)) throw new HttpError(400, 'INVALID_STATUS', 'حالة الطلب غير صحيحة');
   const parsedLimit = Number(limit);
   const safeLimit = limit === undefined || limit === null || limit === ''

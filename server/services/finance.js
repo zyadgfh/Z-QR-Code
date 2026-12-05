@@ -26,7 +26,9 @@ async function readActive(tx, shopId, actor) {
 }
 function addShiftEvent(tx, shift, event) {
   if (!shift) return;
-  if ((shift.branch_id || null) !== (event.branch_id || null)) throw new HttpError(403, 'BRANCH_SCOPE', 'الوردية تتبع فرعًا مختلفًا');
+  // وردية بلا فرع = وردية على مستوى المحل (يفتحها المالك/موظف غير مقيد بفرع) وتقبل أي فرع (FUNC-02).
+  // الموظف المقيد بفرع تُفتح ورديته دائمًا على فرعه، فلا يمكنه التحصيل لفرع آخر.
+  if (shift.branch_id && shift.branch_id !== (event.branch_id || null)) throw new HttpError(403, 'BRANCH_SCOPE', 'الوردية تتبع فرعًا مختلفًا');
   const totals = { cash: 0, card: 0, instapay: 0, wallet: 0, ...(shift.totals || {}) };
   let cashExpenses = shift.cash_expenses || 0;
   if (event.type === 'payment') totals[event.method] = roundMoney(totals[event.method] + event.amount);
@@ -111,11 +113,16 @@ async function payOrder(db, shopId, actor, orderId, method) {
     return { ok: true, payment_status: 'paid', shift_id: shift?.id || null };
   });
 }
-async function refundOrder(db, shopId, actor, orderId, body) {
+async function refundOrder(db, shopId, actor, orderId, body, env = process.env) {
   const description = label(body.description);
+  const reversal = require('./orderReversal');
+  const pre = await db.get('orders', orderId);
+  const prepared = pre && pre.shop_id === shopId ? await reversal.prepare(db, pre) : { discountId: null };
   return db.runTransaction(async (tx) => {
     const order = await tx.get('orders', orderId);
     const shift = await readActive(tx, shopId, actor);
+    // عكس النقاط وعدّاد الخصم في نفس المعاملة (FUNC-03) — القراءات قبل أي كتابة
+    const benefits = order && order.shop_id === shopId ? await reversal.readTx(tx, order, prepared, env) : null;
     if (!order || order.shop_id !== shopId || (actor.branch_id && order.branch_id !== actor.branch_id)) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
     if (order.payment_status !== 'paid' || !METHODS.includes(order.payment_method)) throw new HttpError(409, 'NOT_PAID', 'الطلب غير مدفوع أو مسترد بالفعل');
     if (!order.paid_by) throw new HttpError(409, 'LEGACY_PAYMENT', 'لا يمكن استرداد دفعة سابقة لإنشاء السجل المالي من هنا');
@@ -123,7 +130,7 @@ async function refundOrder(db, shopId, actor, orderId, body) {
     const event = { shop_id: shopId, branch_id: order.branch_id || null, user_id: actor.user_id, user_name: actor.user_name, type: 'refund', order_id: orderId, amount: order.total, tax: order.tax_total || 0, tip: order.tip || 0, method: order.payment_method, description, created_at: now };
     addShiftEvent(tx, shift, event);
     tx.create('finance_events', crypto.randomUUID(), { ...event, shift_id: shift?.id || null });
-    tx.update('orders', orderId, { shop_id: shopId, payment_status: 'refunded', refunded_at: now, refunded_by: actor.user_id, refund_reason: description });
+    tx.update('orders', orderId, { shop_id: shopId, payment_status: 'refunded', refunded_at: now, refunded_by: actor.user_id, refund_reason: description, ...reversal.writeTx(tx, order, benefits, now) });
     return { ok: true, amount: order.total, method: order.payment_method };
   });
 }

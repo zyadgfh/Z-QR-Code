@@ -257,6 +257,7 @@ module.exports = function adminRoutes(ctx) {
       slug: b.slug,
       name: b.name,
       table_count: b.table_count,
+      phone: b.phone,
       reason: b.reason,
       env,
       platformNotifications: ctx.platformNotifications,

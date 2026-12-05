@@ -59,6 +59,11 @@ async function emailTaken(db, email, fallbackCountry = '20') {
 /**
  * إنشاء محل + حساب المالك (يقبل بريدًا إلكترونيًا أو رقم هاتف كاسم مستخدم للمالك).
  */
+function isAlreadyExists(err) {
+  // الذاكرة: code='ALREADY_EXISTS'؛ Firestore (gRPC): code=6
+  return Boolean(err) && (err.code === 'ALREADY_EXISTS' || err.code === 6 || /already exists/i.test(String(err.message || '')));
+}
+
 async function createShop(
   db,
   { name, slug, phone, menu_language = 'ar', table_count = 5, owner_email, owner_password, owner_password_hash = null, currency = 'EGP', fallbackCountry = '20' }
@@ -91,7 +96,7 @@ async function createShop(
   const shopId = `shop_${sSlug.replace(/-/g, '_')}`;
   const userId = `user_${sSlug.replace(/-/g, '_')}_owner`;
 
-  await db.set('shops', shopId, {
+  const shopDoc = {
     slug: sSlug,
     name: sName,
     phone: sPhone,
@@ -105,20 +110,32 @@ async function createShop(
     trial_ends_at: now + TRIAL_DAYS * 86400000,
     paid_until: null,
     locked: false,
-  });
-  await db.set('users', userId, {
+  };
+  const userDoc = {
     email: sEmail,
     phone_login: parsedOwner.phone || null,
     password_hash: finalPasswordHash,
     role: 'owner',
     created_at: now,
-  });
-  await db.set('memberships', `mem_${shopId}_${userId}`, {
+  };
+  const memDoc = {
     shop_id: shopId,
     user_id: userId,
     role: 'owner',
     created_at: now,
-  });
+  };
+  // معرّف المحل مشتق من الـ slug، فـ create (يفشل عند الوجود) يجعل تفرد الـ slug ذريًا،
+  // والوثائق الثلاث تُكتب معًا أو لا تُكتب (FUNC-12) — بدل set الذي كان يكتب فوق محل قائم.
+  try {
+    await db.runTransaction(async (tx) => {
+      tx.create('shops', shopId, shopDoc);
+      tx.create('users', userId, userDoc);
+      tx.create('memberships', `mem_${shopId}_${userId}`, memDoc);
+    });
+  } catch (err) {
+    if (isAlreadyExists(err)) throw new HttpError(400, 'SLUG_TAKEN', 'هذا الرابط مستخدم بالفعل، اختر رابطًا آخر');
+    throw err;
+  }
   return db.get('shops', shopId);
 }
 
@@ -456,6 +473,16 @@ async function removeStaff(db, shopId, userId) {
     throw new HttpError(409, 'SHIFT_OPEN', 'أغلق وردية الموظف قبل حذف حسابه');
   await db.delete('memberships', mems[0].id);
   await db.delete('users', userId);
+  // FUNC-11: الجهاز لا يستمر يستقبل إشعارات طلبات المحل، والجلسات تُبطل صراحةً
+  const [subs, sessions] = await Promise.all([
+    db.query('push_subscriptions', [{ field: 'shop_id', value: shopId }, { field: 'user_id', value: userId }]),
+    db.query('user_sessions', [{ field: 'user_id', value: userId }]),
+  ]);
+  const now = Date.now();
+  await Promise.all([
+    ...subs.map((sub) => db.delete('push_subscriptions', sub.id).catch(() => {})),
+    ...sessions.filter((row) => !row.revoked_at).map((row) => db.update('user_sessions', row.id, { revoked_at: now }).catch(() => {})),
+  ]);
 }
 
 /** نسخة احتياطية JSON كاملة للمحل (D6) — مالك فقط؛ الاستعادة بقرار تعارض لاحقًا */

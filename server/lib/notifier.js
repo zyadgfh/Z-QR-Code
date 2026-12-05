@@ -95,6 +95,11 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
   function customerText(shop, order, kind) {
     const no = String(order.id).slice(-4);
     const en = shop.menu_language === 'en';
+    if (kind === 'cancelled') {
+      return en
+        ? `[${shop.name}] Sorry, order #${no} was cancelled${order.cancel_reason ? `: ${order.cancel_reason}` : ''}`
+        : `[${shop.name}] نعتذر، تم إلغاء طلبك #${no}${order.cancel_reason ? ` — ${order.cancel_reason}` : ''}`;
+    }
     if (kind === 'ready') {
       return en
         ? `[${shop.name}] Your order #${no} is ready — enjoy!`
@@ -176,8 +181,14 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
     await sendPush(shop.id, { title: shop.name, body: `تم تسليم الطلب #${String(order.id).slice(-4)}`, tag: `order:${order.id}:done`, event: 'done', role: 'cashier', url: '/dash' }, { role: eventRole('done'), fallback: fallbackRoles('done') });
   }
 
+  /** إلغاء الطلب (MISS-01): الزبون عبر SMS إن وُجد رقمه، وصفحة الحالة تعرض السبب */
+  async function orderCancelled(shop, order) {
+    await notifyCustomer(shop, order, 'cancelled');
+  }
+
   return {
     orderCreated,
+    orderCancelled,
     sendTelegram,
     sendSms,
     orderAccepted,

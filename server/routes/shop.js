@@ -167,7 +167,7 @@ module.exports = function shopRoutes(ctx) {
   }));
   r.post('/finance/orders/:id/refund', h(async (req, res) => {
     requirePerm(req, 'finance_manage');
-    const out = await financeService.refundOrder(db, req.member.shop_id, financeActor(req), req.params.id, req.body || {});
+    const out = await financeService.refundOrder(db, req.member.shop_id, financeActor(req), req.params.id, req.body || {}, env);
     await financeLog(req, 'finance.refund', req.params.id);
     res.json(out);
   }));
@@ -328,6 +328,20 @@ module.exports = function shopRoutes(ctx) {
         const shopDoc = await db.get('shops', req.member.shop_id);
         if (shopDoc) ctx.notifier.orderDone?.(shopDoc, updated).catch(() => {});
       }
+      res.json(updated);
+    })
+  );
+
+  // إلغاء/رفض الطلب (MISS-01) — قبل التسليم، والمدفوع يُسترد أولًا
+  r.post(
+    '/orders/:id/cancel',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية إلغاء الطلبات');
+      const updated = await ordersService.cancelOrder(db, req.member.shop_id, req.params.id, req.body && req.body.reason, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null }, env);
+      await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
+      await auditService.log(db, req.member, 'order.cancel', `${req.params.id}: ${updated.cancel_reason}`);
+      const shopDoc = await db.get('shops', req.member.shop_id);
+      if (shopDoc && typeof ctx.notifier.orderCancelled === 'function') ctx.notifier.orderCancelled(shopDoc, updated).catch(() => {});
       res.json(updated);
     })
   );

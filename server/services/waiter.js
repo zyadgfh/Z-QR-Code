@@ -69,8 +69,21 @@ async function createOrGet(db, shop, tableNumber, providedToken) {
     staff_user_id: null,
     client_session_hash: publicSession.digest(clientToken),
   };
-  await db.set('waiter_calls', id, call);
-  return { call: view(call), client_token: clientToken, existed: false, can_cancel: true };
+  // مؤشر ثابت لكل ترابيزة يُقرأ ويُكتب في معاملة: ضغطتان متزامنتان من هاتفين
+  // تُنتجان نداءً واحدًا لا اثنين (FUNC-12). المؤشر لا يحتاج تنظيفًا: إن كان نداؤه
+  // محذوفًا أو منتهيًا يُكتب فوقه.
+  const lockId = `${shop.id}_${tableNumber}`;
+  return db.runTransaction(async (tx) => {
+    const lock = await tx.get('waiter_table_active', lockId);
+    const current = lock && lock.call_id ? await tx.get('waiter_calls', lock.call_id) : null;
+    if (current && fresh(current)) {
+      const mine = publicSession.matches(providedToken, current.client_session_hash);
+      return { call: view(current), client_token: null, existed: true, can_cancel: mine };
+    }
+    tx.set('waiter_table_active', lockId, { shop_id: shop.id, table_number: tableNumber, call_id: id, updated_at: call.created_at });
+    tx.create('waiter_calls', id, call);
+    return { call: view(call), client_token: clientToken, existed: false, can_cancel: true };
+  });
 }
 
 /** حالة النداء للترابيزة (للزبون) — null إن لم يوجد نداء نشط */

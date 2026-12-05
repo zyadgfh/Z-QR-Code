@@ -168,6 +168,26 @@ function writeAccountDeltaTx(tx, shopId, phone, accState, { pointsUsed = 0, poin
   }
 }
 
+/**
+ * عكس أثر طلب ملغى/مسترد على الرصيد (FUNC-03): خصم النقاط المكتسبة وإعادة المستبدلة.
+ * الرصيد لا ينزل تحت الصفر (قد يكون الزبون صرف النقاط المكتسبة بالفعل).
+ */
+function writeAccountReversalTx(tx, shopId, phone, accState, { pointsEarned = 0, pointsUsed = 0 }, now = Date.now()) {
+  if (!accState.exists || (pointsEarned <= 0 && pointsUsed <= 0)) return;
+  const base = accState.doc;
+  tx.set('loyalty_accounts', accState.canonicalId, {
+    id: accState.canonicalId,
+    shop_id: shopId,
+    phone: base.phone || normalizePhone(phone),
+    points: Math.max(0, (base.points || 0) - pointsEarned + pointsUsed),
+    earned_total: Math.max(0, (base.earned_total || 0) - pointsEarned),
+    redeemed_total: Math.max(0, (base.redeemed_total || 0) - pointsUsed),
+    created_at: base.created_at || now,
+    updated_at: now,
+  });
+  if (accState.legacyToDelete) tx.delete('loyalty_accounts', accState.legacyToDelete);
+}
+
 // ---------- التحقق من ملكية الرقم (Telegram Bot أو Google Authenticator TOTP) ----------
 
 async function isSessionValid(db, phone, loyaltyToken, env) {
@@ -575,6 +595,7 @@ module.exports = {
   readAccountTx,
   computeRedeem,
   writeAccountDeltaTx,
+  writeAccountReversalTx,
   publicBalance,
   setupTotp,
   startTelegramLink,
