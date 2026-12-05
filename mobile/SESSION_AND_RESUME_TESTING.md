@@ -27,6 +27,13 @@ low-end Android device and both light and dark system themes:
    Xcode device logs. Record device model, OS, logs, and reproduction steps if a
    black frame or jank persists; these changes alone do not establish its root cause.
 
+## iOS project preparation
+
+The QR scanner plugin requires iOS 15.5 or later. After installing Flutter and
+CocoaPods, run `bash scripts/prepare-ios-project.sh` from `mobile/` to generate
+the Xcode project and align its deployment target with the Podfile. Older iOS
+versions are not supported by this configuration.
+
 ## Automated simulator coverage
 
 `integration_test/auth_session_test.dart` drives the shared login UI using a

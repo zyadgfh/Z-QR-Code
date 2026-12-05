@@ -251,7 +251,7 @@ jobs:
           cache: true
       - name: Prepare Flutter iOS test app
         run: |
-          flutter create --platforms=ios --org com.zqrmenu --project-name z_qr_code_mobile .
+          bash scripts/prepare-ios-project.sh
           rm -f test/widget_test.dart
           flutter pub get
       - name: Boot simulator and test authentication with platform secure storage
