@@ -117,7 +117,7 @@ export default function ChatSessions() {
       </h2>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{error}</p>}
       {sessions.length === 0 && !error && (
-        <p className="text-xs font-bold text-amber-700/70">{lang === 'ar' ? 'لا توجد محادثات مفتوحة الآن' : 'No open chats'}</p>
+        <p className="text-xs font-bold text-amber-700/70">{lang === 'ar' ? 'مفيش محادثات مفتوحة دلوقتي' : 'No open chats'}</p>
       )}
       <div className="space-y-2">
         {sessions.map((s) => {
@@ -129,7 +129,7 @@ export default function ChatSessions() {
                 className="flex w-full flex-wrap items-center gap-2 p-3 text-start"
               >
                 <span className="rounded-xl bg-amber-100 px-2.5 py-1 text-sm font-extrabold text-amber-900">
-                  {lang === 'ar' ? `طاولة ${s.table_number}` : `Table ${s.table_number}`}
+                  {lang === 'ar' ? `ترابيزة ${s.table_number}` : `Table ${s.table_number}`}
                 </span>
                 {s.unread_staff ? (
                   <span className="rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-black text-white">{s.unread_staff}</span>

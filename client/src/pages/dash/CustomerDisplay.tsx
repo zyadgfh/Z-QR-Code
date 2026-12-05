@@ -92,7 +92,7 @@ export default function CustomerDisplay() {
   );
 
   return (
-    <div className="min-h-dvh bg-stone-950 p-5 text-stone-50">
+    <div className="min-h-dvh bg-[#05070c] p-5 text-stone-50">
       <header className="mb-5 flex items-center justify-between">
         <h1 className="inline-flex items-center gap-2.5 text-2xl font-black tracking-tight">
           <AnimIcon name="monitor" size={24} className="text-teal-400" />
@@ -114,7 +114,7 @@ export default function CustomerDisplay() {
           </h2>
           <AnimatePresence mode="popLayout">
             {pending.map((o) => (
-              <Card key={o.id} o={o} tone="bg-stone-900 border border-amber-500/30" title={<><AnimIcon name="hourglass" size={18} live /><span>{t('displayWaiting')}</span></>} />
+              <Card key={o.id} o={o} tone="bg-[#0b0d13] border border-amber-500/30" title={<><AnimIcon name="hourglass" size={18} live /><span>{t('displayWaiting')}</span></>} />
             ))}
           </AnimatePresence>
         </div>
@@ -125,7 +125,7 @@ export default function CustomerDisplay() {
           </h2>
           <AnimatePresence mode="popLayout">
             {preparing.map((o) => (
-              <Card key={o.id} o={o} tone="bg-stone-900 border border-sky-500/30" title={<><AnimIcon name="chef" size={18} live /><span>{t('displayPreparing')}</span></>} />
+              <Card key={o.id} o={o} tone="bg-[#0b0d13] border border-sky-500/30" title={<><AnimIcon name="chef" size={18} live /><span>{t('displayPreparing')}</span></>} />
             ))}
           </AnimatePresence>
         </div>

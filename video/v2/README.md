@@ -4,7 +4,7 @@ Everything runs locally from fictional data. No production access, no paid rende
 
 ```
 video/v2/
-  timeline.mjs           single source of truth: 33 beats (spoken text, speaker, visual)
+  timeline.mjs           single source of truth: 32 beats (spoken text, speaker, visual)
   plan.json              generated timing (from measured TTS durations) + QR matrices
   plan-cut15.json / plan-cut30.json   cutdown plans (same beats, same audio lines)
   film/                  GSAP composition (index.html?fmt=169|45&plan=cut15|cut30) + thumb.html
@@ -44,3 +44,7 @@ node v2/scripts/thumb.mjs
 Edit wording in `timeline.mjs`. If the spoken text changes, regenerate that speaker's clip with the same voice, then run split → plan → mix → render.
 
 Demo logins (local only, fictional): `owner@rokn-elbon.demo` / `film-demo-2026`.
+
+## Mizan redesign (Dec 2026)
+
+The film was re-captured after the site moved to the Mizan look: IBM Plex Sans Arabic, iOS-blue accent (`#0a84ff` on `#05070c`), grouped white cards. Same voices and SFX. The mobile-app line (beat `s5`) was dropped because the store apps are not released yet, so the film is now 3:37. The web copy of the 16:9 film lives at `client/public/media/z-qr-film.mp4` with its poster next to it.

@@ -64,7 +64,7 @@ export default function DashStaff() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-3xl bg-white p-5 shadow-sm">
+      <div className="group-card p-5">
         <h3 className="mb-3 inline-flex items-center gap-1.5 text-sm font-black text-stone-400">
           <AnimIcon name="users" size={15} />
           <span>{t('staffAdd')}</span>
@@ -84,7 +84,7 @@ export default function DashStaff() {
         {error && <Err error={error} />}
       </div>
 
-      <div ref={listRef} className="rounded-3xl bg-white p-3 shadow-sm">
+      <div ref={listRef} className="group-card p-3">
         {!staff ? (
           <Spinner label={t('loading')} />
         ) : staff.length === 0 ? (

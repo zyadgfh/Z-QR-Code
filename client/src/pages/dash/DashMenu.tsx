@@ -174,7 +174,7 @@ export default function DashMenu() {
 
       <div className="grid gap-4 md:grid-cols-[220px_1fr]">
         {/* التصنيفات */}
-        <aside className="rounded-3xl bg-white p-3 shadow-sm">
+        <aside className="group-card p-3">
           <h3 className="mb-2 px-1 text-xs font-black text-stone-400">{t('categories')}</h3>
           <div className="flex flex-row flex-wrap gap-1.5 md:flex-col">
             {data.categories.map((c) => (

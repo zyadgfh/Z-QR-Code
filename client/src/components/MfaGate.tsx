@@ -164,7 +164,7 @@ export default function MfaGate({ variant = 'gate' }: { variant?: 'gate' | 'card
               </Field>
             </div>
             {error && <Err error={error} />}
-            <Btn disabled={busy || code.length !== 6} onClick={verify} variant="dark" className="w-full py-3">
+            <Btn disabled={busy || code.length !== 6} onClick={verify} className="w-full py-3">
               {t('mfaEnable')}
             </Btn>
           </div>

@@ -31,6 +31,7 @@ import AuditCard from '../../components/AuditCard';
 import BranchesCard from '../../components/BranchesCard';
 import LoyaltyCard from '../../components/LoyaltyCard';
 import TelegramLinkCard from '../../components/TelegramLinkCard';
+import DashboardThemeCard from '../../components/DashboardThemeCard';
 import { popIn, staggerCards } from '../../lib/anim';
 
 type Summary = {
@@ -48,6 +49,14 @@ type PaymentRequest = {
   created_at: number;
   reviewed_at?: number | null;
   rejection_reason?: string | null;
+};
+
+const MENU_THEME_NAMES: Record<string, { ar: string; en: string }> = {
+  default: { ar: 'فاتح', en: 'Light' },
+  dark: { ar: 'غامق', en: 'Dark' },
+  neon: { ar: 'نيون', en: 'Neon' },
+  sunset: { ar: 'غروب', en: 'Sunset' },
+  mono: { ar: 'أبيض وأسود', en: 'Mono' },
 };
 
 const THEMES: Array<{ id: string; icon: AnimIconName }> = [
@@ -82,7 +91,7 @@ export default function DashSettings() {
   const [uploading, setUploading] = useState(false);
   // المظهر
   const [theme, setTheme] = useState<string>('');
-  const [brandColor, setBrandColor] = useState<string>('#0f766e');
+  const [brandColor, setBrandColor] = useState<string>('#007aff');
   // الدوام
   const [hoursOn, setHoursOn] = useState(false);
   const [hours, setHours] = useState<Array<{ open: string; close: string } | null>>(Array(7).fill(null));
@@ -111,7 +120,7 @@ export default function DashSettings() {
         setHours(h.map((d) => (d ? { ...d } : null)));
       }
       setTheme((s.shop as any).theme || '');
-      setBrandColor((s.shop as any).brand_color || '#0f766e');
+      setBrandColor((s.shop as any).brand_color || '#007aff');
       setDeliveryFee(String((s.shop as any).delivery_fee ?? ''));
       setSocial((s.shop as any).social || {});
       setDefaultEta(Number((s.shop as any).default_eta_minutes || 15));
@@ -182,7 +191,7 @@ export default function DashSettings() {
     try {
       const base64 = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
-        reader.onerror = () => reject(new Error(lang === 'ar' ? 'تعذر قراءة الملف.' : 'Could not read the file.'));
+        reader.onerror = () => reject(new Error(lang === 'ar' ? 'الملف ده مش بيتقري، جرب ملف تاني.' : 'Could not read the file.'));
         reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
         reader.readAsDataURL(paymentFile);
       });
@@ -192,9 +201,9 @@ export default function DashSettings() {
       });
       setPaymentRequests((items) => [created, ...items]);
       setPaymentFile(null);
-      setPaymentMessage(lang === 'ar' ? 'تم إرسال الإثبات، وجارٍ التحقق منه.' : 'Proof sent. It is now being reviewed.');
+      setPaymentMessage(lang === 'ar' ? 'صورة التحويل وصلت، وهنراجعها ونفعّل الاشتراك.' : 'Proof sent. It is now being reviewed.');
     } catch (e: any) {
-      setPaymentMessage(e.message || (lang === 'ar' ? 'تعذر إرسال الإثبات.' : 'Could not send proof.'));
+      setPaymentMessage(e.message || (lang === 'ar' ? 'ماقدرناش نبعت الإثبات، جرب تاني.' : 'Could not send proof.'));
     } finally {
       setPaymentBusy(false);
     }
@@ -205,6 +214,9 @@ export default function DashSettings() {
   return (
     <div ref={wrapRef} className="space-y-4">
       {error && <Err error={error} />}
+
+      {/* ---------- شكل لوحة التحكم (على الجهاز ده) ---------- */}
+      <DashboardThemeCard lang={lang} />
 
       {/* ---------- هوية المحل ---------- */}
       <Card data-card>
@@ -338,11 +350,11 @@ export default function DashSettings() {
                 key={th.id}
                 onClick={() => setTheme(th.id)}
                 className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 transition-[transform,border-color,background-color,box-shadow] duration-200 active:scale-95 ${
-                  theme === th.id ? 'border-teal-600 bg-teal-50 text-teal-700 shadow-sm ring-2 ring-teal-600/20' : 'border-stone-200 text-stone-500 hover:border-stone-300'
+                  theme === th.id ? 'border-transparent bg-[var(--accent-soft)] text-tint ring-2 ring-[var(--tint)]' : 'border-transparent bg-[var(--surface-2)] text-stone-500 hover:brightness-[0.98]'
                 }`}
               >
                 <AnimIcon name={th.icon} size={20} />
-                <span className={`text-[10px] font-black ${theme === th.id ? 'text-teal-800' : 'text-stone-400'}`}>{th.id || 'default'}</span>
+                <span className={`text-[11px] font-semibold ${theme === th.id ? 'text-tint' : 'text-stone-400'}`}>{MENU_THEME_NAMES[th.id || 'default'][lang]}</span>
               </button>
             ))}
           </div>
@@ -497,7 +509,7 @@ export default function DashSettings() {
           />
           <div className="rounded-2xl bg-[#f5f5f7] p-3.5 text-sm leading-relaxed text-stone-600">
             {lang === 'ar'
-              ? `المبلغ المطلوب: ${summary.subscription?.monthly_price ?? 399} ج.م — الحد الأقصى للملف 10MB.`
+              ? `المبلغ المطلوب: ${summary.subscription?.monthly_price ?? 399} ج.م، وأقصى حجم للملف 10MB.`
               : `Amount due: ${summary.subscription?.monthly_price ?? 399} EGP — maximum file size is 10MB.`}
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -521,13 +533,13 @@ export default function DashSettings() {
           {paymentMessage && <p className="mt-3 text-sm font-bold text-stone-600">{paymentMessage}</p>}
           <div className="mt-5 space-y-2">
             {paymentRequests.length === 0 ? (
-              <p className="text-sm text-stone-400">{lang === 'ar' ? 'لا توجد طلبات دفع سابقة.' : 'No previous payment requests.'}</p>
+              <p className="text-sm text-stone-400">{lang === 'ar' ? 'مفيش طلبات دفع قبل كده.' : 'No previous payment requests.'}</p>
             ) : paymentRequests.map((request) => {
               const status = request.status === 'pending'
-                ? (lang === 'ar' ? 'جارٍ التحقق' : 'Pending review')
+                ? (lang === 'ar' ? 'بنراجعه' : 'Pending review')
                 : request.status === 'approved'
                   ? (lang === 'ar' ? 'تم القبول' : 'Approved')
-                  : (lang === 'ar' ? 'مرفوض — ابدأ طلبًا جديدًا' : 'Rejected — submit a new request');
+                  : (lang === 'ar' ? 'اترفض، ابعت طلب جديد' : 'Rejected. Please submit a new request');
               return (
                 <div key={request.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-100 px-3.5 py-3 text-sm">
                   <div>
