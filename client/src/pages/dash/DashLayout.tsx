@@ -9,6 +9,7 @@ import { dashT } from '../../lib/i18n';
 import { fadeInUp } from '../../lib/anim';
 import MfaGate from '../../components/MfaGate';
 import { useIdleLogout } from '../../components/useIdleLogout';
+import { StaffAlertsBanner } from '../../components/StaffAlerts';
 
 /** هيكل لوحة الكافيه بأسلوب ميزان: خلفية رمادية مجمّعة، شريط جانبي كبطاقة، وشريط تبويب عائم على الموبايل */
 export default function DashLayout() {
@@ -179,7 +180,10 @@ export default function DashLayout() {
               </div>
             )
           ) : (
-            <Outlet context={{ mem }} />
+            <>
+              <StaffAlertsBanner onOrderUpdated={() => window.dispatchEvent(new CustomEvent('qm-orders-refresh'))} />
+              <Outlet context={{ mem }} />
+            </>
           )}
         </main>
       </div>

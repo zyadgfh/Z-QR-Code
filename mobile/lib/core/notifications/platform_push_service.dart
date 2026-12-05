@@ -1,26 +1,47 @@
+import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import '../api/api_client.dart';
 
-/// تسجيل FCM خاص بلوحة أدمن المنصة فقط؛ لا يرسل التوكن لأي واجهة أو دور متجر.
 class PlatformPushService {
   const PlatformPushService();
 
-  Future<bool> registerIfPlatformAdmin(ZQrApiClient api) async {
+  Future<void> registerIfPlatformAdmin(ZQrApiClient api) async {
     try {
       final role = await api.readRole();
-      if (role != 'platform_admin') return false;
-      final permission = await FirebaseMessaging.instance.requestPermission(
+      if (role != 'platform_admin') return;
+      final messaging = FirebaseMessaging.instance;
+      await messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
+      );
+      await messaging.setForegroundNotificationPresentationOptions(
         alert: true,
         badge: true,
         sound: true,
       );
-      if (permission.authorizationStatus == AuthorizationStatus.denied) return false;
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token == null || token.isEmpty) return false;
-      return await api.registerPlatformAdminFcmToken(token);
+      final token = await messaging.getToken();
+      if (token == null || token.length < 20) return;
+      await api.registerPlatformAdminFcmToken(
+        token,
+        platform: defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+      );
     } catch (_) {
-      // عدم وجود google-services أو إعداد staging لا يمنع تشغيل التطبيق.
-      return false;
+      // Firebase may not be configured in local preview or widget tests.
+    }
+  }
+
+  StreamSubscription<RemoteMessage>? listenForegroundAlerts(void Function(String title, String body) onAlert) {
+    try {
+      return FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+        final title = message.notification?.title ?? '${message.data['title'] ?? 'إشعار إدارة المنصة'}';
+        final body = message.notification?.body ?? '${message.data['body'] ?? ''}';
+        onAlert(title, body);
+      });
+    } catch (_) {
+      return null;
     }
   }
 }

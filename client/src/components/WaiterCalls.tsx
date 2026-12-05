@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { dashT, timeAgo } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
-import { alertBeep, ensureAudio } from '../lib/sound';
+import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon, AnimatedCheck } from './ui';
 
 /**
@@ -18,7 +18,7 @@ export default function WaiterCalls() {
   const [calls, setCalls] = useState<WCall[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const pendingRef = useRef(0);
+  const seenPendingRef = useRef<Set<string>>(new Set());
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -30,12 +30,16 @@ export default function WaiterCalls() {
     try {
       const d = await api<WCall[]>('/api/shop/waiter-calls');
       setCalls(d);
-      const pending = d.filter((c) => c.status === 'pending').length;
-      if (pending > pendingRef.current) {
-        ensureAudio();
-        alertBeep();
+      let shouldBeep = false;
+      const nextPending = new Set<string>();
+      for (const c of d) {
+        if (c.status === 'pending') {
+          nextPending.add(c.id);
+          if (!seenPendingRef.current.has(c.id)) shouldBeep = true;
+        }
       }
-      pendingRef.current = pending;
+      seenPendingRef.current = nextPending;
+      if (shouldBeep) playAlertIfEnabled();
       setError(null);
     } catch (e: any) {
       setError(e.message);
@@ -44,9 +48,21 @@ export default function WaiterCalls() {
 
   useEffect(() => {
     load();
-    const iv = setInterval(load, 6000);
-    return () => clearInterval(iv);
+    const iv = setInterval(load, 5000);
+    const onLive = () => { void load(); };
+    window.addEventListener('qm-shop-changed', onLive);
+    return () => {
+      clearInterval(iv);
+      window.removeEventListener('qm-shop-changed', onLive);
+    };
   }, [load]);
+
+  // تكرار النغمة ما دام هناك نداء ويتر في انتظار الرد
+  useEffect(() => {
+    if (!calls || !calls.some((c) => c.status === 'pending')) return;
+    const iv = setInterval(playAlertIfEnabled, 4500);
+    return () => clearInterval(iv);
+  }, [calls]);
 
   if (!calls || (!calls.length && !error)) return null;
 

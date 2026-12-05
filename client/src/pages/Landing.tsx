@@ -1,9 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { heroWave, revealSections } from '../lib/anim';
 import { useTheme, type Theme } from '../lib/theme';
-import { AnimIcon, LiquidSegmented, RollingNumber, SocialBrandIcon, type AnimIconName } from '../components/ui';
+import {
+  AnimIcon,
+  AnimatedCheck,
+  Btn,
+  Err,
+  Field,
+  Input,
+  LiquidSegmented,
+  Modal,
+  RollingNumber,
+  SocialBrandIcon,
+  type AnimIconName,
+} from '../components/ui';
 
 /**
  * صفحة الترحيب لأصحاب الكافيهات بأسلوب ميزان: خلفية رمادية مجمّعة، بطاقات بيضاء،
@@ -51,22 +63,22 @@ const SCREENS = [
 const FOR_GUEST: ReadonlyArray<readonly [AnimIconName | 'whatsapp', string, string, string]> = [
   ['image', '#FF9500', 'صورة لكل صنف', 'مع الأحجام والإضافات وسعر كل حاجة'],
   ['globe', '#007AFF', 'عربي وإنجليزي', 'الزبون يقلب اللغة بضغطة'],
-  ['waiter', '#AF52DE', 'نداء الويتر', 'زرار من الترابيزة بيوصل للوحة'],
-  ['timer', '#34C759', 'متابعة الطلب', 'يعرف طلبه وصل ولا لسه بيتحضر'],
-  ['whatsapp', '#25D366', 'كلّم الكافيه على واتساب', 'زرار بيفتح المحادثة وفيها تفاصيل الطلب'],
+  ['waiter', '#AF52DE', 'نداء الويتر ومحادثة الطاولة', 'زرار من الترابيزة بيوصل للوحة بتنبيه صوتي فوري'],
+  ['gift', '#FF2D55', 'نقاط ولاء محمية بـ 2FA وتيليجرام', 'تأكيد ملكية رقم العميل قبل صرف النقاط لمنع أي انتحال'],
+  ['timer', '#34C759', 'متابعة حالة الطلب لحظيًا', 'الزبون يشوف طلبه من القبول للتحضير لحد الاستلام'],
 ];
 
 const FOR_YOU: ReadonlyArray<readonly [AnimIconName | 'whatsapp', string, string, string]> = [
-  ['chef', '#FF3B30', 'شاشة مطبخ وشاشة كاونتر', 'افتحهم على أي تابلت أو شاشة'],
-  ['users', '#5856D6', 'حسابات للفريق', 'كل موظف بصلاحياته، والإعدادات ليك انت'],
+  ['chef', '#FF3B30', 'شاشة باريستا وجرس استلام فوري', 'الباريستا يرن الجرس للكاشير والويتر ويبعت تنبيهات نواقص فورية للمدير'],
+  ['users', '#5856D6', 'حسابات مخصصة للفريق', 'مالك، كاشير، باريستا، وويتر — كل موظف بصلاحياته مع حماية 2FA'],
   ['building', '#8E8E93', 'أكتر من فرع', `كل فرع بطلباته وعنوانه. فرعين بـ ${PRICE_2} و3 فروع بـ ${PRICE_3}`],
-  ['gift', '#FF2D55', 'نقاط ولاء وكوبونات', 'عشان الزبون يرجع تاني'],
-  ['upload', '#007AFF', 'المنيو من ملف CSV', 'وتصدّر الطلبات CSV وقت ما تحب'],
+  ['bell', '#34C759', 'تنبيهات صوتية وإشعارات لحظية', 'تنبيه صوتي مفعّل تلقائيًا للطلبات الجديدة ونداء الطاولات وإشعارات تيليجرام'],
+  ['upload', '#007AFF', 'المنيو بذكاء Gemini أو CSV', 'ارفع صورة منيو ورقي أو ملف CSV وتصدّر تقاريرك وقت ما تحب'],
 ];
 
 const FAQS = [
-  ['محتاج أجهزة أو برنامج؟', 'لا. اللوحة بتفتح من المتصفح على أي موبايل أو تابلت أو لابتوب عندك.'],
-  ['مين بيجهز المنيو؟', 'تقدر تضيف الأصناف بنفسك من اللوحة أو ترفعها من ملف CSV. ولو حابب، ابعتلنا المنيو على واتساب ونجهزه معاك.'],
+  ['إزاي أسجّل حساب للكافيه بتاعي؟', 'اضغط على «تسجيل حساب جديد» من أعلى الصفحة، اكتب اسم الكافيه واختار اسم المستخدم (بريدك الإلكتروني أو رقم موبايلك) وكلمة السر، وهيوصلك التفعيل فور مراجعة إدارة المنصة وتدخل بنفس بياناتك من «دخول الكافيهات».'],
+  ['محتاج أجهزة أو برنامج؟', 'لا. اللوحة بتفتح من المتصفح على أي موبايل أو تابلت أو لابتوب، ومتاح كمان تطبيق أندرويد أصلي للعملاء والكافيهات المشتركة.'],
   ['فيه عمولة على الطلبات؟', `لا. بتدفع ${PRICE} جنيه في الشهر وبس، ومفيش نسبة على أي طلب.`],
   ['عندي أكتر من فرع؟', `الاشتراك الأساسي لفرع واحد. فرعين بـ ${PRICE_2} جنيه في الشهر، و3 فروع بـ ${PRICE_3}. لو أكتر من 3، كلمنا على واتساب ونتفق على السعر.`],
   ['الدفع إزاي؟', 'فودافون كاش أو إنستا باي. بترفع صورة التحويل من الإعدادات، والاشتراك بيتفعّل بعد المراجعة.'],
@@ -77,9 +89,26 @@ export default function Landing() {
   const rootRef = useRef<HTMLDivElement>(null);
   const { theme, setTheme } = useTheme();
   const reduced = useReducedMotion();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [screen, setScreen] = useState<(typeof SCREENS)[number]['id']>('orders');
   const [filmOpen, setFilmOpen] = useState(false);
+  const [signupOpen, setSignupOpen] = useState(() => searchParams.get('signup') === '1');
+
+  useEffect(() => {
+    if (searchParams.get('signup') === '1') {
+      setSignupOpen(true);
+    }
+  }, [searchParams]);
+
+  const closeSignup = () => {
+    setSignupOpen(false);
+    if (searchParams.get('signup') === '1') {
+      const next = new URLSearchParams(searchParams);
+      next.delete('signup');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   useEffect(() => {
     document.documentElement.dir = 'rtl';
@@ -130,9 +159,21 @@ export default function Landing() {
                 ]}
               />
             </div>
-            <Link to="/dash" className="btn-plain px-4 py-2 text-[13px]">
-              دخول الكافيهات
+            <Link
+              to="/dash"
+              className="btn-tint inline-flex min-h-10 items-center gap-1.5 px-4 py-2 text-[13px] font-bold shadow-apple"
+            >
+              <AnimIcon name="store" size={15} />
+              <span>دخول الكافيهات</span>
             </Link>
+            <button
+              type="button"
+              onClick={() => setSignupOpen(true)}
+              className="ease-apple inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--tint)] bg-cell px-4 py-2 text-[13px] font-bold text-tint shadow-sm transition hover:bg-[var(--tint-soft)] active:scale-[0.97]"
+            >
+              <AnimIcon name="plus" size={14} />
+              <span>تسجيل حساب جديد</span>
+            </button>
           </div>
         </div>
       </nav>
@@ -155,27 +196,44 @@ export default function Landing() {
               اشتراك ثابت {PRICE} جنيه في الشهر، ومن غير عمولة.
             </p>
             <div data-hero-cta className="mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
-              <a
-                href={cta}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="ease-apple inline-flex min-h-12 items-center gap-2 rounded-full bg-[#25D366] px-6 py-3 text-[16px] font-semibold text-white shadow-apple transition hover:brightness-105 active:scale-[0.97]"
+              <Link
+                to="/dash"
+                className="btn-tint inline-flex min-h-12 items-center gap-2 px-6 py-3 text-[16px] font-bold shadow-apple"
               >
-                <SocialBrandIcon platform="whatsapp" size={18} />
-                <span>جرّب 7 أيام ببلاش</span>
-              </a>
-              <button type="button" onClick={() => setFilmOpen(true)} className="btn-plain inline-flex min-h-12 items-center gap-2.5 px-5 py-3 text-[16px]">
+                <AnimIcon name="store" size={18} />
+                <span>دخول الكافيهات</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSignupOpen(true)}
+                className="ease-apple inline-flex min-h-12 items-center gap-2 rounded-full border-2 border-[var(--tint)] bg-cell px-6 py-3 text-[16px] font-bold text-tint shadow-apple transition hover:bg-[var(--tint-soft)] active:scale-[0.97]"
+              >
+                <AnimIcon name="plus" size={17} />
+                <span>تسجيل حساب جديد</span>
+              </button>
+              <button type="button" onClick={() => setFilmOpen(true)} className="btn-plain inline-flex min-h-12 items-center gap-2.5 px-5 py-3 text-[15px]">
                 <PlayGlyph className="h-7 w-7" />
                 <span>اتفرج على الفيلم</span>
                 <span className="text-[13px] font-medium text-label-3" dir="ltr">3:37</span>
               </button>
             </div>
-            {DEMO && (
-              <Link to={`/${DEMO}/t/3`} className="mt-4 inline-flex items-center gap-1.5 text-[15px] font-semibold text-tint hover:underline">
-                <AnimIcon name="utensils" size={15} />
-                <span>افتح منيو تجريبي من موبايلك</span>
-              </Link>
-            )}
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-4 lg:justify-start">
+              {DEMO && (
+                <Link to={`/${DEMO}/t/3`} className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-tint hover:underline">
+                  <AnimIcon name="utensils" size={15} />
+                  <span>افتح منيو تجريبي من موبايلك</span>
+                </Link>
+              )}
+              <a
+                href={cta}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#25D366] hover:underline"
+              >
+                <SocialBrandIcon platform="whatsapp" size={15} />
+                <span>تواصل مع المبيعات على واتساب</span>
+              </a>
+            </div>
             <dl className="mx-auto mt-10 grid max-w-md grid-cols-3 overflow-hidden rounded-[18px] bg-cell text-center shadow-apple lg:mx-0">
               {[
                 ['7 أيام', 'تجربة مجانية'],
@@ -335,17 +393,25 @@ export default function Landing() {
               ))}
             </dl>
           </div>
-          <div className="p-6 pt-4">
+          <div className="space-y-2.5 p-6 pt-4">
+            <button
+              type="button"
+              onClick={() => setSignupOpen(true)}
+              className="btn-tint inline-flex min-h-12 w-full items-center justify-center gap-2 px-6 py-3 text-[16px] font-bold"
+            >
+              <AnimIcon name="plus" size={17} />
+              <span>تسجيل حساب جديد (تجربة 7 أيام مجانًا)</span>
+            </button>
             <a
               href={cta}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-tint inline-flex min-h-12 w-full items-center justify-center gap-2 px-6 py-3 text-[16px]"
+              className="ease-apple inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 py-2.5 text-[15px] font-semibold text-white transition hover:brightness-105 active:scale-[0.98]"
             >
-              <SocialBrandIcon platform="whatsapp" size={18} />
-              <span>ابدأ التجربة على واتساب</span>
+              <SocialBrandIcon platform="whatsapp" size={17} />
+              <span>أو كلّمنا على واتساب</span>
             </a>
-            <p className="mt-3 text-[13px] text-label-3" dir="ltr">+{SALES_WA.replace(/^(\d{2})(\d{3})(\d{3})(\d+)$/, '$1 $2 $3 $4')}</p>
+            <p className="mt-2 text-[13px] text-label-3" dir="ltr">+{SALES_WA.replace(/^(\d{2})(\d{3})(\d{3})(\d+)$/, '$1 $2 $3 $4')}</p>
           </div>
         </div>
       </section>
@@ -395,14 +461,178 @@ export default function Landing() {
       <footer className="border-t-[0.5px] hairline">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-[13px] text-label-3">
           <span>{BRAND} · z-qr-menu.vercel.app</span>
-          <span className="flex gap-4">
+          <span className="flex flex-wrap gap-4">
             <Link to="/terms" className="hover:text-tint">الشروط</Link>
             <Link to="/privacy" className="hover:text-tint">الخصوصية</Link>
-            <Link to="/dash" className="hover:text-tint">دخول الكافيهات</Link>
+            <Link to="/dash" className="font-bold text-tint hover:underline">دخول الكافيهات</Link>
+            <button type="button" onClick={() => setSignupOpen(true)} className="font-bold text-tint hover:underline">
+              تسجيل حساب جديد
+            </button>
           </span>
         </div>
       </footer>
+
+      {signupOpen && <SignupRequestModal onClose={closeSignup} />}
     </div>
+  );
+}
+
+/** نافذة طلب تسجيل حساب كافيه جديد: تقبل البريد الإلكتروني أو رقم الهاتف + كلمة المرور وترسل الطلب للسوبر أدمن */
+function SignupRequestModal({ onClose }: { onClose: () => void }) {
+  const [shopName, setShopName] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState<{ shop_name: string; username_normalized: string; identifier_kind: 'email' | 'phone' } | null>(null);
+
+  const trimmedUser = username.trim();
+  const detectedKind = trimmedUser.includes('@')
+    ? 'بريد إلكتروني'
+    : /^\+?[\d\s\-()]{6,}$/.test(trimmedUser)
+      ? 'رقم هاتف'
+      : null;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (shopName.trim().length < 2) {
+      setError('اكتب اسم الكافيه أو المطعم (حرفين على الأقل)');
+      return;
+    }
+    if (password.length < 8) {
+      setError('كلمة المرور يجب أن تكون 8 أحرف على الأقل');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('تأكيد كلمة المرور غير مطابق');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch('/api/public/signup-requests', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          shop_name: shopName.trim(),
+          username: trimmedUser,
+          password,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || 'تعذر إرسال الطلب حاليًا');
+      setSubmitted(json);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open title="تسجيل حساب كافيه جديد" onClose={onClose}>
+      {submitted ? (
+        <div className="space-y-4 py-2 text-center" dir="rtl">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+            <AnimatedCheck variant="celebrate" size={34} />
+          </div>
+          <h3 className="text-lg font-extrabold text-stone-900">تم إرسال طلب فتح الحساب بنجاح</h3>
+          <p className="text-sm leading-relaxed text-stone-600">
+            وصل طلب كافيه <span className="font-bold text-stone-900">«{submitted.shop_name}»</span> فورًا إلى إدارة المنصة.
+            فور الموافقة ستتمكن من تسجيل الدخول مباشرة من زر <span className="font-bold text-tint">دخول الكافيهات</span> بنفس كلمة المرور واسم المستخدم:
+          </p>
+          <div className="rounded-2xl border border-stone-200 bg-stone-50 px-4 py-2.5 font-mono text-sm font-bold text-stone-800" dir="ltr">
+            {submitted.username_normalized}
+          </div>
+          <div className="flex flex-wrap justify-center gap-2 pt-2">
+            <Link to="/dash" onClick={onClose} className="btn-tint inline-flex min-h-11 items-center gap-2 px-5 py-2.5 text-sm font-bold">
+              <AnimIcon name="store" size={15} />
+              <span>دخول الكافيهات</span>
+            </Link>
+            <Btn variant="ghost" onClick={onClose}>إغلاق</Btn>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-3.5" dir="rtl">
+          <p className="text-xs leading-relaxed text-stone-500">
+            أنشئ اسم المستخدم (ببريدك الإلكتروني أو رقم هاتفك) وكلمة المرور الخاصة بك — يصل طلبك فورًا للسوبر أدمن لتفعيل حسابك وبدء التجربة المجانية 7 أيام.
+          </p>
+          <Field label="اسم الكافيه أو المطعم">
+            <Input
+              required
+              minLength={2}
+              maxLength={60}
+              value={shopName}
+              onChange={(e) => setShopName(e.target.value)}
+              placeholder="مثال: كافيه ركن البن"
+            />
+          </Field>
+          <Field
+            label={
+              <span className="flex items-center justify-between gap-2">
+                <span>اسم المستخدم (بريد إلكتروني أو رقم هاتف)</span>
+                {detectedKind && (
+                  <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-700">
+                    {detectedKind}
+                  </span>
+                )}
+              </span>
+            }
+          >
+            <Input
+              required
+              dir="ltr"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="owner@cafe.com أو 01012345678"
+              autoComplete="username"
+            />
+          </Field>
+          <Field label="كلمة المرور (8 أحرف على الأقل)">
+            <div className="relative">
+              <Input
+                required
+                minLength={8}
+                type={showPass ? 'text' : 'password'}
+                dir="ltr"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="new-password"
+                className="pe-16"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass((v) => !v)}
+                className="absolute end-2 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-extrabold text-teal-700"
+              >
+                {showPass ? 'إخفاء' : 'إظهار'}
+              </button>
+            </div>
+          </Field>
+          <Field label="تأكيد كلمة المرور">
+            <Input
+              required
+              minLength={8}
+              type={showPass ? 'text' : 'password'}
+              dir="ltr"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="new-password"
+            />
+          </Field>
+          {error && <Err error={error} />}
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Btn type="button" variant="ghost" onClick={onClose}>إلغاء</Btn>
+            <Btn type="submit" disabled={busy}>
+              <AnimIcon name="rocket" size={15} />
+              <span>{busy ? 'جاري الإرسال…' : 'إرسال طلب فتح الحساب'}</span>
+            </Btn>
+          </div>
+        </form>
+      )}
+    </Modal>
   );
 }
 

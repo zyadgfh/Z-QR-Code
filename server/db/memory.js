@@ -13,9 +13,10 @@ class MemoryDB {
     this.files = new Map();
     this.privateProofs = new Map();
     this.fileCounter = 0;
-    // اشتراكات البث اللحظي للطلبات (F-01): shopId -> Set<callback>
+    // اشتراكات البث اللحظي للطلبات والتنبيهات (F-01): shopId -> Set<callback>
     this.ordersSubs = new Map();
     this.revs = new Map();
+    this._txChain = Promise.resolve();
   }
 
   _notifyOrders(shopId) {
@@ -82,7 +83,9 @@ class MemoryDB {
   async set(c, id, doc) {
     const full = { ...doc, id };
     this.col(c).set(id, full);
-    if (c === 'orders') this._notifyOrders(full.shop_id);
+    if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && full.shop_id) {
+      this._notifyOrders(full.shop_id);
+    }
     return { ...full };
   }
 
@@ -100,8 +103,109 @@ class MemoryDB {
     const doc = this.col(c).get(id);
     if (!doc) throw new Error(`not found: ${c}/${id}`);
     Object.assign(doc, patch);
-    if (c === 'orders') this._notifyOrders(doc.shop_id);
+    if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && doc.shop_id) {
+      this._notifyOrders(doc.shop_id);
+    }
     return { ...doc };
+  }
+
+  /**
+   * معاملة ذرية متسلسلة تحاكي عقد Firestore تمامًا (القراءات قبل الكتابات،
+   * والتراجع الكامل عند أي خطأ دون آثار جانبية).
+   */
+  async runTransaction(fn) {
+    const run = async () => {
+      let wrote = false;
+      const ops = [];
+      const tx = {
+        get: async (c, id) => {
+          if (wrote) {
+            throw new Error('Firestore transactions require all reads to be executed before all writes');
+          }
+          const doc = this.col(c).get(id);
+          return doc ? { ...doc } : null;
+        },
+        set: (c, id, doc) => {
+          wrote = true;
+          const full = { ...doc, id };
+          ops.push({ type: 'set', c, id, doc: full });
+          return { ...full };
+        },
+        create: (c, id, doc) => {
+          wrote = true;
+          const full = { ...doc, id };
+          ops.push({ type: 'create', c, id, doc: full });
+          return { ...full };
+        },
+        update: (c, id, patch) => {
+          wrote = true;
+          ops.push({ type: 'update', c, id, patch: { ...patch } });
+        },
+        delete: (c, id) => {
+          wrote = true;
+          ops.push({ type: 'delete', c, id });
+        },
+      };
+
+      const out = await fn(tx);
+
+      // التحقق المسبق من شروط create/update قبل تطبيق أي تعديل لضمان الذرية
+      const stagedExists = new Map();
+      const keyOf = (c, id) => `${c}/${id}`;
+      const existsNow = (c, id) => {
+        const k = keyOf(c, id);
+        if (stagedExists.has(k)) return stagedExists.get(k);
+        return this.col(c).has(id);
+      };
+      for (const op of ops) {
+        if (op.type === 'create') {
+          if (existsNow(op.c, op.id)) {
+            const err = new Error(`already exists: ${op.c}/${op.id}`);
+            err.code = 'ALREADY_EXISTS';
+            throw err;
+          }
+          stagedExists.set(keyOf(op.c, op.id), true);
+        } else if (op.type === 'set') {
+          stagedExists.set(keyOf(op.c, op.id), true);
+        } else if (op.type === 'update') {
+          if (!existsNow(op.c, op.id)) {
+            throw new Error(`not found: ${op.c}/${op.id}`);
+          }
+        } else if (op.type === 'delete') {
+          stagedExists.set(keyOf(op.c, op.id), false);
+        }
+      }
+
+      const touchedShops = new Set();
+      for (const op of ops) {
+        const map = this.col(op.c);
+        if (op.type === 'set' || op.type === 'create') {
+          map.set(op.id, { ...op.doc });
+          if ((op.c === 'orders' || op.c === 'staff_alerts' || op.c === 'waiter_calls') && op.doc.shop_id) {
+            touchedShops.add(op.doc.shop_id);
+          }
+        } else if (op.type === 'update') {
+          const cur = map.get(op.id);
+          Object.assign(cur, op.patch);
+          if ((op.c === 'orders' || op.c === 'staff_alerts' || op.c === 'waiter_calls') && cur.shop_id) {
+            touchedShops.add(cur.shop_id);
+          }
+        } else if (op.type === 'delete') {
+          const cur = map.get(op.id);
+          map.delete(op.id);
+          if ((op.c === 'orders' || op.c === 'staff_alerts' || op.c === 'waiter_calls') && cur && cur.shop_id) {
+            touchedShops.add(cur.shop_id);
+          }
+        }
+      }
+
+      for (const shopId of touchedShops) this._notifyOrders(shopId);
+      return out;
+    };
+
+    const next = this._txChain.then(run, run);
+    this._txChain = next.then(() => undefined, () => undefined);
+    return next;
   }
 
   // Consume and update in one synchronous step so parallel deliveries cannot reuse a code.
@@ -117,9 +221,9 @@ class MemoryDB {
   }
 
   async delete(c, id) {
-    const doc = c === 'orders' ? this.col(c).get(id) : null;
+    const doc = (c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') ? this.col(c).get(id) : null;
     this.col(c).delete(id);
-    if (doc) this._notifyOrders(doc.shop_id);
+    if (doc && doc.shop_id) this._notifyOrders(doc.shop_id);
   }
 
   async saveImage(shopId, filename, buffer, mime) {

@@ -71,6 +71,10 @@ function generateSecret() {
   return base32Encode(crypto.randomBytes(20));
 }
 
+function generate(secretBase32, now = Date.now(), step = 30000) {
+  return totpCodeAtStep(base32Decode(secretBase32), Math.floor(now / step));
+}
+
 function otpauthUri(email, secret) {
   const label = encodeURIComponent(`QRMenu:${email}`);
   return `otpauth://totp/${label}?secret=${secret}&issuer=QRMenu&algorithm=SHA1&digits=6&period=30`;
@@ -98,6 +102,7 @@ module.exports = {
   base32Decode,
   verifyTotp,
   totpCodeAtStep,
+  generate,
   generateSecret,
   otpauthUri,
   generateRecoveryCodes,

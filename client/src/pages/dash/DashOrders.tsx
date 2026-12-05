@@ -3,7 +3,8 @@ import { useOutletContext } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { dashT, timeAgo, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
-import { alertBeep, ensureAudio } from '../../lib/sound';
+import { alertBeep, ensureAudio, isSoundEnabled, playAlertIfEnabled, setSoundEnabled } from '../../lib/sound';
+import { toast } from '../../lib/toast';
 import {
   AnimIcon,
   AnimatedCheck,
@@ -22,17 +23,24 @@ import {
 import { staggerCards } from '../../lib/anim';
 import { useOrdersLive, type Order } from '../../hooks/useOrdersLive';
 import { enablePush, disablePush } from '../../lib/push';
-import { useAuth } from '../../stores/auth';
+import { useAuth, type StaffRole } from '../../stores/auth';
 import ChatSessions from '../../components/ChatSessions';
 import WaiterCalls from '../../components/WaiterCalls';
+import { BaristaReportButton } from '../../components/StaffAlerts';
 
 export type { Order };
 export type { OrderItem } from '../../hooks/useOrdersLive';
 
 export default function DashOrders() {
-  const { mem } = useOutletContext<{ mem: { role: 'owner' | 'staff' } }>();
+  const { mem } = useOutletContext<{ mem: { role: StaffRole } }>();
   const { lang } = useDashLang();
   const t = dashT(lang);
+  const ar = lang === 'ar';
+
+  const isBarista = mem.role === 'barista';
+  const canAccept = mem.role === 'owner' || mem.role === 'cashier' || mem.role === 'staff';
+  const canCallPickup = mem.role === 'barista' || mem.role === 'owner' || mem.role === 'staff';
+  const canStage = !isBarista;
 
   const { orders, error, load, live } = useOrdersLive();
   const [now, setNow] = useState(Date.now());
@@ -46,8 +54,14 @@ export default function DashOrders() {
   const [pushOn, setPushOn] = useState(() => localStorage.getItem('qm-push') === '1');
   const [pushError, setPushError] = useState<string | null>(null);
 
-  // الصوت: مفعّل بعد أول لمسة، ومحفوظ لزيارات لاحقة
-  const [soundOn, setSoundOn] = useState(() => localStorage.getItem('qm-sound') === '1');
+  // الصوت: مفعل افتراضيًا ويفتح تلقائيًا مع أول لمسة
+  const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
+  useEffect(() => {
+    const sync = () => setSoundOn(isSoundEnabled());
+    window.addEventListener('qm-sound-changed', sync);
+    return () => window.removeEventListener('qm-sound-changed', sync);
+  }, []);
+
   const pendingCount = useMemo(() => orders?.filter((o) => o.status === 'pending').length ?? 0, [orders]);
   // ملاحظة الإيصال (الطور 5) — فشل الجلب (صلاحية) يعني طباعة بلا ختامية
   const [receiptNote, setReceiptNote] = useState('');
@@ -58,7 +72,7 @@ export default function DashOrders() {
   }, []);
   const shopName = useAuth((s) => s.me?.memberships[0]?.shop.name) || '';
   const currency = useAuth((s) => s.me?.memberships[0]?.shop.currency) || 'EGP';
-  const prevPending = useRef<number | null>(null);
+  const seenStatesRef = useRef<Set<string> | null>(null);
 
   // دخول متدرج للبطاقات عند أول تحميل وكل وصول دفعة طلبات جديدة
   useEffect(() => {
@@ -76,21 +90,39 @@ export default function DashOrders() {
     return () => clearInterval(tick);
   }, []);
 
-  // صفير متكرر ما دام هناك طلبات في الانتظار + صفير فوري عند طلب جديد
+  // تنبيه صوتي فوري لكل انتقال مهم حسب دور الموظف (طلب جديد / دخول للتحضير / جاهز للتسليم)
   useEffect(() => {
-    if (prevPending.current !== null && pendingCount > prevPending.current && soundOn) alertBeep();
-    prevPending.current = pendingCount;
-    if (!soundOn || pendingCount === 0) return;
-    alertBeep();
-    const iv = setInterval(alertBeep, 3000);
+    if (!orders) return;
+    const nextSet = new Set<string>();
+    let shouldChime = false;
+    for (const o of orders) {
+      const key = `${o.id}:${o.status}`;
+      nextSet.add(key);
+      if (seenStatesRef.current && !seenStatesRef.current.has(key)) {
+        if (o.status === 'pending' && canAccept) shouldChime = true;
+        if (o.status === 'preparing' && (isBarista || mem.role === 'owner')) shouldChime = true;
+        if (o.status === 'ready' && (mem.role === 'waiter' || mem.role === 'cashier' || mem.role === 'owner' || mem.role === 'staff')) {
+          shouldChime = true;
+        }
+      }
+    }
+    seenStatesRef.current = nextSet;
+    if (shouldChime) playAlertIfEnabled();
+  }, [orders, canAccept, isBarista, mem.role]);
+
+  // صفير متكرر ما دام هناك طلبات جديدة تنتظر القبول
+  useEffect(() => {
+    if (!soundOn || !canAccept || pendingCount === 0) return;
+    playAlertIfEnabled();
+    const iv = setInterval(playAlertIfEnabled, 3500);
     return () => clearInterval(iv);
-  }, [soundOn, pendingCount]);
+  }, [soundOn, canAccept, pendingCount]);
 
   const toggleSound = () => {
     ensureAudio();
     const next = !soundOn;
+    setSoundEnabled(next);
     setSoundOn(next);
-    localStorage.setItem('qm-sound', next ? '1' : '0');
     if (next) setTimeout(alertBeep, 120);
   };
 
@@ -172,6 +204,7 @@ export default function DashOrders() {
             <span>{t('exportOrders')}</span>
           </button>
         )}
+        <BaristaReportButton />
         <button
           onClick={toggleSound}
           className={`ms-auto inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold shadow-sm transition ${
@@ -242,13 +275,18 @@ export default function DashOrders() {
         now={now}
         t={t}
         lang={lang}
-        onAccept={(o) => {
-          setAccepting(o);
-          setEta(defaultEta);
-        }}
-        onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))}
+        onAccept={
+          canAccept
+            ? (o) => {
+                setAccepting(o);
+                setEta(defaultEta);
+              }
+            : undefined
+        }
+        onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
         shopName={shopName}
         receiptNote={receiptNote}
+        currency={currency}
       />
       <Group
         title={
@@ -262,9 +300,19 @@ export default function DashOrders() {
         now={now}
         t={t}
         lang={lang}
-        onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))}
+        onCallPickup={
+          canCallPickup
+            ? (o) =>
+                executeAndReload(async () => {
+                  await api(`/api/shop/orders/${o.id}/call-pickup`, { method: 'POST' });
+                  toast(ar ? 'تم إرسال جرس الاستلام للويتر والكاشير فورًا' : 'Waiter & cashier notified immediately');
+                })
+            : undefined
+        }
+        onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
         shopName={shopName}
         receiptNote={receiptNote}
+        currency={currency}
       />
       <Group
         title={
@@ -278,9 +326,10 @@ export default function DashOrders() {
         now={now}
         t={t}
         lang={lang}
-        onStage={(o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } }))}
+        onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
         shopName={shopName}
         receiptNote={receiptNote}
+        currency={currency}
       />
       {visible('done', done).length > 0 && (
         <details className="group-card p-4">
@@ -375,6 +424,7 @@ function Group({
   t,
   lang,
   onAccept,
+  onCallPickup,
   onStage,
   shopName,
   receiptNote,
@@ -387,7 +437,8 @@ function Group({
   t: (k: any) => string;
   lang: 'ar' | 'en';
   onAccept?: (o: Order) => void;
-  onStage: (o: Order, stage: 'ready' | 'done') => void;
+  onCallPickup?: (o: Order) => void;
+  onStage?: (o: Order, stage: 'ready' | 'done') => void;
   shopName: string;
   receiptNote: string;
   currency?: string;
@@ -401,7 +452,7 @@ function Group({
       </h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {orders.map((o) => (
-          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} onAccept={onAccept} onStage={onStage} shopName={shopName} receiptNote={receiptNote} currency={currency} />
+          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} shopName={shopName} receiptNote={receiptNote} currency={currency} />
         ))}
       </div>
     </section>
@@ -415,6 +466,7 @@ function OrderCard({
   lang,
   tone,
   onAccept,
+  onCallPickup,
   onStage,
   shopName,
   receiptNote,
@@ -426,6 +478,7 @@ function OrderCard({
   lang: 'ar' | 'en';
   tone?: 'red' | 'sky' | 'green';
   onAccept?: (o: Order) => void;
+  onCallPickup?: (o: Order) => void;
   onStage?: (o: Order, stage: 'ready' | 'done') => void;
   shopName: string;
   receiptNote: string;
@@ -482,6 +535,12 @@ function OrderCard({
             <span>{o.eta_minutes} {t('min')}</span>
           </span>
         )}
+        {o.status === 'preparing' && o.pickup_called_at && (
+          <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-black text-emerald-900">
+            <AnimIcon name="bell" size={12} live />
+            <span>{lang === 'ar' ? 'جرس استلام' : 'Pickup bell'}</span>
+          </span>
+        )}
         <span className="ms-auto text-sm font-black text-stone-700">{money(lang, o.total, currency)}</span>
       </div>
       {(o.payment_method || o.payment_status) && (
@@ -533,7 +592,7 @@ function OrderCard({
           )}
         </div>
       )}
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         <Btn variant="ghost" onClick={() => printReceipt(o, shopName, receiptNote, currency)} aria-label={t('print')}>
           <AnimIcon name="printer" size={15} />
         </Btn>
@@ -543,10 +602,28 @@ function OrderCard({
             <span>{t('accept')}</span>
           </Btn>
         )}
+        {o.status === 'preparing' && onCallPickup && (
+          <Btn
+            variant={onStage ? 'ghost' : 'primary'}
+            className={onStage ? '' : 'flex-1'}
+            onClick={() => onCallPickup(o)}
+          >
+            <AnimIcon name="bell" size={14} live={Boolean(o.pickup_called_at)} />
+            <span>
+              {o.pickup_called_at
+                ? lang === 'ar'
+                  ? 'إعادة نداء الاستلام'
+                  : 'Ring pickup again'
+                : lang === 'ar'
+                  ? 'نداء الويتر / الكاشير للاستلام'
+                  : 'Call waiter / cashier'}
+            </span>
+          </Btn>
+        )}
         {o.status === 'preparing' && onStage && (
           <Btn className="flex-1" onClick={() => onStage(o, 'ready')}>
             <AnimIcon name="utensils" size={14} />
-            <span>{t('startReady')}</span>
+            <span>{lang === 'ar' ? 'تم الاستلام للتقديم' : 'Picked up (Ready)'}</span>
           </Btn>
         )}
         {o.status === 'ready' && onStage && (

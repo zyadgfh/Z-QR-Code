@@ -37,7 +37,7 @@
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
 
     <application
-        android:label="Z-QR Menu"
+        android:label="@string/app_name"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false"
@@ -86,6 +86,10 @@
                     android:pathPattern="/.*/o/.*" />
             </intent-filter>
         </activity>
+
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="zqr_admin_alerts" />
 
         <meta-data
             android:name="flutterEmbedding"

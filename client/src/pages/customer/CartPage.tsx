@@ -7,7 +7,9 @@ import { saveClientToken } from '../../lib/clientSession';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, lineTotal } from '../../stores/cart';
 import { staggerCards } from '../../lib/anim';
-import { AnimIcon, AnimatedCross, AnimatedStar, OdometerStepper, SwipeConfirmTrack } from '../../components/ui';
+import { ensureAudio } from '../../lib/sound';
+import { AnimIcon, AnimatedCross, OdometerStepper, SwipeConfirmTrack } from '../../components/ui';
+import LoyaltyVerifyCard, { type LoyaltyInfo } from '../../components/LoyaltyVerifyCard';
 
 export default function CartPage() {
   const { slug = '' } = useParams();
@@ -28,8 +30,11 @@ export default function CartPage() {
   const [service, setService] = useState<'takeaway' | 'delivery' | null>(null);
   const [phone, setPhone] = useState('');
   const [discountCode, setDiscountCode] = useState('');
-  // الولاء (F-17): رصيد بالهاتف + استرداد اختياري
-  const [loy, setLoy] = useState<{ points: number; redeem_value: number; max_percent: number } | null>(null);
+  // الولاء (F-17): رصيد بالهاتف + التحقق من الملكية عبر تيليجرام أو Google Authenticator
+  const [loyaltyState, setLoyaltyState] = useState<{ info: LoyaltyInfo | null; token: string | null }>({
+    info: null,
+    token: null,
+  });
   const [redeem, setRedeem] = useState('');
   // الإكرامية (D6) — تُضاف فوق الإجمالي في الخادم
   const [tip, setTip] = useState(0);
@@ -50,23 +55,18 @@ export default function CartPage() {
   const total = Math.round(lines.reduce((s, l) => s + lineTotal(l), 0) * 100) / 100;
   const canSend = Boolean(lines.length) && (Boolean(table) || service === 'takeaway' || service === 'delivery');
 
-  // رصيد الولاء عند توفر الهاتف (مسار مقيّد بالمعدل — بتهدئة بسيطة)
-  useEffect(() => {
-    const ph = phone.trim();
-    if (!ph || ph.length < 6) {
-      setLoy(null);
-      return;
-    }
-    const id = setTimeout(() => {
-      api<any>(`/api/public/shops/${slug}/loyalty?phone=${encodeURIComponent(ph)}`)
-        .then((r) => setLoy(r.enabled ? { points: r.points, redeem_value: r.redeem_value, max_percent: r.max_percent } : null))
-        .catch(() => setLoy(null));
-    }, 400);
-    return () => clearTimeout(id);
-  }, [phone, slug]);
-
   const send = async () => {
     if (!canSend) return;
+    ensureAudio();
+    const rp = Math.floor(Number(redeem));
+    if (loyaltyState.info && rp > 0 && (!loyaltyState.info.verified || !loyaltyState.token)) {
+      setError(
+        lang === 'ar'
+          ? 'يرجى تأكيد ملكية رقم الهاتف أولًا عبر تيليجرام أو Google Authenticator لاسترداد النقاط'
+          : 'Please verify your phone number via Telegram or Google Authenticator before redeeming points'
+      );
+      return;
+    }
     setSending(true);
     setError(null);
     try {
@@ -79,17 +79,19 @@ export default function CartPage() {
         })),
       };
       if (table) body.table = table;
-      else {
-        body.service = service;
-        if (phone.trim()) body.customer_phone = phone.trim();
-      }
+      else body.service = service;
       if (branchId) body.branch_id = branchId;
       if (phone.trim()) body.customer_phone = phone.trim();
       if (discountCode.trim()) body.discount_code = discountCode.trim();
-      const rp = Math.floor(Number(redeem));
-      if (loy && rp > 0) body.redeem_points = rp;
+      if (loyaltyState.info && rp > 0) {
+        body.redeem_points = rp;
+        body.loyalty_token = loyaltyState.token;
+      }
       if (tip > 0) body.tip = tip;
-      const res = await api<{ id: string; client_token?: string }>(`/api/public/shops/${slug}/orders`, { method: 'POST', body });
+      const res = await api<{ id: string; client_token?: string }>(`/api/public/shops/${slug}/orders`, {
+        method: 'POST',
+        body,
+      });
       saveClientToken('order', res.id, res.client_token);
       if (table) localStorage.setItem(`qm-order:${slug}:${table}`, res.id);
       clear(slug);
@@ -181,16 +183,6 @@ export default function CartPage() {
                     </button>
                   ))}
                 </div>
-                {service === 'delivery' && (
-                  <input
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value.slice(0, 20))}
-                    placeholder={t('customerPhone')}
-                    inputMode="tel"
-                    dir="ltr"
-                    className="mt-2 w-full rounded-2xl border border-stone-200 p-2.5 text-sm outline-none focus:border-teal-600"
-                  />
-                )}
               </div>
             )}
 
@@ -215,32 +207,18 @@ export default function CartPage() {
               </div>
             )}
 
-            {/* الولاء (F-17): رصيد واسترداد */}
-            {!table && loy && (
-              <div className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-500">
-                    <AnimatedStar size={14} className="text-amber-500" />
-                    <span>{t('myPoints')}</span>
-                  </span>
-                  <span className="text-sm font-black text-teal-700" dir="ltr">
-                    {loy.points} · {t('pointsWorth')} ≈ {Math.round(loy.points * loy.redeem_value * 100) / 100}
-                  </span>
-                </div>
-                {loy.points > 0 && (
-                  <input
-                    value={redeem}
-                    onChange={(e) => setRedeem(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                    placeholder={t('redeemPoints')}
-                    inputMode="numeric"
-                    dir="ltr"
-                    className="mt-2 w-full rounded-2xl border border-stone-200 p-2.5 text-sm font-extrabold outline-none focus:border-teal-600"
-                  />
-                )}
-              </div>
-            )}
+            {/* الهاتف ونقاط الولاء مع التحقق عبر Telegram Bot أو Google Authenticator */}
+            <LoyaltyVerifyCard
+              slug={slug}
+              lang={lang}
+              phone={phone}
+              onPhoneChange={setPhone}
+              phoneRequired={!table && service === 'delivery'}
+              redeem={redeem}
+              onRedeemChange={setRedeem}
+              onVerifiedChange={setLoyaltyState}
+            />
 
-            {/* حقل الهاتف للجلوس عند تفعيل الولاء (بدونه لا يُحسب الرصيد) */}
             {/* الإكرامية (D6) */}
             <div className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple">
               <label className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold text-stone-500">

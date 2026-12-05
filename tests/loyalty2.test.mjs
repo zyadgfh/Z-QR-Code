@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { startServer, api, login, NILE_OWNER } from './helpers.mjs';
+
+const require = createRequire(import.meta.url);
+const totp = require('../server/lib/totp');
 
 // الشاي 15 جنيهًا في محل النيل (nit_tea)
 
@@ -43,10 +47,26 @@ test('الولاء 2.0: صاحب المحل يغير المعدل (نقطة لك
   });
   assert.equal(o.json.points_earned, 30);
 
+  // توثيق ملكية الهاتف قبل الاسترداد
+  const setup = await api(base, '/api/public/shops/nile-cafe/loyalty/totp/setup', {
+    method: 'POST',
+    body: { phone: '01150000002' },
+  });
+  const verified = await api(base, '/api/public/shops/nile-cafe/loyalty/verify', {
+    method: 'POST',
+    body: { phone: '01150000002', method: 'totp', code: totp.generate(setup.json.secret) },
+  });
+
   // استرداد 10 نقاط من 30 → خصم 10 (سقف 50% من 30 = 15 ≥ 10) والإجمالي 20
   const r = await api(base, '/api/public/shops/nile-cafe/orders', {
     method: 'POST',
-    body: { service: 'takeaway', customer_phone: '01150000002', redeem_points: 10, items: [{ item_id: 'nit_tea', qty: 2, option_ids: [] }] },
+    body: {
+      service: 'takeaway',
+      customer_phone: '01150000002',
+      redeem_points: 10,
+      loyalty_token: verified.json.loyalty_token,
+      items: [{ item_id: 'nit_tea', qty: 2, option_ids: [] }],
+    },
   });
   assert.equal(r.status, 201);
   assert.equal(r.json.loyalty_discount, 10);

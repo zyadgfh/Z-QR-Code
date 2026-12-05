@@ -10,6 +10,7 @@ const ordersService = require('../services/orders');
 const { ordersCsv } = require('../lib/csv');
 const paymentRequestsService = require('../services/paymentRequests');
 const analyticsService = require('../services/analytics');
+const signupRequestsService = require('../services/signupRequests');
 
 module.exports = function adminRoutes(ctx) {
   const { db, env } = ctx;
@@ -219,6 +220,70 @@ module.exports = function adminRoutes(ctx) {
 
   r.get('/notifications', h(async (req, res) => {
     res.json(await ctx.platformNotifications.list(req.user.id, { limit: req.query.limit, offset: req.query.offset }));
+  }));
+
+  r.post('/notifications/read-all', h(async (req, res) => {
+    res.json(await ctx.platformNotifications.markAllRead(req.user.id));
+  }));
+
+  r.post('/notifications/:id/read', h(async (req, res) => {
+    res.json(await ctx.platformNotifications.markRead(req.user.id, req.params.id));
+  }));
+
+  // ---------- طلبات تسجيل الحسابات الجديدة من الزوار ----------
+  r.get('/signup-requests', h(async (req, res) => {
+    const status = typeof req.query.status === 'string' && req.query.status ? req.query.status : null;
+    const items = await signupRequestsService.listRequests(db, { status });
+    res.json({ items });
+  }));
+
+  r.post('/signup-requests/:id/review', h(async (req, res) => {
+    const b = req.body || {};
+    const out = await signupRequestsService.reviewRequest(db, req.params.id, {
+      decision: b.decision,
+      reviewerId: req.user.id,
+      slug: b.slug,
+      name: b.name,
+      table_count: b.table_count,
+      reason: b.reason,
+      env,
+      platformNotifications: ctx.platformNotifications,
+    });
+    auditService.log(
+      db,
+      { shop_id: out.shop ? out.shop.id : null, user_id: req.user.id, email: req.user.email, role: 'platform_admin' },
+      `signup.${b.decision}`,
+      out.request ? out.request.username_normalized : req.params.id
+    ).catch(() => {});
+    res.json(out);
+  }));
+
+  // ---------- ربط تيليجرام وإشعارات المتصفح للسوبر أدمن ----------
+  r.post('/telegram/link', h(async (req, res) => {
+    res.json(await adminService.issueAdminTelegramLink(db, env));
+  }));
+
+  r.get('/push/vapid-key', (req, res) => {
+    res.json({ public_key: env.VAPID_PUBLIC_KEY || null });
+  });
+
+  r.post('/push/subscribe', h(async (req, res) => {
+    const sub = req.body || {};
+    if (!sub.endpoint || typeof sub.endpoint !== 'string' || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) {
+      throw new HttpError(400, 'INVALID_SUBSCRIPTION', 'بيانات اشتراك الإشعارات غير صالحة');
+    }
+    const crypto = require('crypto');
+    const id = 'psub_adm_' + crypto.createHash('sha256').update(sub.endpoint).digest('hex').slice(0, 24);
+    await db.set('push_subscriptions', id, {
+      id,
+      shop_id: '__platform_admin__',
+      user_id: req.user.id,
+      role: 'platform_admin',
+      endpoint: sub.endpoint,
+      keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
+      created_at: Date.now(),
+    });
+    res.status(201).json({ ok: true });
   }));
 
   r.get('/payment-requests/:id/escalation-whatsapp', h(async (req, res) => {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/api/api_client.dart';
@@ -15,10 +16,20 @@ class PlatformAdminShellScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.strings,
+    this.isStandaloneAdminApp = false,
+    this.onLoggedOut,
+    this.onLangToggle,
+    this.onThemeCycle,
+    this.themeIcon,
   });
 
   final ZQrApiClient api;
   final AppStrings strings;
+  final bool isStandaloneAdminApp;
+  final VoidCallback? onLoggedOut;
+  final VoidCallback? onLangToggle;
+  final VoidCallback? onThemeCycle;
+  final IconData? themeIcon;
 
   @override
   State<PlatformAdminShellScreen> createState() => _PlatformAdminShellScreenState();
@@ -32,7 +43,11 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
   PlatformOverviewModel? _overview;
   List<PlatformShopRecord> _shops = const [];
   List<PaymentRequestModel> _payments = const [];
+  List<SignupRequestModel> _signups = const [];
   List<PlatformNotificationModel> _notifications = const [];
+  Set<String>? _seenPendingIds;
+  Timer? _pollTimer;
+  StreamSubscription<dynamic>? _pushSub;
 
   // حقول إعدادات المنصة
   final TextEditingController _platformNameCtrl = TextEditingController();
@@ -50,11 +65,23 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
   void initState() {
     super.initState();
     _reloadAll();
-    const PlatformPushService().registerIfPlatformAdmin(widget.api);
+    const push = PlatformPushService();
+    push.registerIfPlatformAdmin(widget.api);
+    _pushSub = push.listenForegroundAlerts((title, body) {
+      SystemSound.play(SystemSoundType.alert);
+      HapticFeedback.mediumImpact();
+      _showToast('$title — $body');
+      _reloadAll(silent: true);
+    });
+    _pollTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      _reloadAll(silent: true);
+    });
   }
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
+    _pushSub?.cancel();
     _platformNameCtrl.dispose();
     _platformDescCtrl.dispose();
     _supportEmailCtrl.dispose();
@@ -65,14 +92,15 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
     super.dispose();
   }
 
-  Future<void> _reloadAll() async {
-    setState(() => _loading = true);
+  Future<void> _reloadAll({bool silent = false}) async {
+    if (!silent) setState(() => _loading = true);
     final results = await Future.wait<Object>([
       widget.api.fetchPlatformOverview(),
       widget.api.fetchPlatformShops(query: _searchQuery, archived: _showArchived),
       widget.api.fetchPlatformSettings(),
       widget.api.fetchPaymentRequests(),
       widget.api.fetchPlatformNotifications(),
+      widget.api.fetchSignupRequests(),
     ]);
     if (!mounted) return;
     final overview = results[0] as PlatformOverviewModel;
@@ -80,19 +108,34 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
     final settings = results[2] as PlatformSettingsModel;
     final payments = results[3] as List<PaymentRequestModel>;
     final notifications = results[4] as List<PlatformNotificationModel>;
+    final signups = results[5] as List<SignupRequestModel>;
 
-    _platformNameCtrl.text = settings.platformName;
-    _platformDescCtrl.text = settings.platformDescription;
-    _supportEmailCtrl.text = settings.supportEmail;
-    _monthlyPriceCtrl.text = settings.monthlyPrice.round().toString();
-    _paymentInstructionsCtrl.text = settings.paymentInstructions;
-    _freeItemsCtrl.text = settings.freeItemLimit.toString();
-    _freeOrdersCtrl.text = settings.freeOrderLimit.toString();
+    final currentPending = <String>{
+      ...payments.where((p) => p.status == 'pending').map((p) => 'pay:${p.id}'),
+      ...signups.where((r) => r.status == 'pending').map((r) => 'sig:${r.id}'),
+      ...notifications.where((n) => n.isUnread).map((n) => 'ntf:${n.id}'),
+    };
+    if (_seenPendingIds != null && currentPending.difference(_seenPendingIds!).isNotEmpty) {
+      SystemSound.play(SystemSoundType.alert);
+      HapticFeedback.mediumImpact();
+    }
+    _seenPendingIds = currentPending;
+
+    if (!silent) {
+      _platformNameCtrl.text = settings.platformName;
+      _platformDescCtrl.text = settings.platformDescription;
+      _supportEmailCtrl.text = settings.supportEmail;
+      _monthlyPriceCtrl.text = settings.monthlyPrice.round().toString();
+      _paymentInstructionsCtrl.text = settings.paymentInstructions;
+      _freeItemsCtrl.text = settings.freeItemLimit.toString();
+      _freeOrdersCtrl.text = settings.freeOrderLimit.toString();
+    }
 
     setState(() {
       _overview = overview;
       _shops = shops;
       _payments = payments;
+      _signups = signups;
       _notifications = notifications;
       _shopCreationEnabled = settings.shopCreationEnabled;
       _loading = false;
@@ -417,25 +460,100 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
     if (result.ok) await _reloadAll();
   }
 
+  Future<void> _reviewSignup(SignupRequestModel reqItem, String decision) async {
+    final s = widget.strings;
+    String? customSlug = reqItem.suggestedSlug;
+    String? reason;
+    if (decision == 'approved') {
+      final ctrl = TextEditingController(text: reqItem.suggestedSlug);
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            s.isAr ? 'تفعيل حساب «${reqItem.shopName}»' : 'Activate "${reqItem.shopName}"',
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                s.isAr
+                    ? 'سيدخل المالك بنفس كلمة المرور واسم المستخدم (${reqItem.usernameNormalized}). يمكنك تعديل الرابط المختصر:'
+                    : 'Owner will sign in with (${reqItem.usernameNormalized}). Customize slug if needed:',
+                style: const TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: ctrl,
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                  labelText: s.isAr ? 'الرابط المختصر (slug)' : 'Shop slug',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(s.isAr ? 'إلغاء' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(s.isAr ? 'قبول وتفعيل' : 'Approve & Activate'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      customSlug = ctrl.text.trim().toLowerCase();
+    } else {
+      reason = s.isAr ? 'تم رفض الطلب من إدارة المنصة' : 'Declined by platform admin';
+    }
+
+    final out = await widget.api.reviewSignupRequest(
+      reqItem.id,
+      decision,
+      slug: decision == 'approved' ? customSlug : null,
+      reason: reason,
+    );
+    if (!mounted) return;
+    _showToast(
+      out.ok
+          ? (decision == 'approved'
+              ? (s.isAr ? 'تم تفعيل الحساب وإنشاء المتجر بنجاح' : 'Account activated & shop created')
+              : (s.isAr ? 'تم رفض الطلب' : 'Request declined'))
+          : (out.error ?? 'تعذر معالجة الطلب'),
+      success: out.ok,
+    );
+    if (out.ok) await _reloadAll();
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.strings;
     final isDemo = widget.api.isDemoSession;
+    final pendingSignups = _signups.where((r) => r.status == 'pending').length;
+    final pendingPayments = _payments.where((p) => p.status == 'pending').length;
+    final unreadNotifs = _notifications.where((n) => n.isUnread).toList();
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.isStandaloneAdminApp,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              s.platformOwnerPortal,
+              widget.isStandaloneAdminApp
+                  ? (s.isAr ? 'Z QR Admin · السوبر أدمن' : 'Z QR Admin · Super Admin')
+                  : s.platformOwnerPortal,
               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
             ),
             Text(
               isDemo
                   ? (s.isAr ? 'وضع المعاينة التفاعلية' : 'Interactive Demo')
                   : widget.api.baseUrl.replaceFirst('https://', ''),
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 color: AppleTokens.lightAccent,
@@ -445,6 +563,20 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
         ),
         backgroundColor: Colors.transparent,
         actions: [
+          if (widget.onThemeCycle != null)
+            IconButton(
+              tooltip: s.isAr ? 'تبديل المظهر' : 'Theme',
+              onPressed: widget.onThemeCycle,
+              icon: Icon(widget.themeIcon ?? Icons.brightness_auto_rounded),
+            ),
+          if (widget.onLangToggle != null)
+            TextButton(
+              onPressed: widget.onLangToggle,
+              child: Text(
+                s.isAr ? 'EN' : 'ع',
+                style: const TextStyle(fontWeight: FontWeight.w900),
+              ),
+            ),
           IconButton(
             tooltip: s.isAr ? 'تحديث' : 'Refresh',
             onPressed: _reloadAll,
@@ -454,7 +586,11 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
             tooltip: s.isAr ? 'تسجيل الخروج' : 'Logout',
             onPressed: () async {
               await widget.api.logout();
-              if (context.mounted) Navigator.of(context).pop();
+              if (widget.onLoggedOut != null) {
+                widget.onLoggedOut!();
+              } else if (context.mounted) {
+                Navigator.of(context).pop();
+              }
             },
             icon: const Icon(Icons.logout_rounded),
           ),
@@ -462,6 +598,64 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
       ),
       body: Column(
         children: [
+          if (unreadNotifs.isNotEmpty || pendingSignups > 0 || pendingPayments > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppleTokens.lightAccent.withValues(alpha: 0.11),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppleTokens.lightAccent.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.notifications_active_rounded, color: AppleTokens.lightAccent, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            unreadNotifs.isNotEmpty
+                                ? unreadNotifs.first.title
+                                : (s.isAr ? 'شريط إشعارات المنصة' : 'Platform Alerts'),
+                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                          ),
+                          Text(
+                            unreadNotifs.isNotEmpty
+                                ? unreadNotifs.first.body
+                                : (s.isAr
+                                    ? 'حسابات بانتظار التفعيل: $pendingSignups · دفعات معلقة: $pendingPayments'
+                                    : 'Pending signups: $pendingSignups · Pending payments: $pendingPayments'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (pendingSignups > 0)
+                      TextButton(
+                        onPressed: () => setState(() => _tab = 'signups'),
+                        child: Text(
+                          s.isAr ? 'الحسابات ($pendingSignups)' : 'Signups ($pendingSignups)',
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                        ),
+                      ),
+                    if (unreadNotifs.isNotEmpty)
+                      IconButton(
+                        tooltip: s.isAr ? 'تمت القراءة' : 'Mark read',
+                        icon: const Icon(Icons.done_all_rounded, size: 18),
+                        onPressed: () async {
+                          await widget.api.markAllPlatformNotificationsRead();
+                          await _reloadAll(silent: true);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
             child: LiquidSegmented<String>(
@@ -474,6 +668,11 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
                   label: s.overviewTab,
                 ),
                 LiquidSegmentItem(
+                  value: 'signups',
+                  icon: Icons.person_add_alt_1_rounded,
+                  label: pendingSignups > 0 ? '${s.signupsTab} ($pendingSignups)' : s.signupsTab,
+                ),
+                LiquidSegmentItem(
                   value: 'shops',
                   icon: Icons.store_mall_directory_rounded,
                   label: s.shopsTab,
@@ -481,7 +680,9 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
                 LiquidSegmentItem(
                   value: 'payments',
                   icon: Icons.payments_rounded,
-                  label: s.isAr ? 'الدفع' : 'Payments',
+                  label: pendingPayments > 0
+                      ? '${s.isAr ? 'الدفع' : 'Pay'} ($pendingPayments)'
+                      : (s.isAr ? 'الدفع' : 'Payments'),
                 ),
                 LiquidSegmentItem(
                   value: 'settings',
@@ -494,13 +695,140 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> {
           Expanded(
             child: _loading && _overview == null
                 ? const Center(child: CircularProgressIndicator())
-                  : switch (_tab) {
+                : switch (_tab) {
                     'overview' => _buildOverviewTab(s),
+                    'signups' => _buildSignupsTab(s),
                     'shops' => _buildShopsTab(s),
                     'payments' => _buildPaymentsTab(s),
                     _ => _buildSettingsTab(s),
                   },
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSignupsTab(AppStrings s) {
+    return RefreshIndicator(
+      onRefresh: _reloadAll,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          Text(
+            s.isAr ? 'طلبات تسجيل الحسابات الجديدة' : 'New Cafe Account Requests',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            s.isAr
+                ? 'طلبات العملاء المسجلة بالبريد الإلكتروني أو رقم الهاتف مع كلمة مرور مشفرة جاهزة للتفعيل الفوري.'
+                : 'Visitor signup requests via email or phone number, ready for one-tap activation.',
+            style: const TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+          const SizedBox(height: 12),
+          if (_signups.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  s.isAr ? 'لا توجد طلبات تسجيل حسابات حاليًا.' : 'No signup requests yet.',
+                  style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w700),
+                ),
+              ),
+            )
+          else
+            ..._signups.map((reqItem) {
+              final pending = reqItem.status == 'pending';
+              final kindLabel = reqItem.identifierKind == 'phone'
+                  ? (s.isAr ? 'هاتف' : 'Phone')
+                  : (s.isAr ? 'بريد' : 'Email');
+              final statusLabel = reqItem.status == 'pending'
+                  ? (s.isAr ? 'قيد المراجعة' : 'Pending')
+                  : reqItem.status == 'approved'
+                      ? (s.isAr ? 'تم التفعيل' : 'Approved')
+                      : (s.isAr ? 'مرفوض' : 'Rejected');
+              return Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              reqItem.shopName,
+                              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: pending
+                                  ? Colors.amber.withValues(alpha: 0.16)
+                                  : (reqItem.status == 'approved'
+                                      ? Colors.green.withValues(alpha: 0.16)
+                                      : Colors.red.withValues(alpha: 0.14)),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              statusLabel,
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      SelectableText(
+                        '$kindLabel: ${reqItem.usernameNormalized}',
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w700, fontSize: 12),
+                      ),
+                      if (reqItem.createdSlug != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            '/${reqItem.createdSlug}',
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: AppleTokens.lightAccent,
+                            ),
+                          ),
+                        ),
+                      if (reqItem.rejectionReason != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            reqItem.rejectionReason!,
+                            style: const TextStyle(fontSize: 12, color: Colors.red),
+                          ),
+                        ),
+                      if (pending) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: () => _reviewSignup(reqItem, 'rejected'),
+                              child: Text(s.isAr ? 'رفض' : 'Reject'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton.icon(
+                              onPressed: () => _reviewSignup(reqItem, 'approved'),
+                              icon: const Icon(Icons.check_circle_outline_rounded, size: 17),
+                              label: Text(s.isAr ? 'قبول وتفعيل' : 'Approve'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }),
         ],
       ),
     );
