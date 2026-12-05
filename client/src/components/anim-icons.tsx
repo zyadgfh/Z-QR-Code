@@ -131,7 +131,7 @@ export function AnimatedCheck({
         style={{ width: size, height: size }}
         className={`inline-flex shrink-0 items-center justify-center rounded-[6px] border transition-colors duration-200 ${
           checked
-            ? 'border-teal-600 bg-teal-600 text-white dark:border-teal-400 dark:bg-teal-500 dark:text-stone-950'
+            ? 'border-teal-600 bg-teal-600 text-white dark:border-teal-400'
             : 'border-stone-300 bg-white/70 dark:border-stone-600 dark:bg-stone-800/60'
         } ${className}`}
       >

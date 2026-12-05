@@ -48,8 +48,8 @@ export {
 };
 
 /**
- * نظام مكونات واجهة بلغة تصميم آبل: أسطح بيضاء بظل ناعم، ضغطة زر مرنة،
- * حقول هادئة، ومودال يدخل بحركة زنبركية — كل الحركات عبر GSAP وتحترم reduced-motion.
+ * مكونات الواجهة بأسلوب ميزان: بطاقات بيضاء على رمادي، أزرار كبسولة بلون الثيم،
+ * حقول بخلفية رمادي فاتح من غير حدود تقيلة. الحركة عبر GSAP وبتحترم reduced-motion.
  */
 
 export function Btn({
@@ -59,16 +59,16 @@ export function Btn({
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' | 'soft' | 'dark' }) {
   const styles: Record<string, string> = {
-    primary: 'bg-teal-700 text-white shadow-sm hover:bg-teal-800 disabled:bg-stone-300 disabled:shadow-none',
-    dark: 'bg-stone-900 text-white shadow-sm hover:bg-black disabled:bg-stone-300',
-    ghost: 'bg-transparent text-stone-600 hover:bg-stone-100',
-    soft: 'bg-teal-50 text-teal-800 border border-teal-200/70 hover:bg-teal-100',
-    danger: 'bg-red-600 text-white shadow-sm hover:bg-red-700 disabled:bg-stone-300',
+    primary: 'bg-[var(--tint)] text-[var(--on-tint)] hover:brightness-110 disabled:bg-stone-300 disabled:text-white disabled:hover:brightness-100',
+    dark: 'bg-stone-900 text-white hover:bg-black disabled:bg-stone-300 dark:bg-white dark:text-black',
+    ghost: 'bg-transparent text-tint hover:bg-[var(--accent-soft)]',
+    soft: 'bg-[var(--accent-soft)] text-tint hover:brightness-95',
+    danger: 'bg-[#ff3b30] text-white hover:brightness-110 disabled:bg-stone-300',
   };
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2 text-sm font-bold tracking-tight transition-[transform,background-color,border-color,color,box-shadow] duration-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:active:scale-100 ${styles[variant]} ${className}`}
+      className={`ease-apple inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-[transform,background-color,border-color,color,box-shadow,filter] duration-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:active:scale-100 ${styles[variant]} ${className}`}
     >
       {children}
     </button>
@@ -79,7 +79,7 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...props}
-      className={`w-full rounded-2xl border border-stone-200/80 bg-white px-3.5 py-2.5 text-sm font-semibold text-stone-800 outline-none transition-[border-color,box-shadow,background-color] duration-200 placeholder:font-normal placeholder:text-stone-400 hover:border-stone-300 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 ${props.className || ''}`}
+      className={`w-full rounded-[12px] border border-transparent bg-[var(--surface-2)] px-3.5 py-2.5 text-[15px] font-medium text-stone-800 outline-none transition-[border-color,box-shadow,background-color] duration-200 placeholder:font-normal placeholder:text-stone-400 focus:border-[var(--tint)] focus:bg-[var(--surface)] focus:ring-4 focus:ring-[var(--accent-soft)] ${props.className || ''}`}
     />
   );
 }
@@ -88,7 +88,7 @@ export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
       {...props}
-      className={`ui-select-chevron w-full appearance-none rounded-2xl border border-stone-200/80 bg-white bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2378716c%22 stroke-width=%222.5%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[length:12px] bg-no-repeat ps-3.5 py-2.5 pe-9 text-sm font-semibold text-stone-800 outline-none transition-[border-color,box-shadow,background-color] duration-200 hover:border-stone-300 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 ${props.className || ''}`}
+      className={`ui-select-chevron w-full appearance-none rounded-[12px] border border-transparent bg-[var(--surface-2)] bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2378716c%22 stroke-width=%222.5%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[length:12px] bg-no-repeat ps-3.5 py-2.5 pe-9 text-[15px] font-medium text-stone-800 outline-none transition-[border-color,box-shadow,background-color] duration-200 focus:border-[var(--tint)] focus:bg-[var(--surface)] focus:ring-4 focus:ring-[var(--accent-soft)] ${props.className || ''}`}
     />
   );
 }
@@ -98,13 +98,13 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
   return (
     <textarea
       {...props}
-      className={`w-full rounded-2xl border border-stone-200/80 bg-white px-3.5 py-2.5 text-sm font-semibold leading-relaxed text-stone-800 outline-none transition-[border-color,box-shadow,background-color] duration-200 placeholder:font-normal placeholder:text-stone-400 hover:border-stone-300 focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 ${props.className || ''}`}
+      className={`w-full rounded-[12px] border border-transparent bg-[var(--surface-2)] px-3.5 py-2.5 text-[15px] font-medium leading-relaxed text-stone-800 outline-none transition-[border-color,box-shadow,background-color] duration-200 placeholder:font-normal placeholder:text-stone-400 focus:border-[var(--tint)] focus:bg-[var(--surface)] focus:ring-4 focus:ring-[var(--accent-soft)] ${props.className || ''}`}
     />
   );
 }
 
 export function Label({ children }: { children: React.ReactNode }) {
-  return <label className="mb-1.5 block text-xs font-black tracking-wide text-stone-400">{children}</label>;
+  return <label className="mb-1.5 block px-1 text-[13px] font-semibold text-label-3">{children}</label>;
 }
 
 export function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
@@ -119,7 +119,7 @@ export function Field({ label, children }: { label: React.ReactNode; children: R
 /** بطاقة آبل موحدة: سطح أبيض بزوايا واسعة وظل ناعم */
 export function Card({ children, className = '', ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div {...rest} className={`rounded-[2rem] bg-white p-5 shadow-apple ${className}`}>
+    <div {...rest} className={`group-card p-5 ${className}`}>
       {children}
     </div>
   );
@@ -140,10 +140,10 @@ export function CardHead({
   return (
     <div className="mb-4 flex items-start justify-between gap-3">
       <div>
-        <h3 className="inline-flex items-center gap-2 text-base font-black tracking-tight text-stone-800">
+        <h3 className="inline-flex items-center gap-2.5 text-[17px] font-bold text-label">
           {icon &&
             (isAnimIconName(icon) ? (
-              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+              <span className="row-icon bg-[var(--tint)] text-[var(--on-tint)]">
                 <AnimIcon name={icon} size={15} />
               </span>
             ) : (
@@ -151,7 +151,7 @@ export function CardHead({
             ))}
           <span>{title}</span>
         </h3>
-        {desc && <p className="mt-0.5 text-xs font-bold text-stone-400">{desc}</p>}
+        {desc && <p className="mt-0.5 text-[13px] font-medium text-label-3">{desc}</p>}
       </div>
       {action}
     </div>
@@ -181,7 +181,7 @@ export function Modal({
       roundedClass="rounded-t-[2rem] sm:rounded-[2rem]"
     >
       <div className="mb-4 flex items-center justify-between">
-        <h3 id={titleId} className="text-lg font-black tracking-tight text-stone-800">{title}</h3>
+        <h3 id={titleId} className="text-lg font-bold text-label">{title}</h3>
         <button onClick={onClose} className="rounded-full bg-stone-100 p-2 text-stone-500 transition hover:bg-stone-200 active:scale-90" aria-label="close">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
             <path d="M18 6 6 18M6 6l12 12" />
@@ -196,19 +196,19 @@ export function Modal({
 export function Chip({ color = 'stone', children }: { color?: 'stone' | 'teal' | 'amber' | 'red' | 'green' | 'sky'; children: React.ReactNode }) {
   const styles: Record<string, string> = {
     stone: 'bg-stone-100 text-stone-600',
-    teal: 'bg-teal-50 text-teal-800',
+    teal: 'bg-[var(--accent-soft)] text-tint',
     amber: 'bg-amber-50 text-amber-800',
     red: 'bg-red-50 text-red-700',
     green: 'bg-green-50 text-green-800',
     sky: 'bg-sky-50 text-sky-800',
   };
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-extrabold ${styles[color]}`}>{children}</span>;
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${styles[color]}`}>{children}</span>;
 }
 
 export function Spinner({ label }: { label?: string }) {
   return (
     <div className="flex items-center justify-center gap-2 py-10 text-stone-400">
-      <span className="h-5 w-5 animate-spin rounded-full border-2 border-stone-200 border-t-teal-700" />
+      <span className="h-5 w-5 animate-spin rounded-full border-2 border-stone-200 border-t-[var(--tint)]" />
       {label && <span className="text-sm font-bold">{label}</span>}
     </div>
   );
@@ -265,8 +265,8 @@ export function EmptyState({ icon, title, desc }: { icon: AnimIconName | React.R
       ) : (
         <span className="inline-flex items-center justify-center opacity-75">{icon}</span>
       )}
-      <p className="text-sm font-extrabold text-stone-600">{title}</p>
-      {desc && <p className="max-w-xs text-xs font-bold text-stone-400">{desc}</p>}
+      <p className="text-[15px] font-semibold text-label-2">{title}</p>
+      {desc && <p className="max-w-xs text-[13px] font-medium text-label-3">{desc}</p>}
     </div>
   );
 }
@@ -407,7 +407,7 @@ export function DataTable<T extends { id: string }>({
                 <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-xs font-bold text-stone-600 hover:bg-stone-100">
                   <input
                     type="checkbox"
-                    className="h-3.5 w-3.5 accent-teal-700"
+                    className="h-3.5 w-3.5 accent-[var(--tint)]"
                     checked={!hidden.has(c.key)}
                     onChange={() =>
                       setHidden((h) => {

@@ -58,11 +58,11 @@ if (run('customer')) {
   await c.getByRole('button', {name: /^لبن شوفان/}).click();
   await c.getByRole('button', {name: /^كراميل/}).click();
   await shot(c, 'c03-item-options');
-  await c.getByRole('button', {name: /أضف للسلة/}).click(); await wait(c);
+  await c.getByRole('button', {name: /ضيف للسلة/}).click(); await wait(c);
   await shot(c, 'c04-menu-cartbar');
   await c.getByRole('button', {name: /^كنافة بالمانجو/}).first().click(); await wait(c);
   await shot(c, 'c05-kunafa-sheet');
-  await c.getByRole('button', {name: /أضف للسلة/}).click(); await wait(c);
+  await c.getByRole('button', {name: /ضيف للسلة/}).click(); await wait(c);
   await shot(c, 'c06-menu-cartbar2'); await buttons(c);
   await c.goto(base + '/rokn-elbon/cart?t=7'); await wait(c, 1200);
   await shot(c, 'c07-cart'); await buttons(c);
@@ -70,7 +70,7 @@ if (run('customer')) {
   await c.getByRole('button', {name: /^10$/}).click();
   await shot(c, 'c08-cart-filled');
   // Slide-to-send gesture (RTL: drag the knob toward the left edge).
-  const send = c.getByRole('button', {name: /إرسال الطلب/});
+  const send = c.getByRole('button', {name: /ابعت الطلب/});
   const box = await send.boundingBox();
   console.log('   send box', JSON.stringify(box));
   const y = box.y + box.height / 2;
@@ -94,26 +94,26 @@ if (run('dash-order')) {
   await d.getByRole('button', {name: /قبول الطلب/}).first().click(); await wait(d);
   await d.locator('input[type=number]').fill('10');
   await shot(d, 'd02-accept-modal');
-  await d.getByRole('button', {name: /تأكيد القبول/}).click(); await wait(d, 1500);
+  await d.getByRole('button', {name: /^قبول$/}).click(); await wait(d, 1500);
   await shot(d, 'd03-orders-preparing');
   await wait(c, 3500); await c.reload(); await wait(c, 1800);
   await shot(c, 'c11-status-preparing');
   // waiter call from the table
-  await c.getByRole('button', {name: 'نداء النادل'}).first().click(); await wait(c, 1500);
+  await c.getByRole('button', {name: 'نادي الجرسون'}).first().click(); await wait(c, 1500);
   await shot(c, 'c12-waiter-called');
   await d.reload(); await wait(d, 2500);
   await shot(d, 'd04-waiter-call');
-  const ack = d.getByRole('button', {name: /قادم إليك/}).first();
+  const ack = d.getByRole('button', {name: /جاي حالًا/}).first();
   if (await ack.count()) { await ack.click(); await wait(d, 1200); }
   await wait(c, 3500);
   await shot(c, 'c13-waiter-coming');
   // chat
-  await c.getByRole('button', {name: 'نداء النادل'}).last().click(); await wait(c);
+  await c.getByRole('button', {name: 'نادي الجرسون'}).last().click(); await wait(c);
   await c.getByPlaceholder(/اكتب رسالتك/).fill('ممكن مية ساقعة مع الطلب؟');
   await c.getByPlaceholder(/اكتب رسالتك/).press('Enter'); await wait(c, 1500);
   await shot(c, 'c14-chat-sent');
   await d.reload(); await wait(d, 2500);
-  await d.locator('button', {hasText: 'طاولة 7'}).last().click(); await wait(d, 1200);
+  await d.locator('button', {hasText: 'ترابيزة 7'}).last().click(); await wait(d, 1200);
   await shot(d, 'd05-chat-open'); await buttons(d);
   await d.getByPlaceholder(/اكتب ردك/).fill('أكيد، جاية مع الطلب حالًا');
   await d.getByPlaceholder(/اكتب ردك/).press('Enter'); await wait(d, 1500);
@@ -136,7 +136,7 @@ if (run('rate')) {
   const star = c.locator('[aria-label="5 / 5"]').first();
   await star.scrollIntoViewIfNeeded(); await star.click(); await wait(c, 600);
   await shot(c, 'c18-rating');
-  await c.getByRole('button', {name: /إرسال التقييم/}).click(); await wait(c, 1200);
+  await c.getByRole('button', {name: /ابعت التقييم/}).click(); await wait(c, 1200);
   await shot(c, 'c19-rated');
 }
 if (run('dash-tour')) {
@@ -148,7 +148,7 @@ if (run('dash-tour')) {
   for (const n of [/^لاتيه/, /^لاتيه/, /^كرواسون/, /^تشيز كيك/]) {
     const b = d.getByRole('button', {name: n}).first();
     if (await b.count()) { await b.click(); await wait(d, 500);
-      const add = d.getByRole('button', {name: /أضف|إضافة/}).last();
+      const add = d.getByRole('button', {name: /ضيف|إضافة/}).last();
       if (await d.getByRole('dialog').count() && await add.count()) { await add.click(); await wait(d, 400); } }
   }
   const insta = d.getByRole('button', {name: /InstaPay/}).first(); if (await insta.count()) await insta.click();

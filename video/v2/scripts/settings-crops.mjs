@@ -14,11 +14,11 @@ await p.goto(base + '/dash/login'); await p.evaluate(t => localStorage.setItem('
 await p.goto(base + '/dash/settings'); await p.waitForTimeout(2500);
 const heads = await p.locator('h2,h3').evaluateAll(els => els.map(e => e.textContent.trim()));
 console.log(heads.join(' | '));
-const want = {'هوية المحل': 's-identity', 'روابط التواصل': 's-social', 'المظهر': 's-theme', 'الفروع': 's-branches', 'الولاء': 's-loyalty', 'الخصم': 's-discounts', 'العملة': 's-currency'};
+const want = {'بيانات الكافيه': 's-identity', 'السوشيال': 's-social', 'المظهر': 's-theme', 'الفروع': 's-branches', 'الولاء': 's-loyalty', 'الخصم': 's-discounts', 'العملة': 's-currency'};
 for (const [k, f] of Object.entries(want)) {
   const h = p.locator('h2,h3', {hasText: k}).first();
   if (!await h.count()) { console.log('missing', k); continue; }
-  const card = h.locator('xpath=ancestor::*[contains(@class,"rounded")][1]');
+  const card = h.locator('xpath=ancestor::*[contains(@class,"group-card") or contains(@class,"rounded-")][1]');
   await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
   await card.screenshot({path: path.join(out, f + '.png')}); console.log('ok', k);
 }

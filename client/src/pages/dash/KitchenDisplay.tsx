@@ -92,7 +92,7 @@ export default function KitchenDisplay() {
   const clock = new Date(now).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-dvh bg-stone-900 p-4 text-white">
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-dvh bg-[#0b0d13] p-4 text-white">
       {/* شريط علوي مصغر */}
       <header className="mb-4 flex flex-wrap items-center gap-3">
         <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-teal-500/20 text-teal-300">
@@ -100,7 +100,7 @@ export default function KitchenDisplay() {
         </span>
         <h1 className="text-xl font-black">{t('kdsTitle')}</h1>
         <span className={`flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-extrabold ${live ? 'text-emerald-300' : 'text-stone-400'}`}>
-          <span className={`h-2 w-2 rounded-full ${live ? 'animate-pulse bg-emerald-400' : 'bg-stone-500'}`} />
+          <span className={`h-2 w-2 rounded-full ${live ? 'animate-pulse bg-emerald-400' : 'bg-[#4a4e5a]'}`} />
           {t('live')}
         </span>
         <span className="hidden rounded-full bg-white/10 px-3 py-1 text-xs font-extrabold text-stone-300 sm:inline-block" dir="ltr">{clock}</span>
@@ -130,7 +130,7 @@ export default function KitchenDisplay() {
       ) : (
         <div ref={boardRef} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {active.map((o) => (
-            <div key={o.id} data-card className="flex flex-col rounded-3xl border border-white/10 bg-stone-800/90 p-4 shadow-apple">
+            <div key={o.id} data-card className="flex flex-col rounded-3xl border border-white/10 bg-[#181b24]/90 p-4 shadow-apple">
               <div className="mb-3 flex items-center gap-3">
                 <span className="inline-flex items-center gap-2 text-3xl font-black">
                   {o.table_number ? (
@@ -198,7 +198,7 @@ export default function KitchenDisplay() {
                   <button
                     disabled={busy}
                     onClick={() => stage(o, 'done')}
-                    className="w-full rounded-2xl bg-stone-600 py-3 text-lg font-black transition active:scale-95 disabled:opacity-50 hover:bg-stone-500"
+                    className="w-full rounded-2xl bg-[#3a3d48] py-3 text-lg font-black transition active:scale-95 disabled:opacity-50 hover:bg-[#4a4e5a]"
                   >
                     {t('done')}
                   </button>

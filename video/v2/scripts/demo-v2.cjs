@@ -119,7 +119,7 @@ async function seedFilm(db) {
   const prev = await db.get('shops', rokn);
   await db.set('shops', rokn, {
     ...prev, slug: 'rokn-elbon', name: 'ركن البُن', phone: '01000000000', menu_language: 'ar', table_count: 12,
-    currency: 'EGP', brand_color: '#0f766e', default_eta_minutes: 10, tax_percent: 0,
+    currency: 'EGP', brand_color: '#9a5b2c', default_eta_minutes: 10, tax_percent: 0,
     receipt_note: 'شكرًا لزيارتك ركن البُن — نورتنا', created_at: now - 40 * DAY, trial_ends_at: now - 33 * DAY, paid_until: now + 26 * DAY,
     social: { instagram: 'https://instagram.com/', facebook: 'https://facebook.com/', tiktok: 'https://tiktok.com/', google_maps: 'https://maps.google.com/' },
     loyalty: loyalty.normalizeConfig({ enabled: true, points_per_unit: 0.5, redeem_value: 0.5, max_percent: 20 }),

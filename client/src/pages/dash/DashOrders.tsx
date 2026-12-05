@@ -283,7 +283,7 @@ export default function DashOrders() {
         receiptNote={receiptNote}
       />
       {visible('done', done).length > 0 && (
-        <details className="rounded-3xl bg-white p-4 shadow-sm">
+        <details className="group-card p-4">
           <summary className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-extrabold text-stone-500">
             <AnimatedCheck variant="stroke" tone="teal" size={15} />
             <span>{t('done')} ({visible('done', done).length})</span>
@@ -350,7 +350,7 @@ function printReceipt(o: Order, shopName: string, note: string, currency = 'EGP'
   if (!w) return;
   w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(shopName)} — إيصال</title>
   <style>
-    body{font-family:system-ui,'Cairo',sans-serif;max-width:320px;margin:16px auto;color:#111}
+    body{font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;max-width:320px;margin:16px auto;color:#111}
     h2{margin:0 0 2px;text-align:center} .sub{text-align:center;color:#555;font-size:12px;margin-bottom:10px}
     table{width:100%;border-collapse:collapse;font-size:13px} td{padding:3px 0}
     .total td{font-weight:900;border-top:1px dashed #999;padding-top:6px;font-size:15px}
@@ -432,7 +432,7 @@ function OrderCard({
   currency?: string;
 }) {
   return (
-    <div data-card className={`rounded-3xl border border-black/[0.04] bg-white p-4 shadow-apple ${tone ? TONES[tone] : ''}`}>
+    <div data-card className={`group-card p-4 ${tone ? TONES[tone] : ''}`}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-800 px-3 py-1 text-xs font-black text-white">
           {o.table_number ? (
@@ -544,13 +544,13 @@ function OrderCard({
           </Btn>
         )}
         {o.status === 'preparing' && onStage && (
-          <Btn variant="dark" className="flex-1" onClick={() => onStage(o, 'ready')}>
+          <Btn className="flex-1" onClick={() => onStage(o, 'ready')}>
             <AnimIcon name="utensils" size={14} />
             <span>{t('startReady')}</span>
           </Btn>
         )}
         {o.status === 'ready' && onStage && (
-          <Btn variant="dark" className="flex-1" onClick={() => onStage(o, 'done')}>
+          <Btn className="flex-1" onClick={() => onStage(o, 'done')}>
             <AnimIcon name="handshake" size={15} />
             <span>{t('delivered')}</span>
           </Btn>

@@ -124,7 +124,7 @@ export default function DomainCard() {
         {st !== 'verified' ? (
           <>
             <Btn onClick={save} disabled={busy}>{busy ? '…' : t('domainSave')}</Btn>
-            {st === 'pending' && <Btn variant="dark" onClick={verify} disabled={busy}>{t('domainVerify')}</Btn>}
+            {st === 'pending' && <Btn onClick={verify} disabled={busy}>{t('domainVerify')}</Btn>}
           </>
         ) : (
           <Btn variant="ghost" onClick={remove} disabled={busy}>{t('domainRemove')}</Btn>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { brandStyle, rememberBrand } from '../../lib/brand';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { custT, money, Lang } from '../../lib/i18n';
@@ -156,13 +157,14 @@ export default function CustomerMenu() {
 
   const theme = data.shop?.theme;
   const brandColor = data.shop?.brand_color;
+  rememberBrand(slug, brandColor);
 
   return (
     <div
       ref={rootRef}
       dir={dir}
-      className={`mx-auto min-h-dvh max-w-lg bg-[#f5f5f7] pb-28 ${theme ? `menu-theme menu-theme-${theme}` : ''}`}
-      style={brandColor ? ({ ['--brand' as string]: brandColor } as React.CSSProperties) : undefined}
+      className={`tint-scope mx-auto min-h-dvh max-w-lg bg-grouped pb-28 ${theme ? `menu-theme menu-theme-${theme}` : ''}`}
+      style={brandStyle(slug, brandColor)}
     >
       {/* الترويسة الزجاجية */}
       <header className="glass sticky top-0 z-30">
@@ -170,20 +172,20 @@ export default function CustomerMenu() {
           {data.shop?.logo_url ? (
             <img src={data.shop.logo_url} alt={data.shop?.name ? `${data.shop.name} logo` : 'Shop logo'} className="h-11 w-11 rounded-full object-cover ring-1 ring-black/10" />
           ) : (
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-teal-600 to-teal-800 text-lg font-black text-white shadow-apple">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--tint)] text-lg font-bold text-[var(--on-tint)]">
               {(data.shop?.name || 'M').trim().charAt(0)}
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[17px] font-extrabold text-stone-900">{data.shop?.name}</h1>
-            <p className="text-xs font-semibold text-stone-500">
+            <h1 className="truncate text-[20px] font-bold text-label">{data.shop?.name}</h1>
+            <p className="text-[13px] font-medium text-label-3">
               {table ? `${t('table')} ${table}` : t('needTable')}
             </p>
           </div>
           {hasEn && (
             <button
               onClick={toggleLang}
-              className="shrink-0 rounded-full bg-white/85 px-3 py-1.5 text-xs font-extrabold text-stone-700 shadow-sm backdrop-blur transition hover:bg-white active:scale-95"
+              className="min-h-9 shrink-0 rounded-full bg-fill px-3 py-1.5 text-xs font-bold text-label-2 transition active:scale-95"
             >
               {lang === 'ar' ? 'EN' : 'ع'}
             </button>
@@ -195,7 +197,7 @@ export default function CustomerMenu() {
             <a
               key={c.id}
               href={`#cat-${c.id}`}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-black/5 bg-white/80 px-3.5 py-1.5 text-sm font-bold text-stone-700 shadow-sm backdrop-blur transition hover:bg-white hover:text-teal-800 active:scale-95"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-cell px-3.5 py-1.5 text-sm font-semibold text-label shadow-apple transition hover:text-tint active:scale-95"
             >
               <span>{lang === 'en' && c.name_en ? c.name_en : c.name}</span>
               <span className="text-stone-400">
@@ -210,7 +212,7 @@ export default function CustomerMenu() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t('search')}
-            className="w-full rounded-2xl border border-black/5 bg-white/85 px-4 py-2.5 text-sm font-bold text-stone-700 shadow-sm outline-none backdrop-blur placeholder:font-semibold placeholder:text-stone-400 focus:border-teal-600/40"
+            className="w-full rounded-[12px] bg-fill px-4 py-2.5 text-[15px] font-medium text-label outline-none placeholder:font-normal placeholder:text-stone-400 focus:ring-4 focus:ring-[var(--accent-soft)]"
           />
         </div>
       </header>
@@ -226,7 +228,7 @@ export default function CustomerMenu() {
       {activeOrder && (
         <Link
           to={`/${slug}/o/${activeOrder}`}
-          className="mx-4 mt-3 flex items-center justify-between rounded-2xl bg-gradient-to-r from-teal-600 to-teal-700 px-4 py-3 text-sm font-bold text-white shadow-apple"
+          className="mx-4 mt-3 flex items-center justify-between rounded-[18px] bg-[var(--tint)] px-4 py-3 text-sm font-semibold text-[var(--on-tint)] shadow-apple"
         >
           <span className="inline-flex items-center gap-2">
             <AnimIcon name="bell" size={16} live />
@@ -240,10 +242,10 @@ export default function CustomerMenu() {
       <main className="mt-2 space-y-6 px-4">
         {(data.categories || []).filter((c) => catHasMatch(c)).map((c) => (
           <section key={c.id} id={`cat-${c.id}`} data-reveal className="scroll-mt-32">
-            <h2 className="mb-2.5 text-[19px] font-extrabold tracking-tight text-stone-900">
+            <h2 className="mb-2 px-1 text-[22px] font-bold text-label">
               {lang === 'en' && c.name_en ? c.name_en : c.name}
             </h2>
-            <div className="space-y-2.5">
+            <div className="group-card group-rows overflow-hidden">
               {(itemsByCat.get(c.id) || []).filter(matches).map((it) => {
                 const sold = it.sold_out === true;
                 const desc = lang === 'en' && it.description_en ? it.description_en : it.description;
@@ -252,29 +254,29 @@ export default function CustomerMenu() {
                   <button
                     key={it.id}
                     onClick={() => setSelected(it)}
-                    className={`m-item flex w-full items-center gap-3 rounded-[22px] border border-black/[0.04] bg-white p-3 text-start shadow-apple transition active:scale-[0.98] ${sold ? 'opacity-50 saturate-50' : ''}`}
+                    className={`m-item flex w-full items-center gap-3 p-3 text-start transition active:bg-[var(--surface-2)] ${sold ? 'opacity-50 saturate-50' : ''}`}
                   >
                     {it.photo_url ? (
-                      <img src={it.photo_url} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-2xl object-cover" />
+                      <img src={it.photo_url} alt="" loading="lazy" className="h-[72px] w-[72px] shrink-0 rounded-[14px] object-cover" />
                     ) : (
                       <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-stone-100 text-teal-700 dark:bg-stone-800 dark:text-teal-300">
                         <AnimIcon name={CATEGORY_ICON_CYCLE[catIdx % CATEGORY_ICON_CYCLE.length]} size={24} />
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-bold text-stone-900">
+                      <p className="truncate text-[16px] font-semibold text-label">
                         {lang === 'en' && it.name_en ? it.name_en : it.name}
                         {sold && <span className="ms-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-black text-red-600">{t('soldOut')}</span>}
                       </p>
                       {desc && <p className="mt-0.5 line-clamp-1 text-xs text-stone-500">{desc}</p>}
-                      <p className="mt-1 text-sm font-extrabold text-teal-700">{money(lang, it.price, data.shop?.currency)}</p>
+                      <p className="mt-1 text-[15px] font-bold text-tint">{money(lang, it.price, data.shop?.currency)}</p>
                     </div>
-                    <span className={`flex h-8 w-8 items-center justify-center rounded-full text-lg font-black ${sold ? 'bg-stone-100 text-stone-400' : 'bg-teal-50 text-teal-700'}`}>+</span>
+                    <span aria-hidden className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg font-bold ${sold ? 'bg-stone-100 text-stone-400' : 'bg-[var(--tint)] text-[var(--on-tint)]'}`}>+</span>
                   </button>
                 );
               })}
               {(itemsByCat.get(c.id) || []).filter(matches).length === 0 && (
-                <p className="py-2 text-sm text-stone-400">—</p>
+                <p className="p-3 text-sm text-stone-400">—</p>
               )}
             </div>
           </section>

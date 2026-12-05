@@ -149,10 +149,7 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
   };
 
   const frame = (children: React.ReactNode, title: string) => (
-    <div dir={dir} className="auth-ambient accent-blue-scope flex min-h-dvh items-center justify-center p-4">
-      <div className="auth-orb auth-orb--teal" aria-hidden />
-      <div className="auth-orb auth-orb--mint" aria-hidden />
-      <div className="auth-orb auth-orb--indigo" aria-hidden />
+    <div dir={dir} className="auth-ambient flex min-h-dvh items-center justify-center p-4">
       <form
         ref={cardRef}
         onSubmit={view === 'mfa' ? submitChallenge : view === 'forgot' ? (e) => e.preventDefault() : submitLogin}
@@ -160,13 +157,12 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
       >
         <div className="mb-7 text-center">
           <div className="relative mx-auto mb-4 h-16 w-16">
-            <div className="absolute inset-0 scale-125 rounded-full bg-teal-400/40 blur-lg" aria-hidden />
-            <div className="relative flex h-16 w-16 items-center justify-center rounded-[1.4rem] bg-gradient-to-br from-[var(--accent)] to-[var(--accent-strong)] text-white ring-1 ring-white/40 shadow-apple">
+            <div className="relative flex h-16 w-16 items-center justify-center rounded-[18px] bg-[var(--tint)] text-[var(--on-tint)] shadow-apple">
               <AnimIcon name="qr" size={30} />
             </div>
           </div>
-          <h1 className="text-[26px] font-black tracking-tight text-stone-900">{title}</h1>
-          <p className="mt-1.5 text-sm font-medium text-stone-500">{t('loginTagline')}</p>
+          <h1 className="text-[28px] font-bold text-label">{title}</h1>
+          <p className="mt-1.5 text-[15px] font-medium text-label-3">{t('loginTagline')}</p>
         </div>
         <div ref={contentRef} className="space-y-3.5">
           {notice && <Ok>{notice}</Ok>}
@@ -194,10 +190,10 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
             className="text-center text-lg tracking-[0.45em]"
           />
         </Field>
-        <button type="button" onClick={() => setRecoveryMode((v) => !v)} className="text-xs font-extrabold text-teal-700 hover:underline">
+        <button type="button" onClick={() => setRecoveryMode((v) => !v)} className="text-[13px] font-semibold text-tint hover:underline">
           {recoveryMode ? t('mfaUseTotp') : t('mfaUseRecovery')}
         </button>
-        <Btn type="submit" variant="dark" disabled={busy || !code} className="w-full py-3">
+        <Btn type="submit" variant="primary" disabled={busy || !code} className="min-h-12 w-full py-3 text-[16px]">
           {t('signin')}
         </Btn>
       </>,
@@ -209,7 +205,7 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
     return frame(
       <>
         <p className="text-sm leading-relaxed text-stone-500">{t('resetUnavailable')}</p>
-        <button type="button" onClick={() => { setView('login'); setError(null); }} className="w-full text-xs font-extrabold text-teal-700 hover:underline">
+        <button type="button" onClick={() => { setView('login'); setError(null); }} className="w-full text-[13px] font-semibold text-tint hover:underline">
           {t('backToLogin')}
         </button>
       </>,
@@ -224,11 +220,11 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
       </Field>
       <PassField t={t} label={t('password')} autoComplete="current-password" value={password} onChange={setPassword} />
       <div className="flex justify-end">
-        <button type="button" onClick={() => { setView('forgot'); setError(null); setNotice(null); }} className="text-xs font-extrabold text-teal-700 hover:underline">
+        <button type="button" onClick={() => { setView('forgot'); setError(null); setNotice(null); }} className="text-[13px] font-semibold text-tint hover:underline">
           {t('forgot')}
         </button>
       </div>
-      <Btn type="submit" variant="dark" disabled={busy} className="w-full py-3">
+      <Btn type="submit" variant="primary" disabled={busy} className="min-h-12 w-full py-3 text-[16px]">
         {t('signin')}
       </Btn>
     </>,

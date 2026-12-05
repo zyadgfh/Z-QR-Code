@@ -89,7 +89,7 @@ export default function DashPOS() {
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
         <section className="space-y-4">
           {(menu.categories.length ? menu.categories : [{ id: '', name: ar ? 'الأصناف' : 'Items' }]).map((cat) => (
-            <div key={cat.id} data-card className="rounded-3xl border border-black/[0.04] bg-white p-4 shadow-apple">
+            <div key={cat.id} data-card className="group-card p-4">
               <h2 className="mb-3 text-base font-black text-stone-800">{ar ? cat.name : (cat.name_en || cat.name)}</h2>
               <div className="grid gap-2 sm:grid-cols-2">
                 {menu.items.filter((item) => !cat.id || item.category_id === cat.id).map((item) => {
@@ -103,7 +103,7 @@ export default function DashPOS() {
             </div>
           ))}
         </section>
-        <aside className="h-fit rounded-3xl border border-black/[0.04] bg-white p-4 shadow-apple lg:sticky lg:top-24">
+        <aside className="h-fit group-card p-4 lg:sticky lg:top-24">
           <h2 className="mb-3 text-lg font-black text-stone-900">{ar ? 'طلب جديد' : 'New order'}</h2>
           <div className="mb-3 space-y-2">
             {!lines.length && <p className="rounded-2xl bg-[#f5f5f7] p-4 text-center text-sm font-bold text-stone-400">{ar ? 'اضغط على صنف لإضافته' : 'Tap an item to add it'}</p>}
@@ -142,7 +142,7 @@ export default function DashPOS() {
             busy={busy}
             disabled={!lines.length}
             onClick={submit}
-            busyLabel={ar ? 'جارٍ الإرسال…' : 'Sending…'}
+            busyLabel={ar ? 'بنبعت…' : 'Sending…'}
             idleLabel={ar ? 'إرسال للمطبخ' : 'Send to kitchen'}
           />
         </aside>
