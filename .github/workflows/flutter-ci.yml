@@ -222,13 +222,7 @@ jobs:
           target: google_apis
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            adb install emulator-apks/subscriber/Z-QR-Menu-Subscribers-v1.2.0-release.apk
-            adb install emulator-apks/admin/Z-QR-SuperAdmin-v1.2.0-release.apk
-            bash mobile/scripts/emulator-resume-smoke.sh
-            cd mobile
-            bash scripts/run-integration-test.sh --flavor subscriber
-            bash scripts/run-integration-test.sh --flavor superadmin
+          script: bash mobile/scripts/run-logged.sh bash mobile/scripts/run-emulator-suite.sh
       - name: Upload emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
