@@ -39,7 +39,7 @@ test('المالك يعدل دور الموظف وهاتفه ثم يعيد تع�
   const updated = await api(base, `/api/shop/staff/${userId}`, {
     token: ownerToken,
     method: 'PUT',
-    body: { role: 'waiter', phone: '01000000002', display_name: 'نادل النيل' },
+    body: { role: 'waiter', phone: '01000000002', display_name: 'ويتر النيل' },
   });
   assert.equal(updated.status, 200);
   assert.equal(updated.json.role, 'waiter');
