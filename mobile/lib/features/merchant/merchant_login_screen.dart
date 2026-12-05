@@ -51,6 +51,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
   bool? _adminExistsOnServer;
   bool _bootstrapMode = false;
   bool _obscurePass = true;
+  bool _rememberSession = false;
   bool _loading = false;
   String? _error;
 
@@ -106,6 +107,11 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
         });
         return;
       }
+    }
+
+    if (_rememberSession) {
+      await widget.api.rememberCurrentSession();
+      if (!mounted) return;
     }
 
     if (widget.onAuthenticated != null) {
@@ -255,6 +261,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
 
   Future<void> _quickDemoSignIn() async {
     final targetRole = _roleTab == 'platform_admin' ? 'platform_admin' : 'owner';
+    await widget.api.logout();
     await widget.api.activateInstantDemoSession(targetRole);
     await _navigateForRole(targetRole);
   }
@@ -501,7 +508,15 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: _rememberSession,
+                        onChanged: _loading ? null : (value) => setState(() => _rememberSession = value ?? false),
+                        title: Text(s.isAr ? 'البقاء مسجلاً على هذا الجهاز' : 'Stay signed in on this device'),
+                        subtitle: Text(s.isAr ? 'لا يتم حفظ كلمة المرور' : 'Your password is not saved'),
+                        controlAffinity: ListTileControlAffinity.leading,
+                      ),
+                      const SizedBox(height: 8),
                       MorphActionPill(
                         leadingIcon: Icons.login_rounded,
                         label: _loading

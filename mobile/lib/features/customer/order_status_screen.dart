@@ -24,9 +24,11 @@ class OrderStatusScreen extends StatefulWidget {
   State<OrderStatusScreen> createState() => _OrderStatusScreenState();
 }
 
-class _OrderStatusScreenState extends State<OrderStatusScreen> {
+class _OrderStatusScreenState extends State<OrderStatusScreen> with WidgetsBindingObserver {
   late OrderTicket _ticket;
   Timer? _pollTimer;
+  bool _refreshing = false;
+  bool _refreshAfterResume = false;
   int _stars = 0;
   bool _ratingSent = false;
 
@@ -34,16 +36,49 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> {
   void initState() {
     super.initState();
     _ticket = widget.initialTicket;
+    WidgetsBinding.instance.addObserver(this);
+    _startPolling();
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startPolling();
+      if (_refreshing) {
+        _refreshAfterResume = true;
+      } else {
+        _refresh();
+      }
+    } else {
+      _refreshAfterResume = false;
+      _pollTimer?.cancel();
+      _pollTimer = null;
+    }
+  }
+
   Future<void> _refresh() async {
-    final next = await widget.api.fetchOrderStatus(_ticket.id, _ticket);
-    if (mounted) setState(() => _ticket = next);
+    if (_refreshing) return;
+    _refreshing = true;
+    try {
+      final next = await widget.api.fetchOrderStatus(_ticket.id, _ticket);
+      if (mounted) setState(() => _ticket = next);
+    } finally {
+      _refreshing = false;
+      if (_refreshAfterResume && mounted) {
+        _refreshAfterResume = false;
+        unawaited(_refresh());
+      }
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     super.dispose();
   }
