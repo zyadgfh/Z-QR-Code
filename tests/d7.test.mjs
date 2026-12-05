@@ -64,6 +64,10 @@ test('D7: المسار السعيد — النموذج والبرومبت صحي
     const text = captured.body.contents[0].parts[0].text;
     assert.ok(text.includes('شاي بالنعناع'));
     assert.ok(text.includes('No text')); // تعليمات بلا نصوص/شعارات
+    // برومبت كافيهات: المشروبات في فنجان أو كوباية، ومن غير كلمة مطعم
+    assert.ok(text.includes('cafe menu item'));
+    assert.ok(text.includes('ceramic cup') && text.includes('clear glass'));
+    assert.ok(!/restaurant/i.test(text));
 
     // الصنف محدث بالصورة الجديدة
     const menu = (await api(base, '/api/shop/menu', { token: t })).json;
