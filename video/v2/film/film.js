@@ -150,7 +150,7 @@
       const tb = tablesGrid(L, P({left: 170, top: 270}, {left: 135, top: k === 'question' ? 580 : 520}), k === 'question');
       tb.forEach((x, i) => show(x.t, s + 0.15 + i * 0.05, {scale: 0.6}, 0.45));
       if (k === 'rush') {
-        const msgs = ['المنيو لو سمحت', 'الحساب!', 'طلبي فين؟', 'لسه مستني', 'ممكن نطلب؟', 'فين الجرسون؟'];
+        const msgs = ['المنيو لو سمحت', 'الحساب!', 'طلبي فين؟', 'لسه مستني', 'ممكن نطلب؟', 'فين الويتر؟'];
         [5, 2, 9, 0, 11, 6].forEach((ti, j) => {
           const bb = tb[ti].bub; bb.textContent = msgs[j];
           const at = s + 1.4 + j * 0.75;

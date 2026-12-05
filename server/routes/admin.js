@@ -129,10 +129,22 @@ module.exports = function adminRoutes(ctx) {
     h(async (req, res) => {
       const months = Math.max(1, Math.min(12, Number(req.body && req.body.months) || 1));
       const settings = await adminService.getSettings(db);
-      const amount = Math.round(settings.monthly_price * months);
+      const shopDoc = await db.get('shops', req.params.id);
+      const monthly = require('../lib/branchPlans').shopMonthlyPrice(shopDoc, settings) || settings.monthly_price;
+      const amount = Math.round(monthly * months);
       const invoice = await ctx.payments.createInvoice({ amount, description: `اشتراك ${months} شهر` });
       const out = await adminService.markPaid(db, req.params.id, { months, invoice });
       auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'shop.mark_paid', `${months} شهر — فاتورة ${invoice.invoice_no || ''}`).catch(() => {});
+      res.json(out);
+    })
+  );
+
+  // branch package: { branch_limit, custom_price? }
+  r.post(
+    '/shops/:id/branch-plan',
+    h(async (req, res) => {
+      const out = await adminService.setBranchPlan(db, req.params.id, req.body || {});
+      auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'shop.branch_plan', JSON.stringify(req.body || {})).catch(() => {});
       res.json(out);
     })
   );
@@ -219,8 +231,15 @@ module.exports = function adminRoutes(ctx) {
     const decision = req.body?.decision;
     const out = await paymentRequestsService.reviewPaymentRequest(db, req.params.id, decision, req.user.id, req.body?.reason);
     if (decision === 'approved') {
-      const invoice = await ctx.payments.createInvoice({ amount: out.amount, description: 'اشتراك شهر' });
+      const tier = Number(out.branch_limit) || 0;
+      const invoice = await ctx.payments.createInvoice({ amount: out.amount, description: tier > 1 ? `اشتراك شهر — باقة ${tier} فروع` : 'اشتراك شهر' });
       await adminService.markPaid(db, out.shop_id, { months: 1, invoice });
+      // paying for a different package switches the cafe to it
+      if (tier >= 1) {
+        const shopDoc = await db.get('shops', out.shop_id);
+        if (shopDoc && require('../lib/branchPlans').branchLimit(shopDoc) !== tier)
+          await adminService.setBranchPlan(db, out.shop_id, { branch_limit: tier, custom_price: tier <= 3 ? null : undefined });
+      }
     }
     ctx.platformNotifications.notifyAdmins('payment_reviewed', out).catch(() => {});
     res.json(out);

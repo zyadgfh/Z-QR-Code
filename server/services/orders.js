@@ -393,7 +393,7 @@ const TRANSITIONS = { preparing: 'ready', ready: 'done' };
 async function setStage(db, shopId, orderId, stage, actor = {}) {
   const allowed = stage === 'ready' ? ['platform_admin', 'owner', 'barista', 'staff'] : stage === 'done' ? ['platform_admin', 'owner', 'waiter', 'staff'] : [];
   if (!allowed.includes(actor.role))
-    throw new HttpError(403, 'ROLE_REQUIRED', stage === 'ready' ? 'تجهيز الطلب يحتاج دور الباريستا' : 'تسليم الطلب يحتاج دور النادل');
+    throw new HttpError(403, 'ROLE_REQUIRED', stage === 'ready' ? 'تجهيز الطلب يحتاج دور الباريستا' : 'تسليم الطلب يحتاج دور الويتر');
   const order = await mustShopOrder(db, shopId, orderId, actor.branch_id || null);
   const expected = TRANSITIONS[order.status];
   if (stage !== 'ready' && stage !== 'done')

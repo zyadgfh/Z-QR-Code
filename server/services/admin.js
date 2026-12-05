@@ -3,6 +3,7 @@
 const { HttpError } = require('../lib/errors');
 const { asStr, asMoney, asInt } = require('../lib/validate');
 const shops = require('./shops');
+const branchPlans = require('../lib/branchPlans');
 
 // ---------- لوحة المنصة (الأدمن فقط) ----------
 
@@ -39,6 +40,8 @@ async function listShops(db, { q, archived } = {}) {
       table_count: s.table_count,
       currency: s.currency || 'EGP',
       plan: s.plan || 'free',
+      branch_limit: branchPlans.branchLimit(s),
+      custom_price: s.custom_price || null,
       owner_email: s.owner_email || ownerByShop.get(s.id) || null,
       created_at: s.created_at,
       trial_ends_at: s.trial_ends_at,
@@ -82,6 +85,8 @@ async function getShopDetails(db, shopId) {
     logo_url: shop.logo_url || null,
     currency: shop.currency || 'EGP',
     plan: shop.plan || 'free',
+    branch_limit: branchPlans.branchLimit(shop),
+    custom_price: shop.custom_price || null,
     status: shops.statusOf(shop),
     archived: shop.archived === true,
     trial_ends_at: shop.trial_ends_at,
@@ -181,6 +186,29 @@ async function setPlan(db, shopId, plan) {
   return db.update('shops', shopId, { plan });
 }
 
+/**
+ * Branch package of a cafe: how many branches it may run, and an optional
+ * custom monthly price (used for more than 3 branches, agreed with support).
+ */
+async function setBranchPlan(db, shopId, body = {}) {
+  const shop = await shops.byId(db, shopId);
+  if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  const limit = asInt(body.branch_limit, { min: 1, max: branchPlans.HARD_MAX });
+  if (!limit) throw new HttpError(400, 'INVALID_BRANCH_LIMIT', `عدد الفروع لازم يكون من 1 لـ ${branchPlans.HARD_MAX}`);
+  const patch = { branch_limit: limit };
+  if (body.custom_price !== undefined) {
+    if (body.custom_price === null || body.custom_price === '' || Number(body.custom_price) === 0) patch.custom_price = null;
+    else {
+      const v = asMoney(body.custom_price);
+      if (v === null || v <= 0) throw new HttpError(400, 'INVALID_PRICE', 'السعر الخاص مش صحيح');
+      patch.custom_price = v;
+    }
+  }
+  if (limit > branchPlans.SELF_SERVE_MAX && !(patch.custom_price || (body.custom_price === undefined && shop.custom_price)))
+    throw new HttpError(400, 'CUSTOM_PRICE_REQUIRED', 'أكتر من 3 فروع محتاج سعر خاص متفق عليه مع الكافيه');
+  return db.update('shops', shopId, patch);
+}
+
 /** أرشفة/استعادة محل — الأرشفة تخفيه من الزبائن (404) ومن القائمة الافتراضية */
 async function setArchived(db, shopId, archived) {
   const shop = await shops.byId(db, shopId);
@@ -221,7 +249,8 @@ async function overview(db) {
     orders_today: orders.filter((o) => o.created_at >= dayStart.getTime()).length,
     orders_month: orders.filter((o) => o.created_at >= monthStart.getTime()).length,
     items_total: itemsTotal,
-    mrr_estimate: Math.round(counts.pro * settings.monthly_price),
+    // pro cafes, each at the price of its own branch package
+    mrr_estimate: Math.round(live.filter((s) => s.plan === 'pro').reduce((sum, s) => sum + (branchPlans.shopMonthlyPrice(s, settings) || 0), 0)),
     monthly_price: settings.monthly_price,
   };
 }
@@ -276,6 +305,9 @@ const DEFAULT_SETTINGS = {
     'حوّل مبلغ الاشتراك على InstaPay / فودافون كاش على الرقم: 01001234567 (QR Menu)، ثم ابعت صورة التحويل للدعم وسيتم التفعيل خلال دقائق.',
   free_item_limit: 50,
   free_order_limit: 200,
+  // branch packages: 1 branch = monthly_price, then these
+  price_2_branches: 599,
+  price_3_branches: 799,
   // هوية المنصة العامة (D7) — تظهر في الصفحات القانونية والتذييل
   platform_name: 'QR Menu',
   platform_description: 'منصة قوائم المطاعم برمز QR — منيو وطلبات وفروع وولاء للمحلات',
@@ -296,6 +328,8 @@ async function getSettings(db) {
     payment_instructions: s.payment_instructions,
     free_item_limit: s.free_item_limit ?? DEFAULT_SETTINGS.free_item_limit,
     free_order_limit: s.free_order_limit ?? DEFAULT_SETTINGS.free_order_limit,
+    price_2_branches: s.price_2_branches ?? DEFAULT_SETTINGS.price_2_branches,
+    price_3_branches: s.price_3_branches ?? DEFAULT_SETTINGS.price_3_branches,
     platform_name: s.platform_name ?? DEFAULT_SETTINGS.platform_name,
     platform_description: s.platform_description ?? DEFAULT_SETTINGS.platform_description,
     support_email: s.support_email ?? '',
@@ -326,6 +360,13 @@ async function updateSettings(db, patch = {}) {
     const v = asInt(patch.free_order_limit, { min: 1, max: 1000000 });
     if (!v) throw new HttpError(400, 'INVALID_LIMIT', 'حد الطلبات غير صحيح');
     out.free_order_limit = v;
+  }
+  for (const key of ['price_2_branches', 'price_3_branches']) {
+    if (patch[key] !== undefined) {
+      const v = asMoney(patch[key]);
+      if (v === null || v <= 0) throw new HttpError(400, 'INVALID_PRICE', 'سعر الباقة مش صحيح');
+      out[key] = v;
+    }
   }
   // هوية المنصة العامة (D7)
   if (patch.platform_name !== undefined) {
@@ -366,6 +407,7 @@ module.exports = {
   markPaid,
   setLocked,
   setPlan,
+  setBranchPlan,
   setArchived,
   overview,
   resetOwnerPassword,

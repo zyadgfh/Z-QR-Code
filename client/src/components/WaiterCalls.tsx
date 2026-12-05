@@ -6,8 +6,8 @@ import { alertBeep, ensureAudio } from '../lib/sound';
 import { AnimIcon, AnimatedCheck } from './ui';
 
 /**
- * نداءات النادل بضغطة واحدة — بانر أعلى لوحة الطلبات:
- * «طاولة 7 تطلب النادل» مع زر «قادم إليك» (الزبون يرى رسالة الطمأنة فورًا)
+ * نداءات الويتر بضغطة واحدة — بانر أعلى لوحة الطلبات:
+ * «طاولة 7 تطلب الويتر» مع زر «قادم إليك» (الزبون يرى رسالة الطمأنة فورًا)
  * ثم «تم» لإتمام الخدمة وحذف النداء نهائيًا. صفير عند نداء جديد.
  */
 type WCall = { id: string; table_number: number; status: 'pending' | 'on_the_way'; created_at: number; acknowledged_at: number | null };

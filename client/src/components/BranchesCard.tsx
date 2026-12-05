@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api } from '../lib/api';
+import { api, ApiError } from '../lib/api';
+import { type BranchPlan, CHOOSE_TIER_EVENT, supportLink, tierLabel } from '../lib/branchPlan';
 import { dashT } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
 import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Card, CardHead, Err, Field, Input, Ok } from './ui';
@@ -23,6 +24,8 @@ export default function BranchesCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedKey, setSavedKey] = useState<string | null>(null);
+  const [plan, setPlan] = useState<BranchPlan | null>(null);
+  const [limitHit, setLimitHit] = useState(false);
 
   const flash = (k: string) => {
     setSavedKey(k);
@@ -35,6 +38,7 @@ export default function BranchesCard() {
     } catch (e: any) {
       setError(e.message);
     }
+    api<BranchPlan>('/api/shop/branch-plan').then(setPlan).catch(() => setPlan(null));
   };
 
   useEffect(() => {
@@ -52,10 +56,17 @@ export default function BranchesCard() {
       flash('add');
       await load();
     } catch (e: any) {
-      setError(e.message);
+      if (e instanceof ApiError && e.code === 'BRANCH_LIMIT') {
+        setLimitHit(true);
+        await load();
+      } else setError(e.message);
     }
     setBusy(false);
   };
+
+  const full = limitHit || (plan ? !plan.can_add_branch : false);
+  const nextTiers = plan ? [2, 3].filter((n) => n > plan.branch_limit && n <= plan.self_serve_max) : [];
+  const choose = (n: number) => window.dispatchEvent(new CustomEvent(CHOOSE_TIER_EVENT, { detail: n }));
 
   const patch = async (id: string, body: Record<string, unknown>, k: string) => {
     setError(null);
@@ -82,6 +93,16 @@ export default function BranchesCard() {
   return (
     <Card data-card>
       <CardHead icon="building" title={t('branches')} desc={t('branchesDesc')} />
+      {plan && (
+        <p className="mb-3 text-xs font-extrabold text-stone-500">
+          {lang === 'ar' ? 'باقتك: ' : 'Your package: '}
+          <span className="text-stone-800">{tierLabel(plan.branch_limit, lang)}</span>
+          <span className="text-stone-400">
+            {' · '}
+            {lang === 'ar' ? `مستخدم ${plan.branches_used} من ${plan.branch_limit}` : `${plan.branches_used} of ${plan.branch_limit} in use`}
+          </span>
+        </p>
+      )}
       {error && <Err error={error} />}
       {list === null ? (
         <p className="text-sm font-bold text-stone-400">…</p>
@@ -109,6 +130,32 @@ export default function BranchesCard() {
         </ul>
       )}
 
+      {full ? (
+        <div role="status" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-sm font-black text-amber-900">{lang === 'ar' ? 'يرجى ترقية الخطة لإضافة فروع جديدة' : 'Please upgrade your plan to add new branches'}</p>
+          <p className="mt-1 text-xs font-bold text-amber-800/80">
+            {lang === 'ar'
+              ? `باقتك الحالية ${tierLabel(plan?.branch_limit ?? 1, lang)} وكلها مستخدمة.`
+              : `Your current package covers ${tierLabel(plan?.branch_limit ?? 1, lang)} and all are in use.`}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {nextTiers.map((n) => (
+              <Btn key={n} variant="soft" onClick={() => choose(n)}>
+                {tierLabel(n, lang)} · {plan?.prices[String(n)]} {lang === 'ar' ? 'ج.م/شهر' : 'EGP/mo'}
+              </Btn>
+            ))}
+            <a
+              href={supportLink(plan, lang)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center rounded-xl px-3 py-2 text-sm font-extrabold text-amber-900 underline"
+            >
+              {lang === 'ar' ? 'أكتر من 3 فروع؟ كلم الدعم' : 'More than 3? Contact support'}
+            </a>
+          </div>
+        </div>
+      ) : (
+      <>
       <div className="mt-4 grid gap-3 border-t border-stone-100 pt-4 sm:grid-cols-3">
         <Field label={t('branchName')}><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label={t('branchAddress')}><Input value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
@@ -127,6 +174,8 @@ export default function BranchesCard() {
         </Btn>
         {savedKey === 'add' && <Ok>{t('saved')}</Ok>}
       </div>
+      </>
+      )}
     </Card>
   );
 }
