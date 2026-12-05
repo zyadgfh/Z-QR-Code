@@ -89,7 +89,7 @@ test('فشل خدمة الـ AI → خطأ واضح دون نشر أي بيان�
   try {
     const res = await api(base, '/api/shop/ai/extract-menu', { token: t, method: 'POST', body: { images: [png] } });
     assert.equal(res.status, 502);
-    assert.ok(res.json.error.message.includes('أدخل المنيو يدويًا'));
+    assert.ok(res.json.error.message.includes('دخّل المنيو بإيدك'));
   } finally {
     globalThis.fetch = originalFetch;
   }

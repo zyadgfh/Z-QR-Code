@@ -66,8 +66,8 @@ async function createShop(
   const tables = asInt(table_count, { min: 1, max: 100 });
   if (!tables) throw new HttpError(400, 'INVALID_TABLES', 'عدد الترابيزات بين 1 و100');
   if (!isEmail(sEmail)) throw new HttpError(400, 'INVALID_EMAIL', 'بريد المالك غير صحيح');
-  if (typeof owner_password !== 'string' || owner_password.length < 6)
-    throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة مرور المالك 6 أحرف على الأقل');
+  if (typeof owner_password !== 'string' || owner_password.length < 8)
+    throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة سر صاحب الكافيه لازم تكون 8 حروف أو أكتر');
 
   if (await slugTaken(db, sSlug)) throw new HttpError(400, 'SLUG_TAKEN', 'هذا الرابط مستخدم بالفعل، اختر رابطًا آخر');
   if (await emailTaken(db, sEmail)) throw new HttpError(400, 'EMAIL_TAKEN', 'هذا البريد مستخدم بالفعل');
@@ -132,7 +132,8 @@ async function updateSettings(db, shopId, patch) {
     out.table_count = v;
   }
   if (patch.logo_url !== undefined) {
-    out.logo_url = patch.logo_url === null ? null : asStr(patch.logo_url, { max: 500 });
+    out.logo_url = patch.logo_url === null || patch.logo_url === '' ? null : require('../lib/validate').asImageUrl(patch.logo_url);
+    if (patch.logo_url && !out.logo_url) throw new HttpError(400, 'INVALID_LOGO_URL', 'رابط اللوجو لازم يبدأ بـ https');
   }
   if (patch.default_eta_minutes !== undefined) {
     const v = asInt(patch.default_eta_minutes, { min: 1, max: 300 });
@@ -240,7 +241,8 @@ async function updateSettings(db, shopId, patch) {
 function isOpenNow(shop, now = Date.now()) {
   const hours = shop && shop.hours;
   if (!Array.isArray(hours) || hours.length !== 7) return true;
-  const d = new Date(now);
+  // wall clock in the cafe's time zone (the server runs in UTC on Vercel)
+  const d = require('../lib/tz').zonedParts(now, require('../lib/tz').shopTz(shop));
   const toMin = (s) => {
     const m = /^(\d{1,2}):(\d{2})$/.exec(String(s));
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
@@ -255,9 +257,9 @@ function isOpenNow(shop, now = Date.now()) {
     if (openM < closeM) return part === 'start' && cur >= openM && cur < closeM;
     return part === 'start' ? cur >= openM : cur < closeM;
   };
-  const cur = d.getHours() * 60 + d.getMinutes();
-  const today = hours[d.getDay()];
-  const yest = hours[(d.getDay() + 6) % 7];
+  const cur = d.hour * 60 + d.minute;
+  const today = hours[d.weekday];
+  const yest = hours[(d.weekday + 6) % 7];
   if (today && inWin(today, cur, 'start')) return true;
   if (yest && inWin(yest, cur, 'end')) return true;
   return false;
@@ -292,8 +294,8 @@ function safeStaff(user, membership) {
 async function addStaff(db, shopId, { email, password, phone, display_name, role = 'cashier', branch_id = null }) {
   const sEmail = asStr(email, { max: 120, min: 5 }).toLowerCase();
   if (!sEmail || !isEmail(sEmail)) throw new HttpError(400, 'INVALID_EMAIL', 'بريد الموظف غير صحيح');
-  if (typeof password !== 'string' || password.length < 6)
-    throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة مرور الموظف 6 أحرف على الأقل');
+  if (typeof password !== 'string' || password.length < 8)
+    throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة سر الموظف لازم تكون 8 حروف أو أكتر');
   if (!OPERATIONAL_ROLES.includes(role)) throw new HttpError(400, 'INVALID_ROLE', 'دور الموظف غير صحيح');
   const shop = await byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -385,8 +387,8 @@ async function updateStaff(db, shopId, userId, patch = {}) {
 
 async function resetStaffPassword(db, shopId, userId, password) {
   const { membership, user } = await staffMembership(db, shopId, userId);
-  if (typeof password !== 'string' || password.length < 6)
-    throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة مرور الموظف 6 أحرف على الأقل');
+  if (typeof password !== 'string' || password.length < 8)
+    throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة سر الموظف لازم تكون 8 حروف أو أكتر');
   const now = Date.now();
   await db.update('users', userId, { password_hash: hashPassword(password), must_change_password: true, token_version: (user.token_version || 0) + 1, updated_at: now });
   await db.update('memberships', membership.id, { must_change_password: true, updated_at: now });

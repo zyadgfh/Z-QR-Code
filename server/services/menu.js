@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 
 const { HttpError } = require('../lib/errors');
-const { asStr, asMoney, asBool, asInt } = require('../lib/validate');
+const { asStr, asMoney, asBool, asInt, asImageUrl } = require('../lib/validate');
 const adminService = require('./admin');
 
 /** جلب مستند ينتمي للمحل — 404 إن لم يوجد أو لا يخص هذا المحل (لا نكشف الوجود) */
@@ -78,7 +78,8 @@ function itemFields(body, partial = false) {
   const description = body.description === undefined ? undefined : asStr(body.description, { max: 300 });
   const name_en = body.name_en === undefined ? undefined : asStr(body.name_en, { max: 100 });
   const description_en = body.description_en === undefined ? undefined : asStr(body.description_en, { max: 300 });
-  const photo_url = body.photo_url === undefined ? undefined : asStr(body.photo_url, { max: 500 });
+  const photo_url = body.photo_url === undefined ? undefined : asImageUrl(body.photo_url);
+  if (body.photo_url && photo_url === null) throw new HttpError(400, 'INVALID_PHOTO_URL', 'رابط الصورة لازم يبدأ بـ https');
   // مسببات الحساسية: قائمة نصوص قصيرة اختيارية
   let allergens;
   if (body.allergens !== undefined) {
@@ -164,6 +165,16 @@ async function createItem(db, shopId, body) {
 async function updateItem(db, shopId, itemId, body) {
   const item = await mustOwn(db, 'items', itemId, shopId);
   const fields = itemFields(body, true);
+  // showing a hidden item again counts against the free plan's item limit too
+  if (fields.available === true && item.available === false) {
+    const shop = await db.get('shops', shopId);
+    if (((shop && shop.plan) || 'free') !== 'pro') {
+      const settings = await adminService.getSettings(db);
+      const active = (await db.query('items', [{ field: 'shop_id', value: shopId }])).filter((i) => i.available !== false);
+      if (active.length >= settings.free_item_limit)
+        throw new HttpError(402, 'PLAN_LIMIT', 'وصلت لحد الأصناف في الخطة المجانية. اخفي صنف تاني الأول أو رقّي للخطة الاحترافية');
+    }
+  }
   if (body.category_id !== undefined && body.category_id !== item.category_id) {
     await mustOwn(db, 'categories', body.category_id, shopId);
     fields.category_id = body.category_id;

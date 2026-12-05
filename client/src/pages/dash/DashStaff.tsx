@@ -72,7 +72,7 @@ export default function DashStaff() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-48 flex-1"><Field label={t('staffEmail')}><Input dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field></div>
           <div className="w-44"><Field label={t('staffPassword')}><Input dir="ltr" type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field></div>
-          <Btn onClick={add} disabled={busy || !email || password.length < 6}>
+          <Btn onClick={add} disabled={busy || !email || password.length < 8}>
             <AnimIcon name="plus" size={14} />
             <span>{t('staffAdd')}</span>
           </Btn>

@@ -274,9 +274,9 @@ test('F-17: هاتف الطلب — كسب مرة واحدة على ترابيز
   // هاتف قصير مرفوض
   assert.equal((await api(base, `/api/public/orders/${id}/phone`, { method: 'PUT', clientToken, body: { phone: '12' } })).status, 400);
 
-  // الحالة العامة تعرض الهاتف والنقاط
+  // الحالة العامة تعرض آخر 3 أرقام بس من الهاتف، والنقاط
   const st = (await api(base, `/api/public/orders/${id}`)).json;
-  assert.equal(st.customer_phone, '01000000001');
+  assert.equal(st.customer_phone, '••••001');
   assert.equal(st.points_earned, 2);
 
   // الرصيد العام على الهاتف

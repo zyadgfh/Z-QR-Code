@@ -71,7 +71,14 @@ function parseDataUrl(dataUrl) {
   const m = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl);
   if (!m) return null;
   const buffer = Buffer.from(m[3], 'base64');
-  if (!buffer.length || buffer.length > 4 * 1024 * 1024) return null;
+  // 3MB of image is about 4MB as base64, which is what the JSON body limit
+  // (and Vercel's 4.5MB request cap) can actually carry
+  if (!buffer.length || buffer.length > 3 * 1024 * 1024) return null;
+  // the bytes must really be the declared image type (uploads are stored public)
+  const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isPng = buffer.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
+  const isWebp = buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+  if ((m[1] === 'image/jpeg' && !isJpeg) || (m[1] === 'image/png' && !isPng) || (m[1] === 'image/webp' && !isWebp)) return null;
   return { mime: m[1], data: m[3].replace(/\s/g, '') };
 }
 
@@ -112,7 +119,7 @@ function normalizeDraft(raw) {
     }
     if (items.length) out.push({ name, name_en: s(c.name_en), items });
   }
-  if (!out.length) throw new HttpError(422, 'AI_EMPTY', 'لم يتم التعرف على أصناف من الصورة — جرّب صورة أوضح أو أدخل المنيو يدويًا');
+  if (!out.length) throw new HttpError(422, 'AI_EMPTY', 'ماعرفناش نطلّع أصناف من الصورة. جرّب صورة أوضح، أو دخّل المنيو بإيدك');
   return { categories: out };
 }
 
@@ -121,14 +128,14 @@ async function extractMenu({ images, apiKey, model, fetchImpl } = {}) {
     throw new HttpError(
       503,
       'AI_NOT_CONFIGURED',
-      'خدمة استخراج المنيو غير مفعّلة بعد — يحتاج صاحب المنصة لإضافة GEMINI_API_KEY في إعدادات الخادم'
+      'استخراج المنيو من الصور مش متفعّل لسه. صاحب المنصة محتاج يضيف GEMINI_API_KEY في إعدادات السيرفر'
     );
   }
   const parsed = (Array.isArray(images) ? images : [])
     .slice(0, 3)
     .map(parseDataUrl)
     .filter(Boolean);
-  if (!parsed.length) throw new HttpError(400, 'INVALID_IMAGE', 'أرسل صورة صالحة (JPG/PNG/WebP حتى 4MB)');
+  if (!parsed.length) throw new HttpError(400, 'INVALID_IMAGE', 'ابعت صورة JPG أو PNG أو WebP، وأقصى حجم 4MB');
 
   const doFetch = fetchImpl || globalThis.fetch;
   // المصادقة عبر الترويسة x-goog-api-key (الطريقة المعتمدة حاليًا — تدعم مفاتيح
@@ -158,23 +165,23 @@ async function extractMenu({ images, apiKey, model, fetchImpl } = {}) {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new HttpError(502, 'AI_UNREACHABLE', 'تعذر الاتصال بخدمة الذكاء الاصطناعي — حاول مرة أخرى أو أدخل المنيو يدويًا');
+    throw new HttpError(502, 'AI_UNREACHABLE', 'ماقدرناش نوصل لخدمة الذكاء الاصطناعي. جرّب تاني، أو دخّل المنيو بإيدك');
   }
   if (!res.ok) {
-    throw new HttpError(502, 'AI_ERROR', `فشل استخراج المنيو من الذكاء الاصطناعي (رمز ${res.status}) — حاول صورة أوضح أو أدخل المنيو يدويًا`);
+    throw new HttpError(502, 'AI_ERROR', `استخراج المنيو ما نجحش (رمز ${res.status}). جرّب صورة أوضح، أو دخّل المنيو بإيدك`);
   }
   const json = await res.json();
   let text = '';
   try {
     text = json.candidates[0].content.parts.map((p) => p.text || '').join('');
   } catch {
-    throw new HttpError(502, 'AI_BAD_RESPONSE', 'رد غير متوقع من خدمة الذكاء الاصطناعي');
+    throw new HttpError(502, 'AI_BAD_RESPONSE', 'خدمة الذكاء الاصطناعي رجّعت رد غريب. جرّب تاني');
   }
   let raw;
   try {
     raw = JSON.parse(text.replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, ''));
   } catch {
-    throw new HttpError(502, 'AI_BAD_JSON', 'تعذر تحليل نتيجة الاستخراج — حاول مرة أخرى');
+    throw new HttpError(502, 'AI_BAD_JSON', 'النتيجة رجعت بشكل مش مفهوم. جرّب تاني');
   }
   return normalizeDraft(raw);
 }
@@ -185,13 +192,13 @@ async function extractMenu({ images, apiKey, model, fetchImpl } = {}) {
  */
 async function translateMenu({ items, categories, apiKey, model, fetchImpl } = {}) {
   if (!apiKey) {
-    throw new HttpError(503, 'AI_NOT_CONFIGURED', 'خدمة الترجمة غير مفعّلة بعد — يحتاج GEMINI_API_KEY في إعدادات الخادم');
+    throw new HttpError(503, 'AI_NOT_CONFIGURED', 'الترجمة مش متفعّلة لسه. محتاجة GEMINI_API_KEY في إعدادات السيرفر');
   }
   const list = [
     ...(categories || []).map((c) => ({ kind: 'category', id: c.id, name: c.name })),
     ...(items || []).map((i) => ({ kind: 'item', id: i.id, name: i.name, description: i.description || '' })),
   ];
-  if (!list.length) throw new HttpError(400, 'EMPTY_MENU', 'لا يوجد محتوى لترجمته — أضف أصنافًا أولًا');
+  if (!list.length) throw new HttpError(400, 'EMPTY_MENU', 'مفيش حاجة نترجمها. ضيف أصناف الأول');
 
   const TRANSLATE_SCHEMA = {
     type: 'object',
@@ -234,23 +241,23 @@ async function translateMenu({ items, categories, apiKey, model, fetchImpl } = {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new HttpError(502, 'AI_UNREACHABLE', 'تعذر الاتصال بخدمة الترجمة — حاول مرة أخرى');
+    throw new HttpError(502, 'AI_UNREACHABLE', 'ماقدرناش نوصل لخدمة الترجمة. جرّب تاني');
   }
   if (!res.ok) {
-    throw new HttpError(502, 'AI_ERROR', `فشل طلب الترجمة (رمز ${res.status}) — حاول مرة أخرى لاحقًا`);
+    throw new HttpError(502, 'AI_ERROR', `الترجمة ما نجحتش (رمز ${res.status}). جرّب كمان شوية`);
   }
   const json = await res.json();
   let text = '';
   try {
     text = json.candidates[0].content.parts.map((p) => p.text || '').join('');
   } catch {
-    throw new HttpError(502, 'AI_BAD_RESPONSE', 'رد غير متوقع من خدمة الترجمة');
+    throw new HttpError(502, 'AI_BAD_RESPONSE', 'خدمة الترجمة رجّعت رد غريب. جرّب تاني');
   }
   let out;
   try {
     out = JSON.parse(text.replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, ''));
   } catch {
-    throw new HttpError(502, 'AI_BAD_JSON', 'تعذر تحليل نتيجة الترجمة — حاول مرة أخرى');
+    throw new HttpError(502, 'AI_BAD_JSON', 'الترجمة رجعت بشكل مش مفهوم. جرّب تاني');
   }
   // تنظيف: نفس المعرفات فقط + حدود طول
   const validIds = new Set(list.map((x) => x.id));
@@ -265,7 +272,7 @@ async function translateMenu({ items, categories, apiKey, model, fetchImpl } = {
  */
 async function askMenu({ question, menuContext, apiKey, model, fetchImpl } = {}) {
   if (!apiKey) {
-    throw new HttpError(503, 'AI_NOT_CONFIGURED', 'خدمة «اسأل المنيو» غير مفعّلة بعد — تحتاج GEMINI_API_KEY');
+    throw new HttpError(503, 'AI_NOT_CONFIGURED', '«اسأل المنيو» مش متفعّلة لسه. محتاجة GEMINI_API_KEY');
   }
   const q = typeof question === 'string' ? question.trim().slice(0, 300) : '';
   if (!q) throw new HttpError(400, 'QUESTION_REQUIRED', 'اكتب سؤالك أولًا');
@@ -307,24 +314,24 @@ async function askMenu({ question, menuContext, apiKey, model, fetchImpl } = {})
       body: JSON.stringify(body),
     });
   } catch {
-    throw new HttpError(502, 'AI_UNREACHABLE', 'تعذر الوصول لخدمة الذكاء الاصطناعي — حاول بعد قليل');
+    throw new HttpError(502, 'AI_UNREACHABLE', 'ماقدرناش نوصل لخدمة الذكاء الاصطناعي. جرّب كمان شوية');
   }
   if (!res.ok) {
-    throw new HttpError(502, 'AI_ERROR', 'تعذر توليد الإجابة الآن — حاول مرة أخرى');
+    throw new HttpError(502, 'AI_ERROR', 'ماقدرناش نجاوب دلوقتي. جرّب تاني');
   }
   const json = await res.json();
   let text = '';
   try {
     text = json.candidates[0].content.parts.map((p) => p.text || '').join('').trim();
   } catch {
-    throw new HttpError(502, 'AI_BAD_RESPONSE', 'رد غير متوقع من خدمة الذكاء الاصطناعي');
+    throw new HttpError(502, 'AI_BAD_RESPONSE', 'خدمة الذكاء الاصطناعي رجّعت رد غريب. جرّب تاني');
   }
-  if (!text) throw new HttpError(502, 'AI_EMPTY', 'لم تُنتج الخدمة إجابة — حاول صياغة أخرى للسؤال');
+  if (!text) throw new HttpError(502, 'AI_EMPTY', 'مفيش إجابة. جرّب تسأل بطريقة تانية');
   return { answer: text.slice(0, 900) };
 }
 
 /**
- * توليد صورة صنف من اسمه (D7): نداء خادمي — نموذج الصور الحالي عبر generateContent
+ * توليد صورة صنف من اسمه (D7): نداء خادمي لنموذج الصور الحالي عبر generateContent
  * مع responseModalities ['IMAGE']؛ الصورة تُعاد base64 وتُحفظ عبر تخزين المحل.
  * الافتراضي قابل للتجاوز بمتغير البيئة GEMINI_IMAGE_MODEL.
  */
@@ -332,16 +339,18 @@ const DEFAULT_IMAGE_MODEL = 'gemini-3.1-flash-image-preview';
 
 async function generateItemImage({ name, name_en, description, category, apiKey, model, fetchImpl } = {}) {
   if (!apiKey) {
-    throw new HttpError(503, 'AI_NOT_CONFIGURED', 'توليد الصور غير مفعّل بعد — يحتاج صاحب المنصة لإضافة GEMINI_API_KEY');
+    throw new HttpError(503, 'AI_NOT_CONFIGURED', 'توليد الصور مش متفعّل لسه. صاحب المنصة محتاج يضيف GEMINI_API_KEY');
   }
   const dish = typeof name === 'string' ? name.trim().slice(0, 120) : '';
-  if (!dish) throw new HttpError(400, 'NAME_REQUIRED', 'اسم الصنف مطلوب لتوليد الصورة');
+  if (!dish) throw new HttpError(400, 'NAME_REQUIRED', 'اكتب اسم الصنف الأول عشان نعمل له صورة');
 
   const prompt =
-    'Professional food photography for a restaurant menu item.\n' +
-    'Dish: ' + dish + (name_en ? ' (' + name_en + ')' : '') + (category ? ' — category: ' + category : '') + (description ? '. Description: ' + String(description).slice(0, 150) : '') + '.\n' +
-    'One appetizing serving, plated beautifully, soft natural studio lighting, shallow depth of field, clean neutral background.\n' +
-    'Square composition, the food fills the frame.\n' +
+    'Professional photo of a cafe menu item, for a coffee shop menu in Egypt.\n' +
+    'Item: ' + dish + (name_en ? ' (' + name_en + ')' : '') + (category ? '. Menu section: ' + category : '') + (description ? '. Description: ' + String(description).slice(0, 150) : '') + '.\n' +
+    'Serve it the way a cafe would: hot drinks in a ceramic cup on a saucer, iced and cold drinks in a clear glass with ice, juices and smoothies in a tall glass, ' +
+    'desserts and pastries on a small dessert plate, sandwiches on a small board or plate.\n' +
+    'One serving on a warm wooden cafe table, soft natural window light, shallow depth of field, softly blurred cafe background.\n' +
+    'Square composition, the item fills most of the frame.\n' +
     'No text, no logos, no watermarks, no people, no hands.';
 
   const doFetch = fetchImpl || globalThis.fetch;
@@ -362,10 +371,10 @@ async function generateItemImage({ name, name_en, description, category, apiKey,
       body: JSON.stringify(body),
     });
   } catch {
-    throw new HttpError(502, 'AI_UNREACHABLE', 'تعذر الوصول لخدمة توليد الصور — حاول بعد قليل');
+    throw new HttpError(502, 'AI_UNREACHABLE', 'ماقدرناش نوصل لخدمة الصور. جرّب كمان شوية');
   }
   if (!res.ok) {
-    throw new HttpError(502, 'AI_ERROR', `فشل توليد الصورة (رمز ${res.status}) — تأكد من تفعيل نموذج الصور لمفتاح API ثم حاول مجددًا`);
+    throw new HttpError(502, 'AI_ERROR', `الصورة ما اتعملتش (رمز ${res.status}). اتأكد إن موديل الصور متفعّل على مفتاح الـ API وجرّب تاني`);
   }
   const json = await res.json();
   let img = null;
@@ -374,7 +383,7 @@ async function generateItemImage({ name, name_en, description, category, apiKey,
   } catch {
     img = null;
   }
-  if (!img) throw new HttpError(502, 'AI_NO_IMAGE', 'لم تُنتج الخدمة صورة — حاول مرة أخرى بعد قليل');
+  if (!img) throw new HttpError(502, 'AI_NO_IMAGE', 'الخدمة ما رجّعتش صورة. جرّب كمان شوية');
   const mime = /^image\/[\w.+-]+$/.test(String(img.inlineData.mimeType || '')) ? img.inlineData.mimeType : 'image/png';
   return { mime, data: String(img.inlineData.data) };
 }

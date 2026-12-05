@@ -81,10 +81,11 @@ module.exports = function adminRoutes(ctx) {
   }));
 
   r.get('/shops/:id/orders/export', h(async (req, res) => {
-    const orders = await ordersService.listForShop(db, req.params.id);
+    const orders = await ordersService.listRange(db, req.params.id, {});
     res.set('content-type', 'text/csv; charset=utf-8');
     res.set('content-disposition', `attachment; filename="orders-${req.params.id}.csv"`);
-    res.send(ordersCsv(orders));
+    const shopDoc = await db.get('shops', req.params.id);
+    res.send(ordersCsv(orders, { timeZone: require('../lib/tz').shopTz(shopDoc || {}) }));
   }));
 
   r.get('/shops/:id/orders/:orderId', h(async (req, res) => {

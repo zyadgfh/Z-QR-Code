@@ -72,8 +72,7 @@ function createApp(opts = {}) {
   app.set('trust proxy', 1); // خلف بروكسي Render/Vercel ليعمل req.ip
   app.set('qm_app_id', require('crypto').randomUUID()); // هوية النسخة لعزل عدّادات تحديد المعدل
   // الجسم الخام محفوظ على الطلب (كان للتحقق من توقيع بوابات الدفع — أُلغي بالتحويلات اليدوية)
-  // مسار إثبات الدفع يستقبل base64 (نحو 13.4MB عند ملف 10MB)؛
-  // نرفع الحد لهذا المسار فقط، بينما تبقى بقية API عند 4MB.
+  // إثبات الدفع محفوظ جوه Firestore بحد 700KB (حوالي 950KB بعد base64)، والمتصفح بيصغّر الصور قبل الرفع.
   app.use('/api/shop/payment-requests', express.json({ limit: '2mb' }));
   app.use(express.json({ limit: '4mb' }));
 
@@ -211,7 +210,7 @@ function createApp(opts = {}) {
       return res.status(err.status).json({ error: { code: err.code, message: err.message } });
     }
     if (err && (err.type === 'entity.too.large' || err.statusCode === 413)) {
-      return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'حجم البيانات أكبر من المسموح (4MB للطلبات العامة؛ إثبات الدفع 10MB)' } });
+      return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'الملف أكبر من المسموح. الصور لحد 3MB، وصورة التحويل لحد 700KB' } });
     }
     if (err && err.type === 'entity.parse.failed') {
       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'صيغة البيانات غير صحيحة' } });

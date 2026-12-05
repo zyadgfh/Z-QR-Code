@@ -12,13 +12,16 @@ import { AnimIcon, AnimatedCheck } from './ui';
  */
 type Call = { id: string; table_number: number; status: 'pending' | 'on_the_way' };
 
-export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20' }: { slug: string; table: number; lang: Lang; bottomClass?: string }) {
+export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20', side = 'end' }: { slug: string; table: number; lang: Lang; bottomClass?: string; side?: 'start' | 'end' }) {
+  const sideStyle = side === 'start' ? { insetInlineStart: '1rem' } : { insetInlineEnd: '1rem' };
   const t = custT(lang);
   const [call, setCall] = useState<Call | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loaded = useRef(false);
   const callTokenRef = useRef<string | null>(null);
+  // false when another phone at this table made the call: only that phone can cancel it
+  const [canCancel, setCanCancel] = useState(true);
 
   useEffect(() => {
     callTokenRef.current = readClientToken('waiter', `${slug}:${table}`);
@@ -49,7 +52,8 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
     setBusy(true);
     setError(null);
     try {
-      const d = await api<{ call: Call; client_token?: string | null }>(`/api/public/shops/${slug}/waiter-call`, { method: 'POST', clientToken: callTokenRef.current, body: { table } });
+      const d = await api<{ call: Call; client_token?: string | null; can_cancel?: boolean }>(`/api/public/shops/${encodeURIComponent(slug)}/waiter-call`, { method: 'POST', clientToken: callTokenRef.current, body: { table } });
+      setCanCancel(d.can_cancel !== false);
       if (d.client_token) {
         callTokenRef.current = d.client_token;
         saveClientToken('waiter', `${slug}:${table}`, d.client_token);
@@ -78,7 +82,7 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
   // حالة نشطة: بطاقة حالة بدل الزر
   if (call) {
     return (
-      <div className={`no-print fixed z-40 w-[calc(100%-2rem)] max-w-xs ${bottomClass}`} style={{ insetInlineEnd: '1rem' }}>
+      <div className={`no-print fixed z-40 w-[calc(100%-2rem)] max-w-xs ${bottomClass}`} style={sideStyle}>
         {call.status === 'on_the_way' ? (
           <div className="rounded-[20px] border border-teal-200 bg-teal-50 px-4 py-3 shadow-apple">
             <p className="inline-flex items-center gap-2 text-sm font-extrabold text-teal-800" dir="auto">
@@ -93,9 +97,11 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
               <span>{t('callSent')}</span>
             </p>
             <div className="mt-1 flex items-center justify-between">
-              <button onClick={cancel} disabled={busy} className="text-[11px] font-bold text-stone-400 underline">
-                {t('callCancel')}
-              </button>
+              {canCancel && callTokenRef.current ? (
+                <button onClick={cancel} disabled={busy} className="text-[11px] font-bold text-stone-400 underline">
+                  {t('callCancel')}
+                </button>
+              ) : <span />}
               <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-amber-300 border-t-amber-600" />
             </div>
           </div>
@@ -106,12 +112,12 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
 
   // idle: الزر الدائري
   return (
-    <div className={`no-print fixed z-40 ${bottomClass}`} style={{ insetInlineEnd: '1rem' }}>
+    <div className={`no-print fixed z-40 ${bottomClass}`} style={sideStyle}>
       <button
         onClick={send}
         disabled={busy}
         aria-label={t('callWaiter')}
-        className="flex h-14 w-14 items-center justify-center rounded-full bg-teal-600 text-2xl text-white shadow-apple transition active:scale-90 disabled:opacity-60"
+        className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-600 text-2xl text-white shadow-apple transition active:scale-90 disabled:opacity-60"
       >
         {busy ? (
           <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
