@@ -27,6 +27,9 @@ export type Membership = {
   branch_id?: string | null;
   perms?: { orders?: boolean; finance_read?: boolean; finance_manage?: boolean };
   phone?: string | null;
+  active?: boolean;
+  /** كلمة مرور مؤقتة (أعادها المالك/الأدمن) — يجب تغييرها قبل استخدام اللوحة */
+  must_change_password?: boolean;
   shop: Shop;
 };
 
@@ -34,6 +37,7 @@ export type MeUser = {
   id: string;
   email: string;
   role: 'platform_admin' | StaffRole;
+  must_change_password?: boolean;
   mfa_enabled: boolean;
   mfa_enforced: boolean;
 };

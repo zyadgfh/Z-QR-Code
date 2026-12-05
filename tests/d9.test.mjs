@@ -54,11 +54,12 @@ test('الطور 6/D9: دورة الدومين الكاملة — حفظ، تط�
   const reset = await api(base, '/api/shop/domain', { token: t, method: 'PUT', body: { domain: 'https://Cafe.Example.COM/menu?x=1:443' } });
   assert.equal(reset.json.custom_domain, 'cafe.example.com');
 
-  // تفرد الدومين بين المحلات
+  // SEC-03: المطالبة المعلقة (غير المُتحقق منها) لا تحجز الدومين عن محل آخر —
+  // الحجز يبدأ فقط بعد إثبات TXT (انظر نهاية الاختبار)
   const tb = await login(base, BURGER_OWNER.email, BURGER_OWNER.password);
-  const taken = await api(base, '/api/shop/domain', { token: tb, method: 'PUT', body: { domain: 'cafe.example.com' } });
-  assert.equal(taken.status, 409);
-  assert.equal(taken.json.error.code, 'DOMAIN_TAKEN');
+  const parallel = await api(base, '/api/shop/domain', { token: tb, method: 'PUT', body: { domain: 'cafe.example.com' } });
+  assert.equal(parallel.status, 200);
+  assert.equal(parallel.json.domain_status, 'pending');
 
   // تحقق فاشل بلا سجل DNS
   const fail = await api(base, '/api/shop/domain/verify', { token: t, method: 'POST' });
@@ -78,6 +79,11 @@ test('الطور 6/D9: دورة الدومين الكاملة — حفظ، تط�
   const t2 = await login(started.base, NILE_OWNER.email, NILE_OWNER.password);
   const set2 = await api(started.base, '/api/shop/domain', { token: t2, method: 'PUT', body: { domain: 'tea.nile.eg' } });
   const token = set2.json.domain_token;
+  // محل آخر يطالب بنفس الدومين قبل التحقق — مسموح كمطالبة معلقة (SEC-03)
+  const tb2 = await login(started.base, BURGER_OWNER.email, BURGER_OWNER.password);
+  const squat = await api(started.base, '/api/shop/domain', { token: tb2, method: 'PUT', body: { domain: 'tea.nile.eg' } });
+  assert.equal(squat.status, 200);
+  assert.equal(squat.json.domain_status, 'pending');
 
   // رمز خاطئ → 400 نظيف
   await assert.rejects(
@@ -90,6 +96,16 @@ test('الطور 6/D9: دورة الدومين الكاملة — حفظ، تط�
   // الـ API يعكس الحالة
   const after = await api(started.base, '/api/shop/domain', { token: t2 });
   assert.equal(after.json.domain_status, 'verified');
+  // التحقق الناجح يُسقط المطالبة المعلقة للمحل الآخر، وبعده الدومين محجوز فعلًا
+  const squatAfter = await api(started.base, '/api/shop/domain', { token: tb2 });
+  assert.equal(squatAfter.json.custom_domain, null);
+  const taken = await api(started.base, '/api/shop/domain', { token: tb2, method: 'PUT', body: { domain: 'tea.nile.eg' } });
+  assert.equal(taken.status, 409);
+  assert.equal(taken.json.error.code, 'DOMAIN_TAKEN');
+  // Host يحسم المالك المُتحقق فقط
+  const resolved = await withHost(started.base, '/api/public/resolve', 'tea.nile.eg');
+  assert.equal(resolved.status, 200);
+  assert.equal(resolved.json.slug, 'nile-cafe');
   // الموثق مرة أخرى يعيد النتيجة مباشرة بلا بحث DNS (لا نداءات أصلاً)
   const again = await dom.verifyDomain(db2, 'shop_nile', { lookupTxt: async () => { throw new Error('no-dns'); } });
   assert.equal(again.domain_status, 'verified');

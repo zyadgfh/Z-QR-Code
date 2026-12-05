@@ -33,8 +33,14 @@ module.exports = function publicRoutes(ctx) {
   // قائمة المنيو العامة حسب المحل
   r.get(
     '/shops/:slug/menu',
+    // حد سخي: مقهى مزدحم يضع عشرات الهواتف خلف IP واحد
+    rateLimit({ windowMs: 60000, max: 300, keyFn: (req) => `menu:${req.ip || 'x'}:${req.params.slug}` }),
     h(async (req, res) => {
-      res.json(await menuService.publicMenu(db, req.params.slug));
+      const menu = await menuService.publicMenu(db, req.params.slug);
+      // كاش حافة قصير (PERF-07): كل مسح QR لم يعد يصل للدالة وFirestore؛
+      // تعديل المالك يظهر خلال ≤10 ث، والخادم يرفض أي صنف نفد عند إنشاء الطلب.
+      res.set('cache-control', 'public, max-age=0, s-maxage=10, stale-while-revalidate=30');
+      sendWithEtag(req, res, menu);
     })
   );
 

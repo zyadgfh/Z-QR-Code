@@ -321,7 +321,7 @@ function safeStaff(user, membership) {
 }
 
 async function addStaff(db, shopId, { email, password, phone, display_name, role = 'cashier', branch_id = null }) {
-  const sEmail = asStr(email, { max: 120, min: 5 }).toLowerCase();
+  const sEmail = (asStr(email, { max: 120, min: 5 }) || '').toLowerCase();
   if (!sEmail || !isEmail(sEmail)) throw new HttpError(400, 'INVALID_EMAIL', 'بريد الموظف غير صحيح');
   if (typeof password !== 'string' || password.length < 8)
     throw new HttpError(400, 'INVALID_PASSWORD', 'كلمة سر الموظف لازم تكون 8 حروف أو أكتر');

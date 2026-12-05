@@ -282,6 +282,8 @@ async function resetOwnerPassword(db, shopId, password) {
   await db.update('users', user.id, {
     password_hash: hashPassword(pw),
     token_version: (user.token_version || 0) + 1,
+    // الأدمن يعرف الكلمة الآن → المالك يُجبر على تغييرها عند أول دخول (SEC-08 + BUG-02)
+    must_change_password: true,
   });
   return { email: user.email, password: pw, generated };
 }
@@ -291,7 +293,7 @@ function genPassword() {
   const alphabet = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const pick = (n) => {
     let s = '';
-    for (let i = 0; i < n; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)];
+    for (let i = 0; i < n; i++) s += alphabet[require('crypto').randomInt(alphabet.length)]; // CSPRNG (SEC-08)
     return s;
   };
   return `${pick(4)}-${pick(4)}-${pick(4)}`;

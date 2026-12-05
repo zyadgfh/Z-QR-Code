@@ -100,8 +100,8 @@ function createApp(opts = {}) {
     if (origin && corsOrigins.includes(origin)) {
       res.set('access-control-allow-origin', origin);
       res.set('access-control-allow-credentials', 'true');
-      res.set('access-control-allow-headers', 'content-type, authorization');
-      res.set('access-control-allow-methods', 'GET,POST,PUT,DELETE,OPTIONS');
+      res.set('access-control-allow-headers', 'content-type, authorization, x-client-session, if-none-match');
+      res.set('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
     }
     if (req.method === 'OPTIONS') return res.status(204).end();
     next();
