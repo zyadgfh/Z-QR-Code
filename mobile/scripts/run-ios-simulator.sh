@@ -4,4 +4,4 @@ DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys
 echo "Selected simulator: $DEVICE_ID"
 xcrun simctl boot "$DEVICE_ID" || true
 xcrun simctl bootstatus "$DEVICE_ID" -b
-bash scripts/run-integration-test.sh -d "$DEVICE_ID"
+bash scripts/run-integration-test.sh -d "$DEVICE_ID" --timeout 25m

@@ -17,6 +17,7 @@ const _storage = FlutterSecureStorage(
   aOptions: AndroidOptions(encryptedSharedPreferences: true),
 );
 const _endpoint = 'https://integration.local.test';
+final _challengeAttempts = <String>[];
 
 ZQrApiClient _client() => ZQrApiClient(
       baseUrl: _endpoint,
@@ -47,6 +48,7 @@ ZQrApiClient _client() => ZQrApiClient(
           }), 200);
         }
         if (path == '/api/auth/2fa/challenge') {
+          _challengeAttempts.add('${body['code']}');
           if (body['code'] != '123456') {
             return http.Response(jsonEncode({'error': {'message': 'Invalid code'}}), 401);
           }
@@ -69,7 +71,8 @@ Future<void> _waitFor(WidgetTester tester, bool Function() condition) async {
   for (var i = 0; i < 100 && !condition(); i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
-  expect(condition(), isTrue, reason: 'Timed out waiting for login UI');
+  final visibleText = tester.widgetList<Text>(find.byType(Text)).map((w) => w.data).whereType<String>().join(' | ');
+  expect(condition(), isTrue, reason: 'Timed out waiting for login UI. Challenge attempts: $_challengeAttempts. Visible: $visibleText');
 }
 
 Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
@@ -116,7 +119,10 @@ Future<void> _enterCredentials(WidgetTester tester, String email, {bool remember
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() async => _storage.deleteAll());
+  setUp(() async {
+    _challengeAttempts.clear();
+    await _storage.deleteAll();
+  });
   tearDown(() async => _storage.deleteAll());
 
   testWidgets('merchant opt-out stays in memory; opt-in restores and logout clears', (tester) async {
@@ -155,6 +161,7 @@ void main() {
     expect(role, isEmpty);
     expect(await _client().readToken(), isNull);
     await tester.enterText(find.byType(TextField), '123456');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '123456');
     FocusManager.instance.primaryFocus?.unfocus();
     await _tapVisible(tester, find.text('Verify & Continue'));
     await _waitFor(tester, () => role == 'platform_admin');
