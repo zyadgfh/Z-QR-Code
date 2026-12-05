@@ -150,6 +150,22 @@ export default function DashOrders() {
     await load();
   };
 
+  // إلغاء/رفض الطلب (MISS-01) — يطلب سببًا، والمدفوع يُرفض من الخادم برسالة «استرده أولًا»
+  const cancelOrder = canAccept
+    ? (o: Order) => {
+        const reason = window.prompt(ar ? 'سبب إلغاء الطلب (يظهر للزبون):' : 'Cancellation reason (shown to the customer):');
+        if (reason === null) return;
+        executeAndReload(async () => {
+          try {
+            await api(`/api/shop/orders/${o.id}/cancel`, { method: 'POST', body: { reason } });
+            toast(ar ? 'تم إلغاء الطلب' : 'Order cancelled');
+          } catch (e: any) {
+            toast(e?.message || (ar ? 'تعذر إلغاء الطلب' : 'Could not cancel the order'));
+          }
+        });
+      }
+    : undefined;
+
   if (error) return <div className="p-4"><Err error={error} /></div>;
   if (!orders) return <Spinner label={t('loading')} />;
 
@@ -157,7 +173,7 @@ export default function DashOrders() {
   const preparing = orders.filter((o) => o.status === 'preparing');
   const ready = orders.filter((o) => o.status === 'ready');
   const done = orders.filter((o) => o.status === 'done').slice(0, 8);
-  const statusCounts = { all: orders.length, pending: pending.length, preparing: preparing.length, ready: ready.length, done: orders.filter((o) => o.status === 'done').length } as const;
+  const statusCounts = { all: orders.length, pending: pending.length, preparing: preparing.length, ready: ready.length, done: orders.filter((o) => o.status === 'done').length, cancelled: orders.filter((o) => o.status === 'cancelled').length } as const;
   const visible = (status: Order['status'], rows: Order[]) => statusFilter === 'all' || statusFilter === status ? rows : [];
 
   return (
@@ -284,6 +300,7 @@ export default function DashOrders() {
             : undefined
         }
         onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
+        onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
@@ -310,6 +327,7 @@ export default function DashOrders() {
             : undefined
         }
         onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
+        onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
@@ -327,6 +345,7 @@ export default function DashOrders() {
         t={t}
         lang={lang}
         onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
+        onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
@@ -426,6 +445,7 @@ function Group({
   onAccept,
   onCallPickup,
   onStage,
+  onCancel,
   shopName,
   receiptNote,
   currency = 'EGP',
@@ -439,6 +459,7 @@ function Group({
   onAccept?: (o: Order) => void;
   onCallPickup?: (o: Order) => void;
   onStage?: (o: Order, stage: 'ready' | 'done') => void;
+  onCancel?: (o: Order) => void;
   shopName: string;
   receiptNote: string;
   currency?: string;
@@ -452,7 +473,7 @@ function Group({
       </h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {orders.map((o) => (
-          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} shopName={shopName} receiptNote={receiptNote} currency={currency} />
+          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} onCancel={onCancel} shopName={shopName} receiptNote={receiptNote} currency={currency} />
         ))}
       </div>
     </section>
@@ -468,6 +489,7 @@ function OrderCard({
   onAccept,
   onCallPickup,
   onStage,
+  onCancel,
   shopName,
   receiptNote,
   currency = 'EGP',
@@ -480,6 +502,7 @@ function OrderCard({
   onAccept?: (o: Order) => void;
   onCallPickup?: (o: Order) => void;
   onStage?: (o: Order, stage: 'ready' | 'done') => void;
+  onCancel?: (o: Order) => void;
   shopName: string;
   receiptNote: string;
   currency?: string;
@@ -630,6 +653,12 @@ function OrderCard({
           <Btn className="flex-1" onClick={() => onStage(o, 'done')}>
             <AnimIcon name="handshake" size={15} />
             <span>{t('delivered')}</span>
+          </Btn>
+        )}
+        {onCancel && o.payment_status !== 'paid' && (o.status === 'pending' || o.status === 'preparing' || o.status === 'ready') && (
+          <Btn variant="ghost" onClick={() => onCancel(o)} aria-label={lang === 'ar' ? 'إلغاء الطلب' : 'Cancel order'}>
+            <AnimIcon name="ban" size={14} />
+            <span>{lang === 'ar' ? 'إلغاء' : 'Cancel'}</span>
           </Btn>
         )}
       </div>

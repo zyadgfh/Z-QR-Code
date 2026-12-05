@@ -20,7 +20,8 @@ import WaiterCall from '../../components/WaiterCall';
 
 type Status = {
   id: string;
-  state: 'waiting' | 'accepted';
+  state: 'waiting' | 'accepted' | 'cancelled';
+  cancel_reason?: string | null;
   eta_minutes: number | null;
   created_at: number;
   table_number: number;
@@ -70,7 +71,7 @@ export default function OrderStatus() {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
 
-  const prevStateRef = useRef<'waiting' | 'accepted' | null>(null);
+  const prevStateRef = useRef<Status['state'] | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -78,7 +79,7 @@ export default function OrderStatus() {
       api<Status>(`/api/public/orders/${orderId}`)
         .then((d) => {
           if (!alive) return;
-          if (prevStateRef.current === 'waiting' && d.state === 'accepted') {
+          if (prevStateRef.current === 'waiting' && (d.state === 'accepted' || d.state === 'cancelled')) {
             playAlertIfEnabled();
           }
           prevStateRef.current = d.state;
@@ -150,10 +151,19 @@ export default function OrderStatus() {
         <div
           ref={busyRef}
           className={`rounded-[28px] border p-6 text-center shadow-apple ${
-            showBusy ? 'border-amber-200 bg-amber-50' : st.state === 'waiting' ? 'border-black/[0.04] bg-white' : 'border-transparent bg-gradient-to-b from-teal-600 to-teal-800 text-white'
+            st.state === 'cancelled' ? 'border-red-200 bg-red-50' : showBusy ? 'border-amber-200 bg-amber-50' : st.state === 'waiting' ? 'border-black/[0.04] bg-white' : 'border-transparent bg-gradient-to-b from-teal-600 to-teal-800 text-white'
           }`}
         >
-          {st.state === 'waiting' ? (
+          {st.state === 'cancelled' ? (
+            <>
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-100 text-red-700">
+                <AnimIcon name="warning" size={24} />
+              </div>
+              <p className="text-lg font-extrabold text-red-800">{lang === 'ar' ? 'نعتذر، تم إلغاء طلبك' : 'Sorry, your order was cancelled'}</p>
+              {st.cancel_reason && <p className="mt-1 text-sm font-bold text-red-700">{st.cancel_reason}</p>}
+              {st.shop?.phone && <p className="mt-2 text-xs font-bold text-red-600">{lang === 'ar' ? 'للاستفسار:' : 'Questions:'} {st.shop.phone}</p>}
+            </>
+          ) : st.state === 'waiting' ? (
             <>
               {!showBusy && (
                 <>
@@ -180,14 +190,14 @@ export default function OrderStatus() {
           )}
         </div>
 
-        <StepTrack
+        {st.state !== 'cancelled' && <StepTrack
           activeStep={st.state === 'waiting' ? 0 : 1}
           labels={
             lang === 'ar'
               ? ['تم الإرسال', 'مقبول ويُحضّر', 'تقديم الطلب']
               : ['Order sent', 'Preparing', 'Serving']
           }
-        />
+        />}
 
         {/* ملخص الطلب */}
         <div className="mt-4 rounded-[22px] border border-black/[0.04] bg-white p-4 shadow-apple">

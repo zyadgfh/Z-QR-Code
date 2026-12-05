@@ -32,7 +32,8 @@ export type Order = {
   tax_percent?: number;
   tax_total?: number;
   tip?: number;
-  status: 'pending' | 'preparing' | 'ready' | 'done';
+  status: 'pending' | 'preparing' | 'ready' | 'done' | 'cancelled';
+  cancel_reason?: string | null;
   eta_minutes: number | null;
   created_at: number;
   accepted_at: number | null;

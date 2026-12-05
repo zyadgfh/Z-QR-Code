@@ -298,6 +298,13 @@ export default function AdminPanel() {
   const reviewSignup = async (reqItem: SignupRequest, decision: 'approved' | 'rejected') => {
     const reason = decision === 'rejected' ? window.prompt(lang === 'ar' ? 'سبب الرفض (اختياري):' : 'Rejection reason (optional):') : undefined;
     if (decision === 'rejected' && reason === null) return;
+    // طلب بلا هاتف (بريد فقط): الخادم يرفض الاعتماد بلا رقم حقيقي للمحل (FUNC-06)
+    let phone: string | undefined;
+    if (decision === 'approved' && !reqItem.phone_e164 && reqItem.identifier_kind !== 'phone') {
+      const v = window.prompt(lang === 'ar' ? 'رقم هاتف المحل (مطلوب للاعتماد):' : 'Shop phone number (required to approve):');
+      if (v === null || !v.trim()) return;
+      phone = v.trim();
+    }
     setError(null);
     try {
       const customSlug = (slugOverrides[reqItem.id] ?? reqItem.suggested_slug).trim().toLowerCase();
@@ -306,6 +313,7 @@ export default function AdminPanel() {
         body: {
           decision,
           slug: decision === 'approved' && customSlug ? customSlug : undefined,
+          phone,
           reason,
         },
       });

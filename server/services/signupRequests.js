@@ -124,7 +124,21 @@ async function ensureUniqueSlug(db, baseSlug) {
   return `cafe-${crypto.randomBytes(4).toString('hex')}`;
 }
 
-async function reviewRequest(db, id, { decision, reviewerId, slug, name, table_count, reason, env = {}, platformNotifications = null } = {}) {
+const APPROVING_STALE_MS = 5 * 60 * 1000;
+
+/** يحجز الطلب ذريًا (pending → approving) حتى لا تُنشئ نقرتان متزامنتان محلين (FUNC-06) */
+async function claimForApproval(db, id, reviewerId) {
+  return db.runTransaction(async (tx) => {
+    const doc = await tx.get('signup_requests', id);
+    if (!doc) throw new HttpError(404, 'NOT_FOUND', 'طلب التسجيل غير موجود');
+    const stale = doc.status === 'approving' && Date.now() - (doc.approving_at || 0) > APPROVING_STALE_MS;
+    if (doc.status !== 'pending' && !stale) throw new HttpError(409, 'ALREADY_REVIEWED', 'تمت مراجعة طلب التسجيل هذا مسبقًا أو جارٍ اعتماده');
+    tx.update('signup_requests', id, { status: 'approving', approving_at: Date.now(), approving_by: reviewerId || null });
+    return doc;
+  });
+}
+
+async function reviewRequest(db, id, { decision, reviewerId, slug, name, table_count, phone, reason, env = {}, platformNotifications = null } = {}) {
   if (!['approved', 'rejected'].includes(decision)) {
     throw new HttpError(400, 'INVALID_DECISION', 'القرار يجب أن يكون approved أو rejected');
   }
@@ -160,17 +174,30 @@ async function reviewRequest(db, id, { decision, reviewerId, slug, name, table_c
   }
   const finalSlug = slug ? requestedSlug : await ensureUniqueSlug(db, requestedSlug);
   const finalTables = table_count !== undefined ? (asInt(table_count, { min: 1, max: 100 }) || 10) : 10;
-  const finalPhone = reqDoc.phone_e164 || '+201000000000';
+  // لا رقم وهمي مشترك بين المحلات بعد الآن (FUNC-06): رقم الطلب، أو رقم يكتبه الأدمن،
+  // أو رقم اسم المستخدم إن كان هاتفًا — وإلا ترفض createShop بـ INVALID_PHONE.
+  const adminPhone = asStr(phone, { min: 6, max: 20 });
+  const finalPhone = reqDoc.phone_e164 || (adminPhone ? toE164(adminPhone, fallbackCountry) : null);
+  if (!finalPhone && reqDoc.identifier_kind !== 'phone')
+    throw new HttpError(400, 'PHONE_REQUIRED', 'طلب التسجيل بلا رقم هاتف — اكتب رقم المحل قبل الاعتماد');
 
-  const createdShop = await shops.createShop(db, {
-    name: finalName,
-    slug: finalSlug,
-    phone: finalPhone,
-    table_count: finalTables,
-    owner_email: reqDoc.username_normalized,
-    owner_password_hash: reqDoc.password_hash,
-    fallbackCountry,
-  });
+  await claimForApproval(db, id, reviewerId);
+  let createdShop;
+  try {
+    createdShop = await shops.createShop(db, {
+      name: finalName,
+      slug: finalSlug,
+      phone: finalPhone,
+      table_count: finalTables,
+      owner_email: reqDoc.username_normalized,
+      owner_password_hash: reqDoc.password_hash,
+      fallbackCountry,
+    });
+  } catch (err) {
+    // فشل الإنشاء (slug محجوز مثلًا) يعيد الطلب للمراجعة بدل تركه عالقًا
+    await db.update('signup_requests', id, { status: 'pending', approving_at: null, approving_by: null }).catch(() => {});
+    throw err;
+  }
 
   const updated = await db.update('signup_requests', id, {
     status: 'approved',
