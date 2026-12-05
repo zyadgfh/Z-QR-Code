@@ -1,13 +1,13 @@
 'use strict';
 
 /**
- * واجهة إشعارات المالك الموحدة — قنوات مستقلة تُفعَّل بمتغيرات
+ * واجهة إشعارات المالك والفريق الموحدة — قنوات مستقلة تُفعَّل بمتغيرات
  * البيئة، وغياب أي قناة يعطلها بصمت دون التأثير على الباقي:
  * - Web Push (VAPID): اشتراكات لكل جهاز في push_subscriptions.
- * - Telegram: بوت — الربط عبر رمز مؤقت يصدره مالك المحل.
+ * - Telegram: بوت — الربط عبر رمز مؤقت يصدره مالك المحل أو لتأكيد نقاط الولاء.
  * قناة WhatsApp Cloud API ملغاة حتى عند وجود مفاتيحها القديمة.
  */
-function createNotifier(env, db, sms = null) {
+function createNotifier(env, db, sms = null, fetchImpl = null) {
   const smsGateway = sms || require('./sms').createSms(env);
   const telegramToken = env.TELEGRAM_BOT_TOKEN || '';
   let vapid = null;
@@ -25,13 +25,14 @@ function createNotifier(env, db, sms = null) {
     return `[${shop.name}] طلب جديد #${String(order.id).slice(-4)} — طاولة ${order.table_number} — ${order.total} ج.م`;
   }
 
-  async function sendTelegram(chatId, text) {
+  async function sendTelegram(chatId, text, extra = {}) {
     if (!telegramToken || !chatId) return;
+    const f = fetchImpl || fetch;
     try {
-      await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
+      await f(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text }),
+        body: JSON.stringify({ chat_id: chatId, text, ...extra }),
       });
     } catch (e) {
       console.error('[notifier] telegram:', e.message);
@@ -39,18 +40,18 @@ function createNotifier(env, db, sms = null) {
   }
 
   function eventRole(event) {
-    return ({ created: 'cashier', accepted: 'barista', ready: 'waiter', done: 'cashier' })[event] || 'owner';
+    return createNotifier.eventRole(event);
   }
 
   function fallbackRoles(event) {
-    return event === 'created' ? ['owner'] : event === 'accepted' ? ['cashier', 'owner'] : ['owner', 'cashier'];
+    return createNotifier.fallbackRoles(event);
   }
 
   function normalizedRole(role) {
     return role === 'staff' ? 'cashier' : role;
   }
 
-  async function sendPush(shopId, payload, { role, fallback = [] } = {}) {
+  async function sendPush(shopId, payload, { role, fallback = [], roles = null } = {}) {
     if (!vapid) return;
     let subs = [];
     try {
@@ -58,7 +59,7 @@ function createNotifier(env, db, sms = null) {
     } catch {
       return;
     }
-    const wanted = role ? [role, ...fallback] : null;
+    const wanted = Array.isArray(roles) && roles.length ? roles : role ? [role, ...fallback] : null;
     let selected = wanted ? subs.filter((sub) => wanted.includes(normalizedRole(sub.role))) : subs;
     if (wanted && !selected.length) selected = subs.filter((sub) => normalizedRole(sub.role) === 'owner');
     await Promise.allSettled(
@@ -90,8 +91,6 @@ function createNotifier(env, db, sms = null) {
     ]);
   }
 
-  // واجهة إشعارات حالة الطلب متوافقة مع SMS؛ القناة الافتراضية ملغاة.
-
   /** نص حالة الطلب بلغة المنيو — أرقام مختصرة (آخر 4 خانات) كما تظهر للكاشير */
   function customerText(shop, order, kind) {
     const no = String(order.id).slice(-4);
@@ -122,6 +121,49 @@ function createNotifier(env, db, sms = null) {
     ]);
   }
 
+  /** نداء الباريستا للويتر والكاشير لاستلام الطلب المجهز فورًا */
+  async function baristaPickupCall(shop, order) {
+    const no = String(order.id).slice(-4);
+    const place = order.table_number ? `ترابيزة ${order.table_number}` : order.service === 'delivery' ? 'توصيل' : 'تيك أواي';
+    const text = `[${shop.name}] نداء استلام فوري من الباريستا — طلب #${no} (${place}) جاهز للاستلام والتقديم`;
+    await Promise.allSettled([
+      shop.notify_telegram_verified === true ? sendTelegram(shop.notify_telegram_chat_id, text) : Promise.resolve(),
+      sendPush(
+        shop.id,
+        { title: shop.name, body: text, tag: `pickup:${order.id}:${Date.now()}`, event: 'pickup_call', role: 'waiter', url: '/dash' },
+        { roles: ['waiter', 'cashier', 'owner'] }
+      ),
+    ]);
+  }
+
+  /** تنبيه مخصص يكتبه الباريستا للمدير أو الكاشير بخصوص شيء يحتاج تعديلًا أو متابعة */
+  async function baristaNote(shop, alert) {
+    const targetRoles = Array.isArray(alert.target_roles) && alert.target_roles.length ? alert.target_roles : ['owner', 'cashier'];
+    const sender = alert.sender_name || 'الباريستا';
+    const text = `[${shop.name}] تنبيه من ${sender}: ${alert.message}`;
+    await Promise.allSettled([
+      targetRoles.includes('owner') && shop.notify_telegram_verified === true
+        ? sendTelegram(shop.notify_telegram_chat_id, text)
+        : Promise.resolve(),
+      sendPush(
+        shop.id,
+        { title: `${shop.name} — تنبيه فريق العمل`, body: `${sender}: ${alert.message}`, tag: `staff-alert:${alert.id}`, event: 'barista_note', role: targetRoles[0], url: '/dash' },
+        { roles: targetRoles }
+      ),
+    ]);
+  }
+
+  /** نداء الزبون للويتر من الطاولة */
+  async function waiterCalled(shop, call) {
+    if (!shop || !call) return;
+    const text = `[${shop.name}] ترابيزة ${call.table_number} تطلب الويتر`;
+    await sendPush(
+      shop.id,
+      { title: shop.name, body: text, tag: `waiter:${call.id}`, event: 'waiter_call', role: 'waiter', url: '/dash' },
+      { roles: ['waiter', 'cashier', 'owner'] }
+    );
+  }
+
   /** «طلبك جاهز» — تستدعى عند تحويل المرحلة إلى جاهز */
   async function orderReady(shop, order) {
     await Promise.allSettled([
@@ -139,6 +181,9 @@ function createNotifier(env, db, sms = null) {
     sendTelegram,
     sendSms,
     orderAccepted,
+    baristaPickupCall,
+    baristaNote,
+    waiterCalled,
     orderReady,
     orderDone,
     pushEnabled: !!vapid,
@@ -147,7 +192,22 @@ function createNotifier(env, db, sms = null) {
   };
 }
 
-createNotifier.eventRole = (event) => ({ created: 'cashier', accepted: 'barista', ready: 'waiter', done: 'cashier' })[event] || 'owner';
-createNotifier.fallbackRoles = (event) => event === 'created' ? ['owner'] : event === 'accepted' ? ['cashier', 'owner'] : ['owner', 'cashier'];
+createNotifier.eventRole = (event) => ({
+  created: 'cashier',
+  accepted: 'barista',
+  pickup_call: 'waiter',
+  barista_note: 'owner',
+  waiter_call: 'waiter',
+  ready: 'waiter',
+  done: 'cashier',
+})[event] || 'owner';
+
+createNotifier.fallbackRoles = (event) => {
+  if (event === 'created') return ['owner'];
+  if (event === 'accepted') return ['cashier', 'owner'];
+  if (event === 'pickup_call') return ['cashier', 'owner'];
+  if (event === 'barista_note') return ['cashier'];
+  return ['owner', 'cashier'];
+};
 
 module.exports = { createNotifier };

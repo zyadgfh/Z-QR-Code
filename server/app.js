@@ -108,8 +108,8 @@ function createApp(opts = {}) {
   });
 
   const sms = createSms(env);
-  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, sms), sms, payments: createPaymentProvider(env) };
-  ctx.platformNotifications = createPlatformNotifications({ db, env });
+  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, sms, opts.fetchImpl), sms, payments: createPaymentProvider(env) };
+  ctx.platformNotifications = createPlatformNotifications({ db, env, notifier: ctx.notifier });
   app.set('qm_redis', ctx.redis);
 
   app.get(
@@ -142,7 +142,8 @@ function createApp(opts = {}) {
     if (!fingerprints.length || !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(pkg)) {
       return res.status(200).json([]);
     }
-    return res.status(200).json([
+    const adminPkg = String(env.ANDROID_ADMIN_PACKAGE_NAME || 'com.zqrmenu.admin').trim();
+    const entries = [
       {
         relation: [
           'delegate_permission/common.handle_all_urls',
@@ -154,7 +155,21 @@ function createApp(opts = {}) {
           sha256_cert_fingerprints: fingerprints,
         },
       },
-    ]);
+    ];
+    if (adminPkg && adminPkg !== pkg && /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(adminPkg)) {
+      entries.push({
+        relation: [
+          'delegate_permission/common.handle_all_urls',
+          'delegate_permission/common.get_login_creds',
+        ],
+        target: {
+          namespace: 'android_app',
+          package_name: adminPkg,
+          sha256_cert_fingerprints: fingerprints,
+        },
+      });
+    }
+    return res.status(200).json(entries);
   });
 
   app.get('/.well-known/apple-app-site-association', (req, res) => {

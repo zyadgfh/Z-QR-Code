@@ -15,11 +15,12 @@ const { createApp } = require('../server/app');
 
 const servers = [];
 
-export async function startServer({ env = {}, seed = true } = {}) {
+export async function startServer({ env = {}, seed = true, fetchImpl = null } = {}) {
   const db = new MemoryDB();
   const { app } = createApp({
     db,
     seed,
+    fetchImpl,
     env: { DB_ADAPTER: 'memory', JWT_SECRET: 'test-secret', MFA_ENFORCED: '0', ...env },
   });
   const server = app.listen(0, '127.0.0.1');
@@ -68,13 +69,14 @@ function request(base, path, { method = 'GET', headers = {}, body } = {}) {
   });
 }
 
-export async function api(base, path, { method = 'GET', token, clientToken, body } = {}) {
+export async function api(base, path, { method = 'GET', token, clientToken, headers = {}, body } = {}) {
   const raw = await request(base, path, {
     method,
     headers: {
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(clientToken ? { 'x-client-session': clientToken } : {}),
       ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...headers,
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });

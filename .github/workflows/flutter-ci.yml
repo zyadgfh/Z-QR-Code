@@ -98,48 +98,76 @@ jobs:
           echo "APK_SHA256=${SHA256_FP}" >> "${GITHUB_ENV}"
           echo "Release Signing SHA-256: ${SHA256_FP}"
 
-      - name: Build Signed Release Android APK
+      - name: Build Both Signed Release Android APKs (Subscribers + Dedicated Super Admin)
         env:
           APPLINKS_HOST: z-qr-menu.vercel.app
         run: |
           set -o pipefail
-          if ! flutter build apk --release --dart-define=API_BASE_URL=https://z-qr-menu.vercel.app 2>&1 | tee /tmp/apk-build.log; then
-            err_tail="$(grep -E "FAILURE:|What went wrong:|^\* |Error:|Exception|e: " /tmp/apk-build.log | tail -n 20 | tr '\n' ' ')"
-            echo "::error title=APK Build Failure::${err_tail}"
-            tail -n 60 /tmp/apk-build.log
+          echo "==> Building Subscriber APK (com.zqrmenu.app -> lib/main.dart)..."
+          if ! flutter build apk --release --flavor subscriber -t lib/main.dart --dart-define=API_BASE_URL=https://z-qr-menu.vercel.app 2>&1 | tee /tmp/apk-sub-build.log; then
+            err_tail="$(grep -E "FAILURE:|What went wrong:|^\* |Error:|Exception|e: " /tmp/apk-sub-build.log | tail -n 20 | tr '\n' ' ')"
+            echo "::error title=Subscriber APK Build Failure::${err_tail}"
+            tail -n 60 /tmp/apk-sub-build.log
             exit 1
           fi
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Z-QR-Code-v1.1.0-release.apk
-          ls -lh build/app/outputs/flutter-apk/Z-QR-Code-v1.1.0-release.apk
+          cp build/app/outputs/flutter-apk/app-subscriber-release.apk build/app/outputs/flutter-apk/Z-QR-Menu-Subscribers-v1.2.0-release.apk
 
-      - name: Upload Signed APK Artifact
+          echo "==> Building Dedicated Super Admin APK (com.zqrmenu.admin -> lib/main_admin.dart)..."
+          if ! flutter build apk --release --flavor superadmin -t lib/main_admin.dart --dart-define=API_BASE_URL=https://z-qr-menu.vercel.app 2>&1 | tee /tmp/apk-adm-build.log; then
+            err_tail="$(grep -E "FAILURE:|What went wrong:|^\* |Error:|Exception|e: " /tmp/apk-adm-build.log | tail -n 20 | tr '\n' ' ')"
+            echo "::error title=Super Admin APK Build Failure::${err_tail}"
+            tail -n 60 /tmp/apk-adm-build.log
+            exit 1
+          fi
+          cp build/app/outputs/flutter-apk/app-superadmin-release.apk build/app/outputs/flutter-apk/Z-QR-SuperAdmin-v1.2.0-release.apk
+
+          ls -lh \
+            build/app/outputs/flutter-apk/Z-QR-Menu-Subscribers-v1.2.0-release.apk \
+            build/app/outputs/flutter-apk/Z-QR-SuperAdmin-v1.2.0-release.apk
+
+      - name: Upload Subscriber Signed APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Z-QR-Code-v1.1.0-release-apk
-          path: mobile/build/app/outputs/flutter-apk/Z-QR-Code-v1.1.0-release.apk
+          name: Z-QR-Menu-Subscribers-v1.2.0-release-apk
+          path: mobile/build/app/outputs/flutter-apk/Z-QR-Menu-Subscribers-v1.2.0-release.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish Direct Downloadable APK to GitHub Releases
+      - name: Upload Dedicated Super Admin Signed APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Z-QR-SuperAdmin-v1.2.0-release-apk
+          path: mobile/build/app/outputs/flutter-apk/Z-QR-SuperAdmin-v1.2.0-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish Both Direct Downloadable APKs to GitHub Releases
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          APK_FILE="build/app/outputs/flutter-apk/Z-QR-Code-v1.1.0-release.apk"
-          APK_BYTES="$(stat -c%s "${APK_FILE}")"
-          NOTES="### Z QR Code Mobile v1.1.0 (Android Release APK)
-          - **Package ID:** \`com.zqrmenu.app\`
-          - **Production Backend:** \`https://z-qr-menu.vercel.app\`
-          - **Portals Included:** Customer QR Menu + Merchant/Kitchen KDS/POS + Platform Owner (\`platform_admin\`) Super Admin Dashboard + 2FA
-          - **Signing Scheme:** RSA-4096 (APK Signature Scheme v2 + v3 + v4)
-          - **Certificate SHA-256:** \`${APK_SHA256}\`
-          - **Size:** ${APK_BYTES} bytes"
-          if gh release view v1.1.0-apk >/dev/null 2>&1; then
-            gh release upload v1.1.0-apk "${APK_FILE}" --clobber
-            gh release edit v1.1.0-apk --notes "${NOTES}"
+          SUB_APK="build/app/outputs/flutter-apk/Z-QR-Menu-Subscribers-v1.2.0-release.apk"
+          ADM_APK="build/app/outputs/flutter-apk/Z-QR-SuperAdmin-v1.2.0-release.apk"
+          SUB_BYTES="$(stat -c%s "${SUB_APK}")"
+          ADM_BYTES="$(stat -c%s "${ADM_APK}")"
+          NOTES="### Z QR Code Mobile v1.2.0 — نسختا Android الموقّعتان رسميًا
+          1. **نسخة العملاء والكافيهات المشتركة (\`Z-QR-Menu-Subscribers-v1.2.0-release.apk\`)**
+             - **Package ID:** \`com.zqrmenu.app\`
+             - **المحتوى:** مسح منيو QR للزبائن + بوابة الكافيهات المشتركة (المالك، الكاشير، الباريستا، الويتر) + طلب تسجيل حساب كافيه جديد (بريد إلكتروني أو رقم هاتف)
+             - **الحجم:** ${SUB_BYTES} bytes
+          2. **نسخة السوبر أدمن الحصرية (\`Z-QR-SuperAdmin-v1.2.0-release.apk\`)**
+             - **Package ID:** \`com.zqrmenu.admin\` (مستقلة تمامًا وتُثبّت جنبًا إلى جنب مع نسخة المشتركين)
+             - **المحتوى:** مخصصة حصريًا لمدير المنصة (\`platform_admin\`) + التحقق بخطوتين الإلزامي + شريط الإشعارات الفوري (FCM) + اعتماد طلبات الحسابات الجديدة وطلبات الدفع وإدارة المتاجر
+             - **الحجم:** ${ADM_BYTES} bytes
+          - **الخادم السحابي:** \`https://z-qr-menu.vercel.app\`
+          - **التوقيع الرسمي:** RSA-4096 (APK Signature Scheme v2 + v3 + v4)
+          - **بصمة الشهادة SHA-256:** \`${APK_SHA256}\`"
+          if gh release view v1.2.0-apk >/dev/null 2>&1; then
+            gh release upload v1.2.0-apk "${SUB_APK}" "${ADM_APK}" --clobber
+            gh release edit v1.2.0-apk --notes "${NOTES}"
           else
-            gh release create v1.1.0-apk "${APK_FILE}" \
+            gh release create v1.2.0-apk "${SUB_APK}" "${ADM_APK}" \
               --target "${{ github.sha }}" \
-              --title "Z QR Code Mobile v1.1.0 (Android APK)" \
+              --title "Z QR Code Mobile v1.2.0 (Subscribers APK + Super Admin APK)" \
               --notes "${NOTES}"
           fi

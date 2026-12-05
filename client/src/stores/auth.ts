@@ -18,12 +18,20 @@ export type Shop = {
   days_left: number;
 };
 
-export type Membership = { shop_id: string; role: 'owner' | 'staff'; shop: Shop };
+export type StaffRole = 'owner' | 'cashier' | 'barista' | 'waiter' | 'staff';
+
+export type Membership = {
+  shop_id: string;
+  role: StaffRole;
+  display_name?: string | null;
+  phone?: string | null;
+  shop: Shop;
+};
 
 export type MeUser = {
   id: string;
   email: string;
-  role: 'platform_admin' | 'owner' | 'staff';
+  role: 'platform_admin' | StaffRole;
   mfa_enabled: boolean;
   mfa_enforced: boolean;
 };

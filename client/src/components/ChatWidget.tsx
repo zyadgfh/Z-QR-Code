@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { readClientToken, saveClientToken } from '../lib/clientSession';
 import { Lang, custT } from '../lib/i18n';
 import { mergeChatMessages, nextChatSince } from '../lib/chatSync.mjs';
+import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon, AnimatedCross } from './ui';
 
 /**
@@ -107,11 +108,13 @@ export default function ChatWidget({ slug, table, orderId, lang, side = 'end', b
       setSession(d.session);
       setMessages((messages) => mergeChatMessages(messages, d.messages, changed));
       if (d.messages.length) {
+        const hadInitialLoad = sinceRef.current > 0;
         const seen = seenIdsRef.current;
         const unseenStaff = d.messages.filter((message) => message.sender === 'staff' && !seen.has(message.id));
         d.messages.forEach((message) => seen.add(message.id));
         while (seen.size > 1000) seen.delete(seen.values().next().value!);
         sinceRef.current = Math.max(sinceRef.current, ...d.messages.map((message) => message.created_at));
+        if (unseenStaff.length && hadInitialLoad) playAlertIfEnabled();
         if (!openRef.current && unseenStaff.length) setUnread((count) => count + unseenStaff.length);
         scrollDown();
       }

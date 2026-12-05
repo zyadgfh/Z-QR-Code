@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { startServer, api, NILE_OWNER, NILE_STAFF } from './helpers.mjs';
+
+const require = createRequire(import.meta.url);
+const totp = require('../server/lib/totp');
 
 async function owner(base) {
   const r = await api(base, '/api/auth/login', { method: 'POST', body: NILE_OWNER });
@@ -162,10 +166,31 @@ test('F-17: الاسترداد — خصم فوري من الرصيد وسقف ا
   const bal0 = (await api(base, '/api/public/shops/nile-cafe/loyalty?phone=01222222222')).json;
   assert.equal(bal0.points, 5);
 
+  // الاسترداد بالرقم وحده دون توثيق الملكية مرفوض أمنيًا (401)
+  const unauth = await api(base, '/api/public/shops/nile-cafe/orders', {
+    method: 'POST',
+    body: { service: 'takeaway', customer_phone: '01222222222', redeem_points: 3, items: [{ item_id: 'nit_tea', qty: 2, option_ids: [] }] },
+  });
+  assert.equal(unauth.status, 401);
+  assert.equal(unauth.json.error.code, 'LOYALTY_AUTH_REQUIRED');
+
+  // توثيق ملكية الرقم عبر Google Authenticator ثم استلام loyalty_token
+  const setup = await api(base, '/api/public/shops/nile-cafe/loyalty/totp/setup', {
+    method: 'POST',
+    body: { phone: '01222222222' },
+  });
+  assert.equal(setup.status, 200);
+  const verified = await api(base, '/api/public/shops/nile-cafe/loyalty/verify', {
+    method: 'POST',
+    body: { phone: '01222222222', method: 'totp', code: totp.generate(setup.json.secret) },
+  });
+  assert.equal(verified.status, 200);
+  const loyaltyToken = verified.json.loyalty_token;
+
   // استرداد 3 نقاط على طلب 30 → خصم 3 (سقف 50% من 30 = 15 ≥ 3)
   const r1 = await api(base, '/api/public/shops/nile-cafe/orders', {
     method: 'POST',
-    body: { service: 'takeaway', customer_phone: '01222222222', redeem_points: 3, items: [{ item_id: 'nit_tea', qty: 2, option_ids: [] }] },
+    body: { service: 'takeaway', customer_phone: '01222222222', redeem_points: 3, loyalty_token: loyaltyToken, items: [{ item_id: 'nit_tea', qty: 2, option_ids: [] }] },
   });
   assert.equal(r1.status, 201);
   assert.equal(r1.json.loyalty_discount, 3);
@@ -176,7 +201,7 @@ test('F-17: الاسترداد — خصم فوري من الرصيد وسقف ا
   // تجاوز الرصيد → 400 NO_POINTS
   const r2 = await api(base, '/api/public/shops/nile-cafe/orders', {
     method: 'POST',
-    body: { service: 'takeaway', customer_phone: '01222222222', redeem_points: 99, items: [{ item_id: 'nit_tea', qty: 2, option_ids: [] }] },
+    body: { service: 'takeaway', customer_phone: '01222222222', redeem_points: 99, loyalty_token: loyaltyToken, items: [{ item_id: 'nit_tea', qty: 2, option_ids: [] }] },
   });
   assert.equal(r2.status, 400);
   assert.equal(r2.json.error.code, 'NO_POINTS');
@@ -184,7 +209,7 @@ test('F-17: الاسترداد — خصم فوري من الرصيد وسقف ا
   // سقف النسبة: استرداد 2 نقطة على طلب 30 → قيمة 2 < سقف 15 يمر؛ لكن على طلب صغير بقيمة أعلى من السقف تُقص
   const r3 = await api(base, '/api/public/shops/nile-cafe/orders', {
     method: 'POST',
-    body: { service: 'takeaway', customer_phone: '01222222222', redeem_points: 2, items: [{ item_id: 'nit_tea', qty: 2, option_ids: [] }] },
+    body: { service: 'takeaway', customer_phone: '01222222222', redeem_points: 2, loyalty_token: loyaltyToken, items: [{ item_id: 'nit_tea', qty: 2, option_ids: [] }] },
   });
   assert.equal(r3.json.loyalty_discount, 2);
   const bal2 = (await api(base, '/api/public/shops/nile-cafe/loyalty?phone=01222222222')).json;

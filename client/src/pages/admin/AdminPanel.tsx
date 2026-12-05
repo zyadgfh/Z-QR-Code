@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, API_BASE } from '../../lib/api';
 import { dashT, fmtDate } from '../../lib/i18n';
+import { playAlertIfEnabled } from '../../lib/sound';
 import { useAuth, Me } from '../../stores/auth';
 import { useDashLang, useDocDir } from '../../stores/dashlang';
 import {
@@ -66,6 +67,7 @@ type PlatformSettings = { monthly_price: number; price_2_branches?: number; pric
   support_email?: string;
   default_language?: 'ar' | 'en';
   shop_creation_enabled?: boolean;
+  admin_telegram_chat_id?: string;
 };
 
 type Overview = {
@@ -112,6 +114,32 @@ type AdminShopDetails = AdminShop & {
 type AdminStaff = { id: string; email: string; created_at: number; perms: Record<'orders' | 'menu' | 'settings' | 'prices', boolean> };
 type AdminOrder = { id: string; status: 'pending' | 'preparing' | 'ready' | 'done'; total: number; created_at: number; table_number?: number; customer_phone?: string; items?: unknown[] };
 type PaymentRequest = { id: string; shop_id: string; status: 'pending' | 'approved' | 'rejected'; amount: number; currency: string; proof_filename: string; proof_mime: string; branch_limit?: number; created_at: number; rejection_reason?: string | null };
+type SignupRequest = {
+  id: string;
+  shop_name: string;
+  suggested_slug: string;
+  username_raw: string;
+  username_normalized: string;
+  identifier_kind: 'email' | 'phone';
+  phone_e164?: string | null;
+  note?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: number;
+  reviewed_at?: number | null;
+  rejection_reason?: string | null;
+  created_shop_id?: string | null;
+  created_slug?: string | null;
+};
+type PlatformNotification = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  read_at: number | null;
+  created_at: number;
+  signup_request_id?: string | null;
+  payment_request_id?: string | null;
+};
 
 const fmtEGP = (n: number) => `${n.toLocaleString('en-US')} EGP`;
 
@@ -123,7 +151,7 @@ export default function AdminPanel() {
   useDocDir(lang);
 
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<'overview' | 'shops' | 'payments' | 'settings' | 'shop'>('overview');
+  const [tab, setTab] = useState<'overview' | 'signups' | 'shops' | 'payments' | 'settings' | 'shop'>('overview');
   const [shops, setShops] = useState<AdminShop[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [q, setQ] = useState('');
@@ -131,6 +159,13 @@ export default function AdminPanel() {
   const [plat, setPlat] = useState<PlatformAnalytics | null>(null);
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [paymentRequests, setPaymentRequests] = useState<PaymentRequest[]>([]);
+  const [signupRequests, setSignupRequests] = useState<SignupRequest[]>([]);
+  const [notifications, setNotifications] = useState<PlatformNotification[]>([]);
+  const [slugOverrides, setSlugOverrides] = useState<Record<string, string>>({});
+  const [tgLinkInfo, setTgLinkInfo] = useState<{ code: string; deep_link: string | null } | null>(null);
+  const [notifPerm, setNotifPerm] = useState<string>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? window.Notification.permission : 'unsupported'
+  );
   const [creating, setCreating] = useState(false);
   const [secBusy, setSecBusy] = useState<string | null>(null);
   const [secSaved, setSecSaved] = useState<string | null>(null);
@@ -180,24 +215,111 @@ export default function AdminPanel() {
     window.location.assign('/admin?idle=1');
   }, 30);
 
+  const seenPendingPayRef = useRef<Set<string> | null>(null);
+  const seenNotifRef = useRef<Set<string> | null>(null);
+
   const load = useCallback(async () => {
     try {
-      const [s, st, ov, payments, analytics] = await Promise.all([
+      const [s, st, ov, payments, analytics, signups, notifs] = await Promise.all([
         api<AdminShop[]>(`/api/admin/shops${showArchived ? '?archived=1' : ''}${q.trim() ? `${showArchived ? '&' : '?'}q=${encodeURIComponent(q.trim())}` : ''}`),
         api<PlatformSettings>('/api/admin/settings'),
         api<Overview>('/api/admin/overview'),
         api<{ items: PaymentRequest[] }>('/api/admin/payment-requests'),
         api<PlatformAnalytics>('/api/admin/analytics/summary?days=30'),
+        api<{ items: SignupRequest[] }>('/api/admin/signup-requests').catch(() => ({ items: [] })),
+        api<{ items: PlatformNotification[] }>('/api/admin/notifications?limit=30').catch(() => ({ items: [] })),
       ]);
+      const items = payments.items || [];
+      const signupItems = signups.items || [];
+      const notifItems = notifs.items || [];
+
+      const pendingIds = new Set([
+        ...items.filter((p) => p.status === 'pending').map((p) => `pay:${p.id}`),
+        ...signupItems.filter((r) => r.status === 'pending').map((r) => `sig:${r.id}`),
+      ]);
+      let hasNewPending = false;
+      if (seenPendingPayRef.current) {
+        for (const id of pendingIds) {
+          if (!seenPendingPayRef.current.has(id)) hasNewPending = true;
+        }
+      }
+      seenPendingPayRef.current = pendingIds;
+
+      const unreadIds = new Set(notifItems.filter((n) => !n.read_at).map((n) => n.id));
+      if (seenNotifRef.current && typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted') {
+        for (const n of notifItems) {
+          if (!n.read_at && !seenNotifRef.current.has(n.id)) {
+            hasNewPending = true;
+            try {
+              new window.Notification(n.title, { body: n.body, tag: n.id });
+            } catch { /* ignore */ }
+          }
+        }
+      }
+      seenNotifRef.current = unreadIds;
+      if (hasNewPending) playAlertIfEnabled();
+
       setShops(s);
       setSettings(st);
       setOverview(ov);
-      setPaymentRequests(payments.items || []);
+      setPaymentRequests(items);
+      setSignupRequests(signupItems);
+      setNotifications(notifItems);
       setPlat(analytics);
     } catch (e: any) {
       setError(e.message);
     }
   }, [showArchived, q]);
+
+  const enableSystemNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      const perm = await window.Notification.requestPermission();
+      setNotifPerm(perm);
+      if (perm === 'granted' && 'serviceWorker' in navigator) {
+        const vapid = await api<{ public_key: string | null }>('/api/admin/push/vapid-key').catch(() => ({ public_key: null }));
+        if (vapid.public_key) {
+          const reg = await navigator.serviceWorker.ready;
+          const rawKey = Uint8Array.from(atob(vapid.public_key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+          const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: rawKey });
+          await api('/api/admin/push/subscribe', { method: 'POST', body: sub.toJSON() });
+        }
+      }
+    } catch { /* ignore */ }
+  };
+
+  const markAllNotificationsRead = async () => {
+    try {
+      await api('/api/admin/notifications/read-all', { method: 'POST' });
+      setNotifications((list) => list.map((n) => ({ ...n, read_at: n.read_at || Date.now() })));
+    } catch (e: any) { setError(e.message); }
+  };
+
+  const reviewSignup = async (reqItem: SignupRequest, decision: 'approved' | 'rejected') => {
+    const reason = decision === 'rejected' ? window.prompt(lang === 'ar' ? 'سبب الرفض (اختياري):' : 'Rejection reason (optional):') : undefined;
+    if (decision === 'rejected' && reason === null) return;
+    setError(null);
+    try {
+      const customSlug = (slugOverrides[reqItem.id] ?? reqItem.suggested_slug).trim().toLowerCase();
+      await api(`/api/admin/signup-requests/${reqItem.id}/review`, {
+        method: 'POST',
+        body: {
+          decision,
+          slug: decision === 'approved' && customSlug ? customSlug : undefined,
+          reason,
+        },
+      });
+      await load();
+    } catch (e: any) { setError(e.message); }
+  };
+
+  const issueTelegramLink = async () => {
+    setError(null);
+    try {
+      const out = await api<{ code: string; deep_link: string | null }>('/api/admin/telegram/link', { method: 'POST' });
+      setTgLinkInfo(out);
+    } catch (e: any) { setError(e.message); }
+  };
 
   const reviewPayment = async (request: PaymentRequest, decision: 'approved' | 'rejected') => {
     const reason = decision === 'rejected' ? window.prompt(lang === 'ar' ? 'سبب الرفض (اختياري):' : 'Rejection reason (optional):') : undefined;
@@ -228,7 +350,10 @@ export default function AdminPanel() {
   }, [token]);
 
   useEffect(() => {
-    if (isAdmin) load();
+    if (!isAdmin) return;
+    load();
+    const iv = setInterval(load, 20000);
+    return () => clearInterval(iv);
   }, [isAdmin, load]);
 
   // بحث بتهدئة 350ms
@@ -424,10 +549,23 @@ export default function AdminPanel() {
     },
   ];
 
+  const pendingSignupsCount = signupRequests.filter((r) => r.status === 'pending').length;
+  const pendingPaymentsCount = paymentRequests.filter((r) => r.status === 'pending').length;
+  const unreadNotifications = notifications.filter((n) => !n.read_at);
+
   const tabs: Array<{ id: typeof tab; label: string; icon: AnimIconName }> = [
     { id: 'overview', label: t('tabOverview'), icon: 'chart' },
+    {
+      id: 'signups',
+      label: `${lang === 'ar' ? 'طلبات الحسابات' : 'Account Requests'}${pendingSignupsCount > 0 ? ` (${pendingSignupsCount})` : ''}`,
+      icon: 'users',
+    },
     { id: 'shops', label: t('tabShops'), icon: 'store' },
-    { id: 'payments', label: lang === 'ar' ? 'طلبات الدفع' : 'Payments', icon: 'credit-card' },
+    {
+      id: 'payments',
+      label: `${lang === 'ar' ? 'طلبات الدفع' : 'Payments'}${pendingPaymentsCount > 0 ? ` (${pendingPaymentsCount})` : ''}`,
+      icon: 'credit-card',
+    },
     { id: 'settings', label: t('tabSettings'), icon: 'settings' },
     ...(shopWorkspace ? [{ id: 'shop' as const, label: lang === 'ar' ? `إدارة: ${shopWorkspace.name}` : `Manage: ${shopWorkspace.name}`, icon: 'shield' as AnimIconName }] : []),
   ];
@@ -459,6 +597,63 @@ export default function AdminPanel() {
       </header>
 
       <div className="mx-auto max-w-6xl space-y-4 p-4">
+        {/* شريط الإشعارات الفوري للسوبر أدمن: طلبات الحسابات الجديدة + طلبات الدفع + تفعيل شريط إشعارات النظام */}
+        {(unreadNotifications.length > 0 || pendingSignupsCount > 0 || pendingPaymentsCount > 0 || notifPerm === 'default') && (
+          <div className="rounded-2xl border border-teal-200/80 bg-white/95 p-3.5 shadow-sm backdrop-blur">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+                <AnimIcon name="bell" size={16} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-extrabold text-stone-800">
+                  {lang === 'ar' ? 'شريط إشعارات المنصة' : 'Platform Notification Bar'}
+                  {unreadNotifications.length > 0 && (
+                    <span className="ms-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-black text-amber-800">
+                      {unreadNotifications.length} {lang === 'ar' ? 'جديد' : 'new'}
+                    </span>
+                  )}
+                </p>
+                {unreadNotifications[0] ? (
+                  <p className="truncate text-xs font-semibold text-stone-500">
+                    {unreadNotifications[0].title}: {unreadNotifications[0].body}
+                  </p>
+                ) : (
+                  <p className="text-xs font-semibold text-stone-500">
+                    {lang === 'ar'
+                      ? `طلبات الحسابات المعلقة: ${pendingSignupsCount} · طلبات الدفع المعلقة: ${pendingPaymentsCount}`
+                      : `Pending accounts: ${pendingSignupsCount} · Pending payments: ${pendingPaymentsCount}`}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {pendingSignupsCount > 0 && (
+                  <Btn variant="soft" onClick={() => setTab('signups')}>
+                    <AnimIcon name="users" size={14} />
+                    <span>{lang === 'ar' ? `مراجعة الحسابات (${pendingSignupsCount})` : `Signups (${pendingSignupsCount})`}</span>
+                  </Btn>
+                )}
+                {pendingPaymentsCount > 0 && (
+                  <Btn variant="soft" onClick={() => setTab('payments')}>
+                    <AnimIcon name="credit-card" size={14} />
+                    <span>{lang === 'ar' ? `الدفع (${pendingPaymentsCount})` : `Payments (${pendingPaymentsCount})`}</span>
+                  </Btn>
+                )}
+                {notifPerm === 'default' && (
+                  <Btn variant="ghost" onClick={enableSystemNotifications}>
+                    <AnimIcon name="bell" size={14} />
+                    <span>{lang === 'ar' ? 'تفعيل شريط إشعارات النظام' : 'Enable OS alerts'}</span>
+                  </Btn>
+                )}
+                {unreadNotifications.length > 0 && (
+                  <Btn variant="ghost" onClick={markAllNotificationsRead}>
+                    {lang === 'ar' ? 'تمت القراءة' : 'Mark read'}
+                  </Btn>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* التبويبات: كبسولة زجاجية منزلقة على الواسع، ودرج سفلي زجاجي على الجوال */}
         <div className="hidden justify-center sm:flex sm:justify-start">
           <LiquidSegmented<typeof tab>
@@ -581,6 +776,109 @@ export default function AdminPanel() {
               </div>
             </PanelShell>
           </div>
+        )}
+
+        {/* ---------- طلبات الحسابات الجديدة من الصفحة الرئيسية ---------- */}
+        {tab === 'signups' && (
+          <Card data-card>
+            <CardHead
+              icon="users"
+              title={lang === 'ar' ? 'طلبات الحسابات الجديدة' : 'New Account Requests'}
+              desc={
+                lang === 'ar'
+                  ? 'طلبات التسجيل المرسلة من الزوار ببريد إلكتروني أو رقم هاتف. عند القبول يتفعّل الحساب والمحل فورًا بنفس بيانات العميل المشفرة.'
+                  : 'Visitor signup requests using email or phone. Approving activates the shop and owner account immediately.'
+              }
+            />
+            {signupRequests.length === 0 ? (
+              <p className="py-8 text-center text-sm font-bold text-stone-400">
+                {lang === 'ar' ? 'لا توجد طلبات تسجيل حسابات حاليًا.' : 'No account signup requests yet.'}
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {signupRequests.map((reqItem) => {
+                  const pending = reqItem.status === 'pending';
+                  const statusLabel =
+                    reqItem.status === 'pending'
+                      ? lang === 'ar' ? 'بانتظار المراجعة' : 'Pending'
+                      : reqItem.status === 'approved'
+                        ? lang === 'ar' ? 'تم التفعيل' : 'Approved'
+                        : lang === 'ar' ? 'مرفوض' : 'Rejected';
+                  return (
+                    <div
+                      key={reqItem.id}
+                      className="grid gap-3 rounded-2xl border border-stone-100 p-3.5 sm:grid-cols-[1fr_auto_auto] sm:items-center"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-extrabold text-stone-800">{reqItem.shop_name}</p>
+                          <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-bold text-stone-600">
+                            {reqItem.identifier_kind === 'phone'
+                              ? lang === 'ar' ? 'هاتف' : 'Phone'
+                              : lang === 'ar' ? 'بريد' : 'Email'}
+                          </span>
+                          <span className="font-mono text-xs font-bold text-teal-700" dir="ltr">
+                            {reqItem.username_normalized}
+                          </span>
+                        </div>
+                        <p className="text-xs text-stone-400">
+                          {new Date(reqItem.created_at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB')}
+                          {reqItem.created_slug && (
+                            <span className="ms-2 font-mono text-emerald-700" dir="ltr">/{reqItem.created_slug}</span>
+                          )}
+                        </p>
+                        {pending && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <span className="text-[11px] font-bold text-stone-500">
+                              {lang === 'ar' ? 'الرابط المختصر:' : 'Slug:'}
+                            </span>
+                            <Input
+                              dir="ltr"
+                              value={slugOverrides[reqItem.id] ?? reqItem.suggested_slug}
+                              onChange={(e) =>
+                                setSlugOverrides((cur) => ({
+                                  ...cur,
+                                  [reqItem.id]: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'),
+                                }))
+                              }
+                              className="!w-48 !py-1 font-mono text-xs"
+                            />
+                          </div>
+                        )}
+                        {reqItem.rejection_reason && (
+                          <p className="text-xs font-bold text-red-600">{reqItem.rejection_reason}</p>
+                        )}
+                      </div>
+                      <span
+                        className={`justify-self-start rounded-full px-3 py-1 text-xs font-black ${
+                          reqItem.status === 'approved'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : reqItem.status === 'rejected'
+                              ? 'bg-red-50 text-red-700'
+                              : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {statusLabel}
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {pending && (
+                          <>
+                            <Btn onClick={() => reviewSignup(reqItem, 'approved')}>
+                              <AnimIcon name="rocket" size={14} />
+                              <span>{lang === 'ar' ? 'قبول وتفعيل الحساب' : 'Approve & Activate'}</span>
+                            </Btn>
+                            <Btn variant="danger" onClick={() => reviewSignup(reqItem, 'rejected')}>
+                              {lang === 'ar' ? 'رفض' : 'Reject'}
+                            </Btn>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
         )}
 
         {/* ---------- المحلات ---------- */}
@@ -752,6 +1050,62 @@ export default function AdminPanel() {
                       {secBusy === 'limits' ? '…' : t('saveThisSection')}
                     </Btn>
                     {secSaved === 'limits' && <Ok>{t('saved')}</Ok>}
+                  </div>
+                </Card>
+
+                <Card data-card>
+                  <CardHead
+                    icon="bell"
+                    title={lang === 'ar' ? 'إشعارات السوبر أدمن (تيليجرام وشريط الإشعارات)' : 'Super Admin Alerts (Telegram & Notification Bar)'}
+                    desc={
+                      lang === 'ar'
+                        ? 'تصل طلبات تسجيل الكافيهات الجديدة وطلبات الدفع فورًا عبر تيليجرام، وتطبيق السوبر أدمن (FCM)، وشريط إشعارات المتصفح.'
+                        : 'Receive new cafe signup requests and payment proofs via Telegram, Super Admin APK (FCM), and browser notification bar.'
+                    }
+                  />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label={lang === 'ar' ? 'معرّف محادثة تيليجرام للسوبر أدمن (Chat ID)' : 'Admin Telegram Chat ID'}>
+                      <Input
+                        dir="ltr"
+                        placeholder="123456789"
+                        value={settings.admin_telegram_chat_id ?? ''}
+                        onChange={(e) => setSettings({ ...settings, admin_telegram_chat_id: e.target.value })}
+                      />
+                    </Field>
+                    <div className="flex flex-col justify-end gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        <Btn variant="soft" onClick={issueTelegramLink}>
+                          <AnimIcon name="send" size={14} />
+                          <span>{lang === 'ar' ? 'ربط تيليجرام بنقرة واحدة' : '1-Click Telegram Link'}</span>
+                        </Btn>
+                        {notifPerm !== 'granted' && notifPerm !== 'unsupported' && (
+                          <Btn variant="soft" onClick={enableSystemNotifications}>
+                            <AnimIcon name="bell" size={14} />
+                            <span>{lang === 'ar' ? 'تفعيل شريط إشعارات النظام' : 'Enable OS Notifications'}</span>
+                          </Btn>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {tgLinkInfo && (
+                    <div className="mt-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-3 text-xs font-bold text-teal-900">
+                      {tgLinkInfo.deep_link ? (
+                        <a href={tgLinkInfo.deep_link} target="_blank" rel="noreferrer" className="underline">
+                          {lang === 'ar' ? 'افتح البوت في تيليجرام واضغط Start لإتمام الربط' : 'Open Telegram Bot and press Start'}
+                        </a>
+                      ) : (
+                        <span dir="ltr">/start {tgLinkInfo.code}</span>
+                      )}
+                    </div>
+                  )}
+                  <div className="mt-4 flex items-center gap-2">
+                    <Btn
+                      onClick={() => saveSection('admin_alerts', { admin_telegram_chat_id: settings.admin_telegram_chat_id ?? '' })}
+                      disabled={secBusy === 'admin_alerts'}
+                    >
+                      {secBusy === 'admin_alerts' ? '…' : t('saveThisSection')}
+                    </Btn>
+                    {secSaved === 'admin_alerts' && <Ok>{t('saved')}</Ok>}
                   </div>
                 </Card>
               </>
@@ -1154,7 +1508,9 @@ function CreateShopModal({ onClose, onCreated }: { onClose: () => void; onCreate
               <option value="en">English</option>
             </Select>
           </Field>
-          <Field label={t('ownerEmail')}><Input dir="ltr" type="email" value={form.owner_email} onChange={(e) => set('owner_email', e.target.value)} /></Field>
+          <Field label={lang === 'ar' ? 'بريد المالك أو رقم هاتفه' : 'Owner email or phone'}>
+            <Input dir="ltr" type="text" placeholder="owner@cafe.com / 01012345678" value={form.owner_email} onChange={(e) => set('owner_email', e.target.value)} />
+          </Field>
           <Field label={t('ownerPassword')}><Input dir="ltr" type="text" value={form.owner_password} onChange={(e) => set('owner_password', e.target.value)} /></Field>
         </div>
         {error && <Err error={error} />}

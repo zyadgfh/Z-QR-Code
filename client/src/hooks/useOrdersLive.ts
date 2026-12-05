@@ -36,6 +36,9 @@ export type Order = {
   eta_minutes: number | null;
   created_at: number;
   accepted_at: number | null;
+  pickup_called_at?: number | null;
+  pickup_called_by?: string | null;
+  pickup_call_count?: number;
   items: OrderItem[];
 };
 
@@ -104,7 +107,10 @@ export function useOrdersLive() {
           const events = buffer.split(/\n\n/);
           buffer = events.pop() || '';
           for (const event of events) {
-            if (event.split(/\r?\n/).some((line) => line === 'data: changed')) await load();
+            if (event.split(/\r?\n/).some((line) => line === 'data: changed')) {
+              window.dispatchEvent(new CustomEvent('qm-shop-changed'));
+              await load();
+            }
           }
         }
       } catch {
@@ -114,10 +120,16 @@ export function useOrdersLive() {
     stream();
     // قناة احتياطية رخيصة (ETag → 304 غالبًا)
     const poll = setInterval(load, POLL_MS);
+    const onRefresh = () => {
+      etag.current = null;
+      void load();
+    };
+    window.addEventListener('qm-orders-refresh', onRefresh);
     return () => {
       mounted = false;
       controller.abort();
       clearInterval(poll);
+      window.removeEventListener('qm-orders-refresh', onRefresh);
     };
   }, [token, load]);
 

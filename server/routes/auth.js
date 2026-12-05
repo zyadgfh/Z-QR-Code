@@ -4,7 +4,7 @@ const express = require('express');
 const crypto = require('crypto');
 const { h, HttpError } = require('../lib/errors');
 const { verifyPassword, hashPassword, signToken, bearerToken, verifyToken } = require('../lib/auth');
-const { asStr, isEmail } = require('../lib/validate');
+const { asStr, isEmail, parseUserIdentifier } = require('../lib/validate');
 const { rateLimit } = require('../lib/ratelimit');
 const { authenticate, revokeSession } = require('../lib/session');
 const totp = require('../lib/totp');
@@ -13,7 +13,7 @@ const shops = require('../services/shops');
 const ACCESS_TTL = 12 * 60 * 60 * 1000; // جلسة لوحة: 12 ساعة مطلقة
 // compared against when the email does not exist, so both paths cost the same scrypt time
 const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
-const loginEmailKey = (req) => 'loginacct:' + String((req.body && req.body.email) || '').trim().toLowerCase().slice(0, 120);
+const loginEmailKey = (req) => 'loginacct:' + String((req.body && (req.body.email || req.body.username || req.body.identifier)) || '').trim().toLowerCase().slice(0, 120);
 const bearerKey = (prefix) => (req) => prefix + crypto.createHash('sha256').update(String(req.headers.authorization || req.ip || 'x')).digest('hex').slice(0, 32);
 const MFA_TTL = 5 * 60 * 1000;
 
@@ -57,21 +57,25 @@ module.exports = function authRoutes(ctx) {
     }
   }
 
-  // ---------- تسجيل الدخول ----------
+  // ---------- تسجيل الدخول (بريد إلكتروني أو رقم هاتف) ----------
   r.post(
     '/login',
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => `login:${req.ip || 'x'}` }),
     // per account too: guessing one owner's password from many IPs is capped
     rateLimit({ windowMs: 15 * 60000, max: 20, keyFn: loginEmailKey }),
     h(async (req, res) => {
-      const email = asStr(req.body && req.body.email, { max: 120, min: 3 }).toLowerCase();
+      const rawId = asStr(req.body && (req.body.email ?? req.body.username ?? req.body.identifier), { max: 160, min: 3 });
+      const parsed = parseUserIdentifier(rawId || '', env.DEFAULT_PHONE_COUNTRY_CODE || '20');
       const password = typeof (req.body && req.body.password) === 'string' ? req.body.password : '';
-      if (!email || !isEmail(email)) throw new HttpError(400, 'INVALID_EMAIL', 'البريد الإلكتروني غير صحيح');
-      const rows = await db.query('users', [{ field: 'email', value: email }]);
+      if (!parsed) throw new HttpError(400, 'INVALID_EMAIL', 'البريد الإلكتروني أو رقم الهاتف غير صحيح');
+      let rows = await db.query('users', [{ field: 'email', value: parsed.value }]);
+      if (!rows[0] && parsed.phone) {
+        rows = await db.query('users', [{ field: 'phone_login', value: parsed.phone }]);
+      }
       const user = rows[0];
       const passwordOk = verifyPassword(password, user ? user.password_hash : DUMMY_HASH);
       if (!user || user.active === false || !passwordOk) {
-        throw new HttpError(401, 'BAD_CREDENTIALS', 'البريد الإلكتروني أو كلمة المرور غير صحيحة');
+        throw new HttpError(401, 'BAD_CREDENTIALS', 'بيانات الدخول غير صحيحة');
       }
       // حساب مفعّل بـ 2FA → خطوة تحدٍّ ثانية بلا توكن كامل
       if (user.mfa_enabled) {

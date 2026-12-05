@@ -146,17 +146,10 @@ test('طلب غير موجود برقم عشوائي → 404', async () => {
   assert.equal(status.status, 404);
 });
 
-test('POS: موظف مصادق ينشئ طلبًا بأسعار الخادم ويخصم المخزون مرة واحدة', async () => {
+test('POS: موظف مصادق ينشئ طلبًا بأسعار الخادم الرسمية وبلا تتبع مخزون', async () => {
   const { base } = await startServer();
   const ownerT = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const staffT = await login(base, NILE_STAFF.email, NILE_STAFF.password);
-
-  const setStock = await api(base, '/api/shop/items/nit_tea', {
-    token: ownerT,
-    method: 'PUT',
-    body: { stock_qty: 2 },
-  });
-  assert.equal(setStock.status, 200);
 
   const menu = await api(base, '/api/shop/pos/menu', { token: staffT });
   assert.equal(menu.status, 200);
@@ -179,7 +172,7 @@ test('POS: موظف مصادق ينشئ طلبًا بأسعار الخادم و�
 
   const after = await api(base, '/api/shop/menu', { token: ownerT });
   assert.equal(after.status, 200);
-  assert.equal(after.json.items.find((item) => item.id === 'nit_tea').stock_qty, 0);
+  assert.equal('stock_qty' in after.json.items.find((item) => item.id === 'nit_tea'), false);
 });
 
 test('POS: الطلب العام لا يستطيع إنشاء POS وطريقة الدفع غير الصحيحة مرفوضة', async () => {
