@@ -142,7 +142,7 @@ jobs:
           retention-days: 30
 
       - name: Publish Both Direct Downloadable APKs to GitHub Releases
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -171,3 +171,48 @@ jobs:
               --title "Z QR Code Mobile v1.2.0 (Subscribers APK + Super Admin APK)" \
               --notes "${NOTES}"
           fi
+
+  emulator-resume-smoke:
+    name: Android release launch and resume smoke test
+    needs: analyze-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Z-QR-Menu-Subscribers-v1.2.0-release-apk
+          path: emulator-apks/subscriber
+      - uses: actions/download-artifact@v4
+        with:
+          name: Z-QR-SuperAdmin-v1.2.0-release-apk
+          path: emulator-apks/admin
+      - name: Install image inspection dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/smoke-venv"
+          "$RUNNER_TEMP/smoke-venv/bin/pip" install pillow
+          echo "$RUNNER_TEMP/smoke-venv/bin" >> "$GITHUB_PATH"
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test launch and resume in both system themes
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            adb install emulator-apks/subscriber/Z-QR-Menu-Subscribers-v1.2.0-release.apk
+            adb install emulator-apks/admin/Z-QR-SuperAdmin-v1.2.0-release.apk
+            bash mobile/scripts/emulator-resume-smoke.sh
+      - name: Upload emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-resume-smoke-diagnostics
+          path: emulator-results/
+          if-no-files-found: warn
+          retention-days: 7
