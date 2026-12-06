@@ -146,3 +146,29 @@ test('إعادة التحقق الدورية من /api/health تصلح ويب ه
   assert.equal(tg.state.url, 'https://z-qr-menu.vercel.app/api/public/notify/telegram');
   assert.equal(tg.sets().length, 2);
 });
+
+test('«unchanged» بلا تحقق (تيليجرام لم يرد) يُعاد فحصه بعد مهلة الفشل القصيرة لا بعد 10 دقائق', async () => {
+  const tg = tgMock();
+  let down = false;
+  const fetchImpl = async (url, init) => {
+    if (down && String(url).endsWith('/getWebhookInfo')) throw new Error('timeout');
+    return tg.fetchImpl(url, init);
+  };
+  const db = createDB({ DB_ADAPTER: 'memory' });
+  assert.equal((await ensureTelegramWebhook({ db, env: PROD, fetchImpl })).status, 'set');
+  down = true; // الإقلاع التالي: البصمة مطابقة لكن تيليجرام لا يرد
+  const { base } = await startServer({ db, env: { ...PROD, TELEGRAM_WEBHOOK_RETRY_MS: '1', TELEGRAM_WEBHOOK_RECHECK_MS: '3600000' }, fetchImpl });
+  let first;
+  for (let i = 0; i < 50; i += 1) {
+    first = (await api(base, '/api/health')).json.telegram;
+    if (first.webhook !== 'pending') break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.equal(first.webhook, 'unchanged');
+  assert.ok(first.error, 'boot result must be flagged as unverified');
+  down = false;
+  await new Promise((r) => setTimeout(r, 5));
+  const body = (await api(base, '/api/health')).json;
+  assert.equal(body.telegram.webhook, 'unchanged');
+  assert.equal(body.telegram.error, undefined, 'must re-verify instead of waiting the 10-minute recheck');
+});
