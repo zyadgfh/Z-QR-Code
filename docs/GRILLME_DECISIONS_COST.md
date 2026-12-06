@@ -57,3 +57,4 @@
 | iOS | `mobile/ios` وسكربتات iOS ومهمة iOS في `flutter-ci.yml` اتشالوا |
 | القواعد | `firestore.rules`: `get` بس على `signals` (و`<prefix>signals`). **لازم تتنشر من Firebase Console** (مفيش `firebase.json` في المستودع) |
 | Vercel | مسح `RESEND_API_KEY`. لو الاتصال من غير مفتاح ويب ماشتغلش: ضيف `FIREBASE_WEB_API_KEY` (قيمة عامة) |
+| احتياطي Grok (xAI) | `server/services/ai.js`: لو Gemini فشل (429 خلصت الحصة، 5xx، انقطاع) أو مش متضاف، الاستخراج والترجمة و«اسأل المنيو» بيروحوا لـ `https://api.x.ai/v1/chat/completions` (`XAI_API_KEY`، `XAI_MODEL` افتراضيًا `grok-4.20-0309-non-reasoning`). **مدفوع** ومفيش نسخة مجانية، والسقف هو نفس حصص `ai_usage`. أخطاء المدخلات (زي 422 صورة فاضية) مابتتحولش. `XAI_API_KEY` اتضاف في Vercel (production بس، sensitive) |

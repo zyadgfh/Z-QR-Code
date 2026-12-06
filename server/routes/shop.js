@@ -623,10 +623,9 @@ module.exports = function shopRoutes(ctx) {
         aiService.translateMenu({
           items: full.items,
           categories: full.categories,
-          apiKey: env.GEMINI_API_KEY,
-          model: env.GEMINI_MODEL || aiService.DEFAULT_MODEL,
+          ...aiService.providersFromEnv(env),
         }),
-        { skip: !env.GEMINI_API_KEY }
+        { skip: !aiService.isConfigured(env) }
       );
       res.json(proposal);
     })
@@ -861,11 +860,11 @@ module.exports = function shopRoutes(ctx) {
       ownerOnly(req);
       const images = (req.body && req.body.images) || [];
       // صورة مش صالحة ماتستهلكش من الحصة
-      if (env.GEMINI_API_KEY && !(Array.isArray(images) ? images : []).some((i) => aiService.parseDataUrl(i)))
+      if (aiService.isConfigured(env) && !(Array.isArray(images) ? images : []).some((i) => aiService.parseDataUrl(i)))
         throw new HttpError(400, 'INVALID_IMAGE', 'ابعت صورة JPG أو PNG أو WebP، وأقصى حجم 4MB');
       const draft = await aiQuota.withQuota(db, aiQuota.scopesFor.extract(env, req.member.shop_id), () =>
-        aiService.extractMenu({ images, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL }),
-        { skip: !env.GEMINI_API_KEY }
+        aiService.extractMenu({ images, ...aiService.providersFromEnv(env) }),
+        { skip: !aiService.isConfigured(env) }
       );
       res.json(draft);
     })
