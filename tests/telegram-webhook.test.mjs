@@ -67,7 +67,7 @@ test('خارج الإنتاج لا اتصال بتيليجرام، و/api/health
   assert.equal(tg.calls.length, 0);
 });
 
-test('في الإنتاج يُسجَّل الويب هوك عند الإقلاع قبل أول طلب', async () => {
+test('في الإنتاج يُسجَّل الويب هوك تلقائيًا عند الإقلاع', async () => {
   const tg = tgMock();
   const { base } = await startServer({ env: PROD, fetchImpl: tg.fetchImpl });
   const body = (await api(base, '/api/health')).json;
@@ -92,4 +92,13 @@ test('فشل الإقلاع (مثل المهلة) يُعاد تلقائيًا م
   // بعد النجاح لا اتصالات إضافية
   await api(base, '/api/health');
   assert.equal(n, 2);
+});
+
+test('تيليجرام البطيء لا يؤخر أول طلب في الإقلاع البارد', async () => {
+  const fetchImpl = () => new Promise(() => {});
+  const { base } = await startServer({ env: PROD, fetchImpl });
+  const t0 = Date.now();
+  const body = (await api(base, '/api/health')).json;
+  assert.ok(Date.now() - t0 < 2000, 'health must not wait for Telegram');
+  assert.equal(body.telegram.webhook, 'pending');
 });
