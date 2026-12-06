@@ -41,7 +41,7 @@ jobs:
 
       - name: Materialize missing Gradle/Xcode wrapper scaffolding (preserves existing files)
         run: |
-          flutter create --platforms=android,ios --org com.zqrmenu --project-name z_qr_code_mobile .
+          flutter create --platforms=android --org com.zqrmenu --project-name z_qr_code_mobile .
           rm -f test/widget_test.dart
           rm -f android/build.gradle android/settings.gradle android/app/build.gradle
           rm -rf android/app/src/main/kotlin/com/zqrmenu/z_qr_code_mobile
@@ -234,43 +234,3 @@ jobs:
           path: emulator-results/
           if-no-files-found: warn
           retention-days: 7
-
-  ios-simulator-auth:
-    name: iOS simulator authentication tests
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: mobile
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.27.x'
-          channel: stable
-          cache: true
-      - name: Cache CocoaPods
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/Library/Caches/CocoaPods
-            ~/.cocoapods
-            mobile/ios/Pods
-          key: pods-${{ runner.os }}-${{ hashFiles('mobile/pubspec.yaml', 'mobile/ios/Podfile') }}
-          restore-keys: pods-${{ runner.os }}-
-      - name: Prepare Flutter iOS test app
-        run: |
-          bash scripts/prepare-ios-project.sh
-          rm -f test/widget_test.dart
-          flutter pub get
-      - name: Boot simulator and test authentication with platform secure storage
-        run: bash scripts/run-logged.sh bash scripts/run-ios-simulator.sh
-      - name: Report iOS failure details
-        if: failure()
-        run: |
-          if [ -f "$RUNNER_TEMP/zqr-command.log" ]; then
-            excerpt=$(tail -n 35 "$RUNNER_TEMP/zqr-command.log" | tail -c 7000 | tr '\r\n' '  ' | sed 's/%/%25/g')
-            echo "::error title=iOS simulator diagnostics::$excerpt"
-          else
-            echo "::error title=iOS simulator diagnostics::No command log was produced"
-          fi

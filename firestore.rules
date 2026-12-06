@@ -1,10 +1,17 @@
 rules_version = '2';
-// كل الوصول للبيانات يتم من الخادم فقط عبر Firebase Admin SDK.
-// العميل (المتصفح) لا يتصل بـ Firestore مباشرة أبدًا — لذلك نغلق كل شيء.
+// كل الوصول للبيانات يتم من الخادم فقط عبر Firebase Admin SDK، فكل حاجة مقفولة.
+// الاستثناء الوحيد: مستندات الإشارة اللحظية signals/<hmac> (أو <prefix>signals لبيئة staging).
+// كل مستند فيها رقم نسخة عشوائي بس (v, at) من غير أي بيانات، ومعرّفه HMAC بسر السيرفر
+// مستحيل تخمينه. المتصفح مسموح له يقرا مستند بعينه (get) ويسمع لتغييره، ومش مسموح له
+// يستعرض المجموعة (list) ولا يكتب فيها.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /{document=**} {
       allow read, write: if false;
+    }
+    match /{col}/{id} {
+      allow get: if col.matches('^[A-Za-z0-9_]*signals$');
+      allow list, write: if false;
     }
   }
 }

@@ -87,6 +87,8 @@ function createApp(opts = {}) {
   })().catch(() => null);
 
   const app = express();
+  // سر معرّفات الإشارات اللحظية (signals/<hmac>): بدونه محدش يقدر يخمن مستند كافيه تاني
+  require('./lib/signals').configure(env.SIGNAL_SECRET || env.JWT_SECRET);
   // معرّف لكل طلب يظهر في الاستجابة وفي سجل الأخطاء (ARCH-14)
   app.use(require('./lib/monitor').requestId());
   // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس قبل المتابعة

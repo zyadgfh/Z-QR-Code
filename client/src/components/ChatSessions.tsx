@@ -5,6 +5,7 @@ import { useDashLang } from '../stores/dashlang';
 import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon } from './ui';
 import { visibleInterval } from '../lib/visiblePoll';
+import { pollMs, useLiveRef, useShopSignal } from '../lib/signal';
 
 /**
  * محادثات الترابيزات (نداء الويتر نصيًا) — بانر أعلى لوحة الطلبات:
@@ -78,22 +79,39 @@ export default function ChatSessions() {
     }
   }, []);
 
+  // إشارة لحظية من Firestore؛ والاستطلاع احتياطي كل 30 ثانية لما تكون شغالة
+  const stopRef = useRef<ReturnType<typeof visibleInterval> | null>(null);
+  const msgStopRef = useRef<ReturnType<typeof visibleInterval> | null>(null);
+  const live = useShopSignal('chat', () => void load());
+  const liveRef = useLiveRef(live, () => {
+    stopRef.current?.reschedule();
+    msgStopRef.current?.reschedule();
+  });
+
   useEffect(() => {
     load();
-    const stop = visibleInterval(load, 5000, { hiddenMs: 30000 });
+    const stop = visibleInterval(load, () => pollMs(liveRef.current, 5000), { hiddenMs: () => (liveRef.current ? null : 30000) });
+    stopRef.current = stop;
     const onLive = () => { void load(); };
     window.addEventListener('qm-shop-changed', onLive);
     return () => {
       stop();
+      stopRef.current = null;
       window.removeEventListener('qm-shop-changed', onLive);
     };
-  }, [load]);
+  }, [load, liveRef]);
 
+  // المحادثة المفتوحة: الإشارة بتحمّل رسايلها مع load، فالاستطلاع هنا احتياطي بس والإشارة شغالة
   useEffect(() => {
     if (!expanded) return;
     loadMessages(expanded);
-    return visibleInterval(() => loadMessages(expanded), 3000);
-  }, [expanded, loadMessages]);
+    const stop = visibleInterval(() => loadMessages(expanded), () => pollMs(liveRef.current, 3000));
+    msgStopRef.current = stop;
+    return () => {
+      stop();
+      msgStopRef.current = null;
+    };
+  }, [expanded, loadMessages, liveRef]);
 
   if (!sessions || (!sessions.length && !error)) return null;
 

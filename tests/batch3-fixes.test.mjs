@@ -54,18 +54,24 @@ test('INC-02: حالة الطلب للزبون تعرض المرحلة التف�
   assert.match(page, /طلبك جاهز!/);
 });
 
-test('BUG-06/PERF-04: البث يعيد الاتصال بتراجع أسي، والاستطلاع يتوقف/يتباطأ في التبويب المخفي', () => {
+test('BUG-06/PERF-04: الإشارة اللحظية بدل البث، والاستطلاع احتياطي ويتوقف في التبويب المخفي والإشارة شغالة', () => {
   const hook = read('client/src/hooks/useOrdersLive.ts');
-  assert.match(hook, /RECONNECT_MAX_MS/);
-  assert.match(hook, /retryTimer = setTimeout\(\(\) => void stream\(\), backoff\)/);
-  assert.match(hook, /markLive\(false\)/);
-  assert.match(hook, /visibleInterval\(load, POLL_MS/);
+  assert.ok(!/orders\/stream|text\/event-stream/.test(hook), 'SSE اتشال');
+  assert.match(hook, /useShopSignal\('orders'/);
+  assert.match(hook, /pollMs\(liveRef\.current, POLL_MS\)/);
+  assert.match(hook, /liveRef\.current \? null : HIDDEN_FALLBACK_MS/);
   const helper = read('client/src/lib/visiblePoll.ts');
   assert.match(helper, /visibilitychange/);
   for (const f of ['components/ChatSessions.tsx', 'components/ChatWidget.tsx', 'components/StaffAlerts.tsx', 'components/WaiterCalls.tsx', 'components/WaiterCall.tsx', 'pages/admin/AdminPanel.tsx', 'pages/customer/OrderStatus.tsx']) {
     const src = read(`client/src/${f}`);
     assert.match(src, /visibleInterval\(/, f);
     assert.ok(!/setInterval\((load|poll)\b/.test(src), `${f} still polls with setInterval`);
+  }
+  // كل شاشة لحظية بتسمع لإشارة وتبطّأ استطلاعها لـ 30 ثانية لما تكون شغالة
+  for (const f of ['components/ChatSessions.tsx', 'components/ChatWidget.tsx', 'components/StaffAlerts.tsx', 'components/WaiterCalls.tsx', 'components/WaiterCall.tsx', 'pages/customer/OrderStatus.tsx']) {
+    const src = read(`client/src/${f}`);
+    assert.match(src, /use(Shop)?Signal\(/, f);
+    assert.match(src, /pollMs\(liveRef\.current/, f);
   }
 });
 

@@ -21,6 +21,8 @@ function rules(env = {}, now = Date.now()) {
     // جلسات استرداد الولاء (15 دقيقة) وروابط ربط تيليجرام المنتهية
     { collection: 'loyalty_sessions', field: 'expires_at', before: now },
     { collection: 'loyalty_tg_links', field: 'expires_at', before: now },
+    // عدّادات حصص الذكاء الاصطناعي اليومية (بتنتهي بعد 3 أيام)
+    { collection: 'ai_usage', field: 'expires_at', before: now },
     // جلسات اللوحة: التوكن مطلق 12 ساعة، فالسجل بعد ذلك (+يوم هامش) ميت حتمًا
     { collection: 'user_sessions', field: 'created_at', before: now - SESSION_LIFETIME_MS - DAY },
     // سجل التدقيق وإشعارات المنصة: مدة قابلة للضبط

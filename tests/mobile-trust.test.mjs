@@ -102,17 +102,11 @@ test('Android Play Protect Hardening: لا أذونات خطرة ولا cleartex
   assert.match(gradle, /GradleException/);
 });
 
-test('iOS App Store & Gatekeeper Compliance: PrivacyInfo.xcprivacy + ATS + Impeller 120Hz', () => {
-  const privacy = readRepoFile('mobile/ios/Runner/PrivacyInfo.xcprivacy');
-  assert.match(privacy, /<key>NSPrivacyTracking<\/key>\s*<false\/>/);
-  assert.match(privacy, /CA92\.1/);
-  assert.match(privacy, /C617\.1/);
-
-  const plist = readRepoFile('mobile/ios/Runner/Info.plist');
-  assert.match(plist, /<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
-  assert.match(plist, /<key>FLTEnableImpeller<\/key>\s*<true\/>/);
-  assert.match(plist, /<key>CADisableMinimumFrameDurationOnPhone<\/key>\s*<true\/>/);
-  assert.match(plist, /NSCameraUsageDescription/);
+test('Android فقط: ملفات iOS ومهمة iOS في CI اتشالوا، والمفاتيح السرية مستبعدة من git', () => {
+  assert.equal(fs.existsSync(path.join(ROOT, 'mobile/ios')), false, 'mobile/ios لازم يكون ممسوح');
+  const ci = readRepoFile('.github/workflows/flutter-ci.yml');
+  assert.ok(!/macos|ios-simulator|run-ios/i.test(ci), 'مفيش مهمة iOS في CI');
+  assert.match(ci, /--platforms=android /);
 
   const gitignore = readRepoFile('.gitignore');
   for (const pattern of ['*.jks', '*.keystore', 'key.properties', '*.p12', '*.mobileprovision']) {

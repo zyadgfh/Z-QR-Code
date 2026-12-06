@@ -18,8 +18,11 @@ import { playAlertIfEnabled } from '../../lib/sound';
 import ChatWidget from '../../components/ChatWidget';
 import WaiterCall from '../../components/WaiterCall';
 import { visibleInterval } from '../../lib/visiblePoll';
+import { pollMs, useLiveRef, useSignal } from '../../lib/signal';
 
 type Status = {
+  /** معرّف إشارة الطلب اللحظية في Firestore */
+  signal?: string;
   id: string;
   state: 'waiting' | 'accepted' | 'cancelled';
   /** INC-02: المرحلة التفصيلية — خوادم أقدم لا ترسلها فنستنتجها من state */
@@ -76,6 +79,14 @@ export default function OrderStatus() {
 
   const prevStateRef = useRef<NonNullable<Status['stage']> | null>(null);
 
+  // إشارة الطلب اللحظية: القبول والجاهزية والإلغاء بيظهروا فورًا، والاستطلاع احتياطي كل 30 ثانية
+  const reloadRef = useRef<() => void>(() => {});
+  const stopPollRef = useRef<ReturnType<typeof visibleInterval> | null>(null);
+  // بنسمع لحد ما الطلب يخلص أو يتلغي
+  const finished = !st || st.state === 'cancelled' || st.stage === 'done';
+  const live = useSignal(finished ? null : st?.signal, () => reloadRef.current());
+  const liveRef = useLiveRef(live, () => stopPollRef.current?.reschedule());
+
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -91,15 +102,19 @@ export default function OrderStatus() {
           setSt(d);
         })
         .catch(() => alive && setGone(true));
+    reloadRef.current = () => void load();
     load();
-    const stopPoll = visibleInterval(load, 5000);
+    const stopPoll = visibleInterval(load, () => pollMs(liveRef.current, 5000));
+    stopPollRef.current = stopPoll;
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       alive = false;
+      reloadRef.current = () => {};
       stopPoll();
+      stopPollRef.current = null;
       clearInterval(tick);
     };
-  }, [orderId]);
+  }, [orderId, liveRef]);
 
   const elapsedSec = Math.floor((now - (st?.created_at || now)) / 1000);
   const showBusy = st?.state === 'waiting' && elapsedSec >= 180;
