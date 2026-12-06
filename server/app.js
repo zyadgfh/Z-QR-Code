@@ -87,6 +87,8 @@ function createApp(opts = {}) {
   })().catch(() => null);
 
   const app = express();
+  // معرّف لكل طلب يظهر في الاستجابة وفي سجل الأخطاء (ARCH-14)
+  app.use(require('./lib/monitor').requestId());
   // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس قبل المتابعة
   // تيليجرام خارج بوابة الجاهزية عمدًا: لا يؤخر أول طلب في الإقلاع البارد؛ النتيجة محفوظة والفشل يُعاد من /api/health
   void telegramReady;
@@ -285,7 +287,7 @@ function createApp(opts = {}) {
   app.use(require('./routes/seo')({ ...ctx, fetchImpl: opts.fetchImpl }));
 
   // eslint-disable-next-line no-unused-vars
-  app.use((err, req, res, next) => {
+  app.use(async (err, req, res, next) => {
     if (err instanceof HttpError) {
       return res.status(err.status).json({ error: { code: err.code, message: err.message } });
     }
@@ -295,9 +297,11 @@ function createApp(opts = {}) {
     if (err && err.type === 'entity.parse.failed') {
       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'صيغة البيانات غير صحيحة' } });
     }
-    console.error('[server error]', err);
+    // سجل JSON منظم + Sentry اختياري عبر SENTRY_DSN (MISS-07)
+    // على Vercel تتجمد الدالة بعد الرد، فننتظر الإرسال (حد 3 ثوانٍ داخل sendToSentry) قبل الرد
+    await require('./lib/monitor').reportError(err, req, env, opts.fetchImpl || globalThis.fetch).sent;
     if (res.headersSent) return;
-    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'حدث خطأ غير متوقع، حاول مرة أخرى' } });
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'حدث خطأ غير متوقع، حاول مرة أخرى', request_id: req.id || null } });
   });
 
   return { app, db };
