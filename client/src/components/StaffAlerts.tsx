@@ -5,6 +5,7 @@ import { useDashLang } from '../stores/dashlang';
 import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { toast } from '../lib/toast';
 import { AnimIcon, AnimatedCheck, Btn, Err, Modal, Segmented, Textarea } from './ui';
+import { visibleInterval } from '../lib/visiblePoll';
 
 export type StaffAlertItem = {
   id: string;
@@ -74,11 +75,11 @@ export function StaffAlertsBanner({ onOrderUpdated }: { onOrderUpdated?: () => v
 
   useEffect(() => {
     load();
-    const iv = setInterval(load, 5000);
+    const stop = visibleInterval(load, 5000, { hiddenMs: 30000 });
     const onLive = () => { void load(); };
     window.addEventListener('qm-shop-changed', onLive);
     return () => {
-      clearInterval(iv);
+      stop();
       window.removeEventListener('qm-shop-changed', onLive);
     };
   }, [load]);

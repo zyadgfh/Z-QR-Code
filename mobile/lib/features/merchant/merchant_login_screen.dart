@@ -6,6 +6,7 @@ import '../../core/theme/apple_tokens.dart';
 import '../../core/theme/liquid_glass.dart';
 import '../../widgets/ui_moments/ui_moments_widgets.dart';
 import '../admin/platform_admin_shell_screen.dart';
+import 'force_change_password_screen.dart';
 import 'merchant_shell_screen.dart';
 
 class MerchantLoginScreen extends StatefulWidget {
@@ -107,6 +108,18 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
         });
         return;
       }
+    }
+
+    // BUG-02: كلمة مرور مؤقتة أعاد المالك/الأدمن تعيينها ← تغيير إجباري قبل اللوحة
+    final canContinue = await ForceChangePasswordScreen.guard(context, widget.api, s);
+    if (!mounted) return;
+    if (!canContinue) {
+      setState(() {
+        _stage = _AuthStage.credentials;
+        _passCtrl.clear();
+        _error = null;
+      });
+      return;
     }
 
     if (_rememberSession) {

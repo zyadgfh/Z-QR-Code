@@ -6,6 +6,7 @@ import { Lang, custT } from '../lib/i18n';
 import { mergeChatMessages, nextChatSince } from '../lib/chatSync.mjs';
 import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon, AnimatedCross } from './ui';
+import { visibleInterval } from '../lib/visiblePoll';
 
 /**
  * نداء الويتر — محادثة نصية حية مع الكاشير عبر المتصفح (بدون مكالمة):
@@ -127,8 +128,7 @@ export default function ChatWidget({ slug, table, orderId, lang, side = 'end', b
 
   useEffect(() => {
     poll();
-    const iv = setInterval(poll, open ? 3000 : 8000);
-    return () => clearInterval(iv);
+    return visibleInterval(poll, open ? 3000 : 8000);
   }, [poll, open]);
 
   // فتح اللوحة يصفّر غير المقروء ويسحب الرسائل فورًا

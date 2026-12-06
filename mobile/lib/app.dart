@@ -10,6 +10,7 @@ import 'features/customer/customer_menu_screen.dart';
 import 'features/home/home_hub_screen.dart';
 import 'features/home/qr_scanner_sheet.dart';
 import 'features/merchant/merchant_login_screen.dart';
+import 'features/merchant/force_change_password_screen.dart';
 
 /// إصدار التطبيق:
 /// - subscriber: تطبيق العملاء والزوار والكافيهات المشتركة (com.zqrmenu.app)
@@ -178,6 +179,20 @@ class _SuperAdminRootGateState extends State<SuperAdminRootGate> {
     final token = await widget.api.readToken();
     final role = await widget.api.readRole();
     if (token != null && token.isNotEmpty && role == 'platform_admin') {
+      // BUG-02: تغيير إجباري لكلمة مؤقتة قبل فتح لوحة الأدمن المستعادة
+      if (await widget.api.fetchMustChangePassword()) {
+        if (!mounted) return;
+        final ok = await ForceChangePasswordScreen.guard(context, widget.api, widget.strings);
+        if (!ok) {
+          if (mounted) {
+            setState(() {
+              _authenticatedAdmin = false;
+              _checkingSession = false;
+            });
+          }
+          return;
+        }
+      }
       if (mounted) {
         setState(() {
           _authenticatedAdmin = true;

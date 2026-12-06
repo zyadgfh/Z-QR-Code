@@ -649,9 +649,9 @@ export function StepTrack({
   activeStep,
   labels,
 }: {
-  /** 0 = تم الإرسال/انتظار، 1 = قيد التحضير، 2 = جاهز */
-  activeStep: 0 | 1 | 2;
-  labels: [string, string, string];
+  /** فهرس المرحلة الحالية (0 = تم الإرسال/انتظار …) */
+  activeStep: number;
+  labels: string[];
 }) {
   const reduced = useReducedMotion();
   return (
@@ -694,7 +694,7 @@ export function StepTrack({
                   {lbl}
                 </span>
               </div>
-              {idx < 2 && (
+              {idx < labels.length - 1 && (
                 <div className="mx-1.5 mb-4 h-1 flex-1 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
                   <motion.div
                     initial={false}

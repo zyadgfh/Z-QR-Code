@@ -57,6 +57,58 @@ export default function CartPage() {
   const total = Math.round(lines.reduce((s, l) => s + lineTotal(l), 0) * 100) / 100;
   const canSend = Boolean(lines.length) && (Boolean(table) || service === 'takeaway' || service === 'delivery');
 
+  // جسم الطلب نفسه للتسعير المسبق والإرسال — مصدر واحد للحقيقة
+  const buildBody = (forQuote = false): Record<string, unknown> => {
+    const rp = Math.floor(Number(redeem));
+    const body: Record<string, unknown> = {
+      note,
+      items: lines.map((l) => ({ item_id: l.item_id, qty: l.qty, option_ids: l.options.map((o) => o.option_id) })),
+    };
+    if (table) body.table = table;
+    else body.service = service;
+    if (branchId) body.branch_id = branchId;
+    if (phone.trim()) body.customer_phone = phone.trim();
+    if (discountCode.trim()) body.discount_code = discountCode.trim();
+    const canRedeem = loyaltyState.info && rp > 0 && (!forQuote || (loyaltyState.info.verified && loyaltyState.token));
+    if (canRedeem) {
+      body.redeem_points = rp;
+      body.loyalty_token = loyaltyState.token;
+    }
+    if (tip > 0) body.tip = tip;
+    return body;
+  };
+
+  // التسعير المسبق من الخادم (BUG-04/PROP-02): الإجمالي المعروض = ما سيُسجَّل فعلًا (ضريبة/توصيل/خصم/نقاط/إكرامية)
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const quoteKey = JSON.stringify(canSend && lines.length ? buildBody(true) : null);
+  useEffect(() => {
+    if (quoteKey === 'null') {
+      setQuote(null);
+      setQuoteError(null);
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      api<Quote>(`/api/public/shops/${slug}/orders/quote`, { method: 'POST', body: JSON.parse(quoteKey) })
+        .then((q) => {
+          if (!alive) return;
+          setQuote(q);
+          setQuoteError(null);
+        })
+        .catch((e: any) => {
+          if (!alive) return;
+          setQuote(null);
+          setQuoteError(e?.status === 0 || e?.status >= 500 || e?.status === 429 ? null : e?.message || null);
+        });
+    }, 350);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [quoteKey, slug]);
+  const shownTotal = quote ? quote.total : Math.round((total + tip) * 100) / 100;
+
   const send = async () => {
     if (!canSend) return;
     ensureAudio();
@@ -72,24 +124,7 @@ export default function CartPage() {
     setSending(true);
     setError(null);
     try {
-      const body: Record<string, unknown> = {
-        note,
-        items: lines.map((l) => ({
-          item_id: l.item_id,
-          qty: l.qty,
-          option_ids: l.options.map((o) => o.option_id),
-        })),
-      };
-      if (table) body.table = table;
-      else body.service = service;
-      if (branchId) body.branch_id = branchId;
-      if (phone.trim()) body.customer_phone = phone.trim();
-      if (discountCode.trim()) body.discount_code = discountCode.trim();
-      if (loyaltyState.info && rp > 0) {
-        body.redeem_points = rp;
-        body.loyalty_token = loyaltyState.token;
-      }
-      if (tip > 0) body.tip = tip;
+      const body = buildBody();
       const res = await api<{ id: string; client_token?: string }>(`/api/public/shops/${slug}/orders`, {
         method: 'POST',
         body,
@@ -254,9 +289,31 @@ export default function CartPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between rounded-[22px] bg-white px-4 py-3 shadow-apple">
-              <span className="font-extrabold text-stone-900">{t('total')}</span>
-              <span className="text-lg font-black text-teal-700">{money(lang, Math.round((total + tip) * 100) / 100, currency)}</span>
+            <div className="rounded-[22px] bg-white px-4 py-3 shadow-apple">
+              {quote && (
+                <dl className="mb-2 space-y-1 border-b border-stone-100 pb-2 text-[13px] font-bold text-stone-500">
+                  <BreakdownRow label={lang === 'ar' ? 'الأصناف' : 'Items'} value={money(lang, quote.subtotal, currency)} />
+                  {quote.discount_amount > 0 && (
+                    <BreakdownRow label={`${lang === 'ar' ? 'خصم' : 'Discount'}${quote.discount_code ? ` (${quote.discount_code})` : ''}`} value={`− ${money(lang, quote.discount_amount, currency)}`} tone="text-emerald-700" />
+                  )}
+                  {quote.loyalty_discount > 0 && (
+                    <BreakdownRow label={lang === 'ar' ? `نقاط الولاء (${quote.loyalty_points_used})` : `Loyalty points (${quote.loyalty_points_used})`} value={`− ${money(lang, quote.loyalty_discount, currency)}`} tone="text-emerald-700" />
+                  )}
+                  {quote.delivery_fee > 0 && <BreakdownRow label={lang === 'ar' ? 'التوصيل' : 'Delivery'} value={money(lang, quote.delivery_fee, currency)} />}
+                  {quote.tax_total > 0 && <BreakdownRow label={`${lang === 'ar' ? 'الضريبة' : 'Tax'} ${quote.tax_percent}%`} value={money(lang, quote.tax_total, currency)} />}
+                  {quote.tip > 0 && <BreakdownRow label={lang === 'ar' ? 'الإكرامية' : 'Tip'} value={money(lang, quote.tip, currency)} />}
+                </dl>
+              )}
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-stone-900">{t('total')}</span>
+                <span className="text-lg font-black text-teal-700">{money(lang, shownTotal, currency)}</span>
+              </div>
+              {quote && quote.points_earned > 0 && (
+                <p className="mt-1 text-[11px] font-bold text-amber-700">
+                  {lang === 'ar' ? `ستكسب ${quote.points_earned} نقطة مع هذا الطلب` : `You will earn ${quote.points_earned} points`}
+                </p>
+              )}
+              {quoteError && <p className="mt-1 text-[11px] font-bold text-amber-700">{quoteError}</p>}
             </div>
             {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{error}</p>}
           </>
@@ -270,10 +327,33 @@ export default function CartPage() {
             disabled={!canSend}
             onConfirm={send}
             busyLabel={t('sending')}
-            label={`${t('send')} · ${money(lang, Math.round((total + tip) * 100) / 100, currency)}`}
+            label={`${t('send')} · ${money(lang, shownTotal, currency)}`}
           />
         </div>
       )}
+    </div>
+  );
+}
+
+type Quote = {
+  subtotal: number;
+  discount_code: string | null;
+  discount_amount: number;
+  loyalty_points_used: number;
+  loyalty_discount: number;
+  delivery_fee: number;
+  tax_percent: number;
+  tax_total: number;
+  tip: number;
+  total: number;
+  points_earned: number;
+};
+
+function BreakdownRow({ label, value, tone = '' }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className={`flex items-center justify-between ${tone}`}>
+      <dt>{label}</dt>
+      <dd dir="ltr">{value}</dd>
     </div>
   );
 }

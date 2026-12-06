@@ -4,6 +4,7 @@ import { readClientToken, saveClientToken } from '../lib/clientSession';
 import { Lang, custT } from '../lib/i18n';
 import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon, AnimatedCheck } from './ui';
+import { visibleInterval } from '../lib/visiblePoll';
 
 /**
  * نداء الويتر بضغطة واحدة — زر مستقل عن المحادثة:
@@ -50,8 +51,7 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
       loaded.current = true;
       poll();
     }
-    const iv = setInterval(poll, 7000);
-    return () => clearInterval(iv);
+    return visibleInterval(poll, 7000);
   }, [poll, table]);
 
   const send = async () => {

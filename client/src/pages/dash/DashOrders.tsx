@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { api } from '../../lib/api';
+import { api, API_BASE } from '../../lib/api';
 import { dashT, timeAgo, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { alertBeep, ensureAudio, isSoundEnabled, playAlertIfEnabled, setSoundEnabled } from '../../lib/sound';
@@ -234,7 +234,7 @@ export default function DashOrders() {
           <button
             onClick={async () => {
               try {
-                const res = await fetch('/api/shop/orders/export', {
+                const res = await fetch(`${API_BASE}/api/shop/orders/export`, {
                   headers: { authorization: `Bearer ${useAuth.getState().token}` },
                 });
                 const blob = await res.blob();

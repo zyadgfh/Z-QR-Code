@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../stores/auth';
+import { API_BASE } from '../lib/api';
+import { visibleInterval } from '../lib/visiblePoll';
 
 export type OrderItem = {
   item_id: string;
@@ -49,6 +51,10 @@ export type Order = {
 };
 
 const POLL_MS = 4000;
+/** التبويب مخفي والبث مقطوع: استطلاع أبطأ يكفي لتنبيه الطلبات الجديدة صوتيًا */
+const HIDDEN_FALLBACK_MS = 15000;
+const RECONNECT_MIN_MS = 1000;
+const RECONNECT_MAX_MS = 30000;
 
 /**
  * طلبات المحل لحظيًا (F-01): بث SSE كإشارة تحديث + استقصاء رخيص بـ ETag
@@ -66,7 +72,7 @@ export function useOrdersLive() {
     if (!token || inFlight.current) return;
     inFlight.current = true;
     try {
-      const res = await fetch('/api/shop/orders', {
+      const res = await fetch(`${API_BASE}/api/shop/orders`, {
         headers: {
           authorization: `Bearer ${token}`,
           ...(etag.current ? { 'if-none-match': etag.current } : {}),
@@ -94,14 +100,33 @@ export function useOrdersLive() {
     load();
 
     // البث اللحظي عبر fetch streaming حتى لا يظهر التوكن في عنوان URL أو السجلات.
+    // BUG-06: Vercel يقطع الدالة كل ≤60 ث — نعيد الاتصال بتراجع أسي، و live=false أثناء الانقطاع.
+    const liveRef = { current: false };
+    let stopPoll: ReturnType<typeof visibleInterval> | null = null;
+    const markLive = (v: boolean) => {
+      const changed = liveRef.current !== v;
+      liveRef.current = v;
+      if (mounted) setLive(v);
+      if (changed) stopPoll?.reschedule();
+    };
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let backoff = RECONNECT_MIN_MS;
     const stream = async () => {
+      let connectedAt = 0;
       try {
-        const res = await fetch('/api/shop/orders/stream', {
+        const res = await fetch(`${API_BASE}/api/shop/orders/stream`, {
           headers: { authorization: `Bearer ${token}`, accept: 'text/event-stream' },
           signal: controller.signal,
         });
+        if (res.status === 401 || res.status === 403) {
+          markLive(false);
+          return; // جلسة منتهية: لا إعادة محاولة (الاستطلاع سيكشف الخروج)
+        }
         if (!res.ok || !res.body) throw new Error('فشل اتصال الطلبات اللحظي');
-        if (mounted) setLive(true);
+        connectedAt = Date.now();
+        markLive(true);
+        // ما فات أثناء الانقطاع
+        if (backoff > RECONNECT_MIN_MS) void load();
 
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -120,12 +145,17 @@ export function useOrdersLive() {
           }
         }
       } catch {
-        if (!controller.signal.aborted && mounted) setLive(false);
+        /* انقطاع شبكة أو إيقاف الدالة — نعيد المحاولة أدناه */
       }
+      if (!mounted || controller.signal.aborted) return;
+      markLive(false);
+      // اتصال عاش طويلًا (انتهاء مهلة الدالة الطبيعي) يعيد الاتصال سريعًا؛ الفشل المتكرر يتباطأ حتى 30 ث
+      backoff = connectedAt && Date.now() - connectedAt > 20000 ? RECONNECT_MIN_MS : Math.min(backoff * 2, RECONNECT_MAX_MS);
+      retryTimer = setTimeout(() => void stream(), backoff);
     };
-    stream();
-    // قناة احتياطية رخيصة (ETag → 304 غالبًا)
-    const poll = setInterval(load, POLL_MS);
+    void stream();
+    // قناة احتياطية رخيصة (ETag → 304 غالبًا) — PERF-04: متوقفة في التبويب المخفي ما دام البث حيًا
+    stopPoll = visibleInterval(load, POLL_MS, { hiddenMs: () => (liveRef.current ? null : HIDDEN_FALLBACK_MS) });
     const onRefresh = () => {
       etag.current = null;
       void load();
@@ -134,7 +164,8 @@ export function useOrdersLive() {
     return () => {
       mounted = false;
       controller.abort();
-      clearInterval(poll);
+      if (retryTimer) clearTimeout(retryTimer);
+      stopPoll?.();
       window.removeEventListener('qm-orders-refresh', onRefresh);
     };
   }, [token, load]);
