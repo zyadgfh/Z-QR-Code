@@ -74,3 +74,22 @@ test('في الإنتاج يُسجَّل الويب هوك عند الإقلاع
   assert.equal(body.telegram.webhook, 'set');
   assert.equal(tg.calls.length, 1);
 });
+
+test('فشل الإقلاع (مثل المهلة) يُعاد تلقائيًا من /api/health ويُحفظ نجاحه', async () => {
+  let n = 0;
+  const fetchImpl = async () => {
+    n += 1;
+    if (n === 1) throw new Error('The operation was aborted due to timeout');
+    return { ok: true, status: 200, json: async () => ({ ok: true, result: true }) };
+  };
+  const { base, db } = await startServer({ env: { ...PROD, TELEGRAM_WEBHOOK_RETRY_MS: '1' }, fetchImpl });
+  await new Promise((r) => setTimeout(r, 5));
+  const body = (await api(base, '/api/health')).json;
+  assert.equal(body.telegram.webhook, 'set');
+  assert.equal(body.telegram.error, undefined);
+  assert.equal(n, 2);
+  assert.equal((await db.get('system_state', 'telegram_webhook')).ok, true);
+  // بعد النجاح لا اتصالات إضافية
+  await api(base, '/api/health');
+  assert.equal(n, 2);
+});
