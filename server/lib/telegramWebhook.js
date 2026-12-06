@@ -47,6 +47,7 @@ async function ensureTelegramWebhook({ db, env = {}, fetchImpl = null, force = f
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ url, secret_token: secret, allowed_updates: ['message'], drop_pending_updates: false }),
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined,
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || json.ok !== true) {
