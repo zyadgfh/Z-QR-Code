@@ -169,3 +169,31 @@
 
 النتيجة: `npm test` 253/253، `npm run build` + `check:bundle` PASS (158.3 KB من 200 KB).
 
+## حالة التنفيذ — بقايا الدفعات 2/3 + الدفعتان 4 و5 (فرع `arena/d0a41fbb-z-qr-code`)
+
+| ID | الحالة | الاختبار |
+|---|---|---|
+| (متابعة) تيليجرام | `unchanged` غير المُتحقق منه (تعذر `getWebhookInfo`) يُعاد فحصه بعد دقيقة لا 10 | `tests/telegram-webhook.test.mjs` |
+| (متابعة) CI iOS | مهلة ملف 30 دقيقة (`@Timeout`) تغطي `pod install` + بناء Xcode، وكاش CocoaPods | CI |
+| FUNC-12 | مُصلح بالكامل: حد أصناف الخطة المجانية داخل معاملة بوثيقة قفل لكل محل (`item_limit_locks/<shopId>`) عند الإنشاء وعند إظهار صنف مخفي؛ الصنف المخفي لا يستهلك من الحد | `tests/batch-leftovers.test.mjs` (يفشل بدون الإصلاح) |
+| MISS-01 (بقايا) | الطلب الملغى: لا يظهر نشطًا في المطبخ (ويب + موبايل)، تسمية «ملغى» في لوحة الأدمن (كان `stage` = undefined فيتعطل العرض)، وشريحة «ملغاة» في التحليلات | نفسه |
+| FUNC-06 (بقايا) | رفض طلب التسجيل ذري: لا يكتب فوق طلب قيد الاعتماد | نفسه (يفشل بدون الإصلاح) |
+| FUNC-11 | كان مكتملًا: `removeStaff` يحذف المستخدم والاشتراكات والجلسات | — |
+| PERF-02 + ARCH-04 | مُصلح: نظرة الأدمن العامة وطلبات الاشتراك تعدّ بـ `count()` بدل تحميل الوثائق؛ تحليلات المحل مخزنة بمفتاح مؤشر تغيّر الطلبات (تتحدث فور أي تغيير)، وتحليلات المنصة 5 دقائق | نفسه |
+| PERF-09 + ARCH-12 | كان مُصلحًا سابقًا: إثباتات الدفع في Storage خاص (`savePrivateProof`) والوثيقة تحفظ المسار فقط | — |
+| INC-05 | مُصلح جزئيًا: `GET /api/cron/retention` + Vercel Cron يومي 02:30 UTC يحذف رموز MFA وجلسات الولاء وروابط تيليجرام المنتهية، وجلسات اللوحة الميتة، وسجل التدقيق بعد 365 يومًا (`AUDIT_RETENTION_DAYS`) وإشعارات المنصة بعد 90 (`PLATFORM_NOTIFICATION_RETENTION_DAYS`). **مغلق (503) حتى يُضبط `CRON_SECRET` في Vercel** | نفسه |
+| PROP-11 | مُصلح: وصف وOG وTwitter افتراضية في `client/index.html` داخل كتلة `<!--seo-->` | `tests/seo.test.mjs` |
+| PROP-12 | مُصلح: `robots.txt` و`sitemap.xml` ديناميكيان (المحلات النشطة فقط) | نفسه |
+| PROP-13 + ARCH-08 | مُصلح: رأس خاص بالمحل (عنوان، وصف، صورة، canonical) يُحقن من الخادم في `index.html`؛ على Vercel تُوجَّه **الزواحف فقط** (شرط user-agent) فالزبائن يبقون على الملف الثابت بلا تكلفة؛ صفحات الترابيزة `noindex, follow` | نفسه |
+| PROP-14 | مُصلح: JSON-LD من نوع `Restaurant` مع `Menu/MenuSection/MenuItem/Offer` (مُهرّب ضد `</script>`) | نفسه |
+| PROP-15 | مُصلح جزئيًا: `lang/dir` من لغة المنيو في HTML الخادم (الواجهة كانت تضبطه عميليًا). **hreflang لم يُضف**: لا توجد روابط منفصلة لكل لغة يُشار إليها | نفسه |
+| ARCH-08 (ترويسات) | `X-Robots-Tag: noindex, nofollow` لـ `/dash*` و`/admin*` في `vercel.json` | نفسه |
+| DEAD-01/02/05/06/07/08/10 | حُذفت: `validateForOrder`، `applyRedeem`، `authUserFor`، `client_token: null` في قراءة الشات (العميل يتعامل مع غيابه)، `PRICE_FIELDS` والقراءة الزائدة في `/domain`، واجهة SMS الخاملة بالكامل (`createSms`/`sendSms`/`smsEnabled`)، والفرع الثلاثي في `normalizeStaffRole` | `npm test` |
+| DEAD-03 | مُبقى عمدًا: `totp.generate` يستخدمه الاختبار `d5` | — |
+| DEAD-09 | كان محذوفًا سابقًا (لا `verify` لحفظ الجسم الخام) | — |
+| JUNK-03 | حُذف `client/public/manus-routes.json` | `tests/seo.test.mjs` |
+| JUNK-05 / JUNK-08 / JUNK-10 | كانت منفذة: `.superpowers` و`video-planning` في `.gitignore`، و`google-auth-library` مُعلن في `server/package.json`، والإصدارات بـ `^` (الرقم الرئيسي مثبت) | — |
+
+**لم يُنفذ (يحتاج حسابًا خارجيًا أو قرار منتج):** MISS-07/ARCH-14 (Sentry)، ARCH-05 (خدمة بث لحظي)، DEAD-04 (مسارات إعادة تعيين كلمة المرور: إكمال أم حذف)، JUNK-01/02/04/07 (نقل أو ضغط الفيديو والمهارات والصور)، سياسات TTL في Firestore (تغيير إعدادات)، hreflang.
+
+النتيجة: `npm test` 273/273، `tsc` نظيف، `npm run build` + `check:bundle` PASS (158.3 KB من 200 KB).
