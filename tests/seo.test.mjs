@@ -102,3 +102,11 @@ test('vercel.json: الزواحف فقط تُوجَّه للخادم، robots/si
 });
 
 test.after(() => { try { fs.unlinkSync(tmp); } catch { /* */ } });
+
+test('JUNK-01/02/04/07: .vercelignore يستبعد ما لا يلزم البناء، والوسائط مضغوطة', () => {
+  const ign = fs.readFileSync(new URL('../.vercelignore', import.meta.url), 'utf8');
+  for (const d of ['mobile/', 'video/', 'skills/', 'audit/', 'tests/']) assert.ok(ign.split('\n').includes(d), d);
+  for (const keep of ['client/', 'server/', 'api/', 'scripts/']) assert.ok(!ign.split('\n').includes(keep), keep);
+  assert.ok(fs.statSync(new URL('../client/public/media/z-qr-film.mp4', import.meta.url)).size < 15 * 1024 * 1024);
+  assert.ok(fs.statSync(new URL('../client/public/branding/Z-QR-Menu-logo.png', import.meta.url)).size < 150 * 1024);
+});
