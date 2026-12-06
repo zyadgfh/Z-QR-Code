@@ -188,6 +188,18 @@ function writeAccountReversalTx(tx, shopId, phone, accState, { pointsEarned = 0,
   if (accState.legacyToDelete) tx.delete('loyalty_accounts', accState.legacyToDelete);
 }
 
+/**
+ * محادثة تيليجرام الموثقة لرقم الزبون (ربطها الزبون بنفسه عبر مشاركة جهة الاتصال مع البوت).
+ * البوت لا يستطيع مراسلة من لم يبدأ محادثة معه، لذا هذا هو المسار الوحيد للوصول للزبون.
+ */
+async function telegramChatForPhone(db, phone, env) {
+  if (!phone) return null;
+  const e164 = phoneKey(phone, env);
+  if (!e164) return null;
+  const identity = await db.get('loyalty_identities', identityId(e164));
+  return identity && identity.telegram_verified === true && identity.telegram_chat_id ? String(identity.telegram_chat_id) : null;
+}
+
 // ---------- التحقق من ملكية الرقم (Telegram Bot أو Google Authenticator TOTP) ----------
 
 async function isSessionValid(db, phone, loyaltyToken, env) {
@@ -609,4 +621,5 @@ module.exports = {
   credit,
   listAccounts,
   phoneKey,
+  telegramChatForPhone,
 };

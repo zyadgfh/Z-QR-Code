@@ -11,6 +11,9 @@ export type OrderItem = {
   line_total: number;
 };
 
+export type CancelTelegramStatus = 'sent' | 'failed' | 'not_linked' | 'no_phone' | 'not_configured';
+export type CancelNotice = { text: string; whatsapp_url: string; telegram: CancelTelegramStatus };
+
 export type Order = {
   id: string;
   table_number: number | null;
@@ -34,6 +37,9 @@ export type Order = {
   tip?: number;
   status: 'pending' | 'preparing' | 'ready' | 'done' | 'cancelled';
   cancel_reason?: string | null;
+  cancel_notice_text?: string | null;
+  cancel_whatsapp_url?: string | null;
+  cancel_telegram?: CancelTelegramStatus | null;
   eta_minutes: number | null;
   created_at: number;
   accepted_at: number | null;

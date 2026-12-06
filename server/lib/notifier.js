@@ -25,17 +25,24 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
     return `[${shop.name}] طلب جديد #${String(order.id).slice(-4)} — طاولة ${order.table_number} — ${order.total} ج.م`;
   }
 
+  /** يعيد true فقط عند قبول تيليجرام للرسالة (res.ok) — المستدعون القدامى يتجاهلون القيمة */
   async function sendTelegram(chatId, text, extra = {}) {
-    if (!telegramToken || !chatId) return;
+    if (!telegramToken || !chatId) return false;
     const f = fetchImpl || fetch;
     try {
-      await f(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
+      const res = await f(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ chat_id: chatId, text, ...extra }),
       });
+      if (res && res.ok === false) {
+        console.error('[notifier] telegram: HTTP', res.status);
+        return false;
+      }
+      return true;
     } catch (e) {
       console.error('[notifier] telegram:', e.message);
+      return false;
     }
   }
 
@@ -95,11 +102,6 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
   function customerText(shop, order, kind) {
     const no = String(order.id).slice(-4);
     const en = shop.menu_language === 'en';
-    if (kind === 'cancelled') {
-      return en
-        ? `[${shop.name}] Sorry, order #${no} was cancelled${order.cancel_reason ? `: ${order.cancel_reason}` : ''}`
-        : `[${shop.name}] نعتذر، تم إلغاء طلبك #${no}${order.cancel_reason ? ` — ${order.cancel_reason}` : ''}`;
-    }
     if (kind === 'ready') {
       return en
         ? `[${shop.name}] Your order #${no} is ready — enjoy!`
@@ -181,14 +183,8 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
     await sendPush(shop.id, { title: shop.name, body: `تم تسليم الطلب #${String(order.id).slice(-4)}`, tag: `order:${order.id}:done`, event: 'done', role: 'cashier', url: '/dash' }, { role: eventRole('done'), fallback: fallbackRoles('done') });
   }
 
-  /** إلغاء الطلب (MISS-01): الزبون عبر SMS إن وُجد رقمه، وصفحة الحالة تعرض السبب */
-  async function orderCancelled(shop, order) {
-    await notifyCustomer(shop, order, 'cancelled');
-  }
-
   return {
     orderCreated,
-    orderCancelled,
     sendTelegram,
     sendSms,
     orderAccepted,
@@ -197,6 +193,7 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
     waiterCalled,
     orderReady,
     orderDone,
+    telegramEnabled: !!telegramToken,
     pushEnabled: !!vapid,
     smsEnabled: !!smsGateway.provider,
     publicKey: env.VAPID_PUBLIC_KEY || null,
