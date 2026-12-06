@@ -19,6 +19,7 @@ const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
 const financeService = require('../services/finance');
 const auditService = require('../services/audit');
+const customerNotify = require('../services/customerNotify');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
 const waiterService = require('../services/waiter');
@@ -340,9 +341,12 @@ module.exports = function shopRoutes(ctx) {
       const updated = await ordersService.cancelOrder(db, req.member.shop_id, req.params.id, req.body && req.body.reason, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null }, env);
       await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
       await auditService.log(db, req.member, 'order.cancel', `${req.params.id}: ${updated.cancel_reason}`);
+      // إشعار الزبون: Telegram Bot تلقائيًا إن ربط رقمه + رسالة واتساب جاهزة للكاشير (بلا SMS)
       const shopDoc = await db.get('shops', req.member.shop_id);
-      if (shopDoc && typeof ctx.notifier.orderCancelled === 'function') ctx.notifier.orderCancelled(shopDoc, updated).catch(() => {});
-      res.json(updated);
+      const notice = await customerNotify.orderCancelled({ db, env, notifier: ctx.notifier, shop: shopDoc, order: updated });
+      const persisted = { shop_id: req.member.shop_id, cancel_notice_text: notice.text, cancel_whatsapp_url: notice.whatsapp_url, cancel_telegram: notice.telegram };
+      await db.update('orders', req.params.id, persisted).catch(() => {});
+      res.json({ ...updated, ...persisted, notice });
     })
   );
 
