@@ -860,11 +860,11 @@ module.exports = function shopRoutes(ctx) {
       ownerOnly(req);
       const images = (req.body && req.body.images) || [];
       // صورة مش صالحة ماتستهلكش من الحصة
-      if (aiService.isConfigured(env) && !(Array.isArray(images) ? images : []).some((i) => aiService.parseDataUrl(i)))
+      if (aiService.isConfigured(env, { vision: true }) && !(Array.isArray(images) ? images : []).some((i) => aiService.parseDataUrl(i)))
         throw new HttpError(400, 'INVALID_IMAGE', 'ابعت صورة JPG أو PNG أو WebP، وأقصى حجم 4MB');
       const draft = await aiQuota.withQuota(db, aiQuota.scopesFor.extract(env, req.member.shop_id), () =>
         aiService.extractMenu({ images, ...aiService.providersFromEnv(env) }),
-        { skip: !aiService.isConfigured(env) }
+        { skip: !aiService.isConfigured(env, { vision: true }) }
       );
       res.json(draft);
     })
