@@ -262,6 +262,25 @@ async function publicBalance(db, shop, phone, { env = process.env, loyaltyToken 
 }
 
 /**
+ * تسجيل الزبون في ولاء المحل من شاشة الترحيب عند مسح QR:
+ * ينشئ حساب نقاط صفريًا إن لم يوجد (لا يمنح ولا يمس أي نقاط موجودة)، ويعيد حالة الحماية
+ * ليعرض العميل خطوتي ربط Telegram وتفعيل Google Authenticator.
+ */
+async function registerCustomer(db, shop, rawPhone, { env = process.env, loyaltyToken = null } = {}) {
+  const phone = validPhoneOrThrow(rawPhone);
+  let created = false;
+  await db.runTransaction(async (tx) => {
+    const accState = await readAccountTx(tx, shop.id, phone, env);
+    if (accState.exists) return;
+    created = true;
+    const now = Date.now();
+    tx.set('loyalty_accounts', accState.canonicalId, { ...accState.doc, created_at: now, updated_at: now, source: 'welcome' });
+  });
+  const balance = await publicBalance(db, shop, phone, { env, loyaltyToken });
+  return { ...balance, registered: true, created };
+}
+
+/**
  * بدء إعداد Google Authenticator (TOTP) لرقم هاتف:
  * - متاح مباشرة إن لم يكن للرقم أي وسيلة مفعلة بعد.
  * - إن كان للرقم وسيلة مفعلة مسبقًا (TOTP أو تيليجرام) يلزم loyalty_token صالح لمنع الاستيلاء.
@@ -601,6 +620,7 @@ async function listAccounts(db, shopId, limit = 50) {
 
 module.exports = {
   DEFAULTS,
+  registerCustomer,
   normalizeConfig,
   getConfig,
   getAccount,

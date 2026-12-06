@@ -240,6 +240,20 @@ module.exports = function publicRoutes(ctx) {
     })
   );
 
+  // شاشة الترحيب عند مسح QR: الرقم أولًا ← تسجيل تلقائي في ولاء المحل
+  r.post(
+    '/shops/:slug/loyalty/register',
+    rateLimit({ windowMs: 60000, max: 8, keyFn: (req) => 'loyreg:' + (req.ip || 'x') + ':' + req.params.slug }),
+    h(async (req, res) => {
+      const shop = await shopsService.findBySlug(db, req.params.slug);
+      if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      const body = req.body || {};
+      const loyaltyToken = req.get('x-loyalty-token') || body.loyalty_token || null;
+      res.set('cache-control', 'no-store');
+      res.json(await loyaltyService.registerCustomer(db, shop, body.phone, { env, loyaltyToken }));
+    })
+  );
+
   r.post(
     '/shops/:slug/loyalty/totp/setup',
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'loytotp:' + (req.ip || 'x') + ':' + req.params.slug }),

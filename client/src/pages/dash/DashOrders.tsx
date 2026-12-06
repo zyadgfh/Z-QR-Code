@@ -22,7 +22,7 @@ import {
   Spinner,
 } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
-import { useOrdersLive, type Order, type CancelNotice, type CancelTelegramStatus } from '../../hooks/useOrdersLive';
+import { useOrdersLive, type Order, type CustomerNotice, type TelegramNoticeStatus } from '../../hooks/useOrdersLive';
 import { enablePush, disablePush } from '../../lib/push';
 import { useAuth, type StaffRole } from '../../stores/auth';
 import ChatSessions from '../../components/ChatSessions';
@@ -50,7 +50,7 @@ export default function DashOrders() {
   const [cancelReason, setCancelReason] = useState('');
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
-  const [cancelResult, setCancelResult] = useState<{ order: Order; notice: CancelNotice } | null>(null);
+  const [cancelResult, setCancelResult] = useState<{ order: Order; notice: CustomerNotice } | null>(null);
   const [eta, setEta] = useState(15);
   const [defaultEta, setDefaultEta] = useState(15);
   const [statusFilter, setStatusFilter] = useState<'all' | Order['status']>('all');
@@ -156,6 +156,18 @@ export default function DashOrders() {
     await load();
   };
 
+  // إشعار الزبون بعد القبول/الجاهزية: تأكيد Telegram، وإلا تذكير بزر واتساب على البطاقة
+  const noticeToast = (n?: CustomerNotice | null) => {
+    if (!n) return;
+    if (n.telegram === 'sent') toast(ar ? 'تم إبلاغ الزبون عبر Telegram' : 'Customer notified on Telegram');
+    else if (n.telegram !== 'no_phone') toast(ar ? 'الزبون غير مرتبط بـ Telegram — أبلغه بزر واتساب على البطاقة' : 'Customer not on Telegram — use the WhatsApp button on the card');
+  };
+  const stageOrder = (o: Order, stage: 'ready' | 'done') =>
+    executeAndReload(async () => {
+      const out = await api<Order & { notice?: CustomerNotice | null }>(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage } });
+      noticeToast(out.notice);
+    });
+
   // إلغاء/رفض الطلب (MISS-01): نافذة بسبب إلزامي، ثم نتيجة إشعار الزبون (تيليجرام + واتساب)
   const cancelOrder = canAccept
     ? (o: Order) => {
@@ -175,7 +187,7 @@ export default function DashOrders() {
     setCancelBusy(true);
     setCancelError(null);
     try {
-      const out = await api<Order & { notice: CancelNotice }>(`/api/shop/orders/${cancelling.id}/cancel`, { method: 'POST', body: { reason: cancelReason } });
+      const out = await api<Order & { notice: CustomerNotice }>(`/api/shop/orders/${cancelling.id}/cancel`, { method: 'POST', body: { reason: cancelReason } });
       setCancelResult({ order: out, notice: out.notice });
       await load();
     } catch (e: any) {
@@ -318,7 +330,7 @@ export default function DashOrders() {
               }
             : undefined
         }
-        onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
+        onStage={canStage ? stageOrder : undefined}
         onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
@@ -345,7 +357,7 @@ export default function DashOrders() {
                 })
             : undefined
         }
-        onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
+        onStage={canStage ? stageOrder : undefined}
         onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
@@ -363,7 +375,7 @@ export default function DashOrders() {
         now={now}
         t={t}
         lang={lang}
-        onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
+        onStage={canStage ? stageOrder : undefined}
         onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
@@ -456,7 +468,10 @@ export default function DashOrders() {
               onClick={() => {
                 const id = accepting.id;
                 setAccepting(null);
-                executeAndReload(() => api(`/api/shop/orders/${id}/accept`, { method: 'POST', body: { eta_minutes: eta } }));
+                executeAndReload(async () => {
+                  const out = await api<Order & { notice?: CustomerNotice | null }>(`/api/shop/orders/${id}/accept`, { method: 'POST', body: { eta_minutes: eta } });
+                  noticeToast(out.notice);
+                });
               }}
             >
               <AnimIcon name="timer" size={15} />
@@ -469,8 +484,16 @@ export default function DashOrders() {
   );
 }
 
-function TelegramNoticeLine({ status, ar }: { status: CancelTelegramStatus; ar: boolean }) {
-  const map: Record<CancelTelegramStatus, { ok: boolean; ar: string; en: string }> = {
+/** إشعار الزبون المطابق لحالة البطاقة الحالية (قبول ← قيد التحضير، جاهز، ملغى) */
+function noticeForCard(o: Order): CustomerNotice | null {
+  const n = o.customer_notice;
+  if (!n || !n.whatsapp_url) return null;
+  const expected = o.status === 'preparing' ? 'accepted' : o.status === 'ready' ? 'ready' : o.status === 'cancelled' ? 'cancelled' : null;
+  return n.kind === expected ? n : null;
+}
+
+function TelegramNoticeLine({ status, ar }: { status: TelegramNoticeStatus; ar: boolean }) {
+  const map: Record<TelegramNoticeStatus, { ok: boolean; ar: string; en: string }> = {
     sent: { ok: true, ar: 'تم إبلاغ الزبون تلقائيًا عبر Telegram', en: 'Customer notified on Telegram' },
     failed: { ok: false, ar: 'تعذر الإرسال عبر Telegram — أرسل الرسالة عبر واتساب', en: 'Telegram delivery failed — send via WhatsApp' },
     not_linked: { ok: false, ar: 'الزبون لم يربط رقمه ببوت Telegram — أرسل الرسالة عبر واتساب', en: 'Customer has not linked Telegram — send via WhatsApp' },
@@ -752,15 +775,22 @@ function OrderCard({
             <span>{t('delivered')}</span>
           </Btn>
         )}
-        {o.status === 'cancelled' && o.cancel_whatsapp_url && (
+        {noticeForCard(o) && (
           <a
-            href={o.cancel_whatsapp_url}
+            href={noticeForCard(o)!.whatsapp_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#25D366] px-3 py-2 text-xs font-extrabold text-white transition hover:brightness-105"
+            title={noticeForCard(o)!.telegram === 'sent' ? (lang === 'ar' ? 'وصل الزبون عبر Telegram تلقائيًا' : 'Already sent on Telegram') : undefined}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-extrabold transition hover:brightness-105 ${
+              noticeForCard(o)!.telegram === 'sent' ? 'bg-[#25D366]/15 text-[#128C7E]' : 'flex-1 bg-[#25D366] text-white'
+            }`}
           >
             <SocialBrandIcon platform="whatsapp" size={14} />
-            <span>{lang === 'ar' ? 'إبلاغ الزبون عبر واتساب' : 'Notify via WhatsApp'}</span>
+            <span>
+              {noticeForCard(o)!.telegram === 'sent'
+                ? lang === 'ar' ? 'واتساب' : 'WhatsApp'
+                : lang === 'ar' ? 'إبلاغ الزبون عبر واتساب' : 'Notify via WhatsApp'}
+            </span>
           </a>
         )}
         {onCancel && o.payment_status !== 'paid' && (o.status === 'pending' || o.status === 'preparing' || o.status === 'ready') && (

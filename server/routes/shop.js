@@ -288,8 +288,10 @@ module.exports = function shopRoutes(ctx) {
       const updated = await ordersService.accept(db, req.member.shop_id, req.params.id, req.body && req.body.eta_minutes, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null });
       // واجهة إشعار الزبون متوافقة مع SMS؛ القناة الافتراضية ملغاة.
       const shopDoc = await db.get('shops', req.member.shop_id);
-      if (shopDoc) ctx.notifier.orderAccepted(shopDoc, updated).catch(() => {});
-      res.json(updated);
+      if (shopDoc) ctx.notifier.orderAccepted(shopDoc, updated).catch(() => {}); // دفع الفريق فقط
+      // الزبون: Telegram Bot تلقائيًا + رسالة واتساب جاهزة (بلا SMS)
+      const notice = shopDoc ? await customerNotify.notifyAndStore('accepted', { db, env, notifier: ctx.notifier, shop: shopDoc, order: updated }) : null;
+      res.json({ ...updated, customer_notice: notice, notice });
     })
   );
 
@@ -320,16 +322,20 @@ module.exports = function shopRoutes(ctx) {
       requirePerm(req, 'orders', 'لا تملك صلاحية تغيير حالة الطلبات');
       const updated = await ordersService.setStage(db, req.member.shop_id, req.params.id, req.body && req.body.stage, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null });
       await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
-      // إشعار الزبون «طلبك جاهز» عند وصول المرحلة للجاهز — fire and forget
+      // «طلبك جاهز»: دفع الفريق + إشعار الزبون (Telegram Bot ورسالة واتساب جاهزة)
+      let notice = null;
       if (updated.status === 'ready') {
         const shopDoc = await db.get('shops', req.member.shop_id);
-        if (shopDoc) ctx.notifier.orderReady(shopDoc, updated).catch(() => {});
+        if (shopDoc) {
+          ctx.notifier.orderReady(shopDoc, updated).catch(() => {}); // دفع الفريق فقط
+          notice = await customerNotify.notifyAndStore('ready', { db, env, notifier: ctx.notifier, shop: shopDoc, order: updated });
+        }
       }
       if (updated.status === 'done') {
         const shopDoc = await db.get('shops', req.member.shop_id);
         if (shopDoc) ctx.notifier.orderDone?.(shopDoc, updated).catch(() => {});
       }
-      res.json(updated);
+      res.json(notice ? { ...updated, customer_notice: notice, notice } : updated);
     })
   );
 
@@ -343,10 +349,8 @@ module.exports = function shopRoutes(ctx) {
       await auditService.log(db, req.member, 'order.cancel', `${req.params.id}: ${updated.cancel_reason}`);
       // إشعار الزبون: Telegram Bot تلقائيًا إن ربط رقمه + رسالة واتساب جاهزة للكاشير (بلا SMS)
       const shopDoc = await db.get('shops', req.member.shop_id);
-      const notice = await customerNotify.orderCancelled({ db, env, notifier: ctx.notifier, shop: shopDoc, order: updated });
-      const persisted = { shop_id: req.member.shop_id, cancel_notice_text: notice.text, cancel_whatsapp_url: notice.whatsapp_url, cancel_telegram: notice.telegram };
-      await db.update('orders', req.params.id, persisted).catch(() => {});
-      res.json({ ...updated, ...persisted, notice });
+      const notice = await customerNotify.notifyAndStore('cancelled', { db, env, notifier: ctx.notifier, shop: shopDoc, order: updated });
+      res.json({ ...updated, customer_notice: notice, notice });
     })
   );
 

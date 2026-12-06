@@ -53,8 +53,9 @@ test('الإلغاء يصل الزبون المرتبط ببوت Telegram تلق
   assert.ok(res.notice.whatsapp_url.startsWith('https://wa.me/201150000077?text='));
   assert.equal(decodeURIComponent(res.notice.whatsapp_url.split('?text=')[1]), res.notice.text);
   const stored = await db.get('orders', id);
-  assert.equal(stored.cancel_whatsapp_url, res.notice.whatsapp_url);
-  assert.equal(stored.cancel_telegram, 'sent');
+  assert.equal(stored.customer_notice.whatsapp_url, res.notice.whatsapp_url);
+  assert.equal(stored.customer_notice.telegram, 'sent');
+  assert.equal(stored.customer_notice.kind, 'cancelled');
 });
 
 test('زبون غير مرتبط بالبوت أو بلا رقم: لا رسالة Telegram، ورابط واتساب متاح دائمًا', async () => {
@@ -83,12 +84,42 @@ test('بوت غير مهيأ أو رفض تيليجرام الرسالة: الح
   assert.equal(tg.sent.length, 1);
 });
 
-test('مسار SMS للإلغاء أُزيل، والرسالة بلغة المنيو', () => {
-  const { createNotifier } = require('../server/lib/notifier.js');
-  const n = createNotifier({}, null);
-  assert.equal(n.orderCancelled, undefined);
-  const { cancelText } = require('../server/services/customerNotify.js');
-  const order = { id: 'abcd1234', cancel_reason: 'Sold out' };
-  assert.match(cancelText({ name: 'Cafe', menu_language: 'en', phone: '0100' }, order), /order #1234 has been cancelled/);
-  assert.match(cancelText({ name: 'كافيه', menu_language: 'ar' }, order), /تم إلغاء طلبك رقم 1234/);
+test('قبول الطلب وجاهزيته يصلان الزبون عبر Telegram مع زر واتساب — بلا SMS', async () => {
+  const tg = telegramMock();
+  const { base, db } = await startServer({ env: { TELEGRAM_BOT_TOKEN: 'tok' }, fetchImpl: tg.fetchImpl });
+  await linkTelegram(db);
+  const o = await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body: { table: 4, items: [TEA], customer_phone: PHONE } });
+  const t = await login(base, NILE_OWNER.email, NILE_OWNER.password);
+
+  const acc = await api(base, `/api/shop/orders/${o.json.id}/accept`, { token: t, method: 'POST', body: { eta_minutes: 12 } });
+  assert.equal(acc.status, 200);
+  assert.equal(acc.json.notice.kind, 'accepted');
+  assert.equal(acc.json.notice.telegram, 'sent');
+  assert.match(tg.sent.at(-1).text, /تم قبول طلبك/);
+  assert.match(tg.sent.at(-1).text, /12 دقيقة/);
+  assert.ok(acc.json.notice.whatsapp_url.startsWith('https://wa.me/201150000077?text='));
+
+  const ready = await api(base, `/api/shop/orders/${o.json.id}/stage`, { token: t, method: 'POST', body: { stage: 'ready' } });
+  assert.equal(ready.json.notice.kind, 'ready');
+  assert.match(tg.sent.at(-1).text, /جاهز/);
+  assert.match(tg.sent.at(-1).text, /ترابيزة 4/);
+  assert.equal((await db.get('orders', o.json.id)).customer_notice.kind, 'ready');
+
+  // «تم التسليم» لا يرسل للزبون
+  const before = tg.sent.length;
+  const done = await api(base, `/api/shop/orders/${o.json.id}/stage`, { token: t, method: 'POST', body: { stage: 'done' } });
+  assert.equal(done.status, 200);
+  assert.equal(tg.sent.length, before);
+});
+
+test('مسار SMS للزبون أُزيل من المُشعِر، والرسائل بلغة المنيو', () => {
+  const fs = require('node:fs');
+  const src = fs.readFileSync(new URL('../server/lib/notifier.js', import.meta.url), 'utf8');
+  assert.ok(!/notifyCustomer|customerText|orderCancelled/.test(src));
+  const { noticeText } = require('../server/services/customerNotify.js');
+  const order = { id: 'abcd1234', cancel_reason: 'Sold out', eta_minutes: 7, table_number: 3 };
+  assert.match(noticeText('cancelled', { name: 'Cafe', menu_language: 'en', phone: '0100' }, order), /order #1234 has been cancelled/);
+  assert.match(noticeText('cancelled', { name: 'كافيه', menu_language: 'ar' }, order), /تم إلغاء طلبك رقم 1234/);
+  assert.match(noticeText('accepted', { name: 'Cafe', menu_language: 'en' }, order), /accepted\. It will be ready in about 7 min/);
+  assert.match(noticeText('ready', { name: 'Cafe', menu_language: 'en' }, order), /table 3/);
 });
