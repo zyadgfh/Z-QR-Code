@@ -213,17 +213,16 @@ module.exports = function publicRoutes(ctx) {
         })
         .join('\n');
       const question = String((req.body && req.body.question) || '').trim();
-      if (env.GEMINI_API_KEY && !question) throw new HttpError(400, 'QUESTION_REQUIRED', 'اكتب سؤالك أولًا');
+      if (aiService.isConfigured(env) && !question) throw new HttpError(400, 'QUESTION_REQUIRED', 'اكتب سؤالك أولًا');
       // الزبون بيتعرّف بجلسة المتصفح، ولو مفيش فبالـ IP
       const customer = String(req.get('x-client-session') || '').slice(0, 200) || 'ip:' + (req.ip || 'x');
       const out = await aiQuota.withQuota(db, aiQuota.scopesFor.ask(env, menu.shop.slug, customer), () =>
         aiService.askMenu({
           question,
           menuContext: lines,
-          apiKey: env.GEMINI_API_KEY,
-          model: env.GEMINI_MODEL || aiService.DEFAULT_MODEL,
+          ...aiService.providersFromEnv(env),
         }),
-        { skip: !env.GEMINI_API_KEY }
+        { skip: !aiService.isConfigured(env) }
       );
       res.json(out);
     })
