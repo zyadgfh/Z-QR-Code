@@ -194,6 +194,19 @@
 | JUNK-03 | حُذف `client/public/manus-routes.json` | `tests/seo.test.mjs` |
 | JUNK-05 / JUNK-08 / JUNK-10 | كانت منفذة: `.superpowers` و`video-planning` في `.gitignore`، و`google-auth-library` مُعلن في `server/package.json`، والإصدارات بـ `^` (الرقم الرئيسي مثبت) | — |
 
-**لم يُنفذ (يحتاج حسابًا خارجيًا أو قرار منتج):** MISS-07/ARCH-14 (Sentry)، ARCH-05 (خدمة بث لحظي)، DEAD-04 (مسارات إعادة تعيين كلمة المرور: إكمال أم حذف)، JUNK-01/02/04/07 (نقل أو ضغط الفيديو والمهارات والصور)، سياسات TTL في Firestore (تغيير إعدادات)، hreflang.
+**لم يُنفذ بعد:** ARCH-05 (خدمة بث لحظي خارجية)، سياسات TTL في Firestore (تغيير إعدادات في حساب Google Cloud؛ مهمة retention اليومية تغطي التنظيف حاليًا)، hreflang (لا توجد نسخ لغة بعناوين مستقلة بعد)، تشغيل Sentry فعليًا (الكود جاهز، ينقصه SENTRY_DSN من حسابك)، نقل `video/` و`skills/` لمستودع منفصل (قرار تنظيمي؛ مستبعدان من النشر الآن).
+
+## حالة التنفيذ — "نفذ كل ده" (فرع `arena/d0a41fbb-z-qr-code`)
+
+| المعرّف | ما تم | الدليل |
+|---|---|---|
+| DEAD-04 / INC-01 | استعادة كلمة المرور **بتيليجرام أو Google Authenticator فقط** (المستخدم يختار وقت الاستعادة، بلا بريد). كود 6 أرقام عبر البوت (صلاحية 10 دقائق، استخدام واحد، فاصل 60 ثانية) أو كود GA (أكواد الاسترداد مرفوضة هنا، منع إعادة الاستخدام). 5 محاولات خاطئة تقفل الاستعادة 15 دقيقة؛ رد موحد `RECOVERY_FAILED` لا يكشف وجود الحساب؛ عند النجاح: إبطال كل الجلسات + `token_version`++ + إشعار تيليجرام + سجل تدقيق. ربط تيليجرام من الإعدادات (المالك) أو "حسابي" (الطاقم) ولوحة المنصة. شاشة استعادة في تطبيق الموبايل | `server/services/passwordRecovery.js`، `server/routes/auth.js`، `client/src/components/RecoveryTelegramCard.tsx`، `client/src/pages/dash/DashLogin.tsx`، `mobile/lib/features/merchant/password_recovery_screen.dart`؛ `tests/password-recovery.test.mjs`، `mobile/test/password_recovery_test.dart` |
+| MISS-07 / ARCH-14 | `x-request-id` لكل طلب (في الترويسة ورد الـ 500)، سجل JSON منظم للأعطال بلا query أو جسم، وإرسال اختياري لـ Sentry عند ضبط `SENTRY_DSN` (بلا اعتمادية جديدة) | `server/lib/monitor.js`، `server/app.js`؛ `tests/monitor.test.mjs` |
+| JUNK-02 / PERF-11 | الفيديو 720p مع faststart: 29.5MB إلى 12.6MB (أصغر بـ 57%)، مقارنة لقطة: النص مقروء بنفس الوضوح | `client/public/media/z-qr-film.mp4` |
+| JUNK-07 | الشعار غير المستخدم 2048px/993KB إلى 512px/56KB + نسخة WebP 12KB | `client/public/branding/` |
+| JUNK-01 / JUNK-04 | `.vercelignore` يستبعد `mobile/ video/ video-planning/ skills/ audit/ docs/ tests/` من رفع النشر | `.vercelignore`؛ اختبار في `tests/seo.test.mjs` |
+| INC-05 | `CRON_SECRET` مضبوط على Vercel (production، نوع sensitive، القيمة غير محفوظة في أي ملف) فتعمل مهمة retention اليومية بعد النشر | Vercel env `blNmSUjaKHjKchej` |
+
+التحقق: `npm test` 282/282، `tsc` نظيف، `npm run build` ناجح، `check:bundle` PASS.
 
 النتيجة: `npm test` 273/273، `tsc` نظيف، `npm run build` + `check:bundle` PASS (158.3 KB من 200 KB).
