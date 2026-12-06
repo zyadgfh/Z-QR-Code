@@ -137,3 +137,21 @@
 - **زر واتساب:** رسالة جاهزة ورابط `wa.me` يفتحه الكاشير من نافذة الإلغاء، ومن بطاقة الطلب الملغى في قسم «ملغاة».
 - `sendTelegram` يعيد الآن نجاح الإرسال (`res.ok`)، وهذا يعالج جزءًا من FUNC-13 لهذا المسار.
 - الاختبار: `tests/cancel-notify.test.mjs`.
+
+### Customer notifications: accepted / ready on Telegram + WhatsApp too (follow-up to the cancellation change)
+
+| Change | Where | Verification |
+|---|---|---|
+| `customerNotify.notify(kind)` now covers `accepted` (with ETA), `ready` (table / pickup / delivery) and `cancelled` in the menu language, plus `notifyAndStore` that saves the last notice as `customer_notice` on the order | `server/services/customerNotify.js` | `tests/cancel-notify.test.mjs` (5) |
+| Removed the customer SMS path entirely (`notifyCustomer`/`customerText`); `orderAccepted`/`orderReady` now only send push to the team | `server/lib/notifier.js` | source test |
+| The accept and ready routes return `notice`, the dashboard shows a toast with the Telegram result, and the card shows a WhatsApp button matching its status (filled when Telegram did not reach the customer) | `server/routes/shop.js`, `DashOrders.tsx`, `useOrdersLive.ts` | tsc + build |
+| Unified field: `cancel_notice_text/cancel_whatsapp_url/cancel_telegram` were replaced by `customer_notice {kind,text,whatsapp_url,telegram,at}` | | |
+
+### Welcome screen on QR scan: phone number first (requested before batch 3)
+
+| Change | Where | Verification |
+|---|---|---|
+| `POST /api/public/shops/:slug/loyalty/register` creates a zero-point loyalty account (transactional, never touches existing points; rate limit 8/min/IP) and returns the protection status | `server/services/loyalty.js` `registerCustomer`, `server/routes/public.js` | `tests/welcome-gate.test.mjs` (4) |
+| A full-screen `WelcomeGate` before the menu. (1) Phone number (required), explaining points + automatic messages + the next step. (2) Google Authenticator (required to press "Start ordering", with an "Later" option behind a clear warning that reminds again next visit) + linking the Telegram bot via a deep link and a 6-digit code | `client/src/components/WelcomeGate.tsx`, `CustomerMenu.tsx` | tsc + build, bundle 158.3KB |
+| The number is saved on the device (`qm-cust-phone`) and pre-filled in the cart; the per-shop state is `qm-cust-welcome:<slug>` | `client/src/lib/customerPhone.ts`, `CartPage.tsx` | source test |
+| A returning customer whose number is linked to Telegram but has no Authenticator proves ownership with a Telegram code first (prevents swapping the key) | `WelcomeGate.tsx` | hijack test 401 |

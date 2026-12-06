@@ -11,8 +11,9 @@ export type OrderItem = {
   line_total: number;
 };
 
-export type CancelTelegramStatus = 'sent' | 'failed' | 'not_linked' | 'no_phone' | 'not_configured';
-export type CancelNotice = { text: string; whatsapp_url: string; telegram: CancelTelegramStatus };
+export type TelegramNoticeStatus = 'sent' | 'failed' | 'not_linked' | 'no_phone' | 'not_configured';
+/** آخر إشعار أُرسل للزبون عن الطلب: Telegram تلقائيًا + رسالة واتساب جاهزة */
+export type CustomerNotice = { kind: 'accepted' | 'ready' | 'cancelled'; text: string; whatsapp_url: string; telegram: TelegramNoticeStatus; at?: number };
 
 export type Order = {
   id: string;
@@ -37,9 +38,7 @@ export type Order = {
   tip?: number;
   status: 'pending' | 'preparing' | 'ready' | 'done' | 'cancelled';
   cancel_reason?: string | null;
-  cancel_notice_text?: string | null;
-  cancel_whatsapp_url?: string | null;
-  cancel_telegram?: CancelTelegramStatus | null;
+  customer_notice?: CustomerNotice | null;
   eta_minutes: number | null;
   created_at: number;
   accepted_at: number | null;

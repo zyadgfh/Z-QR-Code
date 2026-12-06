@@ -9,6 +9,7 @@ import { useCart, lineTotal } from '../../stores/cart';
 import { staggerCards } from '../../lib/anim';
 import { ensureAudio } from '../../lib/sound';
 import { AnimIcon, AnimatedCross, OdometerStepper, SwipeConfirmTrack } from '../../components/ui';
+import { readCustomerPhone } from '../../lib/customerPhone';
 import LoyaltyVerifyCard, { type LoyaltyInfo } from '../../components/LoyaltyVerifyCard';
 
 export default function CartPage() {
@@ -28,7 +29,8 @@ export default function CartPage() {
   const [error, setError] = useState<string | null>(null);
   // طلب خارجي (F-11) + كود خصم (F-06) — عند الدخول من صفحة هبوط الكافيه دون طاولة نختار التيك أواي افتراضيًا
   const [service, setService] = useState<'takeaway' | 'delivery' | null>(() => (table ? null : 'takeaway'));
-  const [phone, setPhone] = useState('');
+  // الرقم المسجل من شاشة الترحيب عند مسح QR (يمكن تعديله هنا)
+  const [phone, setPhone] = useState(() => readCustomerPhone());
   const [discountCode, setDiscountCode] = useState('');
   // الولاء (F-17): رصيد بالهاتف + التحقق من الملكية عبر تيليجرام أو Google Authenticator
   const [loyaltyState, setLoyaltyState] = useState<{ info: LoyaltyInfo | null; token: string | null }>({

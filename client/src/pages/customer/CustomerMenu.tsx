@@ -19,6 +19,8 @@ import {
   type SocialPlatform,
 } from '../../components/ui';
 import ChatWidget from '../../components/ChatWidget';
+import WelcomeGate from '../../components/WelcomeGate';
+import { readCustomerPhone, readWelcomeState, shouldShowWelcome } from '../../lib/customerPhone';
 import WaiterCall from '../../components/WaiterCall';
 import { revealSections, popIn } from '../../lib/anim';
 
@@ -107,6 +109,10 @@ export default function CustomerMenu() {
   const [tableSheetOpen, setTableSheetOpen] = useState(false);
   // مبدل لغة الزبون (F-14/UX-08): يظهر للمحلات المترجمة، ويُحفظ اختياره
   const [langOverride, setLangOverride] = useState<Lang | null>(() => (localStorage.getItem('qm-cust-lang') as Lang) || null);
+
+  // شاشة الترحيب عند مسح QR: رقم الموبايل أولًا ← تسجيل في الولاء + الحماية بخطوتين + ربط Telegram
+  const [welcomeOpen, setWelcomeOpen] = useState(() => shouldShowWelcome(slug));
+  useEffect(() => setWelcomeOpen(shouldShowWelcome(slug)), [slug]);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const cartLines = useCart((st) => st.bySlug[slug] || []);
@@ -215,6 +221,22 @@ export default function CustomerMenu() {
         logo={data.shop?.logo_url || null}
         reason={data.reason}
       />
+    );
+
+  if (welcomeOpen)
+    return (
+      <div className="tint-scope" style={brandStyle(slug, data.shop?.brand_color)}>
+        <WelcomeGate
+          slug={slug}
+          lang={lang}
+          shopName={data.shop?.name || ''}
+          logo={data.shop?.logo_url || null}
+          loyaltyEnabled={data.shop?.loyalty?.enabled === true}
+          initialPhone={readCustomerPhone()}
+          initialStep={readWelcomeState(slug) === 'later' && readCustomerPhone() ? 'secure' : 'phone'}
+          onDone={() => setWelcomeOpen(false)}
+        />
+      </div>
     );
 
   const canOrderNow = data.open !== false;
