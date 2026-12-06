@@ -120,45 +120,52 @@ function itemFields(body, partial = false) {
   return out2;
 }
 
+/**
+ * حد أصناف الخطة المجانية بلا سباق (FUNC-12): العدّ والكتابة داخل معاملة واحدة مقفولة بوثيقة لكل محل
+ * (item_limit_locks/{shopId})؛ طلبان متزامنان يتسلسلان فلا يتجاوز العدد الحد. الخطة pro تتخطى القفل.
+ */
+async function withFreeItemSlot(db, shopId, message, write) {
+  const shop = await db.get('shops', shopId);
+  if (((shop && shop.plan) || 'free') === 'pro') return write(null);
+  const settings = await adminService.getSettings(db);
+  return db.runTransaction(async (tx) => {
+    const lock = await tx.get('item_limit_locks', shopId);
+    const active = (await db.query('items', [{ field: 'shop_id', value: shopId }])).filter((i) => i.available !== false);
+    if (active.length >= settings.free_item_limit) throw new HttpError(402, 'PLAN_LIMIT', message);
+    tx.set('item_limit_locks', shopId, { shop_id: shopId, v: ((lock && lock.v) || 0) + 1, updated_at: Date.now() });
+    return write(tx);
+  });
+}
+
 async function createItem(db, shopId, body) {
   await mustOwn(db, 'categories', body.category_id, shopId);
-  // حدود الخطة المجانية (BIZ-02): عدد الأصناف النشطة محدود على free — مفروض خادميًا
-  const shop = await db.get('shops', shopId);
-  const plan = (shop && shop.plan) || 'free';
-  if (plan !== 'pro') {
-    const settings = await adminService.getSettings(db);
-    const active = (await db.query('items', [{ field: 'shop_id', value: shopId }])).filter((i) => i.available !== false);
-    if (active.length >= settings.free_item_limit)
-      throw new HttpError(402, 'PLAN_LIMIT', 'بلغتَ حد الأصناف للخطة المجانية — أخفِ أصنافًا غير مطلوبة أو رقِّ للخطة الاحترافية');
-  }
   const fields = itemFields(body);
   const sort = await nextSort(db, 'items', shopId, [{ field: 'category_id', value: body.category_id }]);
   const id = crypto.randomUUID();
-  return db.set('items', id, {
+  const doc = {
     shop_id: shopId,
     category_id: body.category_id,
     ...fields,
     sort_order: sort,
     created_at: Date.now(),
-  });
+  };
+  // حدود الخطة المجانية (BIZ-02): عدد الأصناف النشطة محدود على free — مفروض خادميًا وبلا سباق
+  const limitMsg = 'بلغتَ حد الأصناف للخطة المجانية — أخفِ أصنافًا غير مطلوبة أو رقِّ للخطة الاحترافية';
+  if (fields.available === false) return db.set('items', id, doc); // صنف مخفي لا يستهلك من الحد
+  return withFreeItemSlot(db, shopId, limitMsg, (tx) => (tx ? tx.create('items', id, doc) : db.set('items', id, doc)));
 }
 
 async function updateItem(db, shopId, itemId, body) {
   const item = await mustOwn(db, 'items', itemId, shopId);
   const fields = itemFields(body, true);
-  // showing a hidden item again counts against the free plan's item limit too
-  if (fields.available === true && item.available === false) {
-    const shop = await db.get('shops', shopId);
-    if (((shop && shop.plan) || 'free') !== 'pro') {
-      const settings = await adminService.getSettings(db);
-      const active = (await db.query('items', [{ field: 'shop_id', value: shopId }])).filter((i) => i.available !== false);
-      if (active.length >= settings.free_item_limit)
-        throw new HttpError(402, 'PLAN_LIMIT', 'وصلت لحد الأصناف في الخطة المجانية. اخفي صنف تاني الأول أو رقّي للخطة الاحترافية');
-    }
-  }
   if (body.category_id !== undefined && body.category_id !== item.category_id) {
     await mustOwn(db, 'categories', body.category_id, shopId);
     fields.category_id = body.category_id;
+  }
+  // إظهار صنف مخفي يستهلك من حد الخطة المجانية — نفس القفل الذري
+  if (fields.available === true && item.available === false) {
+    const limitMsg = 'وصلت لحد الأصناف في الخطة المجانية. اخفي صنف تاني الأول أو رقّي للخطة الاحترافية';
+    return withFreeItemSlot(db, shopId, limitMsg, (tx) => (tx ? (tx.update('items', itemId, fields), { ...item, ...fields }) : db.update('items', itemId, fields)));
   }
   return db.update('items', itemId, fields);
 }
