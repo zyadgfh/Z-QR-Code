@@ -199,11 +199,11 @@ jobs:
           sed -i 's/-Xmx4G/-Xmx1536m/; s/MaxMetaspaceSize=1G/MaxMetaspaceSize=512m/' android/gradle.properties
           printf '\norg.gradle.daemon=false\norg.gradle.workers.max=2\nkotlin.compiler.execution.strategy=in-process\n' >> android/gradle.properties
           flutter pub get
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Z-QR-Menu-Subscribers-v1.2.0-release-apk
           path: emulator-apks/subscriber
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Z-QR-SuperAdmin-v1.2.0-release-apk
           path: emulator-apks/admin
