@@ -86,8 +86,10 @@ function createApp(opts = {}) {
   })().catch(() => null);
 
   const app = express();
-  // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس (وتسجيل ويب هوك تيليجرام في الإنتاج) قبل المتابعة
-  const readiness = [db.ready, db.indexReady, require('./lib/telegramWebhook').webhookUrl(env) ? telegramReady : null].filter(Boolean);
+  // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس قبل المتابعة
+  // تيليجرام خارج بوابة الجاهزية عمدًا: لا يؤخر أول طلب في الإقلاع البارد؛ النتيجة محفوظة والفشل يُعاد من /api/health
+  void telegramReady;
+  const readiness = [db.ready, db.indexReady].filter(Boolean);
   if (readiness.length) {
     app.use((req, res, next) => {
       let released = false;
