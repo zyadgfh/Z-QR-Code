@@ -113,7 +113,7 @@ type AdminShopDetails = AdminShop & {
 };
 
 type AdminStaff = { id: string; email: string; created_at: number; perms: Record<'orders' | 'menu' | 'settings' | 'prices' | 'finance_read' | 'finance_manage', boolean> };
-type AdminOrder = { id: string; status: 'pending' | 'preparing' | 'ready' | 'done'; total: number; created_at: number; table_number?: number; customer_phone?: string; items?: unknown[] };
+type AdminOrder = { id: string; status: 'pending' | 'preparing' | 'ready' | 'done' | 'cancelled'; total: number; created_at: number; table_number?: number; customer_phone?: string; items?: unknown[] };
 type PaymentRequest = { id: string; shop_id: string; status: 'pending' | 'approved' | 'rejected'; amount: number; currency: string; proof_filename: string; proof_mime: string; branch_limit?: number; created_at: number; rejection_reason?: string | null };
 type SignupRequest = {
   id: string;
@@ -1268,7 +1268,8 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
     preparing: { label: ar ? 'قيد التحضير' : 'Preparing', color: 'bg-blue-50 text-blue-700 border-blue-200' },
     ready: { label: ar ? 'جاهز' : 'Ready', color: 'bg-teal-50 text-teal-700 border-teal-200' },
     done: { label: ar ? 'مكتمل' : 'Done', color: 'bg-stone-100 text-stone-600 border-stone-200' },
-  }[status]);
+    cancelled: { label: ar ? 'ملغى' : 'Cancelled', color: 'bg-rose-50 text-rose-700 border-rose-200' },
+  }[status] ?? { label: String(status), color: 'bg-stone-100 text-stone-600 border-stone-200' });
 
   const sectionTabs = [
     { id: 'details' as const, label: ar ? 'تفاصيل الكافيه' : 'Details', icon: 'settings' as AnimIconName },

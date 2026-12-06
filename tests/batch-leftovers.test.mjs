@@ -63,3 +63,15 @@ test('FUNC-12: مع تأخير قراءات حقيقي (كما في Firestore) �
   assert.ok(out.filter((r) => r.status === 'rejected').every((r) => r.reason.code === 'PLAN_LIMIT'));
   assert.equal((await q('items', [{ field: 'shop_id', value: 's1' }])).length, 3);
 });
+
+test('الطلب الملغى: لا يظهر نشطًا في المطبخ (ويب + موبايل)، وله تسمية في لوحة الأدمن والتحليلات', async () => {
+  const fs = await import('node:fs');
+  const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  assert.match(read('client/src/pages/dash/KitchenDisplay.tsx'), /o\.status === 'done' \|\| o\.status === 'cancelled'/);
+  const admin = read('client/src/pages/admin/AdminPanel.tsx');
+  assert.match(admin, /cancelled: \{ label: ar \? 'ملغى'/);
+  assert.match(admin, /\}\[status\] \?\? \{/);
+  assert.match(read('client/src/pages/dash/DashAnalytics.tsx'), /status_counts\.cancelled/);
+  const shell = read('mobile/lib/features/merchant/merchant_shell_screen.dart');
+  assert.equal((shell.match(/o\.status != 'done' && o\.status != 'cancelled'/g) || []).length, 2);
+});

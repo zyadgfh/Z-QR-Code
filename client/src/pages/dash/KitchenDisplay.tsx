@@ -50,7 +50,7 @@ export default function KitchenDisplay() {
   const active = useMemo(
     () =>
       (orders ?? []).filter((o) => {
-        if (o.status === 'done') return false;
+        if (o.status === 'done' || o.status === 'cancelled') return false;
         // الباريستا يركز على الطلبات المقبولة قيد التحضير والطلبات الجاهزة بالبار
         if (isBarista && o.status === 'pending') return false;
         return true;
