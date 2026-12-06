@@ -316,10 +316,11 @@ function isOpenNow(shop, now = Date.now()) {
 const OPERATIONAL_ROLES = ['cashier', 'barista', 'waiter'];
 const DEFAULT_STAFF_PERMS = { orders: true, menu: false, settings: false, prices: false };
 
-function normalizeStaffRole(role, perms) {
+// أي دور غير معروف يصبح كاشير (DEAD-10: كان فرعًا ثلاثيًا بنتيجتين متطابقتين)
+function normalizeStaffRole(role) {
   if (role === 'owner') return 'owner';
   if (OPERATIONAL_ROLES.includes(role)) return role;
-  return perms && perms.orders === true ? 'cashier' : 'cashier';
+  return 'cashier';
 }
 
 function safeStaff(user, membership) {

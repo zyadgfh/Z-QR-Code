@@ -585,21 +585,6 @@ async function verifyCode(db, env, rawPhone, body = {}) {
   return { ok: true, ...sess };
 }
 
-/**
- * واجهة توافقية للاستدعاء المباشر خارج المعاملة إن احتيجت
- */
-async function applyRedeem(db, shop, phone, pointsRequested, totalAfterDiscount, { loyaltyToken, env } = {}) {
-  const cfg = await getConfig(db, shop);
-  if (!cfg.enabled) throw new HttpError(400, 'LOYALTY_OFF', 'برنامج الولاء غير مفعل في هذا المحل');
-  await requireVerifiedSession(db, phone, loyaltyToken, env);
-  return db.runTransaction(async (tx) => {
-    const accState = await readAccountTx(tx, shop.id, phone, env);
-    const res = computeRedeem(cfg, accState.doc.points, phone, pointsRequested, totalAfterDiscount);
-    writeAccountDeltaTx(tx, shop.id, phone, accState, { pointsUsed: res.points_used, pointsEarned: 0 });
-    return res;
-  });
-}
-
 async function credit(db, shop, phone, finalTotal, env) {
   const cfg = await getConfig(db, shop);
   if (!cfg.enabled || !phone) return 0;
@@ -637,7 +622,6 @@ module.exports = {
   issueSession,
   requireVerifiedSession,
   isSessionValid,
-  applyRedeem,
   credit,
   listAccounts,
   phoneKey,

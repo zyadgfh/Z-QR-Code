@@ -420,4 +420,3 @@ module.exports = function authRoutes(ctx) {
   return r;
 };
 
-module.exports.authUserFor = null;

@@ -7,8 +7,8 @@
  * - Telegram: بوت — الربط عبر رمز مؤقت يصدره مالك المحل أو لتأكيد نقاط الولاء.
  * قناة WhatsApp Cloud API ملغاة حتى عند وجود مفاتيحها القديمة.
  */
-function createNotifier(env, db, sms = null, fetchImpl = null) {
-  const smsGateway = sms || require('./sms').createSms(env);
+// قناة SMS ملغاة بقرار المالك (DEAD-08): لا بوابة ولا إرسال؛ الوسيط الثالث يُتجاهل للتوافق
+function createNotifier(env, db, _unused = null, fetchImpl = null) {
   const telegramToken = env.TELEGRAM_BOT_TOKEN || '';
   let vapid = null;
   if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
@@ -83,17 +83,11 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
     );
   }
 
-  async function sendSms(to, text) {
-    if (!to) return;
-    await smsGateway.send(to, text).catch(() => {});
-  }
-
   /** إشعار «طلب جديد» لكل القنوات المتاحة — fire and forget */
   async function orderCreated(shop, order) {
     const text = orderText(shop, order);
     await Promise.allSettled([
       shop.notify_telegram_verified === true ? sendTelegram(shop.notify_telegram_chat_id, text) : Promise.resolve(),
-      sendSms(shop.phone, text),
       sendPush(shop.id, { title: shop.name, body: text, tag: `order:${order.id}`, event: 'created', role: 'cashier', url: '/dash' }, { role: eventRole('created'), fallback: fallbackRoles('created') }),
     ]);
   }
@@ -165,7 +159,6 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
   return {
     orderCreated,
     sendTelegram,
-    sendSms,
     orderAccepted,
     baristaPickupCall,
     baristaNote,
@@ -174,7 +167,6 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
     orderDone,
     telegramEnabled: !!telegramToken,
     pushEnabled: !!vapid,
-    smsEnabled: !!smsGateway.provider,
     publicKey: env.VAPID_PUBLIC_KEY || null,
   };
 }

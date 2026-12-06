@@ -118,7 +118,7 @@ module.exports = function publicRoutes(ctx) {
       // read only: no session is created just by opening the menu
       const session = await chatService.findClientSession(db, shop, table, req.get('x-client-session'));
       const msgs = session ? await chatService.messagesSince(db, session.id, req.query.since) : [];
-      res.json({ session: session ? chatService.viewSession(session) : null, client_token: null, messages: msgs });
+      res.json({ session: session ? chatService.viewSession(session) : null, messages: msgs });
     })
   );
 
