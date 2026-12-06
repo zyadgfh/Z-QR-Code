@@ -123,20 +123,18 @@ function normalizeDraft(raw) {
   return { categories: out };
 }
 
-const XAI_BASE_URL = 'https://api.x.ai/v1';
-const XAI_DEFAULT_MODEL = 'grok-4.20-0309-non-reasoning';
 const GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
 const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-120b';
 
 /**
- * إعدادات المزوّدين من متغيرات البيئة، بالترتيب:
- *   1) Gemini (أساسي، مجاني، بيقرا صور)
- *   2) Groq (احتياطي مجاني، نصوص بس → الترجمة و«اسأل المنيو»)
- *   3) Grok من xAI (احتياطي مدفوع، بيقرا صور → آخر حل، وهو الوحيد للاستخراج بعد Gemini)
- * الاحتياطي بيتنادى بس لو اللي قبله فشل (حصة 429، عطل، انقطاع) أو مش متضاف.
- * حصص ai_usage اليومية بتفضل هي السقف للكل، فالفاتورة محدودة.
+ * المزوّدين المجانيين شغالين بالتوازي:
+ *   - Gemini: بيقرا صور، فهو الوحيد للاستخراج من الصور.
+ *   - Groq: نصوص بس. الترجمة و«اسأل المنيو» بتتوزع بينه وبين Gemini (AI_GROQ_SHARE٪ لـ Groq،
+ *     الافتراضي 50) عشان الحصتين المجانيتين يتصرفوا مع بعض بدل ما واحدة تخلص بدري.
+ *   لو اللي اتختار فشل (حصة 429، عطل، انقطاع) التاني بيكمّل الطلب.
+ * حصص ai_usage اليومية بتفضل هي السقف للاتنين.
  */
-function providersFromEnv(env = {}) {
+function providersFromEnv(env = {}, { random = Math.random } = {}) {
   const fallbacks = [];
   if (env.GROQ_API_KEY) {
     fallbacks.push({
@@ -150,21 +148,14 @@ function providersFromEnv(env = {}) {
       minTokens: 1500,
     });
   }
-  if (env.XAI_API_KEY) {
-    fallbacks.push({
-      name: 'xai',
-      apiKey: env.XAI_API_KEY,
-      model: env.XAI_MODEL || XAI_DEFAULT_MODEL,
-      baseUrl: (env.XAI_BASE_URL || XAI_BASE_URL).replace(/\/+$/, ''),
-      vision: true,
-    });
-  }
-  return { apiKey: env.GEMINI_API_KEY || '', model: env.GEMINI_MODEL || DEFAULT_MODEL, fallbacks };
+  const raw = parseInt(env.AI_GROQ_SHARE, 10);
+  const share = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 50;
+  return { apiKey: env.GEMINI_API_KEY || '', model: env.GEMINI_MODEL || DEFAULT_MODEL, fallbacks, share, random };
 }
 
 /** vision: الاستخراج محتاج مزوّد بيقرا صور (Groq نصوص بس) */
 function isConfigured(env = {}, { vision = false } = {}) {
-  return Boolean(env.GEMINI_API_KEY || env.XAI_API_KEY || (!vision && env.GROQ_API_KEY));
+  return Boolean(env.GEMINI_API_KEY || (!vision && env.GROQ_API_KEY));
 }
 
 function stripFences(text) {
@@ -196,7 +187,7 @@ async function callGemini({ apiKey, model, parts, generationConfig, fetchImpl, m
   }
 }
 
-/** نداء متوافق مع OpenAI chat/completions (xAI Grok) → نص الرد */
+/** نداء متوافق مع OpenAI chat/completions (Groq) → نص الرد */
 async function callOpenAICompat({ provider, content, schema, temperature, maxTokens, fetchImpl, msgs }) {
   const doFetch = fetchImpl || globalThis.fetch;
   const body = {
@@ -240,11 +231,12 @@ function toJsonSchema(sch) {
 }
 
 /**
- * يجرّب Gemini، ولو فشل فشل خدمة (5xx/انقطاع/حصة) يجرّب الاحتياطيات بالترتيب.
- * أخطاء المدخلات (4xx زي AI_EMPTY) مابتتحولش، عشان مانصرفش فلوس على صورة فاضية.
+ * بيختار مين يبدأ (Gemini أو Groq حسب share)، ولو فشل فشل خدمة (5xx/انقطاع/حصة) التاني بيكمّل.
+ * أخطاء المدخلات (4xx زي AI_EMPTY) مابتتحولش، عشان مانحرقش الحصة التانية على طلب بايظ.
  */
-async function withFallback({ apiKey, fallbacks }, viaGemini, viaFallback) {
-  const chain = [...(apiKey ? [viaGemini] : []), ...(fallbacks || []).map((p) => () => viaFallback(p))];
+async function withFallback({ apiKey, fallbacks, share = 0, random = Math.random }, viaGemini, viaFallback) {
+  const others = (fallbacks || []).map((p) => () => viaFallback(p));
+  const chain = !apiKey ? others : others.length && random() * 100 < share ? [...others, viaGemini] : [viaGemini, ...others];
   let lastErr;
   for (const attempt of chain) {
     try {
@@ -262,7 +254,7 @@ function usable(fallbacks, { vision = false } = {}) {
   return (fallbacks || []).filter((p) => !vision || p.vision);
 }
 
-async function extractMenu({ images, apiKey, model, fallbacks: allFallbacks, fetchImpl } = {}) {
+async function extractMenu({ images, apiKey, model, fallbacks: allFallbacks, share, random, fetchImpl } = {}) {
   const fallbacks = usable(allFallbacks, { vision: true });
   if (!apiKey && !fallbacks.length) {
     throw new HttpError(
@@ -291,7 +283,7 @@ async function extractMenu({ images, apiKey, model, fallbacks: allFallbacks, fet
   };
 
   const raw = await withFallback(
-    { apiKey, fallbacks },
+    { apiKey, fallbacks, share, random },
     async () =>
       parse(
         await callGemini({
@@ -325,7 +317,7 @@ async function extractMenu({ images, apiKey, model, fallbacks: allFallbacks, fet
  * ترجمة محتوى المنيو للإنجليزية (A-01): اقتراحات فقط — لا يكتب في القاعدة،
  * المالك يراجع ويعتمد من الواجهة ثم تُحفظ عبر مسارات التعديل العادية.
  */
-async function translateMenu({ items, categories, apiKey, model, fallbacks: allFallbacks, fetchImpl } = {}) {
+async function translateMenu({ items, categories, apiKey, model, fallbacks: allFallbacks, share, random, fetchImpl } = {}) {
   const fallbacks = usable(allFallbacks);
   if (!apiKey && !fallbacks.length) {
     throw new HttpError(503, 'AI_NOT_CONFIGURED', 'الترجمة مش متفعّلة لسه. محتاجة GEMINI_API_KEY في إعدادات السيرفر');
@@ -364,7 +356,7 @@ async function translateMenu({ items, categories, apiKey, model, fallbacks: allF
   };
 
   const out = await withFallback(
-    { apiKey, fallbacks },
+    { apiKey, fallbacks, share, random },
     async () =>
       parse(
         await callGemini({
@@ -390,7 +382,7 @@ async function translateMenu({ items, categories, apiKey, model, fallbacks: allF
  * «اسأل المنيو» (D6): نداء خادمي — يبني سياقًا من بيانات المنيو المتاحة فقط
  * ويُجيب الزبون من واقع البيانات حصرًا، بلا معرفات ولا اختراع أسعار.
  */
-async function askMenu({ question, menuContext, apiKey, model, fallbacks: allFallbacks, fetchImpl } = {}) {
+async function askMenu({ question, menuContext, apiKey, model, fallbacks: allFallbacks, share, random, fetchImpl } = {}) {
   const fallbacks = usable(allFallbacks);
   if (!apiKey && !fallbacks.length) {
     throw new HttpError(503, 'AI_NOT_CONFIGURED', '«اسأل المنيو» مش متفعّلة لسه. محتاجة GEMINI_API_KEY');
@@ -421,7 +413,7 @@ async function askMenu({ question, menuContext, apiKey, model, fallbacks: allFal
 
   const text = (
     await withFallback(
-      { apiKey, fallbacks },
+      { apiKey, fallbacks, share, random },
       () =>
         callGemini({
           apiKey,
@@ -448,6 +440,5 @@ module.exports = {
   isConfigured,
   toJsonSchema,
   DEFAULT_MODEL,
-  XAI_DEFAULT_MODEL,
   GROQ_DEFAULT_MODEL,
 };
