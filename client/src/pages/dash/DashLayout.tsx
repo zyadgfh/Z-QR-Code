@@ -10,6 +10,8 @@ import { fadeInUp } from '../../lib/anim';
 import MfaGate from '../../components/MfaGate';
 import { useIdleLogout } from '../../components/useIdleLogout';
 import { StaffAlertsBanner } from '../../components/StaffAlerts';
+import ChangePasswordCard from '../../components/ChangePassword';
+import { API_BASE } from '../../lib/api';
 
 /** هيكل لوحة الكافيه بأسلوب ميزان: خلفية رمادية مجمّعة، شريط جانبي كبطاقة، وشريط تبويب عائم على الموبايل */
 export default function DashLayout() {
@@ -67,17 +69,36 @@ export default function DashLayout() {
     );
   }
 
+  // كلمة مرور مؤقتة: تغييرها إلزامي قبل أي استخدام للوحة (BUG-02)
+  if (mem.must_change_password || me.user.must_change_password) {
+    return (
+      <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-dvh bg-[#f5f5f7] px-4 py-10">
+        <div className="mx-auto max-w-2xl space-y-4">
+          <p className="font-bold text-stone-600">
+            {lang === 'ar'
+              ? 'كلمة السر الحالية مؤقتة. غيّرها الآن لتكمل استخدام اللوحة.'
+              : 'Your current password is temporary. Change it now to continue.'}
+          </p>
+          <ChangePasswordCard onChanged={() => { loadMe(); }} />
+          <Btn variant="ghost" onClick={logout}>{t('logout')}</Btn>
+        </div>
+      </div>
+    );
+  }
+
   const { shop, role } = mem;
   const locked = shop.status === 'locked';
   const warnDays = shop.days_left <= 3 && !locked;
   const warnText =
     shop.status === 'trial' ? t('trialBanner', { n: shop.days_left }) : t('paidBanner', { n: shop.days_left });
 
+  // نفس قاعدة الخادم (hasPerm): الصلاحية لازم تكون true صراحةً؛ /me يملأ الافتراضي
+  const canOrders = role === 'owner' || mem.perms?.orders === true;
   const rawNavItems: Array<{ to: string; label: string; icon: AnimIconName; show: boolean }> = [
-    { to: '/dash', label: t('orders'), icon: 'receipt', show: true },
-    { to: '/dash/pos', label: lang === 'ar' ? 'نقطة البيع' : 'POS', icon: 'cart', show: true },
-    { to: '/dash/kds', label: t('kdsTitle'), icon: 'chef', show: true },
-    { to: '/dash/display', label: t('displayTitle'), icon: 'monitor', show: true },
+    { to: '/dash', label: t('orders'), icon: 'receipt', show: canOrders || !!mem.perms?.finance_manage },
+    { to: '/dash/pos', label: lang === 'ar' ? 'نقطة البيع' : 'POS', icon: 'cart', show: canOrders },
+    { to: '/dash/kds', label: t('kdsTitle'), icon: 'chef', show: canOrders },
+    { to: '/dash/display', label: t('displayTitle'), icon: 'monitor', show: canOrders },
     { to: '/dash/finance', label: lang === 'ar' ? 'المالية والصندوق' : 'Finance & drawer', icon: 'coins', show: role === 'owner' || !!mem.perms?.orders || !!mem.perms?.finance_read || !!mem.perms?.finance_manage },
     { to: '/dash/analytics', label: t('analytics'), icon: 'chart', show: role === 'owner' || !!mem.perms?.finance_read || !!mem.perms?.finance_manage },
     { to: '/dash/menu', label: t('menu'), icon: 'menu', show: role === 'owner' },
@@ -198,7 +219,7 @@ function RenewCard({ mem }: { mem: Membership }) {
   const [details, setDetails] = useState<{ monthly_price: number; payment_instructions: string } | null>(null);
 
   useEffect(() => {
-    fetch('/api/shop/summary', { headers: { authorization: `Bearer ${useAuth.getState().token}` } })
+    fetch(`${API_BASE}/api/shop/summary`, { headers: { authorization: `Bearer ${useAuth.getState().token}` } })
       .then((r) => r.json())
       .then((d) => d.subscription && setDetails(d.subscription))
       .catch(() => {});

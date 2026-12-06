@@ -19,6 +19,7 @@ const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
 const financeService = require('../services/finance');
 const auditService = require('../services/audit');
+const customerNotify = require('../services/customerNotify');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
 const waiterService = require('../services/waiter');
@@ -39,7 +40,12 @@ module.exports = function shopRoutes(ctx) {
       const { user } = await authenticate(ctx, req, { enforceMfa: false });
       const mems = await db.query('memberships', [{ field: 'user_id', value: user.id }]);
       if (!mems.length) throw new HttpError(403, 'NO_SHOP', 'لا يوجد محل مرتبط بهذا الحساب');
-      const shopId = mems[0].shop_id;
+      const mem = mems[0];
+      // نفس قاعدة hasPerm: البث الحي للطلبات يحتاج صلاحية الطلبات (SEC-01)
+      const memPerms = mem.perms || { orders: true };
+      if (mem.role !== 'owner' && memPerms.orders !== true)
+        throw new HttpError(403, 'PERM_REQUIRED', 'لا تملك صلاحية عرض الطلبات');
+      const shopId = mem.shop_id;
       res.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-cache, no-transform',
@@ -162,7 +168,7 @@ module.exports = function shopRoutes(ctx) {
   }));
   r.post('/finance/orders/:id/refund', h(async (req, res) => {
     requirePerm(req, 'finance_manage');
-    const out = await financeService.refundOrder(db, req.member.shop_id, financeActor(req), req.params.id, req.body || {});
+    const out = await financeService.refundOrder(db, req.member.shop_id, financeActor(req), req.params.id, req.body || {}, env);
     await financeLog(req, 'finance.refund', req.params.id);
     res.json(out);
   }));
@@ -208,6 +214,9 @@ module.exports = function shopRoutes(ctx) {
   r.get(
     '/orders',
     h(async (req, res) => {
+      // صلاحية الطلبات، أو إدارة المالية (صفحة الصندوق تحتاج القائمة لتحصيل الطلبات)
+      if (!hasPerm(req, 'orders') && !hasPerm(req, 'finance_manage'))
+        requirePerm(req, 'orders', 'لا تملك صلاحية عرض الطلبات');
       // Cheap polling: a per-shop change marker answers 304 with one read,
       // the order list is only read when something actually changed.
       const branch = req.member.branch_id || null;
@@ -275,11 +284,14 @@ module.exports = function shopRoutes(ctx) {
   r.post(
     '/orders/:id/accept',
     h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية قبول الطلبات');
       const updated = await ordersService.accept(db, req.member.shop_id, req.params.id, req.body && req.body.eta_minutes, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null });
       // واجهة إشعار الزبون متوافقة مع SMS؛ القناة الافتراضية ملغاة.
       const shopDoc = await db.get('shops', req.member.shop_id);
-      if (shopDoc) ctx.notifier.orderAccepted(shopDoc, updated).catch(() => {});
-      res.json(updated);
+      if (shopDoc) ctx.notifier.orderAccepted(shopDoc, updated).catch(() => {}); // دفع الفريق فقط
+      // الزبون: Telegram Bot تلقائيًا + رسالة واتساب جاهزة (بلا SMS)
+      const notice = shopDoc ? await customerNotify.notifyAndStore('accepted', { db, env, notifier: ctx.notifier, shop: shopDoc, order: updated }) : null;
+      res.json({ ...updated, customer_notice: notice, notice });
     })
   );
 
@@ -307,18 +319,38 @@ module.exports = function shopRoutes(ctx) {
   r.post(
     '/orders/:id/stage',
     h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية تغيير حالة الطلبات');
       const updated = await ordersService.setStage(db, req.member.shop_id, req.params.id, req.body && req.body.stage, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null });
       await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
-      // إشعار الزبون «طلبك جاهز» عند وصول المرحلة للجاهز — fire and forget
+      // «طلبك جاهز»: دفع الفريق + إشعار الزبون (Telegram Bot ورسالة واتساب جاهزة)
+      let notice = null;
       if (updated.status === 'ready') {
         const shopDoc = await db.get('shops', req.member.shop_id);
-        if (shopDoc) ctx.notifier.orderReady(shopDoc, updated).catch(() => {});
+        if (shopDoc) {
+          ctx.notifier.orderReady(shopDoc, updated).catch(() => {}); // دفع الفريق فقط
+          notice = await customerNotify.notifyAndStore('ready', { db, env, notifier: ctx.notifier, shop: shopDoc, order: updated });
+        }
       }
       if (updated.status === 'done') {
         const shopDoc = await db.get('shops', req.member.shop_id);
         if (shopDoc) ctx.notifier.orderDone?.(shopDoc, updated).catch(() => {});
       }
-      res.json(updated);
+      res.json(notice ? { ...updated, customer_notice: notice, notice } : updated);
+    })
+  );
+
+  // إلغاء/رفض الطلب (MISS-01) — قبل التسليم، والمدفوع يُسترد أولًا
+  r.post(
+    '/orders/:id/cancel',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية إلغاء الطلبات');
+      const updated = await ordersService.cancelOrder(db, req.member.shop_id, req.params.id, req.body && req.body.reason, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null }, env);
+      await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
+      await auditService.log(db, req.member, 'order.cancel', `${req.params.id}: ${updated.cancel_reason}`);
+      // إشعار الزبون: Telegram Bot تلقائيًا إن ربط رقمه + رسالة واتساب جاهزة للكاشير (بلا SMS)
+      const shopDoc = await db.get('shops', req.member.shop_id);
+      const notice = await customerNotify.notifyAndStore('cancelled', { db, env, notifier: ctx.notifier, shop: shopDoc, order: updated });
+      res.json({ ...updated, customer_notice: notice, notice });
     })
   );
 

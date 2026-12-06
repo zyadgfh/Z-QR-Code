@@ -57,8 +57,40 @@ function createApp(opts = {}) {
     });
   }
 
+  // ويب هوك بوت تيليجرام: يُسجَّل تلقائيًا في الإنتاج (مرة لكل توكن/سر/نطاق).
+  // الإقلاع ينتظر حتى 10 ثوانٍ فقط؛ النتيجة المتأخرة تُسجَّل عند وصولها، والفشل يُعاد تلقائيًا من /api/health (مرة/دقيقة).
+  const telegramState = { status: 'pending', at: 0 };
+  let telegramInflight = null;
+  const runTelegramWebhook = () => {
+    if (telegramInflight) return telegramInflight;
+    const { ensureTelegramWebhook } = require('./lib/telegramWebhook');
+    telegramState.at = Date.now();
+    telegramInflight = ensureTelegramWebhook({ db, env, fetchImpl: opts.fetchImpl })
+      .catch((e) => ({ status: 'error', error: String((e && e.message) || e).slice(0, 160) }))
+      .then((out) => {
+        delete telegramState.error;
+        delete telegramState.url;
+        delete telegramState.delivery_error;
+        delete telegramState.pending;
+        Object.assign(telegramState, out);
+        return out;
+      })
+      .finally(() => { telegramInflight = null; });
+    return telegramInflight;
+  };
+  const raceTelegram = (ms) => Promise.race([
+    runTelegramWebhook(),
+    new Promise((resolve) => setTimeout(() => resolve(null), ms).unref?.()),
+  ]);
+  const telegramReady = (async () => {
+    if (db.ready) await db.ready.catch(() => {});
+    return raceTelegram(10_000);
+  })().catch(() => null);
+
   const app = express();
   // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس قبل المتابعة
+  // تيليجرام خارج بوابة الجاهزية عمدًا: لا يؤخر أول طلب في الإقلاع البارد؛ النتيجة محفوظة والفشل يُعاد من /api/health
+  void telegramReady;
   const readiness = [db.ready, db.indexReady].filter(Boolean);
   if (readiness.length) {
     app.use((req, res, next) => {
@@ -100,8 +132,8 @@ function createApp(opts = {}) {
     if (origin && corsOrigins.includes(origin)) {
       res.set('access-control-allow-origin', origin);
       res.set('access-control-allow-credentials', 'true');
-      res.set('access-control-allow-headers', 'content-type, authorization');
-      res.set('access-control-allow-methods', 'GET,POST,PUT,DELETE,OPTIONS');
+      res.set('access-control-allow-headers', 'content-type, authorization, x-client-session, if-none-match');
+      res.set('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
     }
     if (req.method === 'OPTIONS') return res.status(204).end();
     next();
@@ -123,6 +155,23 @@ function createApp(opts = {}) {
       if (db.indexError) body.index_error = db.indexError;
       if (db.indexReady) body.indexes_ready = db.indexesReady === true;
       if (!ping.ok) body.error = ping.error;
+      // حالة بوت تيليجرام بلا أسرار: configured + webhook (set|unchanged|skipped|error|pending)
+      // فشل سابق (مثل مهلة إقلاع بارد) ← إعادة محاولة واحدة على الأكثر كل دقيقة لكل نسخة
+      // ونجاح سابق ← إعادة تحقق من تيليجرام كل 10 دقائق (يصلح الويب هوك تلقائيًا إن مسحته جهة أخرى تملك التوكن)
+      const tgAge = Date.now() - telegramState.at;
+      const retryMs = Number(env.TELEGRAM_WEBHOOK_RETRY_MS) || 60_000;
+      const recheckMs = Number(env.TELEGRAM_WEBHOOK_RECHECK_MS) || 600_000;
+      if ((telegramState.status === 'error' && tgAge > retryMs)
+        || ((telegramState.status === 'set' || telegramState.status === 'unchanged') && tgAge > recheckMs)) {
+        await raceTelegram(8_000);
+      }
+      body.telegram = {
+        configured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET),
+        bot: String(env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '') || null,
+        webhook: telegramState.status,
+        ...(telegramState.error ? { error: telegramState.error } : {}),
+        ...(telegramState.delivery_error ? { delivery_error: telegramState.delivery_error } : {}),
+      };
       res.status(ping.ok ? 200 : 503).json(body);
     })
   );

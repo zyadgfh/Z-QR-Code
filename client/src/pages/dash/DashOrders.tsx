@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { api } from '../../lib/api';
+import { api, API_BASE } from '../../lib/api';
 import { dashT, timeAgo, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { alertBeep, ensureAudio, isSoundEnabled, playAlertIfEnabled, setSoundEnabled } from '../../lib/sound';
@@ -18,10 +18,11 @@ import {
   LivePulseDot,
   Modal,
   RollingNumber,
+  SocialBrandIcon,
   Spinner,
 } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
-import { useOrdersLive, type Order } from '../../hooks/useOrdersLive';
+import { useOrdersLive, type Order, type CustomerNotice, type TelegramNoticeStatus } from '../../hooks/useOrdersLive';
 import { enablePush, disablePush } from '../../lib/push';
 import { useAuth, type StaffRole } from '../../stores/auth';
 import ChatSessions from '../../components/ChatSessions';
@@ -45,6 +46,11 @@ export default function DashOrders() {
   const { orders, error, load, live } = useOrdersLive();
   const [now, setNow] = useState(Date.now());
   const [accepting, setAccepting] = useState<Order | null>(null);
+  const [cancelling, setCancelling] = useState<Order | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelResult, setCancelResult] = useState<{ order: Order; notice: CustomerNotice } | null>(null);
   const [eta, setEta] = useState(15);
   const [defaultEta, setDefaultEta] = useState(15);
   const [statusFilter, setStatusFilter] = useState<'all' | Order['status']>('all');
@@ -150,6 +156,46 @@ export default function DashOrders() {
     await load();
   };
 
+  // إشعار الزبون بعد القبول/الجاهزية: تأكيد Telegram، وإلا تذكير بزر واتساب على البطاقة
+  const noticeToast = (n?: CustomerNotice | null) => {
+    if (!n) return;
+    if (n.telegram === 'sent') toast(ar ? 'تم إبلاغ الزبون عبر Telegram' : 'Customer notified on Telegram');
+    else if (n.telegram !== 'no_phone') toast(ar ? 'الزبون غير مرتبط بـ Telegram — أبلغه بزر واتساب على البطاقة' : 'Customer not on Telegram — use the WhatsApp button on the card');
+  };
+  const stageOrder = (o: Order, stage: 'ready' | 'done') =>
+    executeAndReload(async () => {
+      const out = await api<Order & { notice?: CustomerNotice | null }>(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage } });
+      noticeToast(out.notice);
+    });
+
+  // إلغاء/رفض الطلب (MISS-01): نافذة بسبب إلزامي، ثم نتيجة إشعار الزبون (تيليجرام + واتساب)
+  const cancelOrder = canAccept
+    ? (o: Order) => {
+        setCancelling(o);
+        setCancelReason('');
+        setCancelError(null);
+        setCancelResult(null);
+      }
+    : undefined;
+  const closeCancel = () => {
+    setCancelling(null);
+    setCancelResult(null);
+    setCancelError(null);
+  };
+  const confirmCancel = async () => {
+    if (!cancelling || cancelBusy) return;
+    setCancelBusy(true);
+    setCancelError(null);
+    try {
+      const out = await api<Order & { notice: CustomerNotice }>(`/api/shop/orders/${cancelling.id}/cancel`, { method: 'POST', body: { reason: cancelReason } });
+      setCancelResult({ order: out, notice: out.notice });
+      await load();
+    } catch (e: any) {
+      setCancelError(e?.message || (ar ? 'تعذر إلغاء الطلب' : 'Could not cancel the order'));
+    }
+    setCancelBusy(false);
+  };
+
   if (error) return <div className="p-4"><Err error={error} /></div>;
   if (!orders) return <Spinner label={t('loading')} />;
 
@@ -157,7 +203,8 @@ export default function DashOrders() {
   const preparing = orders.filter((o) => o.status === 'preparing');
   const ready = orders.filter((o) => o.status === 'ready');
   const done = orders.filter((o) => o.status === 'done').slice(0, 8);
-  const statusCounts = { all: orders.length, pending: pending.length, preparing: preparing.length, ready: ready.length, done: orders.filter((o) => o.status === 'done').length } as const;
+  const cancelled = orders.filter((o) => o.status === 'cancelled').slice(0, 8);
+  const statusCounts = { all: orders.length, pending: pending.length, preparing: preparing.length, ready: ready.length, done: orders.filter((o) => o.status === 'done').length, cancelled: orders.filter((o) => o.status === 'cancelled').length } as const;
   const visible = (status: Order['status'], rows: Order[]) => statusFilter === 'all' || statusFilter === status ? rows : [];
 
   return (
@@ -187,7 +234,7 @@ export default function DashOrders() {
           <button
             onClick={async () => {
               try {
-                const res = await fetch('/api/shop/orders/export', {
+                const res = await fetch(`${API_BASE}/api/shop/orders/export`, {
                   headers: { authorization: `Bearer ${useAuth.getState().token}` },
                 });
                 const blob = await res.blob();
@@ -221,11 +268,11 @@ export default function DashOrders() {
           value={statusFilter}
           onChange={setStatusFilter}
           size="md"
-          options={(['all', 'pending', 'preparing', 'ready', 'done'] as const).map((status) => ({
+          options={(['all', 'pending', 'preparing', 'ready', 'done', 'cancelled'] as const).map((status) => ({
             value: status,
             label: (
               <>
-                {t(status === 'all' ? 'allOrders' : status === 'pending' ? 'newOrders' : status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'done')}
+                {status === 'cancelled' ? (ar ? 'ملغاة' : 'Cancelled') : t(status === 'all' ? 'allOrders' : status === 'pending' ? 'newOrders' : status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'done')}
                 <span className="ms-1 opacity-65">{statusCounts[status]}</span>
               </>
             ),
@@ -283,7 +330,8 @@ export default function DashOrders() {
               }
             : undefined
         }
-        onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
+        onStage={canStage ? stageOrder : undefined}
+        onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
@@ -309,7 +357,8 @@ export default function DashOrders() {
                 })
             : undefined
         }
-        onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
+        onStage={canStage ? stageOrder : undefined}
+        onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
@@ -326,7 +375,8 @@ export default function DashOrders() {
         now={now}
         t={t}
         lang={lang}
-        onStage={canStage ? (o, s) => executeAndReload(() => api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } })) : undefined}
+        onStage={canStage ? stageOrder : undefined}
+        onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
@@ -343,6 +393,67 @@ export default function DashOrders() {
         </details>
       )}
 
+      {cancelled.length > 0 && (statusFilter === 'all' || statusFilter === 'cancelled') && (
+        <details className="group-card p-4" open={statusFilter === 'cancelled'}>
+          <summary className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-extrabold text-stone-500">
+            <AnimIcon name="ban" size={15} />
+            <span>{ar ? 'ملغاة' : 'Cancelled'} ({cancelled.length})</span>
+          </summary>
+          <div className="mt-3 space-y-2">
+            {cancelled.map((o) => <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} shopName={shopName} receiptNote={receiptNote} currency={currency} />)}
+          </div>
+        </details>
+      )}
+
+      {/* إلغاء الطلب + إشعار الزبون */}
+      <Modal open={Boolean(cancelling)} onClose={closeCancel} title={ar ? 'إلغاء الطلب' : 'Cancel order'}>
+        {cancelling && !cancelResult && (
+          <div className="space-y-3">
+            <p className="text-sm text-stone-500">
+              #{cancelling.id.slice(-4)} · {t('table')} {cancelling.table_number ?? '-'} · {money(lang, cancelling.total, currency)}
+            </p>
+            <Label>{ar ? 'سبب الإلغاء (يظهر للزبون)' : 'Reason (shown to the customer)'}</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {(ar ? ['نفد الصنف', 'المحل مزدحم حاليًا', 'طلب مكرر', 'بناءً على طلب الزبون'] : ['Item sold out', 'Too busy right now', 'Duplicate order', 'Customer request']).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setCancelReason(r)}
+                  className={`rounded-full px-3 py-1 text-xs font-extrabold transition ${cancelReason === r ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <Input value={cancelReason} maxLength={200} onChange={(e) => setCancelReason(e.target.value)} placeholder={ar ? 'أو اكتب السبب' : 'Or type a reason'} />
+            {cancelError && <p className="text-sm font-bold text-red-600">{cancelError}</p>}
+            <Btn variant="danger" className="w-full py-2.5" disabled={cancelBusy || cancelReason.trim().length < 2} onClick={confirmCancel}>
+              <AnimIcon name="ban" size={15} />
+              <span>{cancelBusy ? (ar ? 'جارٍ الإلغاء…' : 'Cancelling…') : ar ? 'تأكيد الإلغاء' : 'Confirm cancellation'}</span>
+            </Btn>
+          </div>
+        )}
+        {cancelResult && (
+          <div className="space-y-3">
+            <TelegramNoticeLine status={cancelResult.notice.telegram} ar={ar} />
+            <pre className="whitespace-pre-wrap rounded-2xl bg-stone-50 p-3 text-sm font-bold text-stone-700" dir="auto">{cancelResult.notice.text}</pre>
+            <a
+              href={cancelResult.notice.whatsapp_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-4 py-2.5 text-sm font-extrabold text-white transition hover:brightness-105"
+            >
+              <SocialBrandIcon platform="whatsapp" size={16} />
+              <span>{ar ? 'إرسال الرسالة عبر واتساب' : 'Send via WhatsApp'}</span>
+            </a>
+            {!cancelResult.order.customer_phone && (
+              <p className="text-xs font-bold text-stone-400">{ar ? 'لا يوجد رقم للزبون على الطلب — سيفتح واتساب لتختار جهة الاتصال.' : 'No customer number on this order — WhatsApp will ask you to pick a contact.'}</p>
+            )}
+            <Btn variant="ghost" className="w-full" onClick={closeCancel}>{ar ? 'تم' : 'Done'}</Btn>
+          </div>
+        )}
+      </Modal>
+
       {/* قبول بالوقت المتوقع */}
       <Modal open={Boolean(accepting)} onClose={() => setAccepting(null)} title={t('accept')}>
         {accepting && (
@@ -357,7 +468,10 @@ export default function DashOrders() {
               onClick={() => {
                 const id = accepting.id;
                 setAccepting(null);
-                executeAndReload(() => api(`/api/shop/orders/${id}/accept`, { method: 'POST', body: { eta_minutes: eta } }));
+                executeAndReload(async () => {
+                  const out = await api<Order & { notice?: CustomerNotice | null }>(`/api/shop/orders/${id}/accept`, { method: 'POST', body: { eta_minutes: eta } });
+                  noticeToast(out.notice);
+                });
               }}
             >
               <AnimIcon name="timer" size={15} />
@@ -366,6 +480,31 @@ export default function DashOrders() {
           </div>
         )}
       </Modal>
+    </div>
+  );
+}
+
+/** إشعار الزبون المطابق لحالة البطاقة الحالية (قبول ← قيد التحضير، جاهز، ملغى) */
+function noticeForCard(o: Order): CustomerNotice | null {
+  const n = o.customer_notice;
+  if (!n || !n.whatsapp_url) return null;
+  const expected = o.status === 'preparing' ? 'accepted' : o.status === 'ready' ? 'ready' : o.status === 'cancelled' ? 'cancelled' : null;
+  return n.kind === expected ? n : null;
+}
+
+function TelegramNoticeLine({ status, ar }: { status: TelegramNoticeStatus; ar: boolean }) {
+  const map: Record<TelegramNoticeStatus, { ok: boolean; ar: string; en: string }> = {
+    sent: { ok: true, ar: 'تم إبلاغ الزبون تلقائيًا عبر Telegram', en: 'Customer notified on Telegram' },
+    failed: { ok: false, ar: 'تعذر الإرسال عبر Telegram — أرسل الرسالة عبر واتساب', en: 'Telegram delivery failed — send via WhatsApp' },
+    not_linked: { ok: false, ar: 'الزبون لم يربط رقمه ببوت Telegram — أرسل الرسالة عبر واتساب', en: 'Customer has not linked Telegram — send via WhatsApp' },
+    no_phone: { ok: false, ar: 'لا يوجد رقم للزبون على الطلب', en: 'No customer number on this order' },
+    not_configured: { ok: false, ar: 'بوت Telegram غير مهيأ على المنصة', en: 'Telegram bot is not configured' },
+  };
+  const m = map[status] || map.not_configured;
+  return (
+    <div className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-extrabold ${m.ok ? 'bg-sky-50 text-sky-800' : 'bg-amber-50 text-amber-800'}`}>
+      <AnimIcon name={m.ok ? 'send' : 'warning'} size={15} />
+      <span>{ar ? m.ar : m.en}</span>
     </div>
   );
 }
@@ -426,6 +565,7 @@ function Group({
   onAccept,
   onCallPickup,
   onStage,
+  onCancel,
   shopName,
   receiptNote,
   currency = 'EGP',
@@ -439,6 +579,7 @@ function Group({
   onAccept?: (o: Order) => void;
   onCallPickup?: (o: Order) => void;
   onStage?: (o: Order, stage: 'ready' | 'done') => void;
+  onCancel?: (o: Order) => void;
   shopName: string;
   receiptNote: string;
   currency?: string;
@@ -452,7 +593,7 @@ function Group({
       </h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {orders.map((o) => (
-          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} shopName={shopName} receiptNote={receiptNote} currency={currency} />
+          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} onCancel={onCancel} shopName={shopName} receiptNote={receiptNote} currency={currency} />
         ))}
       </div>
     </section>
@@ -468,6 +609,7 @@ function OrderCard({
   onAccept,
   onCallPickup,
   onStage,
+  onCancel,
   shopName,
   receiptNote,
   currency = 'EGP',
@@ -480,6 +622,7 @@ function OrderCard({
   onAccept?: (o: Order) => void;
   onCallPickup?: (o: Order) => void;
   onStage?: (o: Order, stage: 'ready' | 'done') => void;
+  onCancel?: (o: Order) => void;
   shopName: string;
   receiptNote: string;
   currency?: string;
@@ -630,6 +773,30 @@ function OrderCard({
           <Btn className="flex-1" onClick={() => onStage(o, 'done')}>
             <AnimIcon name="handshake" size={15} />
             <span>{t('delivered')}</span>
+          </Btn>
+        )}
+        {noticeForCard(o) && (
+          <a
+            href={noticeForCard(o)!.whatsapp_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={noticeForCard(o)!.telegram === 'sent' ? (lang === 'ar' ? 'وصل الزبون عبر Telegram تلقائيًا' : 'Already sent on Telegram') : undefined}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-extrabold transition hover:brightness-105 ${
+              noticeForCard(o)!.telegram === 'sent' ? 'bg-[#25D366]/15 text-[#128C7E]' : 'flex-1 bg-[#25D366] text-white'
+            }`}
+          >
+            <SocialBrandIcon platform="whatsapp" size={14} />
+            <span>
+              {noticeForCard(o)!.telegram === 'sent'
+                ? lang === 'ar' ? 'واتساب' : 'WhatsApp'
+                : lang === 'ar' ? 'إبلاغ الزبون عبر واتساب' : 'Notify via WhatsApp'}
+            </span>
+          </a>
+        )}
+        {onCancel && o.payment_status !== 'paid' && (o.status === 'pending' || o.status === 'preparing' || o.status === 'ready') && (
+          <Btn variant="ghost" onClick={() => onCancel(o)} aria-label={lang === 'ar' ? 'إلغاء الطلب' : 'Cancel order'}>
+            <AnimIcon name="ban" size={14} />
+            <span>{lang === 'ar' ? 'إلغاء' : 'Cancel'}</span>
           </Btn>
         )}
       </div>

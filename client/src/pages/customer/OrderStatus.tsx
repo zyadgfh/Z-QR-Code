@@ -17,10 +17,14 @@ import { popIn, haloPulse } from '../../lib/anim';
 import { playAlertIfEnabled } from '../../lib/sound';
 import ChatWidget from '../../components/ChatWidget';
 import WaiterCall from '../../components/WaiterCall';
+import { visibleInterval } from '../../lib/visiblePoll';
 
 type Status = {
   id: string;
-  state: 'waiting' | 'accepted';
+  state: 'waiting' | 'accepted' | 'cancelled';
+  /** INC-02: المرحلة التفصيلية — خوادم أقدم لا ترسلها فنستنتجها من state */
+  stage?: 'waiting' | 'preparing' | 'ready' | 'done' | 'cancelled';
+  cancel_reason?: string | null;
   eta_minutes: number | null;
   created_at: number;
   table_number: number;
@@ -70,7 +74,7 @@ export default function OrderStatus() {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
 
-  const prevStateRef = useRef<'waiting' | 'accepted' | null>(null);
+  const prevStateRef = useRef<NonNullable<Status['stage']> | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -78,19 +82,21 @@ export default function OrderStatus() {
       api<Status>(`/api/public/orders/${orderId}`)
         .then((d) => {
           if (!alive) return;
-          if (prevStateRef.current === 'waiting' && d.state === 'accepted') {
+          const stage = d.stage || (d.state === 'accepted' ? 'preparing' : d.state);
+          // تنبيه صوتي عند كل انتقال مهم: قبول، جاهز، إلغاء
+          if (prevStateRef.current && prevStateRef.current !== stage && stage !== 'done') {
             playAlertIfEnabled();
           }
-          prevStateRef.current = d.state;
+          prevStateRef.current = stage;
           setSt(d);
         })
         .catch(() => alive && setGone(true));
     load();
-    const poll = setInterval(load, 5000);
+    const stopPoll = visibleInterval(load, 5000);
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       alive = false;
-      clearInterval(poll);
+      stopPoll();
       clearInterval(tick);
     };
   }, [orderId]);
@@ -150,10 +156,19 @@ export default function OrderStatus() {
         <div
           ref={busyRef}
           className={`rounded-[28px] border p-6 text-center shadow-apple ${
-            showBusy ? 'border-amber-200 bg-amber-50' : st.state === 'waiting' ? 'border-black/[0.04] bg-white' : 'border-transparent bg-gradient-to-b from-teal-600 to-teal-800 text-white'
+            st.state === 'cancelled' ? 'border-red-200 bg-red-50' : showBusy ? 'border-amber-200 bg-amber-50' : st.state === 'waiting' ? 'border-black/[0.04] bg-white' : 'border-transparent bg-gradient-to-b from-teal-600 to-teal-800 text-white'
           }`}
         >
-          {st.state === 'waiting' ? (
+          {st.state === 'cancelled' ? (
+            <>
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-100 text-red-700">
+                <AnimIcon name="warning" size={24} />
+              </div>
+              <p className="text-lg font-extrabold text-red-800">{lang === 'ar' ? 'نعتذر، تم إلغاء طلبك' : 'Sorry, your order was cancelled'}</p>
+              {st.cancel_reason && <p className="mt-1 text-sm font-bold text-red-700">{st.cancel_reason}</p>}
+              {st.shop?.phone && <p className="mt-2 text-xs font-bold text-red-600">{lang === 'ar' ? 'للاستفسار:' : 'Questions:'} {st.shop.phone}</p>}
+            </>
+          ) : st.state === 'waiting' ? (
             <>
               {!showBusy && (
                 <>
@@ -175,19 +190,34 @@ export default function OrderStatus() {
               <div ref={checkRef} className="mx-auto mb-3 flex justify-center">
                 <AnimatedCheck variant="celebrate" tone="white" size={56} />
               </div>
-              <p className="text-lg font-extrabold">{custT(lang)('accepted', { n: st.eta_minutes ?? '?' })}</p>
+              {stageOf(st) === 'ready' ? (
+                <>
+                  <p className="text-lg font-extrabold">{lang === 'ar' ? 'طلبك جاهز!' : 'Your order is ready!'}</p>
+                  <p className="mt-1 text-sm font-bold text-white/85">
+                    {st.service === 'delivery'
+                      ? lang === 'ar' ? 'في الطريق إليك' : 'On its way to you'
+                      : st.table_number
+                        ? lang === 'ar' ? `سيُقدَّم لك على ترابيزة ${st.table_number}` : `Being served to table ${st.table_number}`
+                        : lang === 'ar' ? 'تفضل باستلامه الآن' : 'Please pick it up now'}
+                  </p>
+                </>
+              ) : stageOf(st) === 'done' ? (
+                <p className="text-lg font-extrabold">{lang === 'ar' ? 'تم التسليم — بالهنا والشفا' : 'Delivered — enjoy!'}</p>
+              ) : (
+                <p className="text-lg font-extrabold">{custT(lang)('accepted', { n: st.eta_minutes ?? '?' })}</p>
+              )}
             </>
           )}
         </div>
 
-        <StepTrack
-          activeStep={st.state === 'waiting' ? 0 : 1}
+        {st.state !== 'cancelled' && <StepTrack
+          activeStep={{ waiting: 0, preparing: 1, ready: 2, done: 3, cancelled: 0 }[stageOf(st)]}
           labels={
             lang === 'ar'
-              ? ['تم الإرسال', 'مقبول ويُحضّر', 'تقديم الطلب']
-              : ['Order sent', 'Preparing', 'Serving']
+              ? ['تم الإرسال', 'يُحضّر', 'جاهز', st.service === 'delivery' ? 'تم التوصيل' : 'تم التسليم']
+              : ['Sent', 'Preparing', 'Ready', st.service === 'delivery' ? 'Delivered' : 'Served']
           }
-        />
+        />}
 
         {/* ملخص الطلب */}
         <div className="mt-4 rounded-[22px] border border-black/[0.04] bg-white p-4 shadow-apple">
@@ -461,4 +491,9 @@ function waLink(st: Status, lang: Lang): string {
     `#${st.id.slice(-6)}`,
   ].filter(Boolean).join('\n');
   return `https://wa.me/${waNumber(st.shop!.phone)}?text=${encodeURIComponent(text)}`;
+}
+
+/** المرحلة التفصيلية مع توافق الخوادم الأقدم التي ترسل state فقط */
+function stageOf(st: Status): NonNullable<Status['stage']> {
+  return st.stage || (st.state === 'accepted' ? 'preparing' : st.state);
 }

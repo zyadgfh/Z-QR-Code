@@ -11,6 +11,7 @@ const branches = require('./branches');
 const adminService = require('./admin');
 const publicSession = require('../lib/publicSession');
 const finance = require('./finance');
+const reversal = require('./orderReversal');
 
 /**
  * إنشاء طلب من العميل — التحقق الكامل يقع على الخادم:
@@ -167,8 +168,8 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     await loyalty.requireVerifiedSession(db, customerPhone, payload.loyalty_token, options.env);
   }
 
-  // حدود الخطة المجانية (BIZ-02) — مفرضة على مستوى الخادم
-  if ((shop.plan || 'free') !== 'pro') {
+  // حدود الخطة المجانية (BIZ-02) — مفرضة على مستوى الخادم (التسعير المسبق لا يستهلك ولا يفحص الحد)
+  if (!options.dryRun && (shop.plan || 'free') !== 'pro') {
     const settings = await adminService.getSettings(db);
     if ((await monthOrderCount(db, shop)) >= settings.free_order_limit)
       throw new HttpError(402, 'PLAN_LIMIT', 'بلغ هذا المحل حد الطلبات الشهري للخطة المجانية — تُرفض الطلبات حتى الترقية أو تجديد الدورة');
@@ -182,8 +183,13 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
   const clientToken = publicSession.issue();
   const clientSessionHash = publicSession.digest(clientToken);
 
+  // التسعير المسبق (BUG-04/PROP-02): نفس القراءات والحساب بلا أي كتابة — معاملة وهمية تتجاهل الكتابات
+  const runner = options.dryRun
+    ? (fn) => fn({ get: (c, docId) => db.get(c, docId), create() {}, set() {}, update() {}, delete() {} })
+    : (fn) => db.runTransaction(fn);
+
   // المعاملة الذرية: قراءة الكوبون ورصيد الولاء ← حساب وتحقق ← كتابة الطلب وتحديث الكوبون والرصيد معًا
-  return db.runTransaction(async (tx) => {
+  return runner(async (tx) => {
     const now = Date.now();
     // 1) جميع القراءات أولًا (عقد معاملات Firestore)
     const freshDiscount = discountCandidate ? await tx.get('discounts', discountCandidate.id) : null;
@@ -227,6 +233,25 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       ? Math.max(0, Math.floor(grandTotal * loyaltyCfg.points_per_unit))
       : 0;
 
+    if (options.dryRun) {
+      return {
+        quote: true,
+        currency: shop.currency || 'EGP',
+        subtotal: total,
+        discount_code: discount ? discount.code : null,
+        discount_amount: discount ? discount.amount : 0,
+        loyalty_points_used: loyaltyUse ? loyaltyUse.points_used : 0,
+        loyalty_discount: loyaltyUse ? loyaltyUse.discount : 0,
+        delivery_fee: deliveryFee,
+        tax_percent: taxPct,
+        tax_total: taxTotal,
+        tip,
+        total: grandTotal,
+        points_earned: pointsEarned,
+        service,
+      };
+    }
+
     // 3) جميع الكتابات معًا بشكل ذري
     const order = {
       shop_id: shop.id,
@@ -238,6 +263,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       note,
       subtotal: total,
       discount_code: discount ? discount.code : null,
+      discount_id: discount && freshDiscount ? freshDiscount.id : null,
       discount_amount: discount ? discount.amount : 0,
       loyalty_points_used: loyaltyUse ? loyaltyUse.points_used : 0,
       loyalty_discount: loyaltyUse ? loyaltyUse.discount : 0,
@@ -331,10 +357,14 @@ async function publicStatus(db, orderId) {
   const order = await db.get('orders', orderId);
   if (!order) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   const shop = await db.get('shops', order.shop_id);
-  const state = order.status === 'pending' ? 'waiting' : 'accepted';
+  const state = order.status === 'cancelled' ? 'cancelled' : order.status === 'pending' ? 'waiting' : 'accepted';
+  // INC-02: المرحلة التفصيلية للزبون (state يبقى للتوافق مع التطبيقات القديمة)
+  const stage = { pending: 'waiting', preparing: 'preparing', ready: 'ready', done: 'done', cancelled: 'cancelled' }[order.status] || 'preparing';
   return {
     id: order.id,
     state,
+    stage,
+    cancel_reason: state === 'cancelled' ? order.cancel_reason || null : null,
     eta_minutes: state === 'accepted' ? order.eta_minutes : null,
     created_at: order.created_at,
     table_number: order.table_number,
@@ -379,6 +409,9 @@ async function setPhone(db, orderId, phone, clientToken, env = process.env) {
     const order = await tx.get('orders', orderId);
     if (!order) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
     publicSession.requireMatch(clientToken, order.client_session_hash);
+    // الطلب الملغى/المعكوس لا يمنح نقاطًا لاحقًا (MISS-01 + FUNC-03)
+    if (order.status === 'cancelled' || order.benefits_reversed === true)
+      throw new HttpError(409, 'ORDER_CANCELLED', 'هذا الطلب ملغى');
 
     const firstTime = !order.customer_phone && !order.loyalty_credited;
     const shop = firstTime ? await tx.get('shops', order.shop_id) : null;
@@ -451,20 +484,46 @@ async function monthOrderCount(db, shop) {
   ]);
 }
 
+/**
+ * آلة حالات الطلب (FUNC-10 / ARCH-07 / MISS-01) — المصدر الوحيد للانتقالات المسموحة.
+ *   pending → preparing (accept) → ready → done
+ *   pending | preparing | ready → cancelled
+ * كل انتقال يُفحص ويُكتب داخل معاملة واحدة، فنقرتان متزامنتان لا تنجحان معًا.
+ */
+const ORDER_STATUSES = ['pending', 'preparing', 'ready', 'done', 'cancelled'];
+const NEXT = { pending: ['preparing', 'cancelled'], preparing: ['ready', 'cancelled'], ready: ['done', 'cancelled'], done: [], cancelled: [] };
+function canTransition(from, to) {
+  return (NEXT[from] || []).includes(to);
+}
+
+/** يقرأ الطلب داخل المعاملة ويطبق نفس قيود المحل/الفرع */
+async function txShopOrder(tx, shopId, orderId, branchId = null) {
+  if (typeof orderId !== 'string' || !orderId) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+  const order = await tx.get('orders', orderId);
+  if (!order || order.shop_id !== shopId || (branchId && order.branch_id !== branchId)) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+  return order;
+}
+
 /** قبول الطلب: جديد → قيد التحضير + تحديد الوقت المتوقع */
 async function accept(db, shopId, orderId, etaMinutes, actor = {}) {
   if (!['platform_admin', 'owner', 'cashier', 'staff'].includes(actor.role))
     throw new HttpError(403, 'ROLE_REQUIRED', 'قبول الطلب يحتاج دور الكاشير');
-  const order = await mustShopOrder(db, shopId, orderId, actor.branch_id || null);
-  if (order.status !== 'pending')
-    throw new HttpError(409, 'ALREADY_ACCEPTED', 'تم قبول هذا الطلب من قبل');
   const eta = asInt(etaMinutes, { min: 1, max: 300 });
-  if (!eta) throw new HttpError(400, 'INVALID_ETA', 'الوقت المتوقع يجب أن يكون بين 1 و300 دقيقة');
-  return db.update('orders', orderId, {
-    status: 'preparing',
-    eta_minutes: eta,
-    accepted_at: Date.now(),
-    accepted_by: actor.user?.email || actor.user?.id || null,
+  return db.runTransaction(async (tx) => {
+    const order = await txShopOrder(tx, shopId, orderId, actor.branch_id || null);
+    if (order.status === 'cancelled') throw new HttpError(409, 'ORDER_CANCELLED', 'هذا الطلب ملغى');
+    if (order.status !== 'pending')
+      throw new HttpError(409, 'ALREADY_ACCEPTED', 'تم قبول هذا الطلب من قبل');
+    if (!eta) throw new HttpError(400, 'INVALID_ETA', 'الوقت المتوقع يجب أن يكون بين 1 و300 دقيقة');
+    const patch = {
+      shop_id: shopId,
+      status: 'preparing',
+      eta_minutes: eta,
+      accepted_at: Date.now(),
+      accepted_by: actor.user?.email || actor.user?.id || null,
+    };
+    tx.update('orders', orderId, patch);
+    return { ...order, ...patch };
   });
 }
 
@@ -473,8 +532,6 @@ async function accept(db, shopId, orderId, etaMinutes, actor = {}) {
  * الباريستا لم يعد يغيّر المرحلة إلى ready؛ بدلًا من ذلك يستخدم جرس استلام الطلب
  * لينتقل الويتر أو الكاشير لاستلام الطلب وتحديث مرحلته.
  */
-const TRANSITIONS = { preparing: 'ready', ready: 'done' };
-
 async function setStage(db, shopId, orderId, stage, actor = {}) {
   const allowed = stage === 'ready' || stage === 'done'
     ? ['platform_admin', 'owner', 'waiter', 'cashier', 'staff']
@@ -488,23 +545,60 @@ async function setStage(db, shopId, orderId, stage, actor = {}) {
         : 'تسليم الطلب يحتاج دور الويتر أو الكاشير'
     );
   }
-  const order = await mustShopOrder(db, shopId, orderId, actor.branch_id || null);
-  const expected = TRANSITIONS[order.status];
-  if (stage !== 'ready' && stage !== 'done')
-    throw new HttpError(400, 'INVALID_STAGE', 'المرحلة غير صحيحة');
-  if (expected !== stage)
-    throw new HttpError(400, 'INVALID_TRANSITION', 'لا يمكن نقل الطلب لهذه المرحلة من حالته الحالية');
-  const fields = { status: stage, pickup_called_at: null };
-  if (stage === 'ready') {
-    fields.ready_by = actor.user?.email || actor.user?.id || null;
-    fields.prepared_by = order.pickup_called_by || fields.ready_by;
-    fields.ready_at = Date.now();
-  }
-  if (stage === 'done') {
-    fields.delivered_by = actor.user?.email || actor.user?.id || null;
-    fields.delivered_at = Date.now();
-  }
-  return db.update('orders', orderId, fields);
+  return db.runTransaction(async (tx) => {
+    const order = await txShopOrder(tx, shopId, orderId, actor.branch_id || null);
+    if (stage !== 'ready' && stage !== 'done')
+      throw new HttpError(400, 'INVALID_STAGE', 'المرحلة غير صحيحة');
+    if (!canTransition(order.status, stage))
+      throw new HttpError(400, 'INVALID_TRANSITION', 'لا يمكن نقل الطلب لهذه المرحلة من حالته الحالية');
+    const fields = { shop_id: shopId, status: stage, pickup_called_at: null };
+    if (stage === 'ready') {
+      fields.ready_by = actor.user?.email || actor.user?.id || null;
+      fields.prepared_by = order.pickup_called_by || fields.ready_by;
+      fields.ready_at = Date.now();
+    }
+    if (stage === 'done') {
+      fields.delivered_by = actor.user?.email || actor.user?.id || null;
+      fields.delivered_at = Date.now();
+    }
+    tx.update('orders', orderId, fields);
+    return { ...order, ...fields };
+  });
+}
+
+/**
+ * إلغاء/رفض الطلب من الكاشير (MISS-01): أي حالة قبل «تم».
+ * الطلب المدفوع يُسترد أولًا من شاشة المالية حتى يبقى الصندوق والوردية متطابقين.
+ * يعكس نقاط الولاء وعدّاد كود الخصم ذريًا مع تغيير الحالة (FUNC-03).
+ */
+async function cancelOrder(db, shopId, orderId, reason, actor = {}, env = process.env) {
+  if (!['platform_admin', 'owner', 'cashier', 'staff'].includes(actor.role))
+    throw new HttpError(403, 'ROLE_REQUIRED', 'إلغاء الطلب يحتاج دور الكاشير');
+  const why = typeof reason === 'string' ? reason.trim().slice(0, 200) : '';
+  if (why.length < 2) throw new HttpError(400, 'REASON_REQUIRED', 'اكتب سبب الإلغاء (حرفان على الأقل)');
+  const pre = await mustShopOrder(db, shopId, orderId, actor.branch_id || null);
+  const prepared = await reversal.prepare(db, pre);
+  return db.runTransaction(async (tx) => {
+    const order = await txShopOrder(tx, shopId, orderId, actor.branch_id || null);
+    const state = await reversal.readTx(tx, order, prepared, env);
+    if (order.status === 'cancelled') throw new HttpError(409, 'ALREADY_CANCELLED', 'الطلب ملغى بالفعل');
+    if (!canTransition(order.status, 'cancelled'))
+      throw new HttpError(409, 'INVALID_TRANSITION', 'لا يمكن إلغاء طلب تم تسليمه');
+    if (order.payment_status === 'paid')
+      throw new HttpError(409, 'REFUND_FIRST', 'الطلب مدفوع — استرده من شاشة المالية أولًا ثم ألغِه');
+    const now = Date.now();
+    const patch = {
+      shop_id: shopId,
+      status: 'cancelled',
+      cancelled_at: now,
+      cancelled_by: actor.user?.email || actor.user?.id || null,
+      cancel_reason: why,
+      pickup_called_at: null,
+      ...reversal.writeTx(tx, order, state, now),
+    };
+    tx.update('orders', orderId, patch);
+    return { ...order, ...patch };
+  });
 }
 
 async function mustShopOrder(db, shopId, orderId, branchId = null) {
@@ -514,4 +608,4 @@ async function mustShopOrder(db, shopId, orderId, branchId = null) {
   return order;
 }
 
-module.exports = { createPublicOrder, createShopOrder, publicStatus, setPhone, rateOrder, listForShop, listRange, monthStartMs, monthOrderCount, accept, setStage };
+module.exports = { createPublicOrder, createShopOrder, publicStatus, setPhone, rateOrder, listForShop, listRange, monthStartMs, monthOrderCount, accept, setStage, cancelOrder, canTransition, ORDER_STATUSES };

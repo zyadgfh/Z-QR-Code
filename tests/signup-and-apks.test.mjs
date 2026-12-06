@@ -66,15 +66,25 @@ test('1) طلب تسجيل حساب جديد بالبريد الإلكتروني
     assert.ok(signupNotif, 'يجب تسجيل إشعار signup_created للسوبر أدمن');
     assert.equal(signupNotif.read_at, null);
 
-    // مراجعة وقبول الطلب من السوبر أدمن
-    const reviewRes = await api(base, `/api/admin/signup-requests/${createRes.json.id}/review`, {
+    // FUNC-06: طلب بالبريد بلا هاتف لا يُعتمد برقم وهمي — الأدمن يكتب رقم المحل
+    const noPhone = await api(base, `/api/admin/signup-requests/${createRes.json.id}/review`, {
       method: 'POST',
       token: adminToken,
       body: { decision: 'approved', slug: 'rokn-elbunn' },
     });
+    assert.equal(noPhone.status, 400);
+    assert.equal(noPhone.json.error.code, 'PHONE_REQUIRED');
+
+    // مراجعة وقبول الطلب من السوبر أدمن
+    const reviewRes = await api(base, `/api/admin/signup-requests/${createRes.json.id}/review`, {
+      method: 'POST',
+      token: adminToken,
+      body: { decision: 'approved', slug: 'rokn-elbunn', phone: '01011112222' },
+    });
     assert.equal(reviewRes.status, 200);
     assert.equal(reviewRes.json.request.status, 'approved');
     assert.equal(reviewRes.json.shop.slug, 'rokn-elbunn');
+    assert.notEqual(reviewRes.json.shop.phone, '+201000000000');
 
     // تسجيل دخول العميل مباشرة بنفس بريده وكلمة المرور التي اختارها
     const ownerLogin = await api(base, '/api/auth/login', {

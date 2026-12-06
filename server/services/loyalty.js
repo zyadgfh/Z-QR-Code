@@ -168,6 +168,38 @@ function writeAccountDeltaTx(tx, shopId, phone, accState, { pointsUsed = 0, poin
   }
 }
 
+/**
+ * عكس أثر طلب ملغى/مسترد على الرصيد (FUNC-03): خصم النقاط المكتسبة وإعادة المستبدلة.
+ * الرصيد لا ينزل تحت الصفر (قد يكون الزبون صرف النقاط المكتسبة بالفعل).
+ */
+function writeAccountReversalTx(tx, shopId, phone, accState, { pointsEarned = 0, pointsUsed = 0 }, now = Date.now()) {
+  if (!accState.exists || (pointsEarned <= 0 && pointsUsed <= 0)) return;
+  const base = accState.doc;
+  tx.set('loyalty_accounts', accState.canonicalId, {
+    id: accState.canonicalId,
+    shop_id: shopId,
+    phone: base.phone || normalizePhone(phone),
+    points: Math.max(0, (base.points || 0) - pointsEarned + pointsUsed),
+    earned_total: Math.max(0, (base.earned_total || 0) - pointsEarned),
+    redeemed_total: Math.max(0, (base.redeemed_total || 0) - pointsUsed),
+    created_at: base.created_at || now,
+    updated_at: now,
+  });
+  if (accState.legacyToDelete) tx.delete('loyalty_accounts', accState.legacyToDelete);
+}
+
+/**
+ * محادثة تيليجرام الموثقة لرقم الزبون (ربطها الزبون بنفسه عبر مشاركة جهة الاتصال مع البوت).
+ * البوت لا يستطيع مراسلة من لم يبدأ محادثة معه، لذا هذا هو المسار الوحيد للوصول للزبون.
+ */
+async function telegramChatForPhone(db, phone, env) {
+  if (!phone) return null;
+  const e164 = phoneKey(phone, env);
+  if (!e164) return null;
+  const identity = await db.get('loyalty_identities', identityId(e164));
+  return identity && identity.telegram_verified === true && identity.telegram_chat_id ? String(identity.telegram_chat_id) : null;
+}
+
 // ---------- التحقق من ملكية الرقم (Telegram Bot أو Google Authenticator TOTP) ----------
 
 async function isSessionValid(db, phone, loyaltyToken, env) {
@@ -227,6 +259,25 @@ async function publicBalance(db, shop, phone, { env = process.env, loyaltyToken 
       bot_username: botUsername,
     },
   };
+}
+
+/**
+ * تسجيل الزبون في ولاء المحل من شاشة الترحيب عند مسح QR:
+ * ينشئ حساب نقاط صفريًا إن لم يوجد (لا يمنح ولا يمس أي نقاط موجودة)، ويعيد حالة الحماية
+ * ليعرض العميل خطوتي ربط Telegram وتفعيل Google Authenticator.
+ */
+async function registerCustomer(db, shop, rawPhone, { env = process.env, loyaltyToken = null } = {}) {
+  const phone = validPhoneOrThrow(rawPhone);
+  let created = false;
+  await db.runTransaction(async (tx) => {
+    const accState = await readAccountTx(tx, shop.id, phone, env);
+    if (accState.exists) return;
+    created = true;
+    const now = Date.now();
+    tx.set('loyalty_accounts', accState.canonicalId, { ...accState.doc, created_at: now, updated_at: now, source: 'welcome' });
+  });
+  const balance = await publicBalance(db, shop, phone, { env, loyaltyToken });
+  return { ...balance, registered: true, created };
 }
 
 /**
@@ -569,12 +620,14 @@ async function listAccounts(db, shopId, limit = 50) {
 
 module.exports = {
   DEFAULTS,
+  registerCustomer,
   normalizeConfig,
   getConfig,
   getAccount,
   readAccountTx,
   computeRedeem,
   writeAccountDeltaTx,
+  writeAccountReversalTx,
   publicBalance,
   setupTotp,
   startTelegramLink,
@@ -588,4 +641,5 @@ module.exports = {
   credit,
   listAccounts,
   phoneKey,
+  telegramChatForPhone,
 };

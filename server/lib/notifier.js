@@ -25,17 +25,24 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
     return `[${shop.name}] طلب جديد #${String(order.id).slice(-4)} — طاولة ${order.table_number} — ${order.total} ج.م`;
   }
 
+  /** يعيد true فقط عند قبول تيليجرام للرسالة (res.ok) — المستدعون القدامى يتجاهلون القيمة */
   async function sendTelegram(chatId, text, extra = {}) {
-    if (!telegramToken || !chatId) return;
+    if (!telegramToken || !chatId) return false;
     const f = fetchImpl || fetch;
     try {
-      await f(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
+      const res = await f(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ chat_id: chatId, text, ...extra }),
       });
+      if (res && res.ok === false) {
+        console.error('[notifier] telegram: HTTP', res.status);
+        return false;
+      }
+      return true;
     } catch (e) {
       console.error('[notifier] telegram:', e.message);
+      return false;
     }
   }
 
@@ -91,32 +98,12 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
     ]);
   }
 
-  /** نص حالة الطلب بلغة المنيو — أرقام مختصرة (آخر 4 خانات) كما تظهر للكاشير */
-  function customerText(shop, order, kind) {
-    const no = String(order.id).slice(-4);
-    const en = shop.menu_language === 'en';
-    if (kind === 'ready') {
-      return en
-        ? `[${shop.name}] Your order #${no} is ready — enjoy!`
-        : `[${shop.name}] طلبك #${no} جاهز — بالهنا والشفا`;
-    }
-    return en
-      ? `[${shop.name}] Order #${no} accepted — it will be ready in ~${order.eta_minutes} min`
-      : `[${shop.name}] تم قبول طلبك #${no} — سيكون جاهزًا خلال ${order.eta_minutes} دقيقة تقريبًا`;
-  }
-
-  /** إرسال حالة الطلب للزبون على هاتفه — لا يُرسل شيئًا بلا رقم مسجل */
-  async function notifyCustomer(shop, order, kind) {
-    const to = order && order.customer_phone;
-    if (!to || !shop) return;
-    const text = customerText(shop, order, kind);
-    await sendSms(to, text);
-  }
+  // إشعارات الزبون (قبول/جاهز/إلغاء) انتقلت إلى services/customerNotify.js:
+  // Telegram Bot تلقائيًا + رسالة واتساب جاهزة للكاشير. لا SMS للزبون بعد الآن.
 
   /** «تم قبول طلبك بالوقت المتوقع» — تستدعى بعد قبول الكاشير للطلب */
   async function orderAccepted(shop, order) {
     await Promise.allSettled([
-      notifyCustomer(shop, order, 'accepted'),
       sendPush(shop.id, { title: shop.name, body: `طلب #${String(order.id).slice(-4)} مقبول — ابدأ التحضير`, tag: `order:${order.id}:accepted`, event: 'accepted', role: 'barista', url: '/dash/kds' }, { role: eventRole('accepted'), fallback: fallbackRoles('accepted') }),
     ]);
   }
@@ -167,7 +154,6 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
   /** «طلبك جاهز» — تستدعى عند تحويل المرحلة إلى جاهز */
   async function orderReady(shop, order) {
     await Promise.allSettled([
-      notifyCustomer(shop, order, 'ready'),
       sendPush(shop.id, { title: shop.name, body: `طلب #${String(order.id).slice(-4)} جاهز — اذهب للتسليم`, tag: `order:${order.id}:ready`, event: 'ready', role: 'waiter', url: '/dash/waiter' }, { role: eventRole('ready'), fallback: fallbackRoles('ready') }),
     ]);
   }
@@ -186,6 +172,7 @@ function createNotifier(env, db, sms = null, fetchImpl = null) {
     waiterCalled,
     orderReady,
     orderDone,
+    telegramEnabled: !!telegramToken,
     pushEnabled: !!vapid,
     smsEnabled: !!smsGateway.provider,
     publicKey: env.VAPID_PUBLIC_KEY || null,

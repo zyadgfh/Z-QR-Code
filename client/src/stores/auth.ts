@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+// لا نستورد من lib/api (يستورد هذا المخزن) لتفادي الاستيراد الدائري
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || '';
 
 export type Shop = {
   id: string;
@@ -27,6 +29,9 @@ export type Membership = {
   branch_id?: string | null;
   perms?: { orders?: boolean; finance_read?: boolean; finance_manage?: boolean };
   phone?: string | null;
+  active?: boolean;
+  /** كلمة مرور مؤقتة (أعادها المالك/الأدمن) — يجب تغييرها قبل استخدام اللوحة */
+  must_change_password?: boolean;
   shop: Shop;
 };
 
@@ -34,6 +39,7 @@ export type MeUser = {
   id: string;
   email: string;
   role: 'platform_admin' | StaffRole;
+  must_change_password?: boolean;
   mfa_enabled: boolean;
   mfa_enforced: boolean;
 };
@@ -70,7 +76,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     const token = get().token;
     if (!token) return null;
     try {
-      const res = await fetch('/api/auth/me', { headers: { authorization: `Bearer ${token}` } });
+      const res = await fetch(`${API_BASE}/api/auth/me`, { headers: { authorization: `Bearer ${token}` } });
       if (!res.ok) {
         if (res.status === 401) get().logout();
         return null;

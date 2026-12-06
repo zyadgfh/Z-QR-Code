@@ -463,6 +463,69 @@ class ZQrApiClient {
     }
   }
 
+  /// هل يلزم تغيير كلمة المرور قبل دخول اللوحة؟ (BUG-02 — بعد إعادة تعيينها من المالك/الأدمن)
+  /// يقرأ GET /api/auth/me: علم الحساب أو أي عضوية. جلسات المعاينة والأخطاء ترجع false حتى لا تحبس المستخدم.
+  Future<bool> fetchMustChangePassword() async {
+    final token = await readToken();
+    if (token == null || token.isEmpty || isDemoSession) return false;
+    try {
+      final res = await _http
+          .get(
+            Uri.parse('$_baseUrl/api/auth/me'),
+            headers: {'authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 7));
+      if (res.statusCode != 200) return false;
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      final user = decoded['user'] as Map<String, dynamic>? ?? const {};
+      if (user['must_change_password'] == true) return true;
+      final mems = decoded['memberships'] as List<dynamic>? ?? const [];
+      return mems.whereType<Map<String, dynamic>>().any((m) => m['must_change_password'] == true);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// تغيير كلمة المرور (PUT /api/auth/password): يبطل الجلسات الأخرى ويحفظ التوكن الجديد.
+  Future<({bool ok, String? error})> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final token = await readToken();
+    if (token == null || token.isEmpty) {
+      return (ok: false, error: 'الجلسة منتهية — سجّل الدخول مرة أخرى');
+    }
+    try {
+      final res = await _http
+          .put(
+            Uri.parse('$_baseUrl/api/auth/password'),
+            headers: {
+              'content-type': 'application/json',
+              'authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'current_password': currentPassword,
+              'new_password': newPassword,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode == 200) {
+        final newTok = '${decoded['token'] ?? ''}';
+        if (newTok.isNotEmpty) {
+          final role = await readRole();
+          final email = await readEmail();
+          await saveSession(token: newTok, role: role, email: email);
+        }
+        return (ok: true, error: null);
+      }
+      final errObj = decoded['error'] as Map<String, dynamic>?;
+      return (ok: false, error: '${errObj?['message'] ?? 'تعذر تغيير كلمة المرور'}');
+    } catch (_) {
+      return (ok: false, error: 'تعذر الاتصال بالخادم — حاول مرة أخرى');
+    }
+  }
+
   /// دخول معاينة فوري بدون انتظار الشبكة (للأزرار السريعة والاختبارات)
   Future<void> activateInstantDemoSession(String role) async {
     final isPlatform = role == 'platform_admin';

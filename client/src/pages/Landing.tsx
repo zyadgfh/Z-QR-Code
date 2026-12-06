@@ -16,6 +16,7 @@ import {
   SocialBrandIcon,
   type AnimIconName,
 } from '../components/ui';
+import { API_BASE } from '../lib/api';
 
 /**
  * صفحة الترحيب لأصحاب الكافيهات بأسلوب ميزان: خلفية رمادية مجمّعة، بطاقات بيضاء،
@@ -512,7 +513,7 @@ function SignupRequestModal({ onClose }: { onClose: () => void }) {
     }
     setBusy(true);
     try {
-      const res = await fetch('/api/public/signup-requests', {
+      const res = await fetch(`${API_BASE}/api/public/signup-requests`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
