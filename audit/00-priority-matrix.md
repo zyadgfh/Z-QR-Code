@@ -100,7 +100,7 @@
 |---|---|---|
 | SEC-01 | مُصلح: `requirePerm('orders')` على accept/stage/call-pickup/stream، و`GET /orders` يقبل orders أو finance_manage، و`/me` يعيد نفس perms الافتراضية | `tests/batch1-fixes.test.mjs` |
 | BUG-01 | مُصلح: 400 `INVALID_EMAIL` بدل 500 | نفسه |
-| BUG-02 | مُصلح (خادم + ويب): تغيير الكلمة يرفع العلم من المستخدم والعضويات، وبوابة إجبارية في لوحة التحكم. **الموبايل لم يُنفذ بعد (الدفعة 3)** | نفسه |
+| BUG-02 | مُصلح (خادم + ويب): تغيير الكلمة يرفع العلم من المستخدم والعضويات، وبوابة إجبارية في لوحة التحكم. والموبايل في الدفعة 3 | نفسه |
 | BUG-03 | مُصلح: `RESERVED_SLUGS` في `isSlug` | نفسه |
 | SEC-03 | مُصلح: الحجز يبدأ بعد إثبات TXT فقط، والتحقق يُسقط المطالبات المعلقة الأخرى | نفسه + `tests/d9.test.mjs` (عُدّل ليطابق السلوك الجديد) |
 | SEC-08 | مُصلح: `crypto.randomInt`، وسجل تدقيق بلا الكلمة، و`must_change_password` بعد إعادة التعيين، وتدقيق setPlan/settings. الكلمة ما زالت تُعاد للأدمن مرة واحدة لأن واجهة الأدمن تعرضها | نفسه |
@@ -155,3 +155,17 @@
 | A full-screen `WelcomeGate` before the menu. (1) Phone number (required), explaining points + automatic messages + the next step. (2) Google Authenticator (required to press "Start ordering", with an "Later" option behind a clear warning that reminds again next visit) + linking the Telegram bot via a deep link and a 6-digit code | `client/src/components/WelcomeGate.tsx`, `CustomerMenu.tsx` | tsc + build, bundle 158.3KB |
 | The number is saved on the device (`qm-cust-phone`) and pre-filled in the cart; the per-shop state is `qm-cust-welcome:<slug>` | `client/src/lib/customerPhone.ts`, `CartPage.tsx` | source test |
 | A returning customer whose number is linked to Telegram but has no Authenticator proves ownership with a Telegram code first (prevents swapping the key) | `WelcomeGate.tsx` | hijack test 401 |
+
+## حالة التنفيذ — الدفعة 3: الواجهة (على هذا الفرع)
+
+| ID | الحالة | الاختبار |
+|---|---|---|
+| BUG-04 + PROP-02 | مُصلح: مسار `POST /api/public/shops/:slug/orders/quote` يشغّل نفس دالة إنشاء الطلب بوضع `dryRun` (بلا كتابة، ولا استهلاك كوبون أو نقاط، ولا حد الخطة المجانية)؛ السلة تعرض تفصيل الضريبة والتوصيل والخصم والنقاط وتستخدم إجمالي الخادم في زر الإرسال | `tests/batch3-fixes.test.mjs` |
+| BUG-06 | مُصلح: `useOrdersLive` يعيد وصل البث بتراجع 1ث→30ث (يُصفّر إن عاش الاتصال أكثر من 20ث)، ويتوقف عند 401/403، ويعيد تحميل الطلبات بعد كل وصل | نفسه |
+| PERF-04 | مُصلح: `client/src/lib/visiblePoll.ts` — كل الاستطلاعات (الطلبات، الشات، التنبيهات، نداء الجرسون، لوحة الأدمن، حالة الطلب) تتوقف أو تتباطأ في التبويب المخفي وتتحدث فور الرجوع؛ الطلبات لا تُستطلع في الخلفية والبث حي | نفسه |
+| INC-02 | مُصلح: `publicStatus` يعيد `stage` (waiting/preparing/ready/done/cancelled) مع بقاء `state` للتوافق؛ صفحة الزبون 4 خطوات مع نص وصوت خاص لـ«جاهز» | نفسه |
+| CODE-03 | مُصلح: كل `fetch('/api…')` تمر عبر `API_BASE` (Landing, DashLayout, DashOrders, AdminPanel, DashLogin, stores/auth)؛ اختبار يمنع عودتها | نفسه |
+| BUG-02 (موبايل) | مُصلح: `ForceChangePasswordScreen` (لا رجوع، تغيير أو خروج) بعد الدخول، وعند استعادة جلسة التاجر المحفوظة، وجلسة الأدمن؛ `ZQrApiClient.fetchMustChangePassword` و`changePassword` | نفسه (فحص مصدر — Flutter غير متاح في بيئة التدقيق) |
+
+النتيجة: `npm test` 253/253، `npm run build` + `check:bundle` PASS (158.3 KB من 200 KB).
+
