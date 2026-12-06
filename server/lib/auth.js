@@ -18,6 +18,28 @@ function verifyPassword(password, stored) {
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
 
+// نسخ غير متزامنة (threadpool) للمسارات الساخنة: scryptSync يحجب الـ event loop
+// ~30ms لكل استدعاء، فموجة دخول تجمّد كل الطلبات الأخرى (PERF-01). نفس صيغة التخزين.
+function scryptAsync(password, salt) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(String(password), salt, 32, (err, key) => (err ? reject(err) : resolve(key)));
+  });
+}
+
+async function hashPasswordAsync(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = (await scryptAsync(password, salt)).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+async function verifyPasswordAsync(password, stored) {
+  if (typeof stored !== 'string' || !stored.includes(':')) return false;
+  const [salt, hash] = stored.split(':');
+  const actual = await scryptAsync(password, salt);
+  const expected = Buffer.from(hash, 'hex');
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+}
+
 // ---------- رموز الجلسة (JWT بسيط بـ HMAC-SHA256) ----------
 
 function b64url(buf) {
@@ -66,4 +88,4 @@ function bearerToken(req) {
   return null;
 }
 
-module.exports = { hashPassword, verifyPassword, signToken, verifyToken, bearerToken };
+module.exports = { hashPassword, verifyPassword, hashPasswordAsync, verifyPasswordAsync, signToken, verifyToken, bearerToken };

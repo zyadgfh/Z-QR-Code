@@ -158,7 +158,9 @@ module.exports = function adminRoutes(ctx) {
   r.post(
     '/shops/:id/plan',
     h(async (req, res) => {
-      res.json(await adminService.setPlan(db, req.params.id, req.body && req.body.plan));
+      const out = await adminService.setPlan(db, req.params.id, req.body && req.body.plan);
+      await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'shop.plan', String(req.body && req.body.plan));
+      res.json(out);
     })
   );
 
@@ -184,6 +186,8 @@ module.exports = function adminRoutes(ctx) {
     '/shops/:id/reset-owner-password',
     h(async (req, res) => {
       const out = await adminService.resetOwnerPassword(db, req.params.id, req.body && req.body.password);
+      // إجراء حساس من المنصة: يُسجَّل بلا كلمة المرور نفسها (SEC-08)
+      await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'admin.reset_owner_password', `${out.email}${out.generated ? ' (generated)' : ''}`);
       res.json(out);
     })
   );
@@ -198,7 +202,10 @@ module.exports = function adminRoutes(ctx) {
   r.put(
     '/settings',
     h(async (req, res) => {
-      res.json(await adminService.updateSettings(db, req.body || {}));
+      const out = await adminService.updateSettings(db, req.body || {});
+      // إعدادات المنصة ليست لمحل بعينه (shop_id=null) — تظهر في سجل التدقيق العام
+      await auditService.log(db, { shop_id: null, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'platform.settings', Object.keys(req.body || {}).join(', '));
+      res.json(out);
     })
   );
 
@@ -250,6 +257,7 @@ module.exports = function adminRoutes(ctx) {
       slug: b.slug,
       name: b.name,
       table_count: b.table_count,
+      phone: b.phone,
       reason: b.reason,
       env,
       platformNotifications: ctx.platformNotifications,

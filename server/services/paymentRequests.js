@@ -102,12 +102,17 @@ async function listPaymentRequests(db, filters = {}, paging = {}) {
 
 async function reviewPaymentRequest(db, id, decision, adminId, reason = null) {
   if (!['approved', 'rejected'].includes(decision)) throw new HttpError(400, 'INVALID_DECISION', 'قرار المراجعة غير صالح');
-  const current = await db.get('payment_requests', id);
-  if (!current) throw new HttpError(404, 'NOT_FOUND', 'طلب الدفع غير موجود');
-  if (current.status !== 'pending') throw new HttpError(409, 'PAYMENT_REQUEST_TERMINAL', 'طلب الدفع تمت مراجعته نهائيًا');
-  const patch = { status: decision, reviewed_at: Date.now(), reviewed_by: adminId };
-  if (decision === 'rejected') patch.rejection_reason = String(reason || 'لم يجتز المراجعة').slice(0, 500);
-  return db.update('payment_requests', id, patch);
+  // فحص «pending» والكتابة في معاملة واحدة: نقرتا «اعتماد» متزامنتان → واحدة فقط تنجح،
+  // فلا يُمدّ الاشتراك مرتين بـ markPaid (FUNC-05)
+  return db.runTransaction(async (tx) => {
+    const current = await tx.get('payment_requests', id);
+    if (!current) throw new HttpError(404, 'NOT_FOUND', 'طلب الدفع غير موجود');
+    if (current.status !== 'pending') throw new HttpError(409, 'PAYMENT_REQUEST_TERMINAL', 'طلب الدفع تمت مراجعته نهائيًا');
+    const patch = { status: decision, reviewed_at: Date.now(), reviewed_by: adminId };
+    if (decision === 'rejected') patch.rejection_reason = String(reason || 'لم يجتز المراجعة').slice(0, 500);
+    tx.update('payment_requests', id, patch);
+    return { ...current, ...patch };
+  });
 }
 
 module.exports = { MAX_PROOF_BYTES, validateProof, createPaymentRequest, listPaymentRequests, reviewPaymentRequest };

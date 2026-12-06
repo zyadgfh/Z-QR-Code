@@ -13,6 +13,10 @@ function normalizeCode(code) {
   return String(code || '').trim().toUpperCase().slice(0, 40);
 }
 
+function codeLockId(shopId, code) {
+  return crypto.createHash('sha256').update(`${shopId}:${normalizeCode(code)}`).digest('hex').slice(0, 40);
+}
+
 function discountFields(body) {
   const code = normalizeCode(asStr(body.code, { min: 3, max: 40 }));
   if (!/^[A-Z0-9_-]{3,40}$/.test(code))
@@ -73,7 +77,17 @@ async function create(db, shopId, body) {
     used_count: 0,
     created_at: Date.now(),
   };
-  await db.set('discounts', id, doc);
+  // قفل تفرد ذري (FUNC-12): وثيقة بمعرّف مشتق من (المحل، الكود) تُنشأ مع الكود في معاملة؛
+  // إنشاءان متزامنان لنفس الكود → واحد فقط ينجح. الفحص بالاستعلام أعلاه يغطي الأكواد القديمة.
+  try {
+    await db.runTransaction(async (tx) => {
+      tx.create('discount_codes', codeLockId(shopId, fields.code), { shop_id: shopId, discount_id: id, created_at: doc.created_at });
+      tx.create('discounts', id, doc);
+    });
+  } catch (err) {
+    if (err && (err.code === 'ALREADY_EXISTS' || err.code === 6)) throw new HttpError(400, 'CODE_EXISTS', 'هذا الكود موجود بالفعل لهذا المحل');
+    throw err;
+  }
   return { id, ...doc };
 }
 
@@ -81,6 +95,8 @@ async function remove(db, shopId, id) {
   const rows = await db.query('discounts', [{ field: 'id', value: id }]);
   if (!rows[0] || rows[0].shop_id !== shopId) throw new HttpError(404, 'NOT_FOUND', 'الكود غير موجود');
   await db.delete('discounts', id);
+  // يحرر الكود لإعادة استخدامه لاحقًا (لا يوجد قفل للأكواد القديمة — الحذف آمن)
+  await db.delete('discount_codes', codeLockId(shopId, rows[0].code)).catch(() => {});
 }
 
 async function findByCode(db, shopId, rawCode) {

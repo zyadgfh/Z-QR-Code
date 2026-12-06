@@ -35,8 +35,11 @@ async function shopAnalytics(db, shopId, days, branchId = null) {
     { field: 'shop_id', value: shopId },
     { field: 'created_at', op: '>=', value: prevSince },
   ], {});
-  const orders = all.filter((o) => (!branchId || o.branch_id === branchId) && o.created_at >= since);
-  const prevOrders = all.filter((o) => (!branchId || o.branch_id === branchId) && o.created_at >= prevSince && o.created_at < since);
+  // الطلب الملغى لا يُحسب إيرادًا ولا طلبًا؛ يُعدّ فقط في status_counts.cancelled (MISS-01)
+  const inBranch = (o) => !branchId || o.branch_id === branchId;
+  const cancelledCount = all.filter((o) => inBranch(o) && o.created_at >= since && o.status === 'cancelled').length;
+  const orders = all.filter((o) => inBranch(o) && o.created_at >= since && o.status !== 'cancelled');
+  const prevOrders = all.filter((o) => inBranch(o) && o.created_at >= prevSince && o.created_at < since && o.status !== 'cancelled');
 
   let revenue = 0;
   let tips = 0;
@@ -44,7 +47,7 @@ async function shopAnalytics(db, shopId, days, branchId = null) {
   let taxTotal = 0;
   let loyaltyDiscount = 0;
   let pointsEarned = 0;
-  const statusCounts = { pending: 0, preparing: 0, ready: 0, done: 0 };
+  const statusCounts = { pending: 0, preparing: 0, ready: 0, done: 0, cancelled: cancelledCount };
   const hourly = new Array(24).fill(0);
   const branchMap = new Map();
   const itemMap = new Map();
@@ -167,7 +170,7 @@ async function platformAnalytics(db, days) {
     }
   }
 
-  const windowOrders = orders.filter((o) => o.created_at >= since);
+  const windowOrders = orders.filter((o) => o.created_at >= since && o.status !== 'cancelled');
   let revenue = 0;
   const orderSeries = new Map();
   for (let i = windowDays - 1; i >= 0; i -= 1) {

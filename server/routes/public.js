@@ -33,8 +33,14 @@ module.exports = function publicRoutes(ctx) {
   // قائمة المنيو العامة حسب المحل
   r.get(
     '/shops/:slug/menu',
+    // حد سخي: مقهى مزدحم يضع عشرات الهواتف خلف IP واحد
+    rateLimit({ windowMs: 60000, max: 300, keyFn: (req) => `menu:${req.ip || 'x'}:${req.params.slug}` }),
     h(async (req, res) => {
-      res.json(await menuService.publicMenu(db, req.params.slug));
+      const menu = await menuService.publicMenu(db, req.params.slug);
+      // كاش حافة قصير (PERF-07): كل مسح QR لم يعد يصل للدالة وFirestore؛
+      // تعديل المالك يظهر خلال ≤10 ث، والخادم يرفض أي صنف نفد عند إنشاء الطلب.
+      res.set('cache-control', 'public, max-age=0, s-maxage=10, stale-while-revalidate=30');
+      sendWithEtag(req, res, menu);
     })
   );
 
@@ -55,6 +61,16 @@ module.exports = function publicRoutes(ctx) {
         if (shops[0]) notifier.orderCreated(shops[0], result).catch(() => {});
       } catch { /* الإشعار لا يُسقط الطلب */ }
       res.status(201).json(result);
+    })
+  );
+
+  // تسعير مسبق للسلة (BUG-04/PROP-02): نفس معادلة الخادم (خصم/ولاء/توصيل/ضريبة/إكرامية) بلا إنشاء طلب
+  r.post(
+    '/shops/:slug/orders/quote',
+    rateLimit({ windowMs: 60000, max: 120, keyFn: (req) => `quote:${req.ip || 'x'}:${req.params.slug}` }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      res.json(await ordersService.createPublicOrder(db, req.params.slug, req.body || {}, { env, dryRun: true }));
     })
   );
 
@@ -231,6 +247,20 @@ module.exports = function publicRoutes(ctx) {
       if (!phone) throw new HttpError(400, 'PHONE_REQUIRED', 'رقم الهاتف مطلوب');
       const loyaltyToken = req.get('x-loyalty-token') || (typeof req.query.loyalty_token === 'string' ? req.query.loyalty_token : null);
       res.json(await loyaltyService.publicBalance(db, shop, phone, { env, loyaltyToken }));
+    })
+  );
+
+  // شاشة الترحيب عند مسح QR: الرقم أولًا ← تسجيل تلقائي في ولاء المحل
+  r.post(
+    '/shops/:slug/loyalty/register',
+    rateLimit({ windowMs: 60000, max: 8, keyFn: (req) => 'loyreg:' + (req.ip || 'x') + ':' + req.params.slug }),
+    h(async (req, res) => {
+      const shop = await shopsService.findBySlug(db, req.params.slug);
+      if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      const body = req.body || {};
+      const loyaltyToken = req.get('x-loyalty-token') || body.loyalty_token || null;
+      res.set('cache-control', 'no-store');
+      res.json(await loyaltyService.registerCustomer(db, shop, body.phone, { env, loyaltyToken }));
     })
   );
 

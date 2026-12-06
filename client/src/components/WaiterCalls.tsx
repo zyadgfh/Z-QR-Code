@@ -4,6 +4,7 @@ import { dashT, timeAgo } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
 import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon, AnimatedCheck } from './ui';
+import { visibleInterval } from '../lib/visiblePoll';
 
 /**
  * نداءات الويتر بضغطة واحدة — بانر أعلى لوحة الطلبات:
@@ -48,11 +49,11 @@ export default function WaiterCalls() {
 
   useEffect(() => {
     load();
-    const iv = setInterval(load, 5000);
+    const stop = visibleInterval(load, 5000, { hiddenMs: 30000 });
     const onLive = () => { void load(); };
     window.addEventListener('qm-shop-changed', onLive);
     return () => {
-      clearInterval(iv);
+      stop();
       window.removeEventListener('qm-shop-changed', onLive);
     };
   }, [load]);

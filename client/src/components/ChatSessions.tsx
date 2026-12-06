@@ -4,6 +4,7 @@ import { dashT } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
 import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon } from './ui';
+import { visibleInterval } from '../lib/visiblePoll';
 
 /**
  * محادثات الترابيزات (نداء الويتر نصيًا) — بانر أعلى لوحة الطلبات:
@@ -79,11 +80,11 @@ export default function ChatSessions() {
 
   useEffect(() => {
     load();
-    const iv = setInterval(load, 5000);
+    const stop = visibleInterval(load, 5000, { hiddenMs: 30000 });
     const onLive = () => { void load(); };
     window.addEventListener('qm-shop-changed', onLive);
     return () => {
-      clearInterval(iv);
+      stop();
       window.removeEventListener('qm-shop-changed', onLive);
     };
   }, [load]);
@@ -91,8 +92,7 @@ export default function ChatSessions() {
   useEffect(() => {
     if (!expanded) return;
     loadMessages(expanded);
-    const iv = setInterval(() => loadMessages(expanded), 3000);
-    return () => clearInterval(iv);
+    return visibleInterval(() => loadMessages(expanded), 3000);
   }, [expanded, loadMessages]);
 
   if (!sessions || (!sessions.length && !error)) return null;
