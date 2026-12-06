@@ -14,6 +14,44 @@
       "schedule": "30 2 * * *"
     }
   ],
+  "headers": [
+    {
+      "source": "/dash/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/dash",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/admin/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/admin",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/.well-known/(.*)",
@@ -21,6 +59,36 @@
     },
     {
       "source": "/api/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawl|Crawl|spider|Spider|Slurp|facebookexternalhit|facebookcatalog|WhatsApp|Pinterest|Embedly|vkShare|SkypeUriPreview|Google-InspectionTool).*"
+        }
+      ],
+      "destination": "/api/index"
+    },
+    {
+      "source": "/:slug/t/:table",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawl|Crawl|spider|Spider|Slurp|facebookexternalhit|facebookcatalog|WhatsApp|Pinterest|Embedly|vkShare|SkypeUriPreview|Google-InspectionTool).*"
+        }
+      ],
       "destination": "/api/index"
     },
     {
