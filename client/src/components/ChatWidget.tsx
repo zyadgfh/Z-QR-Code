@@ -7,6 +7,7 @@ import { mergeChatMessages, nextChatSince } from '../lib/chatSync.mjs';
 import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon, AnimatedCross } from './ui';
 import { visibleInterval } from '../lib/visiblePoll';
+import { pollMs, useLiveRef, useSignal } from '../lib/signal';
 
 /**
  * نداء الويتر — محادثة نصية حية مع الكاشير عبر المتصفح (بدون مكالمة):
@@ -76,12 +77,13 @@ export default function ChatWidget({ slug, table, orderId, lang, side = 'end', b
     if (inFlightRef.current === scope) return;
     inFlightRef.current = scope;
     try {
-      const getMessages = (since: number) => api<{ session: Session | null; client_token?: string | null; messages: Msg[] }>(
+      const getMessages = (since: number) => api<{ session: Session | null; client_token?: string | null; messages: Msg[]; signal?: string }>(
         `/api/public/shops/${encodeURIComponent(slug)}/chat?table=${table}&since=${since}`,
         { clientToken: chatTokenRef.current }
       );
       let d = await getMessages(nextChatSince(sinceRef.current));
       if (scopeRef.current !== scope) return;
+      if (d.signal) setSignalId(d.signal);
       if (d.client_token) {
         chatTokenRef.current = d.client_token;
         saveClientToken('chat', `${slug}:${table}`, d.client_token);
@@ -126,10 +128,22 @@ export default function ChatWidget({ slug, table, orderId, lang, side = 'end', b
     }
   }, [slug, table]);
 
+  // إشارة الترابيزة اللحظية من Firestore: الرسالة بتوصل فورًا، والاستطلاع احتياطي كل 30 ثانية
+  const [signalId, setSignalId] = useState<string | null>(null);
+  const stopRef = useRef<ReturnType<typeof visibleInterval> | null>(null);
+  // المكتبة بتتحمّل بس لما يكون فيه محادثة فعلًا، فتصفّح المنيو بيفضل خفيف
+  const live = useSignal(session ? signalId : null, () => void poll());
+  const liveRef = useLiveRef(live, () => stopRef.current?.reschedule());
+
   useEffect(() => {
     poll();
-    return visibleInterval(poll, open ? 3000 : 8000);
-  }, [poll, open]);
+    const stop = visibleInterval(poll, () => pollMs(liveRef.current, open ? 3000 : 8000));
+    stopRef.current = stop;
+    return () => {
+      stop();
+      stopRef.current = null;
+    };
+  }, [poll, open, liveRef]);
 
   // فتح اللوحة يصفّر غير المقروء ويسحب الرسائل فورًا
   const toggle = async () => {

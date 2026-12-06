@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { brandStyle, rememberBrand } from '../../lib/brand';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
+import { deviceId } from '../../lib/clientSession';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, CartOption } from '../../stores/cart';
 import {
@@ -1488,7 +1489,7 @@ function AskMenu({
     setErr(null);
     setAnswer('');
     try {
-      const r = await api<{ answer: string }>(`/api/public/shops/${slug}/ask`, { method: 'POST', body: { question: q.trim() } });
+      const r = await api<{ answer: string }>(`/api/public/shops/${slug}/ask`, { method: 'POST', body: { question: q.trim() }, clientToken: deviceId() });
       setAnswer(r.answer);
     } catch (e: any) {
       setErr(e.message);

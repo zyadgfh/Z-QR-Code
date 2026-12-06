@@ -5,6 +5,7 @@ import { useDashLang } from '../stores/dashlang';
 import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon, AnimatedCheck } from './ui';
 import { visibleInterval } from '../lib/visiblePoll';
+import { pollMs, useLiveRef, useShopSignal } from '../lib/signal';
 
 /**
  * نداءات الويتر بضغطة واحدة — بانر أعلى لوحة الطلبات:
@@ -47,16 +48,23 @@ export default function WaiterCalls() {
     }
   }, []);
 
+  // إشارة لحظية من Firestore؛ والاستطلاع احتياطي كل 30 ثانية لما تكون شغالة
+  const stopRef = useRef<ReturnType<typeof visibleInterval> | null>(null);
+  const live = useShopSignal('waiter', () => void load());
+  const liveRef = useLiveRef(live, () => stopRef.current?.reschedule());
+
   useEffect(() => {
     load();
-    const stop = visibleInterval(load, 5000, { hiddenMs: 30000 });
+    const stop = visibleInterval(load, () => pollMs(liveRef.current, 5000), { hiddenMs: () => (liveRef.current ? null : 30000) });
+    stopRef.current = stop;
     const onLive = () => { void load(); };
     window.addEventListener('qm-shop-changed', onLive);
     return () => {
       stop();
+      stopRef.current = null;
       window.removeEventListener('qm-shop-changed', onLive);
     };
-  }, [load]);
+  }, [load, liveRef]);
 
   // تكرار النغمة ما دام هناك نداء ويتر في انتظار الرد
   useEffect(() => {

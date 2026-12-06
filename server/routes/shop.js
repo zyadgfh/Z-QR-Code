@@ -5,12 +5,14 @@ const { h, HttpError } = require('../lib/errors');
 const { rateLimit } = require('../lib/ratelimit');
 const { asStr, isEmail } = require('../lib/validate');
 const { authenticate } = require('../lib/session');
+const authCache = require('../lib/authCache');
 const { sendWithEtag } = require('../lib/etag');
 const menuService = require('../services/menu');
 const ordersService = require('../services/orders');
 const shopsService = require('../services/shops');
 const adminService = require('../services/admin');
 const aiService = require('../services/ai');
+const aiQuota = require('../services/aiQuota');
 const { parseDataUrl } = require('../services/ai');
 const discountsService = require('../services/discounts');
 const branchesService = require('../services/branches');
@@ -22,6 +24,7 @@ const auditService = require('../services/audit');
 const customerNotify = require('../services/customerNotify');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
+const signals = require('../lib/signals');
 const waiterService = require('../services/waiter');
 const staffAlertsService = require('../services/staffAlerts');
 const telegramLink = require('../services/telegramLink');
@@ -32,46 +35,12 @@ module.exports = function shopRoutes(ctx) {
   const { db, env } = ctx;
   const r = express.Router();
 
-  // ---------- بث لحظي لتغييرات الطلبات (F-01) — قبل الحارس العام لأنه يصادق بنفسه ----------
-  // يستخدم العميل fetch streaming حتى يبقى التوكن في ترويسة Authorization لا في عنوان URL.
-  r.get(
-    '/orders/stream',
-    h(async (req, res) => {
-      const { user } = await authenticate(ctx, req, { enforceMfa: false });
-      const mems = await db.query('memberships', [{ field: 'user_id', value: user.id }]);
-      if (!mems.length) throw new HttpError(403, 'NO_SHOP', 'لا يوجد محل مرتبط بهذا الحساب');
-      const mem = mems[0];
-      // نفس قاعدة hasPerm: البث الحي للطلبات يحتاج صلاحية الطلبات (SEC-01)
-      const memPerms = mem.perms || { orders: true };
-      if (mem.role !== 'owner' && memPerms.orders !== true)
-        throw new HttpError(403, 'PERM_REQUIRED', 'لا تملك صلاحية عرض الطلبات');
-      const shopId = mem.shop_id;
-      res.writeHead(200, {
-        'content-type': 'text/event-stream; charset=utf-8',
-        'cache-control': 'no-cache, no-transform',
-        connection: 'keep-alive',
-        'x-accel-buffering': 'no',
-      });
-      res.write(': connected\n\n');
-      const ping = setInterval(() => {
-        try { res.write(': ping\n\n'); } catch { /* مقفول */ }
-      }, 25000);
-      const unsub = typeof db.onOrders === 'function' ? db.onOrders(shopId, () => {
-        try { res.write('data: changed\n\n'); } catch { /* مقفول */ }
-      }) : null;
-      req.on('close', () => {
-        clearInterval(ping);
-        if (unsub) unsub();
-        try { res.end(); } catch { /* مقفول */ }
-      });
-    })
-  );
-
   // ---------- الحماية: مستخدم مسجّل + عضوية محل (+ جلسات وMFA عبر lib/session) ----------
   r.use(
     h(async (req, res, next) => {
       const { user } = await authenticate(ctx, req, { enforceMfa: true });
-      const mems = await db.query('memberships', [{ field: 'user_id', value: user.id }]);
+      let { value: mems, cached } = await authCache.getMemberships(db, user.id);
+      if (!mems.length && cached) mems = (await authCache.getMemberships(db, user.id, { fresh: true })).value;
       if (!mems.length) throw new HttpError(403, 'NO_SHOP', 'لا يوجد محل مرتبط بهذا الحساب');
       req.user = user;
       req.member = mems[0]; // v1: عضوية واحدة لكل مستخدم
@@ -206,6 +175,14 @@ module.exports = function shopRoutes(ctx) {
         out.branch_plan = plan;
       }
       res.json(out);
+    })
+  );
+
+  // معرّف إشارة الكافيه اللحظية: المتصفح يسمع له من Firestore مباشرة بدل البث والاستطلاع السريع
+  r.get(
+    '/realtime',
+    h(async (req, res) => {
+      res.json({ signals: signals.shopSignals(req.member.shop_id) });
     })
   );
 
@@ -642,40 +619,16 @@ module.exports = function shopRoutes(ctx) {
     h(async (req, res) => {
       requirePerm(req, 'menu');
       const full = await menuService.listFull(db, req.member.shop_id);
-      const proposal = await aiService.translateMenu({
-        items: full.items,
-        categories: full.categories,
-        apiKey: env.GEMINI_API_KEY,
-        model: env.GEMINI_MODEL || aiService.DEFAULT_MODEL,
-      });
+      const proposal = await aiQuota.withQuota(db, aiQuota.scopesFor.translate(env, req.member.shop_id), () =>
+        aiService.translateMenu({
+          items: full.items,
+          categories: full.categories,
+          apiKey: env.GEMINI_API_KEY,
+          model: env.GEMINI_MODEL || aiService.DEFAULT_MODEL,
+        }),
+        { skip: !env.GEMINI_API_KEY }
+      );
       res.json(proposal);
-    })
-  );
-
-  // ---------- توليد صورة صنف بالذكاء الاصطناعي من الاسم (D7) — صلاحية menu، محدود المعدل ----------
-  r.post(
-    '/items/:id/generate-image',
-    rateLimit({ windowMs: 60000, max: 12, keyFn: (req) => 'imgen:' + ((req.member && req.member.shop_id) || req.ip || 'x') }),
-    h(async (req, res) => {
-      requirePerm(req, 'menu');
-      const item = await db.get('items', req.params.id);
-      if (!item || item.shop_id !== req.member.shop_id) throw new HttpError(404, 'NOT_FOUND', 'الصنف غير موجود');
-      const cat = item.category_id ? await db.get('categories', item.category_id) : null;
-      const img = await aiService.generateItemImage({
-        name: item.name,
-        name_en: item.name_en,
-        description: item.description,
-        category: cat ? cat.name : null,
-        apiKey: env.GEMINI_API_KEY,
-        model: env.GEMINI_IMAGE_MODEL || aiService.DEFAULT_IMAGE_MODEL,
-      });
-      const buffer = Buffer.from(img.data, 'base64');
-      if (!buffer.length) throw new HttpError(502, 'AI_BAD_IMAGE', 'صورة غير صالحة من الخدمة');
-      const ext = (img.mime.split('/')[1] || 'png').replace(/[^\w]/g, '') || 'png';
-      const filename = `ai-${item.id}-${Date.now()}.${ext}`;
-      const url = await db.saveImage(req.member.shop_id, filename, buffer, img.mime);
-      await db.update('items', item.id, { photo_url: url });
-      res.json({ photo_url: url });
     })
   );
 
@@ -906,12 +859,23 @@ module.exports = function shopRoutes(ctx) {
     rateLimit({ windowMs: 60000, max: 5, keyFn: (req) => 'extract:' + req.member.shop_id }),
     h(async (req, res) => {
       ownerOnly(req);
-      const draft = await aiService.extractMenu({
-        images: (req.body && req.body.images) || [],
-        apiKey: env.GEMINI_API_KEY,
-        model: env.GEMINI_MODEL,
-      });
+      const images = (req.body && req.body.images) || [];
+      // صورة مش صالحة ماتستهلكش من الحصة
+      if (env.GEMINI_API_KEY && !(Array.isArray(images) ? images : []).some((i) => aiService.parseDataUrl(i)))
+        throw new HttpError(400, 'INVALID_IMAGE', 'ابعت صورة JPG أو PNG أو WebP، وأقصى حجم 4MB');
+      const draft = await aiQuota.withQuota(db, aiQuota.scopesFor.extract(env, req.member.shop_id), () =>
+        aiService.extractMenu({ images, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL }),
+        { skip: !env.GEMINI_API_KEY }
+      );
       res.json(draft);
+    })
+  );
+
+  // المتبقي من حصص الذكاء الاصطناعي النهارده (المالك يشوفه قبل ما يستخدم)
+  r.get(
+    '/ai/quota',
+    h(async (req, res) => {
+      res.json(await aiQuota.remainingFor(db, env, req.member.shop_id));
     })
   );
 
