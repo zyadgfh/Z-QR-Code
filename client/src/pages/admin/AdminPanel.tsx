@@ -27,6 +27,7 @@ import {
 import { useTheme, type Theme } from '../../lib/theme';
 import ChangePasswordCard from '../../components/ChangePassword';
 import SecurityCard from '../../components/SecurityCard';
+import RecoveryTelegramCard from '../../components/RecoveryTelegramCard';
 import MfaGate from '../../components/MfaGate';
 import { useIdleLogout } from '../../components/useIdleLogout';
 import { sheetIn, staggerCards } from '../../lib/anim';
@@ -1119,6 +1120,7 @@ export default function AdminPanel() {
               </>
             )}
             <ChangePasswordCard />
+            <RecoveryTelegramCard />
             <SecurityCard />
           </div>
         )}

@@ -11,6 +11,7 @@ import MfaGate from '../../components/MfaGate';
 import { useIdleLogout } from '../../components/useIdleLogout';
 import { StaffAlertsBanner } from '../../components/StaffAlerts';
 import ChangePasswordCard from '../../components/ChangePassword';
+import RecoveryTelegramCard from '../../components/RecoveryTelegramCard';
 import { API_BASE } from '../../lib/api';
 
 /** هيكل لوحة الكافيه بأسلوب ميزان: خلفية رمادية مجمّعة، شريط جانبي كبطاقة، وشريط تبويب عائم على الموبايل */
@@ -22,6 +23,8 @@ export default function DashLayout() {
   const navigate = useNavigate();
   const mainRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
+  // «حسابي» لغير المالك (المالك يجدها في الإعدادات): كلمة السر + طرق الاستعادة
+  const [accountOpen, setAccountOpen] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -130,11 +133,28 @@ export default function DashLayout() {
             {lang === 'ar' ? 'EN' : 'ع'}
           </button>
           <div className="hidden sm:block"><ThemeSwitcher lang={lang} /></div>
+          {role !== 'owner' && (
+            <button onClick={() => setAccountOpen(true)} className="min-h-9 rounded-full px-3 py-1.5 text-xs font-semibold text-tint transition hover:bg-[var(--accent-soft)]">
+              {lang === 'ar' ? 'حسابي' : 'My account'}
+            </button>
+          )}
           <button onClick={() => { logout(); navigate('/dash/login'); }} className="min-h-9 rounded-full px-3 py-1.5 text-xs font-semibold text-tint transition hover:bg-[var(--accent-soft)]">
             {t('logout')}
           </button>
         </div>
       </header>
+      {accountOpen && (
+        <div role="dialog" aria-modal="true" aria-label={lang === 'ar' ? 'حسابي' : 'My account'}
+          className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4" onClick={() => setAccountOpen(false)}>
+          <div className="mx-auto mt-10 max-w-lg space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-end">
+              <Btn variant="soft" onClick={() => setAccountOpen(false)}>{lang === 'ar' ? 'إغلاق' : 'Close'}</Btn>
+            </div>
+            <ChangePasswordCard onChanged={() => { loadMe(); }} />
+            <RecoveryTelegramCard />
+          </div>
+        </div>
+      )}
 
       <div className="dashboard-frame mx-auto flex max-w-6xl gap-5 p-4 sm:p-6">
         {/* تنقل جانبي بأسلوب macOS */}

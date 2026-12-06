@@ -167,11 +167,72 @@ module.exports = function authRoutes(ctx) {
   );
 
   // الاستعادة بالبريد ملغاة. نفس الرد لكل الحسابات، ولا تُستخدم الرموز القديمة.
+  // الاستعادة الوحيدة: /recovery/* (تيليجرام أو Google Authenticator) — انظر services/passwordRecovery.js
   for (const path of ['/request-reset', '/reset-password']) {
     r.post(path, (req, res) => res.status(503).json({
-      error: { code: 'EMAIL_RESET_DISABLED', message: 'استعادة كلمة المرور بالبريد غير متاحة. تواصل مع إدارة المنصة.' },
+      error: { code: 'EMAIL_RESET_DISABLED', message: 'استعادة كلمة المرور بالبريد غير متاحة. استخدم بوت تيليجرام أو Google Authenticator من «نسيت كلمة السر».' },
     }));
   }
+
+  // ---------- استعادة كلمة المرور: تيليجرام أو Google Authenticator (يختار المستخدم) ----------
+  const recovery = require('../services/passwordRecovery');
+  const recoveryIdKey = (prefix) => (req) => prefix + crypto.createHash('sha256')
+    .update(String((req.body && req.body.identifier) || '').trim().toLowerCase().slice(0, 160)).digest('hex').slice(0, 32);
+
+  r.post(
+    '/recovery/telegram/send',
+    rateLimit({ windowMs: 60000, max: 5, keyFn: (req) => `recsend:${req.ip || 'x'}` }),
+    rateLimit({ windowMs: 15 * 60000, max: 5, keyFn: recoveryIdKey('recsendid:') }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      res.json(await recovery.sendTelegramCode(db, env, ctx.notifier, req.body && req.body.identifier));
+    })
+  );
+
+  r.post(
+    '/recovery/reset',
+    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => `recreset:${req.ip || 'x'}` }),
+    rateLimit({ windowMs: 15 * 60000, max: 10, keyFn: recoveryIdKey('recresetid:') }),
+    h(async (req, res) => {
+      const body = req.body || {};
+      const user = await recovery.resetPassword(db, env, {
+        identifier: body.identifier,
+        method: body.method,
+        code: body.code,
+        new_password: body.new_password,
+      });
+      const mems = await db.query('memberships', [{ field: 'user_id', value: user.id }]);
+      await Promise.all(mems.filter((m) => m.must_change_password === true)
+        .map((m) => db.update('memberships', m.id, { must_change_password: false, updated_at: Date.now() })));
+      await revokeAllSessions(user.id);
+      if (user.telegram_recovery_chat_id && ctx.notifier && typeof ctx.notifier.sendTelegram === 'function') {
+        const via = body.method === 'telegram' ? 'بوت تيليجرام' : 'Google Authenticator';
+        ctx.notifier.sendTelegram(String(user.telegram_recovery_chat_id),
+          `تم تغيير كلمة مرور حسابك في QR Menu عبر ${via}، وتم تسجيل الخروج من كل الأجهزة. لو لم تكن أنت، استعد الحساب فورًا وفعّل التحقق بخطوتين.`).catch(() => {});
+      }
+      require('../services/audit').log(db, { shop_id: (mems[0] && mems[0].shop_id) || null, role: (mems[0] && mems[0].role) || user.role || null, user_id: user.id, email: user.email }, 'password.recovered', body.method).catch(() => {});
+      res.set('cache-control', 'no-store');
+      res.json({ ok: true, mfa_required_on_login: user.mfa_enabled === true });
+    })
+  );
+
+  // ربط/فك تيليجرام بالحساب لاستخدامه في الاستعادة (للمستخدم المسجل)
+  r.post(
+    '/recovery/telegram/link',
+    rateLimit({ windowMs: 60000, max: 6, keyFn: bearerKey('reclink:') }),
+    h(async (req, res) => {
+      const user = await authUser(req);
+      res.set('cache-control', 'no-store');
+      res.json(await recovery.issueTelegramLink(db, env, user.id));
+    })
+  );
+  r.delete(
+    '/recovery/telegram',
+    h(async (req, res) => {
+      const user = await authUser(req);
+      res.json(await recovery.unlinkTelegram(db, user.id));
+    })
+  );
 
   // ---------- خروج الجلسة الحالية ----------
   r.post(
@@ -410,6 +471,7 @@ module.exports = function authRoutes(ctx) {
           role: user.role,
           must_change_password: user.must_change_password === true,
           mfa_enabled: !!user.mfa_enabled,
+          telegram_recovery_linked: Boolean(user.telegram_recovery_chat_id),
           mfa_enforced: mfaEnforcedEnv() && (user.role === 'owner' || user.role === 'platform_admin'),
         },
         memberships: memberships.filter(Boolean),
