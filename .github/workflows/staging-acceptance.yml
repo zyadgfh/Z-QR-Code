@@ -21,7 +21,7 @@ jobs:
       STAGING_BASE_URL: https://z-qr-menu-staging.vercel.app
       SIZE_TEST_STRICT: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
