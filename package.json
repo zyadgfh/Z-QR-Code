@@ -21,5 +21,10 @@
   },
   "dependencies": {
     "web-push": "^4.0.0"
+  },
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "^1.14.7"
+    }
   }
 }
