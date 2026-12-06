@@ -1,0 +1,13 @@
+# Not needed to build or run the web app/API on Vercel (JUNK-01/04): keeps deploy uploads small.
+# The build needs: package*.json, client/, server/, api/, scripts/, firestore.indexes.json, vercel.json.
+mobile/
+video/
+video-planning/
+skills/
+audit/
+docs/
+tests/
+.superpowers/
+*.md
+!client/**/*.md
+!server/**/*.md

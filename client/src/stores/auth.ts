@@ -42,6 +42,7 @@ export type MeUser = {
   must_change_password?: boolean;
   mfa_enabled: boolean;
   mfa_enforced: boolean;
+  telegram_recovery_linked?: boolean;
 };
 
 export type Me = { user: MeUser; memberships: Membership[] };

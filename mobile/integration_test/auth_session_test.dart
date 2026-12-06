@@ -1,3 +1,7 @@
+// مهلة صريحة للملف: على محاكي iOS يشمل «التحميل» pod install + بناء Xcode (قد يتجاوز مهلة flutter الافتراضية 12 دقيقة)
+@Timeout(Duration(minutes: 30))
+library;
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';

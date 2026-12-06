@@ -486,6 +486,60 @@ class ZQrApiClient {
     }
   }
 
+  /// استعادة كلمة المرور — الخطوة 1 لطريقة تيليجرام: يطلب إرسال رمز للمحادثة المربوطة.
+  /// الخادم يرد بنفس الرسالة سواء كان الحساب موجودًا/مربوطًا أم لا.
+  Future<({bool ok, String? message})> sendRecoveryTelegramCode(String identifier) async {
+    try {
+      final res = await _http
+          .post(
+            Uri.parse('$_baseUrl/api/auth/recovery/telegram/send'),
+            headers: const {'content-type': 'application/json'},
+            body: jsonEncode({'identifier': identifier.trim()}),
+          )
+          .timeout(const Duration(seconds: 10));
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode == 200) {
+        return (ok: true, message: decoded['message'] as String?);
+      }
+      final errObj = decoded['error'] as Map<String, dynamic>?;
+      return (ok: false, message: '${errObj?['message'] ?? 'تعذر إرسال الرمز'}');
+    } catch (_) {
+      return (ok: false, message: 'تعذر الاتصال بالخادم — حاول مرة أخرى');
+    }
+  }
+
+  /// استعادة كلمة المرور — الخطوة 2: method = 'telegram' أو 'totp' (Google Authenticator).
+  /// لا يسجل الدخول تلقائيًا؛ mfaRequired = true يعني أن الدخول التالي سيطلب رمز المصادق.
+  Future<({bool ok, String? error, bool mfaRequired})> resetPasswordWithRecovery({
+    required String identifier,
+    required String method,
+    required String code,
+    required String newPassword,
+  }) async {
+    try {
+      final res = await _http
+          .post(
+            Uri.parse('$_baseUrl/api/auth/recovery/reset'),
+            headers: const {'content-type': 'application/json'},
+            body: jsonEncode({
+              'identifier': identifier.trim(),
+              'method': method,
+              'code': code.trim(),
+              'new_password': newPassword,
+            }),
+          )
+          .timeout(const Duration(seconds: 12));
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode == 200) {
+        return (ok: true, error: null, mfaRequired: decoded['mfa_required_on_login'] == true);
+      }
+      final errObj = decoded['error'] as Map<String, dynamic>?;
+      return (ok: false, error: '${errObj?['message'] ?? 'تعذر تغيير كلمة المرور'}', mfaRequired: false);
+    } catch (_) {
+      return (ok: false, error: 'تعذر الاتصال بالخادم — حاول مرة أخرى', mfaRequired: false);
+    }
+  }
+
   /// تغيير كلمة المرور (PUT /api/auth/password): يبطل الجلسات الأخرى ويحفظ التوكن الجديد.
   Future<({bool ok, String? error})> changePassword({
     required String currentPassword,

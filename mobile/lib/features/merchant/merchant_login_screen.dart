@@ -8,6 +8,7 @@ import '../../widgets/ui_moments/ui_moments_widgets.dart';
 import '../admin/platform_admin_shell_screen.dart';
 import 'force_change_password_screen.dart';
 import 'merchant_shell_screen.dart';
+import 'password_recovery_screen.dart';
 
 class MerchantLoginScreen extends StatefulWidget {
   const MerchantLoginScreen({
@@ -540,6 +541,24 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
                         enabled: !_loading,
                         onPressed: _submitCredentials,
                       ),
+                      if (!(isPlatformTab && _bootstrapMode))
+                        TextButton(
+                          onPressed: _loading
+                              ? null
+                              : () => Navigator.of(context).push<bool>(
+                                    MaterialPageRoute<bool>(
+                                      builder: (_) => PasswordRecoveryScreen(
+                                        api: widget.api,
+                                        strings: widget.strings,
+                                        initialIdentifier: _emailCtrl.text.trim(),
+                                      ),
+                                    ),
+                                  ),
+                          child: Text(
+                            s.isAr ? 'نسيت كلمة السر؟' : 'Forgot password?',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
                       const SizedBox(height: 10),
                       TextButton.icon(
                         onPressed: _loading ? null : _quickDemoSignIn,

@@ -114,7 +114,6 @@ module.exports = function shopRoutes(ctx) {
     if (!hasPerm(req, key)) throw new HttpError(403, 'PERM_REQUIRED', msg || `هذا الإجراء يحتاج صلاحية: ${key}`);
   }
   // يحتاج صلاحية الأسعار إن لمس الحقل المرسل الأسعار
-  const PRICE_FIELDS = ['price', 'price_delta'];
   function requirePermDeep(req, key, keys, body) {
     const touchesPrice = keys.some((k) => body && body[k] !== undefined);
     requirePerm(req, touchesPrice ? 'prices' : key);
@@ -594,8 +593,8 @@ module.exports = function shopRoutes(ctx) {
     '/domain',
     h(async (req, res) => {
       requirePerm(req, 'settings');
-      const saved = await domainsService.setDomain(db, req.member.shop_id, (req.body || {}).domain);
-      const shop = await shopsService.byId(db, req.member.shop_id);
+      // update يعيد الوثيقة بعد الكتابة — لا قراءة إضافية (DEAD-07)
+      const shop = await domainsService.setDomain(db, req.member.shop_id, (req.body || {}).domain);
       auditService.log(db, req.member, 'domain.set', shop.custom_domain || 'cleared').catch(() => {});
       res.json({ custom_domain: shop.custom_domain, domain_status: shop.domain_status, domain_token: shop.domain_token });
     })
