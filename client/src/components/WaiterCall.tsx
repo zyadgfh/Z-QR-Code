@@ -5,6 +5,7 @@ import { Lang, custT } from '../lib/i18n';
 import { ensureAudio, playAlertIfEnabled } from '../lib/sound';
 import { AnimIcon, AnimatedCheck } from './ui';
 import { visibleInterval } from '../lib/visiblePoll';
+import { pollMs, useLiveRef, useSignal } from '../lib/signal';
 
 /**
  * نداء الويتر بضغطة واحدة — زر مستقل عن المحادثة:
@@ -33,7 +34,8 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
 
   const poll = useCallback(async () => {
     try {
-      const d = await api<{ call: Call | null }>(`/api/public/shops/${slug}/waiter-call?table=${table}`);
+      const d = await api<{ call: Call | null; signal?: string }>(`/api/public/shops/${slug}/waiter-call?table=${table}`);
+      if (d.signal) setSignalId(d.signal);
       if (prevStatusRef.current === 'pending' && d.call?.status === 'on_the_way') {
         playAlertIfEnabled();
       }
@@ -45,14 +47,26 @@ export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20
     }
   }, [slug, table]);
 
+  // إشارة الترابيزة اللحظية: "الويتر جاي" بتظهر فورًا، والاستطلاع احتياطي كل 30 ثانية
+  const [signalId, setSignalId] = useState<string | null>(null);
+  const stopRef = useRef<ReturnType<typeof visibleInterval> | null>(null);
+  // بنسمع بس والنداء شغال (مستني الويتر)، فتصفّح المنيو مابيحمّلش مكتبة Firebase
+  const live = useSignal(call ? signalId : null, () => void poll());
+  const liveRef = useLiveRef(live, () => stopRef.current?.reschedule());
+
   useEffect(() => {
     if (!table) return;
     if (!loaded.current) {
       loaded.current = true;
       poll();
     }
-    return visibleInterval(poll, 7000);
-  }, [poll, table]);
+    const stop = visibleInterval(poll, () => pollMs(liveRef.current, 7000));
+    stopRef.current = stop;
+    return () => {
+      stop();
+      stopRef.current = null;
+    };
+  }, [poll, table, liveRef]);
 
   const send = async () => {
     if (busy || call) return;

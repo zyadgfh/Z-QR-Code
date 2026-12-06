@@ -1,13 +1,13 @@
 /**
  * استطلاع واعٍ بظهور التبويب (PERF-04):
- * - التبويب ظاهر: كل `ms`.
+ * - التبويب ظاهر: كل `ms` (رقم، أو دالة لو الفاصل بيتغير، مثلًا حسب حالة الإشارة اللحظية).
  * - التبويب مخفي: كل `hiddenMs`، أو إيقاف تام إن كان null (الافتراضي).
  * - عند العودة للتبويب: تحديث فوري ثم استئناف الجدول.
  * يعيد دالة إيقاف لاستخدامها كتنظيف useEffect، ومعها reschedule() لإعادة حساب الفاصل فورًا.
  */
 export function visibleInterval(
   fn: () => unknown,
-  ms: number,
+  ms: number | (() => number),
   { hiddenMs = null }: { hiddenMs?: number | (() => number | null) | null } = {}
 ): (() => void) & { reschedule: () => void } {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -19,7 +19,7 @@ export function visibleInterval(
     if (stopped) return;
     if (timer) clearTimeout(timer);
     timer = null;
-    const delay = isHidden() ? hiddenDelay() : ms;
+    const delay = isHidden() ? hiddenDelay() : typeof ms === 'function' ? ms() : ms;
     if (delay == null) return; // متوقف حتى يعود التبويب
     timer = setTimeout(() => {
       if (stopped) return;

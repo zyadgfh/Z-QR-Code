@@ -1,6 +1,8 @@
 'use strict';
 
 const { applyQuery, newRev } = require('./filters');
+const signals = require('../lib/signals');
+const authCache = require('../lib/authCache');
 
 const warnedIndexes = new Set();
 /** Firestore code 9 = FAILED_PRECONDITION (composite index missing or still building) */
@@ -41,6 +43,8 @@ class FirestoreDB {
       });
     }
     this._bucketName = env.FIREBASE_STORAGE_BUCKET || app.options.storageBucket;
+    this._projectId = (app.options.credential && app.options.credential.projectId) || app.options.projectId || null;
+    this._databaseId = env.FIRESTORE_DB_ID || '(default)';
     this.kind = 'firestore';
     // عزل البيئات: FIRESTORE_DB_ID يسمح لـstaging باستخدام قاعدة بيانات Firestore
     // مسماة منفصلة (مثال: 'staging') بدل الافتراضية — دونها يشارك الإنتاج وstaging
@@ -58,35 +62,10 @@ class FirestoreDB {
     return this.db.collection((this._prefix || '') + name);
   }
 
-  /** اشتراك لحظي بتغييرات طلبات وتنبيهات محل (F-01) — عبر onSnapshot؛ يُرجع دالة إلغاء */
-  onOrders(shopId, cb) {
-    // Only the latest orders + active staff alerts: avoids reading historical docs on reconnect.
-    let unsubOrders = () => {};
-    let unsubAlerts = () => {};
-    const notify = () => {
-      try { cb(); } catch { /* dead listener */ }
-    };
-    try {
-      unsubOrders = this._col('orders')
-        .where('shop_id', '==', shopId)
-        .orderBy('created_at', 'desc')
-        .limit(50)
-        .onSnapshot(notify, (err) => { warnIndex('orders(stream)', err); });
-    } catch (err) {
-      warnIndex('orders(stream)', err);
-    }
-    try {
-      unsubAlerts = this._col('staff_alerts')
-        .where('shop_id', '==', shopId)
-        .limit(20)
-        .onSnapshot(notify, (err) => { warnIndex('staff_alerts(stream)', err); });
-    } catch (err) {
-      warnIndex('staff_alerts(stream)', err);
-    }
-    return () => {
-      try { unsubOrders(); } catch { /* noop */ }
-      try { unsubAlerts(); } catch { /* noop */ }
-    };
+  /** ما يحتاجه المتصفح ليسمع لمستندات الإشارة (قيم عامة، مش أسرار) */
+  realtimeConfig() {
+    if (!this._projectId) return null;
+    return { project_id: this._projectId, database_id: this._databaseId, collection: (this._prefix || '') + 'signals' };
   }
 
   async get(c, id) {
@@ -141,9 +120,9 @@ class FirestoreDB {
     }
   }
 
-  /** change marker per key (e.g. orders:<shopId>) so pollers can get a 304 with one read */
+  /** change marker per key (e.g. orders:<shopId>): an unguessable signals/<hmac> doc the browser listens to */
   _revRef(key) {
-    return this._col('revs').doc(String(key).replace(/[^A-Za-z0-9_-]/g, '_'));
+    return this._col('signals').doc(signals.signalId(key));
   }
 
   async getRev(key) {
@@ -159,12 +138,16 @@ class FirestoreDB {
     await this._revRef(key).set({ v: newRev(), at: Date.now() }).catch(() => {});
   }
 
+  async _bump(keys) {
+    const uniq = [...new Set(keys)];
+    if (uniq.length) await Promise.all(uniq.map((k) => this.bumpRev(k)));
+  }
+
   async set(c, id, doc) {
     const full = { ...doc, id };
     await this._col(c).doc(id).set(full);
-    if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && full.shop_id) {
-      await this.bumpRev(`orders:${full.shop_id}`);
-    }
+    authCache.touched(c, id);
+    await this._bump(signals.keysFor(c, full));
     return { ...full };
   }
 
@@ -172,62 +155,68 @@ class FirestoreDB {
   async create(c, id, doc) {
     const full = { ...doc, id };
     await this._col(c).doc(id).create(full);
-    if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && full.shop_id) {
-      await this.bumpRev(`orders:${full.shop_id}`);
-    }
+    authCache.touched(c, id);
+    await this._bump(signals.keysFor(c, full));
     return { ...full };
   }
 
   async update(c, id, patch) {
     await this._col(c).doc(id).update(patch);
     const doc = await this.get(c, id);
-    if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && doc && doc.shop_id) {
-      await this.bumpRev(`orders:${doc.shop_id}`);
-    }
+    authCache.touched(c, id);
+    if (!signals.quietPatch(c, patch)) await this._bump(signals.keysFor(c, doc));
     return doc;
   }
 
   /** معاملة ذرية فوق Firestore Admin SDK */
   async runTransaction(fn) {
-    const touchedShops = new Set();
+    const touched = [];
+    const written = [];
     const out = await this.db.runTransaction(async (t) => {
-      touchedShops.clear();
+      touched.length = 0;
+      // المستندات المقروءة داخل المعاملة: تحديث جزئي (بلا shop_id) لسه يعرف يحدّث الإشارة الصح بدون قراءة زيادة
+      const seen = new Map();
       const tx = {
         get: async (c, id) => {
           const snap = await t.get(this._col(c).doc(id));
-          return snap.exists ? { id: snap.id, ...snap.data() } : null;
+          const doc = snap.exists ? { id: snap.id, ...snap.data() } : null;
+          if (doc && signals.isWatched(c)) seen.set(`${c}/${id}`, doc);
+          return doc;
         },
         set: (c, id, doc) => {
+          authCache.touched(c, id);
+          written.push([c, id]);
           const full = { ...doc, id };
-          if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && full.shop_id) {
-            touchedShops.add(full.shop_id);
-          }
+          touched.push(...signals.keysFor(c, full));
           t.set(this._col(c).doc(id), full);
           return { ...full };
         },
         create: (c, id, doc) => {
+          authCache.touched(c, id);
+          written.push([c, id]);
           const full = { ...doc, id };
-          if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && full.shop_id) {
-            touchedShops.add(full.shop_id);
-          }
+          touched.push(...signals.keysFor(c, full));
           t.create(this._col(c).doc(id), full);
           return { ...full };
         },
         update: (c, id, patch) => {
-          if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && patch && patch.shop_id) {
-            touchedShops.add(patch.shop_id);
-          }
+          authCache.touched(c, id);
+          written.push([c, id]);
+          if (signals.isWatched(c) && !signals.quietPatch(c, patch)) touched.push(...signals.keysFor(c, { ...(seen.get(`${c}/${id}`) || {}), ...(patch || {}), id }));
           t.update(this._col(c).doc(id), patch);
         },
         delete: (c, id) => {
+          authCache.touched(c, id);
+          written.push([c, id]);
+          if (signals.isWatched(c)) touched.push(...signals.keysFor(c, seen.get(`${c}/${id}`)));
           t.delete(this._col(c).doc(id));
         },
       };
       return fn(tx);
     });
-    if (touchedShops.size) {
-      await Promise.all([...touchedShops].map((sid) => this.bumpRev(`orders:${sid}`)));
-    }
+    // بعد التنفيذ كمان: قراءة متزامنة ممكن تكون حطّت نسخة قديمة في الكاش أثناء المعاملة
+    for (const [c, id] of written) authCache.touched(c, id);
+    await this._bump(touched);
     return out;
   }
 
@@ -247,9 +236,10 @@ class FirestoreDB {
   }
 
   async delete(c, id) {
-    const shopId = (c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') ? (await this.get(c, id))?.shop_id : null;
+    const prev = signals.isWatched(c) ? await this.get(c, id) : null;
     await this._col(c).doc(id).delete();
-    if (shopId) await this.bumpRev(`orders:${shopId}`);
+    authCache.touched(c, id);
+    await this._bump(signals.keysFor(c, prev));
   }
 
   /** رفع صورة إلى Firebase Storage وجعلها قراءة عامة، وإرجاع رابطها */
