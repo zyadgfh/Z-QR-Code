@@ -7,10 +7,12 @@ const { sendWithEtag } = require('../lib/etag');
 const menuService = require('../services/menu');
 const ordersService = require('../services/orders');
 const aiService = require('../services/ai');
+const aiQuota = require('../services/aiQuota');
 const domainsService = require('../services/domains');
 const adminService = require('../services/admin');
 const shopsService = require('../services/shops');
 const chatService = require('../services/chat');
+const signals = require('../lib/signals');
 const waiterService = require('../services/waiter');
 const telegramLink = require('../services/telegramLink');
 const loyaltyService = require('../services/loyalty');
@@ -74,12 +76,24 @@ module.exports = function publicRoutes(ctx) {
     })
   );
 
+  // إعدادات الإشارة اللحظية للمتصفح: قيم Firebase العامة بس (مش أسرار). من غيرها الواجهة بتفضل على الاستطلاع
+  r.get(
+    '/realtime-config',
+    h(async (req, res) => {
+      const cfg = typeof db.realtimeConfig === 'function' ? db.realtimeConfig() : null;
+      res.set('cache-control', 'public, max-age=300');
+      if (!cfg || env.REALTIME_SIGNALS === '0') return res.json({ enabled: false });
+      res.json({ enabled: true, ...cfg, api_key: env.FIREBASE_WEB_API_KEY || null });
+    })
+  );
+
   // متابعة حالة الطلب برقم غير قابل للتخمين
   r.get(
     '/orders/:id',
     rateLimit({ windowMs: 60000, max: 600, keyFn: (req) => 'status:' + (req.ip || 'x') }),
     h(async (req, res) => {
-      sendWithEtag(req, res, await ordersService.publicStatus(db, req.params.id));
+      const status = await ordersService.publicStatus(db, req.params.id);
+      sendWithEtag(req, res, { ...status, signal: signals.signalId(signals.orderKey(req.params.id)) });
     })
   );
 
@@ -118,7 +132,7 @@ module.exports = function publicRoutes(ctx) {
       // read only: no session is created just by opening the menu
       const session = await chatService.findClientSession(db, shop, table, req.get('x-client-session'));
       const msgs = session ? await chatService.messagesSince(db, session.id, req.query.since) : [];
-      res.json({ session: session ? chatService.viewSession(session) : null, messages: msgs });
+      res.json({ session: session ? chatService.viewSession(session) : null, messages: msgs, signal: signals.signalId(signals.tableKey(shop.id, table)) });
     })
   );
 
@@ -164,8 +178,9 @@ module.exports = function publicRoutes(ctx) {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
       if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
-      const call = await waiterService.statusFor(db, shop, Math.floor(Number(req.query.table)) || 0);
-      res.json({ call });
+      const table = Math.floor(Number(req.query.table)) || 0;
+      const call = await waiterService.statusFor(db, shop, table);
+      res.json({ call, signal: signals.signalId(signals.tableKey(shop.id, table)) });
     })
   );
 
@@ -197,12 +212,18 @@ module.exports = function publicRoutes(ctx) {
           return line;
         })
         .join('\n');
-      const out = await aiService.askMenu({
-        question: req.body && req.body.question,
-        menuContext: lines,
-        apiKey: env.GEMINI_API_KEY,
-        model: env.GEMINI_MODEL || aiService.DEFAULT_MODEL,
-      });
+      const question = String((req.body && req.body.question) || '').trim();
+      if (aiService.isConfigured(env) && !question) throw new HttpError(400, 'QUESTION_REQUIRED', 'اكتب سؤالك أولًا');
+      // الزبون بيتعرّف بجلسة المتصفح، ولو مفيش فبالـ IP
+      const customer = String(req.get('x-client-session') || '').slice(0, 200) || 'ip:' + (req.ip || 'x');
+      const out = await aiQuota.withQuota(db, aiQuota.scopesFor.ask(env, menu.shop.slug, customer), () =>
+        aiService.askMenu({
+          question,
+          menuContext: lines,
+          ...aiService.providersFromEnv(env),
+        }),
+        { skip: !aiService.isConfigured(env) }
+      );
       res.json(out);
     })
   );
@@ -225,7 +246,7 @@ module.exports = function publicRoutes(ctx) {
   // ---------- طلب تسجيل حساب كافيه جديد من الزوار (يُرسل للسوبر أدمن عبر تيليجرام والتطبيق وشريط الإشعارات) ----------
   r.post(
     '/signup-requests',
-    rateLimit({ windowMs: 10 * 60 * 1000, max: 8, keyFn: (req) => 'signupreq:' + (req.ip || 'x') }),
+    rateLimit({ windowMs: 10 * 60 * 1000, max: 8, keyFn: (req) => 'signupreq:' + (req.ip || 'x'), shared: true }),
     h(async (req, res) => {
       res.set('cache-control', 'no-store');
       const out = await signupRequestsService.submitRequest(db, req.body || {}, {
@@ -266,7 +287,7 @@ module.exports = function publicRoutes(ctx) {
 
   r.post(
     '/shops/:slug/loyalty/totp/setup',
-    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'loytotp:' + (req.ip || 'x') + ':' + req.params.slug }),
+    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'loytotp:' + (req.ip || 'x') + ':' + req.params.slug, shared: true }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -279,7 +300,7 @@ module.exports = function publicRoutes(ctx) {
 
   r.post(
     '/shops/:slug/loyalty/telegram/start-link',
-    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'loytglink:' + (req.ip || 'x') + ':' + req.params.slug }),
+    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'loytglink:' + (req.ip || 'x') + ':' + req.params.slug, shared: true }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -290,7 +311,7 @@ module.exports = function publicRoutes(ctx) {
 
   r.post(
     '/shops/:slug/loyalty/telegram/send-code',
-    rateLimit({ windowMs: 60000, max: 6, keyFn: (req) => 'loytgotp:' + (req.ip || 'x') + ':' + req.params.slug }),
+    rateLimit({ windowMs: 60000, max: 6, keyFn: (req) => 'loytgotp:' + (req.ip || 'x') + ':' + req.params.slug, shared: true }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -301,7 +322,7 @@ module.exports = function publicRoutes(ctx) {
 
   r.post(
     '/shops/:slug/loyalty/verify',
-    rateLimit({ windowMs: 60000, max: 15, keyFn: (req) => 'loyverify:' + (req.ip || 'x') + ':' + req.params.slug }),
+    rateLimit({ windowMs: 60000, max: 15, keyFn: (req) => 'loyverify:' + (req.ip || 'x') + ':' + req.params.slug, shared: true }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');

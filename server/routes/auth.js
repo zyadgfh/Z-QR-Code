@@ -5,7 +5,10 @@ const crypto = require('crypto');
 const { h, HttpError } = require('../lib/errors');
 const { hashPassword, verifyPasswordAsync, hashPasswordAsync, signToken, bearerToken, verifyToken } = require('../lib/auth');
 const { asStr, isEmail, parseUserIdentifier } = require('../lib/validate');
-const { rateLimit } = require('../lib/ratelimit');
+const { rateLimit: baseRateLimit } = require('../lib/ratelimit');
+
+// كل مسارات المصادقة حساسة: عدّادها مشترك عبر Redis
+const rateLimit = (opts) => baseRateLimit({ ...opts, shared: true });
 const { authenticate, revokeSession } = require('../lib/session');
 const totp = require('../lib/totp');
 const shops = require('../services/shops');
@@ -18,7 +21,7 @@ const bearerKey = (prefix) => (req) => prefix + crypto.createHash('sha256').upda
 const MFA_TTL = 5 * 60 * 1000;
 
 module.exports = function authRoutes(ctx) {
-  const { db, env, redis } = ctx;
+  const { db, env } = ctx;
   const r = express.Router();
 
   const secret = () => env.JWT_SECRET || 'dev-secret-change-me';
@@ -45,7 +48,6 @@ module.exports = function authRoutes(ctx) {
       revoked_at: null,
     };
     await db.set('user_sessions', jti, row);
-    if (redis) redis.safe('SETEX', `sess_seen:${jti}`, '1800', '1').catch(() => {});
     return { token, jti };
   }
 

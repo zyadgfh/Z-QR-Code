@@ -4,7 +4,7 @@ import { dashT, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { useAuth } from '../../stores/auth';
 import { compressImage } from '../../lib/img';
-import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Chip, Err, Field, Input, Label, Modal, Ok, Select, Spinner, Switch } from '../../components/ui';
+import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Chip, Err, Field, Input, Label, Modal, Ok, Select, Spinner } from '../../components/ui';
 import { fadeInUp, popIn } from '../../lib/anim';
 import ImportCsv from './ImportCsv';
 import { toast } from '../../lib/toast';
@@ -27,25 +27,6 @@ type Item = {
   weight_g?: number | null;
   groups: Group[];
 };
-// توليد صورة تلقائي للأصناف الجديدة: الاختيار محفوظ على الجهاز، ومفعّل افتراضيًا
-const AUTO_PHOTO_KEY = 'qm-auto-photo';
-const readAutoPhoto = () => {
-  try {
-    return localStorage.getItem(AUTO_PHOTO_KEY) !== '0';
-  } catch {
-    return true;
-  }
-};
-const writeAutoPhoto = (v: boolean) => {
-  try {
-    localStorage.setItem(AUTO_PHOTO_KEY, v ? '1' : '0');
-  } catch {
-    /* التخزين مش متاح: يفضل الاختيار للجلسة دي بس */
-  }
-};
-// لو السيرفر قال إن التوليد مش متفعّل، مانحاولش تاني في نفس الجلسة
-let aiPhotoUnavailable = false;
-
 type MenuData = { categories: { id: string; name: string; name_en: string | null; sort_order: number }[]; items: Item[] };
 
 export default function DashMenu() {
@@ -61,7 +42,6 @@ export default function DashMenu() {
   // استيراد CSV (F-13)
   const [csvOpen, setCsvOpen] = useState(false);
   // الأصناف اللي صورتها بتتعمل دلوقتي في الخلفية
-  const [genIds, setGenIds] = useState<string[]>([]);
   // حدود الخطة المجانية (BIZ-02) للعرض
   const [usage, setUsage] = useState<{ plan: string; items_used: number; item_limit: number; orders_this_month: number; order_limit: number } | null>(null);
 
@@ -95,28 +75,6 @@ export default function DashMenu() {
       setError(e);
     }
   }, []);
-
-  const autoGenerate = useCallback(
-    async (id: string, itemName: string) => {
-      if (aiPhotoUnavailable) return;
-      setGenIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
-      toast(t('aiAutoBusy', { name: itemName }), 'info');
-      try {
-        await api<{ photo_url: string }>(`/api/shop/items/${id}/generate-image`, { method: 'POST' });
-        toast(t('aiAutoDone', { name: itemName }), 'ok');
-        await load();
-      } catch (e: any) {
-        if (e?.code === 'AI_NOT_CONFIGURED') {
-          aiPhotoUnavailable = true;
-          toast(t('aiAutoOff'), 'info');
-        } else {
-          toast(t('aiAutoFail', { name: itemName }), 'error');
-        }
-      }
-      setGenIds((ids) => ids.filter((x) => x !== id));
-    },
-    [load, t]
-  );
 
   useEffect(() => {
     load();
@@ -242,11 +200,7 @@ export default function DashMenu() {
           {selCat && items.length === 0 && <p className="rounded-3xl bg-white p-6 text-center text-sm font-bold text-stone-400 shadow-sm">{t('selectCategory')}</p>}
           {items.map((it) => (
             <div key={it.id} className="flex items-center gap-3 rounded-3xl border border-stone-200 bg-white p-3 shadow-sm">
-              {genIds.includes(it.id) ? (
-                <div className="flex h-14 w-14 shrink-0 animate-pulse items-center justify-center rounded-2xl bg-stone-100 text-tint" title={t('aiAutoBusy', { name: it.name })}>
-                  <AnimIcon name="sparkles" size={22} live />
-                </div>
-              ) : it.photo_url ? (
+              {it.photo_url ? (
                 <img src={it.photo_url} alt="" className="h-14 w-14 shrink-0 rounded-2xl object-cover" />
               ) : (
                 <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-stone-100 text-stone-500">
@@ -290,7 +244,6 @@ export default function DashMenu() {
           categoryId={selCat}
           onClose={() => setEditing({ item: null, open: false })}
           onSaved={load}
-          onAutoPhoto={autoGenerate}
         />
       )}
       {aiOpen && <AiImportModal onClose={() => setAiOpen(false)} onPublished={load} />}
@@ -304,7 +257,7 @@ export default function DashMenu() {
 
 type GroupDraft = { id: string | null; name: string; name_en: string; selection: 'single' | 'multi'; required: boolean; options: { name: string; name_en: string; price_delta: number }[] };
 
-function ItemEditor({ item, categoryId, onClose, onSaved, onAutoPhoto }: { item: Item | null; categoryId: string | null; onClose: () => void; onSaved: () => Promise<void>; onAutoPhoto: (id: string, name: string) => void }) {
+function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null; categoryId: string | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const { lang } = useDashLang();
   const t = dashT(lang);
   const [name, setName] = useState(item?.name || '');
@@ -319,7 +272,6 @@ function ItemEditor({ item, categoryId, onClose, onSaved, onAutoPhoto }: { item:
   const [weightG, setWeightG] = useState(item?.weight_g ?? '');
   const [photoUrl, setPhotoUrl] = useState(item?.photo_url || '');
   const [uploading, setUploading] = useState(false);
-  const [autoPhoto, setAutoPhoto] = useState(readAutoPhoto);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(item?.id || null);
@@ -329,24 +281,6 @@ function ItemEditor({ item, categoryId, onClose, onSaved, onAutoPhoto }: { item:
   const [groupEdit, setGroupEdit] = useState<number | null>(null);
 
   const itemId = item?.id || savedId;
-
-  // توليد صورة الصنف بالذكاء الاصطناعي من الاسم (D7)
-  const [genBusy, setGenBusy] = useState(false);
-  const generateImage = async () => {
-    setGenBusy(true);
-    setError(null);
-    try {
-      const id = itemId || (await saveItem());
-      if (!id) return;
-      const r = await api<{ photo_url: string }>(`/api/shop/items/${id}/generate-image`, { method: 'POST' });
-      setPhotoUrl(r.photo_url);
-      toast(t('aiPhotoDone'));
-      await onSaved();
-    } catch (e: any) {
-      setError(e.message);
-    }
-    setGenBusy(false);
-  };
 
   const upload = async (file: File) => {
     setUploading(true);
@@ -398,7 +332,6 @@ function ItemEditor({ item, categoryId, onClose, onSaved, onAutoPhoto }: { item:
 
   const saveAll = async () => {
     setBusy(true);
-    const isNew = !itemId;
     const id = await saveItem();
     if (id) {
       // حفظ المجموعات المضافة/المعدلة
@@ -418,7 +351,6 @@ function ItemEditor({ item, categoryId, onClose, onSaved, onAutoPhoto }: { item:
       await onSaved();
       onClose();
       // صنف جديد من غير صورة: نعمل له صورة في الخلفية بعد ما المحرر يتقفل
-      if (isNew && !photoUrl && autoPhoto && name.trim()) onAutoPhoto(id, name.trim());
     }
     setBusy(false);
   };
@@ -515,33 +447,7 @@ function ItemEditor({ item, categoryId, onClose, onSaved, onAutoPhoto }: { item:
             <span>{uploading ? t('uploading') : t('uploadPhoto')}</span>
             <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           </label>
-          <button
-            type="button"
-            onClick={generateImage}
-            disabled={genBusy || !name.trim()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-600 bg-teal-50 px-3 py-2 text-sm font-extrabold text-teal-800 transition hover:bg-teal-100 active:scale-95 disabled:opacity-60"
-          >
-            {genBusy ? <AnimIcon name="hourglass" size={15} live /> : <AnimIcon name="sparkles" size={15} />}
-            <span>{genBusy ? t('aiPhotoBusy') : t('aiPhoto')}</span>
-          </button>
         </div>
-
-        {!item && !photoUrl && !aiPhotoUnavailable && (
-          <div className="flex items-start justify-between gap-3 rounded-2xl bg-stone-50 p-3">
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-stone-700">{t('aiAutoPhoto')}</p>
-              <p className="mt-0.5 text-xs text-stone-400">{t('aiAutoPhotoHint')}</p>
-            </div>
-            <Switch
-              checked={autoPhoto}
-              label={t('aiAutoPhoto')}
-              onChange={(v) => {
-                setAutoPhoto(v);
-                writeAutoPhoto(v);
-              }}
-            />
-          </div>
-        )}
 
         {error && <Err error={error} />}
 
@@ -641,6 +547,30 @@ function groupsToText(g: { name: string; price_delta: number }[]) {
   return g.map((o) => `${o.name}:${o.price_delta}`).join('، ');
 }
 
+/** المتبقي من حصة الذكاء الاصطناعي اليومية للكافيه (استخراج أو ترجمة) */
+type AiQuota = Record<'extract' | 'translate' | 'ask', { used: number; limit: number; remaining: number }>;
+function AiQuotaNote({ kind, refresh = 0 }: { kind: 'extract' | 'translate'; refresh?: number }) {
+  const { lang } = useDashLang();
+  const t = dashT(lang);
+  const [q, setQ] = useState<AiQuota | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api<AiQuota>('/api/shop/ai/quota')
+      .then((d) => alive && setQ(d))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [refresh]);
+  if (!q || !q[kind]) return null;
+  const left = q[kind].remaining;
+  return (
+    <p className={`text-xs font-bold ${left > 0 ? 'text-stone-500' : 'text-rose-600'}`}>
+      {t('aiQuotaLeft', { left, limit: q[kind].limit })}
+    </p>
+  );
+}
+
 function AiImportModal({ onClose, onPublished }: { onClose: () => void; onPublished: () => Promise<void> }) {
   const { lang } = useDashLang();
   const t = dashT(lang);
@@ -718,6 +648,7 @@ function AiImportModal({ onClose, onPublished }: { onClose: () => void; onPublis
       {phase === 'pick' && (
         <div className="space-y-3">
           <p className="text-sm text-stone-500">{t('aiHint')}</p>
+          <AiQuotaNote kind="extract" refresh={error ? 1 : 0} />
           <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/50 px-4 py-8 text-center text-sm font-bold text-teal-700 hover:bg-teal-50">
             <AnimIcon name="image" size={18} />
             <span>{t('uploadPhoto')} (1-3)</span>
@@ -858,6 +789,7 @@ function TranslateModal({ onClose, onApplied }: { onClose: () => void; onApplied
       {!busy && error && !proposal && (
         <div className="space-y-3">
           <Err error={error} />
+          <AiQuotaNote kind="translate" refresh={busy ? 0 : 1} />
           <Btn onClick={run} aria-label={lang === 'ar' ? 'إعادة المحاولة' : 'Retry'}>
             <AnimIcon name="refresh" size={15} />
           </Btn>
@@ -866,6 +798,7 @@ function TranslateModal({ onClose, onApplied }: { onClose: () => void; onApplied
       {proposal && (
         <div className="space-y-3">
           <p className="rounded-xl bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800">{t('translateHint')}</p>
+          <AiQuotaNote kind="translate" refresh={busy ? 0 : 1} />
           <div className="max-h-72 space-y-1.5 overflow-y-auto">
             {proposal.items.map((p) => (
               <div key={p.id} className="rounded-2xl border border-stone-200 px-3 py-2">

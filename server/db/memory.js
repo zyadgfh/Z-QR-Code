@@ -1,6 +1,8 @@
 'use strict';
 
 const { matchAll, applyQuery, newRev } = require('./filters');
+const signals = require('../lib/signals');
+const authCache = require('../lib/authCache');
 
 /**
  * محوّل قاعدة بيانات في الذاكرة — للتطوير والاختبار وللعرض الحي فقط.
@@ -13,28 +15,17 @@ class MemoryDB {
     this.files = new Map();
     this.privateProofs = new Map();
     this.fileCounter = 0;
-    // اشتراكات البث اللحظي للطلبات والتنبيهات (F-01): shopId -> Set<callback>
-    this.ordersSubs = new Map();
     this.revs = new Map();
     this._txChain = Promise.resolve();
   }
 
-  _notifyOrders(shopId) {
-    this.bumpRev(`orders:${shopId}`);
-    const subs = this.ordersSubs.get(shopId);
-    if (!subs) return;
-    for (const cb of subs) {
-      try { cb(); } catch { /* مستSubscriber ميت */ }
-    }
+  _bump(keys) {
+    for (const k of new Set(keys)) this.bumpRev(k);
   }
 
-  /** اشتراك لحظي بتغييرات طلبات محل — يُرجع دالة إلغاء */
-  onOrders(shopId, cb) {
-    if (!this.ordersSubs.has(shopId)) this.ordersSubs.set(shopId, new Set());
-    this.ordersSubs.get(shopId).add(cb);
-    return () => {
-      this.ordersSubs.get(shopId)?.delete(cb);
-    };
+  /** الذاكرة مالهاش Firestore يسمع له المتصفح، فالواجهة بتفضل على الاستطلاع */
+  realtimeConfig() {
+    return null;
   }
 
   col(name) {
@@ -83,9 +74,8 @@ class MemoryDB {
   async set(c, id, doc) {
     const full = { ...doc, id };
     this.col(c).set(id, full);
-    if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && full.shop_id) {
-      this._notifyOrders(full.shop_id);
-    }
+    authCache.touched(c, id);
+    this._bump(signals.keysFor(c, full));
     return { ...full };
   }
 
@@ -103,9 +93,8 @@ class MemoryDB {
     const doc = this.col(c).get(id);
     if (!doc) throw new Error(`not found: ${c}/${id}`);
     Object.assign(doc, patch);
-    if ((c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') && doc.shop_id) {
-      this._notifyOrders(doc.shop_id);
-    }
+    authCache.touched(c, id);
+    if (!signals.quietPatch(c, patch)) this._bump(signals.keysFor(c, doc));
     return { ...doc };
   }
 
@@ -176,30 +165,25 @@ class MemoryDB {
         }
       }
 
-      const touchedShops = new Set();
+      const touched = [];
       for (const op of ops) {
         const map = this.col(op.c);
+        authCache.touched(op.c, op.id);
         if (op.type === 'set' || op.type === 'create') {
           map.set(op.id, { ...op.doc });
-          if ((op.c === 'orders' || op.c === 'staff_alerts' || op.c === 'waiter_calls') && op.doc.shop_id) {
-            touchedShops.add(op.doc.shop_id);
-          }
+          touched.push(...signals.keysFor(op.c, op.doc));
         } else if (op.type === 'update') {
           const cur = map.get(op.id);
           Object.assign(cur, op.patch);
-          if ((op.c === 'orders' || op.c === 'staff_alerts' || op.c === 'waiter_calls') && cur.shop_id) {
-            touchedShops.add(cur.shop_id);
-          }
+          if (!signals.quietPatch(op.c, op.patch)) touched.push(...signals.keysFor(op.c, cur));
         } else if (op.type === 'delete') {
           const cur = map.get(op.id);
           map.delete(op.id);
-          if ((op.c === 'orders' || op.c === 'staff_alerts' || op.c === 'waiter_calls') && cur && cur.shop_id) {
-            touchedShops.add(cur.shop_id);
-          }
+          touched.push(...signals.keysFor(op.c, cur));
         }
       }
 
-      for (const shopId of touchedShops) this._notifyOrders(shopId);
+      this._bump(touched);
       return out;
     };
 
@@ -221,9 +205,10 @@ class MemoryDB {
   }
 
   async delete(c, id) {
-    const doc = (c === 'orders' || c === 'staff_alerts' || c === 'waiter_calls') ? this.col(c).get(id) : null;
+    const doc = signals.isWatched(c) ? this.col(c).get(id) : null;
     this.col(c).delete(id);
-    if (doc && doc.shop_id) this._notifyOrders(doc.shop_id);
+    authCache.touched(c, id);
+    this._bump(signals.keysFor(c, doc));
   }
 
   async saveImage(shopId, filename, buffer, mime) {

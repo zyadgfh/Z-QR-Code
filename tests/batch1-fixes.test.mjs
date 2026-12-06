@@ -12,7 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STAFF_MEM = 'mem_shop_nile_user_staff_nile';
 
 // ---------------- SEC-01: صلاحية orders على مسارات الطلبات ----------------
-test('SEC-01: موظف بلا صلاحية orders لا يرى ولا يقبل ولا يغيّر الطلبات ولا يفتح البث', async () => {
+test('SEC-01: موظف بلا صلاحية orders لا يرى ولا يقبل ولا يغيّر الطلبات', async () => {
   const { base, db } = await startServer();
   await db.update('memberships', STAFF_MEM, { perms: { orders: false, menu: true, settings: false, prices: false, finance_read: true } });
   const t = await login(base, NILE_STAFF.email, NILE_STAFF.password);
@@ -22,7 +22,6 @@ test('SEC-01: موظف بلا صلاحية orders لا يرى ولا يقبل و
     ['POST', '/api/shop/orders/ord_x/accept', {}],
     ['POST', '/api/shop/orders/ord_x/stage', { stage: 'preparing' }],
     ['POST', '/api/shop/orders/ord_x/call-pickup', {}],
-    ['GET', '/api/shop/orders/stream'],
   ]) {
     const r = await api(base, p, { token: t, method, body });
     assert.equal(r.status, 403, `${method} ${p}`);

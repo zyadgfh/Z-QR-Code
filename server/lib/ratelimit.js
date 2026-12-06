@@ -36,10 +36,14 @@ function blocked(res) {
   });
 }
 
-function rateLimit({ windowMs = 60000, max = 10, keyFn = (req) => req.ip || 'unknown' } = {}) {
+/**
+ * shared: العدّاد مشترك بين كل نسخ السيرفر عن طريق Redis. قرار التكلفة: ده للمسارات الحساسة بس
+ * (الدخول، أكواد التحقق، الاستعادة، 2FA) عشان حصة Redis المجانية. الباقي عدّاد في ذاكرة النسخة.
+ */
+function rateLimit({ windowMs = 60000, max = 10, keyFn = (req) => req.ip || 'unknown', shared = false } = {}) {
   return (req, res, next) => {
     const key = `${keyFn(req)}`;
-    const redis = req.app.get('qm_redis');
+    const redis = shared ? req.app.get('qm_redis') : null;
     if (redis && redis.safe) {
       const rk = `rl:${key}`;
       redis
