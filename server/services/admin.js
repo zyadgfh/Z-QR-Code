@@ -223,16 +223,16 @@ async function overview(db) {
   const today = tz.zonedParts(now, tz.DEFAULT_TZ);
   const dayStartMs = tz.zonedToUtc(today.year, today.month, today.day, 0, 0, tz.DEFAULT_TZ);
   const monthStartMs = tz.monthStartMs(tz.DEFAULT_TZ, now);
-  const [rows, orders, itemsTotal, settings] = await Promise.all([
+  // عدّ بـ count() (قراءة واحدة لكل 1000 مدخل فهرس) بدل تحميل كل طلبات الشهر (PERF-02)
+  const countOf = (c, filters) => (typeof db.count === 'function' ? db.count(c, filters) : db.query(c, filters).then((r) => r.length));
+  const [rows, ordersToday, ordersMonth, itemsTotal, settings] = await Promise.all([
     db.query('shops', []),
-    // this month only (single-field range, automatic index), not every order ever placed
-    db.query('orders', [{ field: 'created_at', op: '>=', value: Math.min(dayStartMs, monthStartMs) }]),
-    typeof db.count === 'function' ? db.count('items', []) : db.query('items', []).then((r) => r.length),
+    countOf('orders', [{ field: 'created_at', op: '>=', value: dayStartMs }]),
+    countOf('orders', [{ field: 'created_at', op: '>=', value: monthStartMs }]),
+    countOf('items', []),
     getSettings(db),
   ]);
   const live = rows.filter((s) => s.archived !== true);
-  const dayStart = { getTime: () => dayStartMs };
-  const monthStart = { getTime: () => monthStartMs };
   const counts = { free: 0, pro: 0, trial: 0, active: 0, locked: 0 };
   for (const s of live) {
     counts[s.plan || 'free'] += 1;
@@ -246,8 +246,8 @@ async function overview(db) {
     shops_active: counts.active,
     shops_locked: counts.locked,
     shops_archived: rows.length - live.length,
-    orders_today: orders.filter((o) => o.created_at >= dayStart.getTime()).length,
-    orders_month: orders.filter((o) => o.created_at >= monthStart.getTime()).length,
+    orders_today: ordersToday,
+    orders_month: ordersMonth,
     items_total: itemsTotal,
     // pro cafes, each at the price of its own branch package
     mrr_estimate: Math.round(live.filter((s) => s.plan === 'pro').reduce((sum, s) => sum + (branchPlans.shopMonthlyPrice(s, settings) || 0), 0)),

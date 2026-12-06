@@ -15,8 +15,8 @@ const { createApp } = require('../server/app');
 
 const servers = [];
 
-export async function startServer({ env = {}, seed = true, fetchImpl = null } = {}) {
-  const db = new MemoryDB();
+export async function startServer({ env = {}, seed = true, fetchImpl = null, db: givenDb = null } = {}) {
+  const db = givenDb || new MemoryDB();
   const { app } = createApp({
     db,
     seed,

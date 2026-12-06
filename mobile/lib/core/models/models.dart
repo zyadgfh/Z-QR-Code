@@ -283,7 +283,7 @@ class OrderTicket {
   }
 
   final String id;
-  String status; // pending | preparing | ready | done | accepted
+  String status; // pending | preparing | ready | done | cancelled | accepted
   final int tableNumber;
   final double total;
   final int createdAtMs;

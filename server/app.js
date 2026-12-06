@@ -7,7 +7,6 @@ const { HttpError, h } = require('./lib/errors');
 const { createRedis } = require('./lib/redis');
 const { createNotifier } = require('./lib/notifier');
 const { createPaymentProvider } = require('./lib/payments');
-const { createSms } = require('./lib/sms');
 const { createPlatformNotifications } = require('./services/platformNotifications');
 
 const authRoutes = require('./routes/auth');
@@ -88,6 +87,8 @@ function createApp(opts = {}) {
   })().catch(() => null);
 
   const app = express();
+  // معرّف لكل طلب يظهر في الاستجابة وفي سجل الأخطاء (ARCH-14)
+  app.use(require('./lib/monitor').requestId());
   // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس قبل المتابعة
   // تيليجرام خارج بوابة الجاهزية عمدًا: لا يؤخر أول طلب في الإقلاع البارد؛ النتيجة محفوظة والفشل يُعاد من /api/health
   void telegramReady;
@@ -139,8 +140,7 @@ function createApp(opts = {}) {
     next();
   });
 
-  const sms = createSms(env);
-  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, sms, opts.fetchImpl), sms, payments: createPaymentProvider(env) };
+  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, null, opts.fetchImpl), payments: createPaymentProvider(env) };
   ctx.platformNotifications = createPlatformNotifications({ db, env, notifier: ctx.notifier });
   app.set('qm_redis', ctx.redis);
 
@@ -161,8 +161,10 @@ function createApp(opts = {}) {
       const tgAge = Date.now() - telegramState.at;
       const retryMs = Number(env.TELEGRAM_WEBHOOK_RETRY_MS) || 60_000;
       const recheckMs = Number(env.TELEGRAM_WEBHOOK_RECHECK_MS) || 600_000;
-      if ((telegramState.status === 'error' && tgAge > retryMs)
-        || ((telegramState.status === 'set' || telegramState.status === 'unchanged') && tgAge > recheckMs)) {
+      // «unchanged» بلا تحقق فعلي من تيليجرام (error مرفق) يُعامل كفشل: إعادة بعد دقيقة لا بعد 10
+      const unverified = telegramState.status === 'unchanged' && Boolean(telegramState.error);
+      if (((telegramState.status === 'error' || unverified) && tgAge > retryMs)
+        || ((telegramState.status === 'set' || telegramState.status === 'unchanged') && !unverified && tgAge > recheckMs)) {
         await raceTelegram(8_000);
       }
       body.telegram = {
@@ -260,6 +262,19 @@ function createApp(opts = {}) {
     res.send(file.buffer);
   });
 
+  // مهمة الاحتفاظ اليومية (INC-05) — يستدعيها Vercel Cron (vercel.json) بترويسة CRON_SECRET
+  app.get('/api/cron/retention', async (req, res) => {
+    const retention = require('./services/retention');
+    if (!String(env.CRON_SECRET || '')) return res.status(503).json({ error: { code: 'CRON_DISABLED', message: 'CRON_SECRET غير مضبوط' } });
+    if (!retention.cronAuthorized(req, env)) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'غير مصرح' } });
+    try {
+      res.set('cache-control', 'no-store');
+      res.json({ ok: true, results: await retention.runRetention(db, { env }) });
+    } catch (err) {
+      res.status(500).json({ error: { code: 'RETENTION_FAILED', message: String((err && err.message) || err).slice(0, 160) } });
+    }
+  });
+
   app.use('/api/auth', authRoutes(ctx));
   app.use('/api/public', publicRoutes(ctx));
   app.use('/api/shop', shopRoutes(ctx));
@@ -268,8 +283,11 @@ function createApp(opts = {}) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'الصفحة غير موجودة' } });
   });
 
+  // robots.txt / sitemap.xml / رؤوس صفحات المحلات للزواحف (PROP-11..15 + ARCH-08)
+  app.use(require('./routes/seo')({ ...ctx, fetchImpl: opts.fetchImpl }));
+
   // eslint-disable-next-line no-unused-vars
-  app.use((err, req, res, next) => {
+  app.use(async (err, req, res, next) => {
     if (err instanceof HttpError) {
       return res.status(err.status).json({ error: { code: err.code, message: err.message } });
     }
@@ -279,9 +297,11 @@ function createApp(opts = {}) {
     if (err && err.type === 'entity.parse.failed') {
       return res.status(400).json({ error: { code: 'BAD_JSON', message: 'صيغة البيانات غير صحيحة' } });
     }
-    console.error('[server error]', err);
+    // سجل JSON منظم + Sentry اختياري عبر SENTRY_DSN (MISS-07)
+    // على Vercel تتجمد الدالة بعد الرد، فننتظر الإرسال (حد 3 ثوانٍ داخل sendToSentry) قبل الرد
+    await require('./lib/monitor').reportError(err, req, env, opts.fetchImpl || globalThis.fetch).sent;
     if (res.headersSent) return;
-    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'حدث خطأ غير متوقع، حاول مرة أخرى' } });
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'حدث خطأ غير متوقع، حاول مرة أخرى', request_id: req.id || null } });
   });
 
   return { app, db };

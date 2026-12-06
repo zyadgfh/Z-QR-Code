@@ -1,9 +1,7 @@
 'use strict';
 
 /**
- * وحدة أرقام الهاتف فقط.
- * قناة SMS ملغاة بقرار المالك؛ createSms يبقى كواجهة توافقية خاملة
- * حتى لا تكسر الوحدات القديمة، ولا يقرأ أي مفاتيح ولا ينفذ أي اتصال خارجي.
+ * وحدة أرقام الهاتف فقط. قناة SMS ملغاة بقرار المالك وحُذفت واجهتها الخاملة (DEAD-08).
  */
 
 function normalizePhone(raw) {
@@ -19,13 +17,4 @@ function toE164(raw, fallbackCountry = '20') {
   return '+' + d;
 }
 
-function createSms() {
-  return {
-    provider: null,
-    async send() {
-      return { sent: false, provider: null, reason: 'DISABLED' };
-    },
-  };
-}
-
-module.exports = { createSms, normalizePhone, toE164 };
+module.exports = { normalizePhone, toE164 };

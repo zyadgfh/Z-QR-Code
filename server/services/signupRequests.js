@@ -154,11 +154,14 @@ async function reviewRequest(db, id, { decision, reviewerId, slug, name, table_c
 
   if (decision === 'rejected') {
     const cleanReason = asStr(reason, { min: 0, max: 240 }) || null;
-    const updated = await db.update('signup_requests', id, {
-      status: 'rejected',
-      reviewed_at: now,
-      reviewed_by: reviewerId || null,
-      rejection_reason: cleanReason,
+    // الرفض ذري أيضًا: لا يكتب فوق طلب أصبح approving/approved بين القراءة والكتابة (اعتماد متزامن)
+    const updated = await db.runTransaction(async (tx) => {
+      const cur = await tx.get('signup_requests', id);
+      if (!cur) throw new HttpError(404, 'NOT_FOUND', 'طلب التسجيل غير موجود');
+      if (cur.status !== 'pending') throw new HttpError(409, 'ALREADY_REVIEWED', 'تمت مراجعة طلب التسجيل هذا مسبقًا أو جارٍ اعتماده');
+      const patch = { status: 'rejected', reviewed_at: now, reviewed_by: reviewerId || null, rejection_reason: cleanReason };
+      tx.update('signup_requests', id, patch);
+      return { ...cur, ...patch };
     });
     if (platformNotifications && typeof platformNotifications.notifyAdmins === 'function') {
       await platformNotifications.notifyAdmins('signup_reviewed', updated).catch(() => {});

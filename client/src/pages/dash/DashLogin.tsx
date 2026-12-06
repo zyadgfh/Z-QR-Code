@@ -84,6 +84,12 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [recoveryMode, setRecoveryMode] = useState(false);
+  // استعادة كلمة السر: المستخدم يختار تيليجرام أو Google Authenticator
+  const [recMethod, setRecMethod] = useState<'telegram' | 'totp' | null>(null);
+  const [recStep, setRecStep] = useState<'choose' | 'code'>('choose');
+  const [recCode, setRecCode] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [newPw2, setNewPw2] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
@@ -149,11 +155,62 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
     }
   };
 
+  const ar = lang === 'ar';
+  const openForgot = () => {
+    setView('forgot');
+    setRecStep('choose');
+    setRecMethod(null);
+    setRecCode('');
+    setNewPw('');
+    setNewPw2('');
+    setError(null);
+    setNotice(null);
+  };
+
+  const submitRecovery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (recStep === 'choose') {
+      if (!email.trim()) return setError(ar ? 'اكتب البريد أو رقم الهاتف' : 'Enter your email or phone number');
+      if (!recMethod) return setError(ar ? 'اختار طريقة الاستعادة' : 'Choose a recovery method');
+      setBusy(true);
+      try {
+        if (recMethod === 'telegram') {
+          const json = await post('/api/auth/recovery/telegram/send', { identifier: email.trim() });
+          setNotice(json?.message || null);
+        } else {
+          setNotice(ar ? 'افتح تطبيق Google Authenticator واكتب الرمز الحالي (6 أرقام).' : 'Open Google Authenticator and enter the current 6-digit code.');
+        }
+        setRecStep('code');
+      } catch (err: any) {
+        setError(err.message);
+      }
+      setBusy(false);
+      return;
+    }
+    if (newPw.length < 8) return setError(ar ? 'كلمة السر الجديدة لازم تكون 8 حروف أو أكتر' : 'The new password must be at least 8 characters');
+    if (newPw !== newPw2) return setError(ar ? 'كلمتا السر مش متطابقتين' : 'Passwords do not match');
+    setBusy(true);
+    try {
+      const json = await post('/api/auth/recovery/reset', { identifier: email.trim(), method: recMethod, code: recCode.trim(), new_password: newPw });
+      setView('login');
+      setPassword('');
+      setNotice(
+        json?.mfa_required_on_login
+          ? (ar ? 'تم تغيير كلمة السر وتسجيل الخروج من كل الأجهزة. سجّل الدخول بالكلمة الجديدة ثم رمز المصادق.' : 'Password changed and all devices signed out. Sign in with the new password, then your authenticator code.')
+          : (ar ? 'تم تغيير كلمة السر وتسجيل الخروج من كل الأجهزة. سجّل الدخول بالكلمة الجديدة.' : 'Password changed and all devices signed out. Sign in with the new password.')
+      );
+    } catch (err: any) {
+      setError(err.message);
+    }
+    setBusy(false);
+  };
+
   const frame = (children: React.ReactNode, title: string) => (
     <div dir={dir} className="auth-ambient flex min-h-dvh items-center justify-center p-4">
       <form
         ref={cardRef}
-        onSubmit={view === 'mfa' ? submitChallenge : view === 'forgot' ? (e) => e.preventDefault() : submitLogin}
+        onSubmit={view === 'mfa' ? submitChallenge : view === 'forgot' ? submitRecovery : submitLogin}
         className="auth-glass relative z-10 w-full max-w-[400px] rounded-[28px] p-8"
       >
         <div className="mb-7 text-center">
@@ -203,10 +260,55 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
   }
 
   if (view === 'forgot') {
+    const methodBtn = (m: 'telegram' | 'totp', title: string, desc: string) => (
+      <button
+        type="button"
+        onClick={() => setRecMethod(m)}
+        aria-pressed={recMethod === m}
+        className={`w-full rounded-2xl border p-3 text-start transition ${recMethod === m ? 'border-[var(--tint)] bg-[var(--accent-soft)]' : 'border-stone-200 hover:bg-stone-50'}`}
+      >
+        <span className="block text-sm font-black text-label">{title}</span>
+        <span className="mt-0.5 block text-xs leading-relaxed text-stone-500">{desc}</span>
+      </button>
+    );
     return frame(
       <>
-        <p className="text-sm leading-relaxed text-stone-500">{t('resetUnavailable')}</p>
-        <button type="button" onClick={() => { setView('login'); setError(null); }} className="w-full text-[13px] font-semibold text-tint hover:underline">
+        {recStep === 'choose' ? (
+          <>
+            <p className="text-sm leading-relaxed text-stone-500">
+              {ar ? 'اختار الطريقة اللي فعّلتها قبل كده في حسابك:' : 'Choose the method you enabled on your account:'}
+            </p>
+            <Field label={ar ? 'البريد الإلكتروني أو رقم الهاتف' : 'Email or phone number'}>
+              <Input type="text" dir="ltr" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="owner@cafe.com / 01012345678" autoComplete="username" />
+            </Field>
+            <div className="space-y-2" role="radiogroup" aria-label={ar ? 'طريقة الاستعادة' : 'Recovery method'}>
+              {methodBtn('telegram', ar ? 'بوت تيليجرام' : 'Telegram bot', ar ? 'هيوصلك رمز من 6 أرقام على تيليجرام المربوط بحسابك.' : 'A 6-digit code is sent to the Telegram chat linked to your account.')}
+              {methodBtn('totp', 'Google Authenticator', ar ? 'اكتب الرمز الحالي من تطبيق المصادق (لو التحقق بخطوتين مفعّل).' : 'Enter the current code from your authenticator app (if two-step verification is on).')}
+            </div>
+            <Btn type="submit" variant="primary" disabled={busy || !recMethod || !email.trim()} className="min-h-12 w-full py-3 text-[16px]">
+              {recMethod === 'telegram' ? (ar ? 'ابعت الرمز على تيليجرام' : 'Send code on Telegram') : (ar ? 'متابعة' : 'Continue')}
+            </Btn>
+          </>
+        ) : (
+          <>
+            <Field label={recMethod === 'telegram' ? (ar ? 'الرمز من تيليجرام' : 'Code from Telegram') : (ar ? 'رمز Google Authenticator' : 'Google Authenticator code')}>
+              <Input dir="ltr" required inputMode="numeric" maxLength={6} value={recCode} onChange={(e) => setRecCode(e.target.value.replace(/\D/g, ''))}
+                placeholder="123456" autoComplete="one-time-code" className="text-center text-lg tracking-[0.45em]" />
+            </Field>
+            <PassField t={t} label={ar ? 'كلمة السر الجديدة' : 'New password'} autoComplete="new-password" value={newPw} onChange={setNewPw} />
+            <PassField t={t} label={ar ? 'تأكيد كلمة السر' : 'Confirm password'} autoComplete="new-password" value={newPw2} onChange={setNewPw2} />
+            <Btn type="submit" variant="primary" disabled={busy || recCode.length !== 6 || !newPw} className="min-h-12 w-full py-3 text-[16px]">
+              {ar ? 'تغيير كلمة السر' : 'Change password'}
+            </Btn>
+            <button type="button" onClick={() => { setRecStep('choose'); setError(null); setNotice(null); }} className="w-full text-[13px] font-semibold text-tint hover:underline">
+              {recMethod === 'telegram' ? (ar ? 'ماوصلش رمز؟ ارجع وجرّب تاني أو اختار طريقة تانية' : "Didn't get a code? Go back or pick another method") : (ar ? 'اختار طريقة تانية' : 'Pick another method')}
+            </button>
+          </>
+        )}
+        <p className="text-[11px] leading-relaxed text-stone-400">
+          {ar ? 'مفعّلتش أي طريقة؟ صاحب الكافيه يقدر يعمل لك كلمة سر مؤقتة من صفحة الفريق، وصاحب الكافيه يكلّم إدارة المنصة.' : 'No method enabled? The café owner can set a temporary password from the Staff page; owners can contact the platform team.'}
+        </p>
+        <button type="button" onClick={() => { setView('login'); setError(null); setNotice(null); }} className="w-full text-[13px] font-semibold text-tint hover:underline">
           {t('backToLogin')}
         </button>
       </>,
@@ -234,7 +336,7 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
             {lang === 'ar' ? 'تسجيل حساب كافيه جديد' : 'Create new cafe account'}
           </Link>
         )}
-        <button type="button" onClick={() => { setView('forgot'); setError(null); setNotice(null); }} className="ms-auto text-[13px] font-semibold text-tint hover:underline">
+        <button type="button" onClick={openForgot} className="ms-auto text-[13px] font-semibold text-tint hover:underline">
           {t('forgot')}
         </button>
       </div>

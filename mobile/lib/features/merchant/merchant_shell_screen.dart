@@ -60,7 +60,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
 
   List<OrderTicket> get _visibleOrders {
     if (_isOwner) return _orders;
-    if (_isCashier) return _orders.where((o) => o.status != 'done').toList();
+    if (_isCashier) return _orders.where((o) => o.status != 'done' && o.status != 'cancelled').toList();
     if (_isBarista) return _orders.where((o) => o.status == 'preparing').toList();
     if (_isWaiter) return _orders.where((o) => o.status == 'preparing' || o.status == 'ready').toList();
     return const [];
@@ -327,7 +327,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
   /// شاشة المطبخ KDS عالية التباين (Operational Dark Board)
   Widget _buildKitchenKds(AppStrings s) {
     final active = _isOwner
-        ? _orders.where((o) => o.status != 'done').toList()
+        ? _orders.where((o) => o.status != 'done' && o.status != 'cancelled').toList()
         : _orders.where((o) => o.status == 'preparing').toList();
     return Container(
       color: AppleTokens.darkBg,

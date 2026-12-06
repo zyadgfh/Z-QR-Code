@@ -121,15 +121,4 @@ function validateDoc(d, subtotal, now = Date.now()) {
   return { id: d.id, code: d.code, amount: roundMoney(Math.min(amount, subtotal)) };
 }
 
-/**
- * التحقق والحساب داخل مسار إنشاء الطلب — يرمي 400 برسالة موحدة
- * عند أي فشل (لا نكشف سبب الفشل بالتفصيل لتجنب الهندسة العكسية).
- */
-async function validateForOrder(db, shopId, rawCode, subtotal) {
-  const code = normalizeCode(rawCode);
-  if (!code) return null;
-  const d = await findByCode(db, shopId, code);
-  return validateDoc(d, subtotal);
-}
-
-module.exports = { listForShop, create, remove, findByCode, validateDoc, validateForOrder, normalizeCode };
+module.exports = { listForShop, create, remove, findByCode, validateDoc, normalizeCode };

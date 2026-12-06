@@ -75,6 +75,7 @@ export default function DashAnalytics() {
         { label: t('preparing'), value: data.status_counts.preparing || 0 },
         { label: t('ready'), value: data.status_counts.ready || 0 },
         { label: t('done'), value: data.status_counts.done || 0 },
+        { label: t('cancelled'), value: data.status_counts.cancelled || 0 },
       ].filter((s) => s.value > 0)
     : [];
   const statusTotal = statusData.reduce((a, s) => a + s.value, 0);

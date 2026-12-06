@@ -71,6 +71,7 @@ function generateSecret() {
   return base32Encode(crypto.randomBytes(20));
 }
 
+// يستخدمه الاختبار d5 لتوليد رمز صالح (DEAD-03: مُبقى عمدًا للاختبارات)
 function generate(secretBase32, now = Date.now(), step = 30000) {
   return totpCodeAtStep(base32Decode(secretBase32), Math.floor(now / step));
 }
