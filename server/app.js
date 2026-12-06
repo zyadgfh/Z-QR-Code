@@ -57,9 +57,22 @@ function createApp(opts = {}) {
     });
   }
 
+  // ويب هوك بوت تيليجرام: يُسجَّل تلقائيًا في الإنتاج (مرة لكل توكن/سر/نطاق) — حد أقصى 6 ثوانٍ لا يعطل الإقلاع
+  const telegramState = { status: 'pending' };
+  const telegramReady = (async () => {
+    if (db.ready) await db.ready.catch(() => {});
+    const { ensureTelegramWebhook } = require('./lib/telegramWebhook');
+    const out = await Promise.race([
+      ensureTelegramWebhook({ db, env, fetchImpl: opts.fetchImpl }),
+      new Promise((resolve) => setTimeout(() => resolve({ status: 'error', error: 'timeout' }), 6000).unref?.()),
+    ]);
+    Object.assign(telegramState, out);
+    return out;
+  })().catch((e) => Object.assign(telegramState, { status: 'error', error: String(e && e.message).slice(0, 160) }));
+
   const app = express();
-  // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس قبل المتابعة
-  const readiness = [db.ready, db.indexReady].filter(Boolean);
+  // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس (وتسجيل ويب هوك تيليجرام في الإنتاج) قبل المتابعة
+  const readiness = [db.ready, db.indexReady, require('./lib/telegramWebhook').webhookUrl(env) ? telegramReady : null].filter(Boolean);
   if (readiness.length) {
     app.use((req, res, next) => {
       let released = false;
@@ -123,6 +136,13 @@ function createApp(opts = {}) {
       if (db.indexError) body.index_error = db.indexError;
       if (db.indexReady) body.indexes_ready = db.indexesReady === true;
       if (!ping.ok) body.error = ping.error;
+      // حالة بوت تيليجرام بلا أسرار: configured + webhook (set|unchanged|skipped|error|pending)
+      body.telegram = {
+        configured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET),
+        bot: String(env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '') || null,
+        webhook: telegramState.status,
+        ...(telegramState.error ? { error: telegramState.error } : {}),
+      };
       res.status(ping.ok ? 200 : 503).json(body);
     })
   );
