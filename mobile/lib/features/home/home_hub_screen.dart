@@ -10,6 +10,7 @@ import '../customer/customer_menu_screen.dart';
 import '../merchant/merchant_login_screen.dart';
 import '../merchant/merchant_shell_screen.dart';
 import 'qr_scanner_sheet.dart';
+import '../merchant/force_change_password_screen.dart';
 
 class HomeHubScreen extends StatefulWidget {
   const HomeHubScreen({
@@ -84,7 +85,15 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
     final existingRole = await widget.api.readRole();
     if (!mounted) return;
 
-    final Widget page = (existingToken != null && existingToken.isNotEmpty && existingRole != 'platform_admin')
+    var hasSession = existingToken != null && existingToken.isNotEmpty && existingRole != 'platform_admin';
+    // BUG-02: جلسة محفوظة لكن الكلمة أُعيد تعيينها ← تغيير إجباري أولًا (أو خروج)
+    if (hasSession) {
+      final canContinue = await ForceChangePasswordScreen.guard(context, widget.api, widget.strings);
+      if (!mounted) return;
+      if (!canContinue) hasSession = false;
+    }
+
+    final Widget page = hasSession
         ? MerchantShellScreen(api: widget.api, strings: widget.strings, role: existingRole)
         : MerchantLoginScreen(
             api: widget.api,

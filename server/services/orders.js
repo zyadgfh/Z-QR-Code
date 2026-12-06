@@ -168,8 +168,8 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     await loyalty.requireVerifiedSession(db, customerPhone, payload.loyalty_token, options.env);
   }
 
-  // حدود الخطة المجانية (BIZ-02) — مفرضة على مستوى الخادم
-  if ((shop.plan || 'free') !== 'pro') {
+  // حدود الخطة المجانية (BIZ-02) — مفرضة على مستوى الخادم (التسعير المسبق لا يستهلك ولا يفحص الحد)
+  if (!options.dryRun && (shop.plan || 'free') !== 'pro') {
     const settings = await adminService.getSettings(db);
     if ((await monthOrderCount(db, shop)) >= settings.free_order_limit)
       throw new HttpError(402, 'PLAN_LIMIT', 'بلغ هذا المحل حد الطلبات الشهري للخطة المجانية — تُرفض الطلبات حتى الترقية أو تجديد الدورة');
@@ -183,8 +183,13 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
   const clientToken = publicSession.issue();
   const clientSessionHash = publicSession.digest(clientToken);
 
+  // التسعير المسبق (BUG-04/PROP-02): نفس القراءات والحساب بلا أي كتابة — معاملة وهمية تتجاهل الكتابات
+  const runner = options.dryRun
+    ? (fn) => fn({ get: (c, docId) => db.get(c, docId), create() {}, set() {}, update() {}, delete() {} })
+    : (fn) => db.runTransaction(fn);
+
   // المعاملة الذرية: قراءة الكوبون ورصيد الولاء ← حساب وتحقق ← كتابة الطلب وتحديث الكوبون والرصيد معًا
-  return db.runTransaction(async (tx) => {
+  return runner(async (tx) => {
     const now = Date.now();
     // 1) جميع القراءات أولًا (عقد معاملات Firestore)
     const freshDiscount = discountCandidate ? await tx.get('discounts', discountCandidate.id) : null;
@@ -227,6 +232,25 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     const pointsEarned = loyaltyCfg.enabled && customerPhone
       ? Math.max(0, Math.floor(grandTotal * loyaltyCfg.points_per_unit))
       : 0;
+
+    if (options.dryRun) {
+      return {
+        quote: true,
+        currency: shop.currency || 'EGP',
+        subtotal: total,
+        discount_code: discount ? discount.code : null,
+        discount_amount: discount ? discount.amount : 0,
+        loyalty_points_used: loyaltyUse ? loyaltyUse.points_used : 0,
+        loyalty_discount: loyaltyUse ? loyaltyUse.discount : 0,
+        delivery_fee: deliveryFee,
+        tax_percent: taxPct,
+        tax_total: taxTotal,
+        tip,
+        total: grandTotal,
+        points_earned: pointsEarned,
+        service,
+      };
+    }
 
     // 3) جميع الكتابات معًا بشكل ذري
     const order = {
@@ -334,9 +358,12 @@ async function publicStatus(db, orderId) {
   if (!order) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   const shop = await db.get('shops', order.shop_id);
   const state = order.status === 'cancelled' ? 'cancelled' : order.status === 'pending' ? 'waiting' : 'accepted';
+  // INC-02: المرحلة التفصيلية للزبون (state يبقى للتوافق مع التطبيقات القديمة)
+  const stage = { pending: 'waiting', preparing: 'preparing', ready: 'ready', done: 'done', cancelled: 'cancelled' }[order.status] || 'preparing';
   return {
     id: order.id,
     state,
+    stage,
     cancel_reason: state === 'cancelled' ? order.cancel_reason || null : null,
     eta_minutes: state === 'accepted' ? order.eta_minutes : null,
     created_at: order.created_at,

@@ -11,6 +11,7 @@ import MfaGate from '../../components/MfaGate';
 import { useIdleLogout } from '../../components/useIdleLogout';
 import { StaffAlertsBanner } from '../../components/StaffAlerts';
 import ChangePasswordCard from '../../components/ChangePassword';
+import { API_BASE } from '../../lib/api';
 
 /** هيكل لوحة الكافيه بأسلوب ميزان: خلفية رمادية مجمّعة، شريط جانبي كبطاقة، وشريط تبويب عائم على الموبايل */
 export default function DashLayout() {
@@ -218,7 +219,7 @@ function RenewCard({ mem }: { mem: Membership }) {
   const [details, setDetails] = useState<{ monthly_price: number; payment_instructions: string } | null>(null);
 
   useEffect(() => {
-    fetch('/api/shop/summary', { headers: { authorization: `Bearer ${useAuth.getState().token}` } })
+    fetch(`${API_BASE}/api/shop/summary`, { headers: { authorization: `Bearer ${useAuth.getState().token}` } })
       .then((r) => r.json())
       .then((d) => d.subscription && setDetails(d.subscription))
       .catch(() => {});

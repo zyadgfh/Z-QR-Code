@@ -43,6 +43,7 @@ import {
   type ShopWorkspaceResource,
 } from './shopWorkspaceLoad.mjs';
 import { tierLabel } from '../../lib/branchPlan';
+import { visibleInterval } from '../../lib/visiblePoll';
 
 type AdminShop = {
   id: string;
@@ -360,8 +361,7 @@ export default function AdminPanel() {
   useEffect(() => {
     if (!isAdmin) return;
     load();
-    const iv = setInterval(load, 20000);
-    return () => clearInterval(iv);
+    return visibleInterval(load, 20000);
   }, [isAdmin, load]);
 
   // بحث بتهدئة 350ms
@@ -426,7 +426,7 @@ export default function AdminPanel() {
   const exportCsv = async (s: AdminShop) => {
     setError(null);
     try {
-      const res = await fetch(`/api/admin/shops/${s.id}/orders/export`, { headers: { authorization: `Bearer ${token}` } });
+      const res = await fetch(`${API_BASE}/api/admin/shops/${s.id}/orders/export`, { headers: { authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error('export failed');
       const blob = await res.blob();
       const a = document.createElement('a');
@@ -1545,7 +1545,7 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
   const [code, setCode] = useState('');
 
   useEffect(() => {
-    fetch('/api/auth/admin-exists')
+    fetch(`${API_BASE}/api/auth/admin-exists`)
       .then((r) => r.json())
       .then((d) => setPhase(d?.exists ? 'login' : 'bootstrap'))
       .catch(() => setPhase('login'));
@@ -1561,7 +1561,7 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(`${API_BASE}/api/auth/login`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -1587,7 +1587,7 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/auth/2fa/challenge', {
+      const res = await fetch(`${API_BASE}/api/auth/2fa/challenge`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${mfaToken}` },
         body: JSON.stringify({ code }),
@@ -1608,7 +1608,7 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
     if (password.length < 10) return setError(lang === 'ar' ? 'كلمة المرور 10 أحرف على الأقل' : 'Password must be at least 10 characters');
     setBusy(true);
     try {
-      const res = await fetch('/api/auth/bootstrap-admin', {
+      const res = await fetch(`${API_BASE}/api/auth/bootstrap-admin`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email, password }),

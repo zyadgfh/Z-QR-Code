@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+// لا نستورد من lib/api (يستورد هذا المخزن) لتفادي الاستيراد الدائري
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || '';
 
 export type Shop = {
   id: string;
@@ -74,7 +76,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     const token = get().token;
     if (!token) return null;
     try {
-      const res = await fetch('/api/auth/me', { headers: { authorization: `Bearer ${token}` } });
+      const res = await fetch(`${API_BASE}/api/auth/me`, { headers: { authorization: `Bearer ${token}` } });
       if (!res.ok) {
         if (res.status === 401) get().logout();
         return null;

@@ -5,6 +5,7 @@ import { useDashLang, useDocDir } from '../../stores/dashlang';
 import { dashT } from '../../lib/i18n';
 import { AnimIcon, Btn, Err, Field, Input, Ok } from '../../components/ui';
 import { fadeInUp } from '../../lib/anim';
+import { API_BASE } from '../../lib/api';
 
 type LoginRes = {
   token?: string;
@@ -99,7 +100,7 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
   };
 
   const post = async (path: string, body: unknown, token?: string) => {
-    const res = await fetch(path, {
+    const res = await fetch(`${API_BASE}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(body),

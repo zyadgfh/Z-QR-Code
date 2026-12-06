@@ -64,6 +64,16 @@ module.exports = function publicRoutes(ctx) {
     })
   );
 
+  // تسعير مسبق للسلة (BUG-04/PROP-02): نفس معادلة الخادم (خصم/ولاء/توصيل/ضريبة/إكرامية) بلا إنشاء طلب
+  r.post(
+    '/shops/:slug/orders/quote',
+    rateLimit({ windowMs: 60000, max: 120, keyFn: (req) => `quote:${req.ip || 'x'}:${req.params.slug}` }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      res.json(await ordersService.createPublicOrder(db, req.params.slug, req.body || {}, { env, dryRun: true }));
+    })
+  );
+
   // متابعة حالة الطلب برقم غير قابل للتخمين
   r.get(
     '/orders/:id',
