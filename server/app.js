@@ -70,6 +70,8 @@ function createApp(opts = {}) {
       .then((out) => {
         delete telegramState.error;
         delete telegramState.url;
+        delete telegramState.delivery_error;
+        delete telegramState.pending;
         Object.assign(telegramState, out);
         return out;
       })
@@ -155,7 +157,12 @@ function createApp(opts = {}) {
       if (!ping.ok) body.error = ping.error;
       // حالة بوت تيليجرام بلا أسرار: configured + webhook (set|unchanged|skipped|error|pending)
       // فشل سابق (مثل مهلة إقلاع بارد) ← إعادة محاولة واحدة على الأكثر كل دقيقة لكل نسخة
-      if (telegramState.status === 'error' && Date.now() - telegramState.at > (Number(env.TELEGRAM_WEBHOOK_RETRY_MS) || 60_000)) {
+      // ونجاح سابق ← إعادة تحقق من تيليجرام كل 10 دقائق (يصلح الويب هوك تلقائيًا إن مسحته جهة أخرى تملك التوكن)
+      const tgAge = Date.now() - telegramState.at;
+      const retryMs = Number(env.TELEGRAM_WEBHOOK_RETRY_MS) || 60_000;
+      const recheckMs = Number(env.TELEGRAM_WEBHOOK_RECHECK_MS) || 600_000;
+      if ((telegramState.status === 'error' && tgAge > retryMs)
+        || ((telegramState.status === 'set' || telegramState.status === 'unchanged') && tgAge > recheckMs)) {
         await raceTelegram(8_000);
       }
       body.telegram = {
@@ -163,6 +170,7 @@ function createApp(opts = {}) {
         bot: String(env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '') || null,
         webhook: telegramState.status,
         ...(telegramState.error ? { error: telegramState.error } : {}),
+        ...(telegramState.delivery_error ? { delivery_error: telegramState.delivery_error } : {}),
       };
       res.status(ping.ok ? 200 : 503).json(body);
     })
