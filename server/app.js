@@ -161,8 +161,10 @@ function createApp(opts = {}) {
       const tgAge = Date.now() - telegramState.at;
       const retryMs = Number(env.TELEGRAM_WEBHOOK_RETRY_MS) || 60_000;
       const recheckMs = Number(env.TELEGRAM_WEBHOOK_RECHECK_MS) || 600_000;
-      if ((telegramState.status === 'error' && tgAge > retryMs)
-        || ((telegramState.status === 'set' || telegramState.status === 'unchanged') && tgAge > recheckMs)) {
+      // «unchanged» بلا تحقق فعلي من تيليجرام (error مرفق) يُعامل كفشل: إعادة بعد دقيقة لا بعد 10
+      const unverified = telegramState.status === 'unchanged' && Boolean(telegramState.error);
+      if (((telegramState.status === 'error' || unverified) && tgAge > retryMs)
+        || ((telegramState.status === 'set' || telegramState.status === 'unchanged') && !unverified && tgAge > recheckMs)) {
         await raceTelegram(8_000);
       }
       body.telegram = {
