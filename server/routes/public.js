@@ -327,7 +327,14 @@ module.exports = function publicRoutes(ctx) {
         const chat = msg && msg.chat;
         const text = String((msg && msg.text) || '');
         const adminMatch = text.match(/^\/start\s+(adm_[A-Za-z0-9_-]{20,48})\s*$/);
-        if (chat && chat.type === 'private' && Number.isSafeInteger(chat.id) && adminMatch) {
+        const userMatch = text.match(/^\/start\s+(usr_[A-Za-z0-9_-]{32})\s*$/);
+        if (chat && chat.type === 'private' && Number.isSafeInteger(chat.id) && userMatch) {
+          // ربط حساب لوحة بتيليجرام لاستعادة كلمة المرور
+          const linked = await require('../services/passwordRecovery').consumeTelegramLink(db, userMatch[1], String(chat.id));
+          await notifier.sendTelegram(String(chat.id), linked
+            ? 'تم ربط تيليجرام بحسابك في QR Menu. لو نسيت كلمة المرور، اختر «تيليجرام» في صفحة الاستعادة وهيوصلك الرمز هنا.'
+            : 'رابط الربط منتهي أو مستخدم. أنشئ رابطًا جديدًا من الإعدادات في لوحة التحكم.');
+        } else if (chat && chat.type === 'private' && Number.isSafeInteger(chat.id) && adminMatch) {
           const ok = await adminService.consumeAdminTelegramLink(db, adminMatch[1], String(chat.id));
           if (ok) {
             await notifier.sendTelegram(String(chat.id), 'تم ربط هذه المحادثة بحساب السوبر أدمن بنجاح — ستصلك طلبات تسجيل الكافيهات الجديدة وطلبات الدفع هنا فورًا.');

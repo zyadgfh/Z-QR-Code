@@ -31,6 +31,7 @@ import AuditCard from '../../components/AuditCard';
 import BranchesCard from '../../components/BranchesCard';
 import LoyaltyCard from '../../components/LoyaltyCard';
 import TelegramLinkCard from '../../components/TelegramLinkCard';
+import RecoveryTelegramCard from '../../components/RecoveryTelegramCard';
 import DashboardThemeCard from '../../components/DashboardThemeCard';
 import { popIn, staggerCards } from '../../lib/anim';
 import { type BranchPlan, CHOOSE_TIER_EVENT, supportLink, tierLabel } from '../../lib/branchPlan';
@@ -727,6 +728,7 @@ export default function DashSettings() {
       <BackupCard />
       <AuditCard />
       <ChangePasswordCard />
+      <RecoveryTelegramCard />
       <DiscountsCard />
     </div>
   );
