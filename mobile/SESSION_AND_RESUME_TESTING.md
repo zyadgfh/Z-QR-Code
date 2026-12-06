@@ -26,3 +26,22 @@ low-end Android device and both light and dark system themes:
 5. Profile a release build using Flutter DevTools frame charts and Android logcat or
    Xcode device logs. Record device model, OS, logs, and reproduction steps if a
    black frame or jank persists; these changes alone do not establish its root cause.
+
+## iOS project preparation
+
+The QR scanner plugin requires iOS 15.5 or later. After installing Flutter and
+CocoaPods, run `bash scripts/prepare-ios-project.sh` from `mobile/` to generate
+the Xcode project and align its deployment target with the Podfile. Older iOS
+versions are not supported by this configuration.
+
+## Automated simulator coverage
+
+`integration_test/auth_session_test.dart` drives the shared login UI using a
+fake authentication service and the device's real secure-storage plugin. It
+checks opt-in and opt-out persistence, logout, server changes, MFA challenge
+failure/success, and mandatory MFA setup. CI runs it for both Android debug
+flavors and on an iOS simulator. The tests clear the test app's secure storage;
+run them only in an isolated test installation, never on an app containing real
+data. These tests do not verify the production auth service or force-stop the
+process. The separate Android smoke test exercises release APK launch/resume;
+it does not authenticate. Neither is a physical-device performance test.
