@@ -262,6 +262,19 @@ function createApp(opts = {}) {
     res.send(file.buffer);
   });
 
+  // مهمة الاحتفاظ اليومية (INC-05) — يستدعيها Vercel Cron (vercel.json) بترويسة CRON_SECRET
+  app.get('/api/cron/retention', async (req, res) => {
+    const retention = require('./services/retention');
+    if (!String(env.CRON_SECRET || '')) return res.status(503).json({ error: { code: 'CRON_DISABLED', message: 'CRON_SECRET غير مضبوط' } });
+    if (!retention.cronAuthorized(req, env)) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'غير مصرح' } });
+    try {
+      res.set('cache-control', 'no-store');
+      res.json({ ok: true, results: await retention.runRetention(db, { env }) });
+    } catch (err) {
+      res.status(500).json({ error: { code: 'RETENTION_FAILED', message: String((err && err.message) || err).slice(0, 160) } });
+    }
+  });
+
   app.use('/api/auth', authRoutes(ctx));
   app.use('/api/public', publicRoutes(ctx));
   app.use('/api/shop', shopRoutes(ctx));

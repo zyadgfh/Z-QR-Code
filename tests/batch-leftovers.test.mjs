@@ -91,3 +91,76 @@ test('رفض طلب تسجيل أثناء اعتماده (approving) يُرفض 
   await assert.rejects(signup.reviewRequest(db, 'r1', { decision: 'rejected', reviewerId: 'a' }), (e) => e.code === 'ALREADY_REVIEWED');
   assert.equal((await get('signup_requests', 'r1')).status, 'approving');
 });
+
+test('PERF-02: تحليلات المحل مخزنة لكن تتحدث فور تغيّر الطلبات، وتحليلات المنصة لا تعيد المسح', async () => {
+  const analytics = require('../server/services/analytics');
+  const db = new MemoryDB();
+  await db.set('shops', 's1', { name: 'x', slug: 'x' });
+  let scans = 0;
+  const q = db.queryOrdered.bind(db);
+  db.queryOrdered = async (...a) => { scans += 1; return q(...a); };
+  const a1 = await analytics.shopAnalytics(db, 's1', 7);
+  const a2 = await analytics.shopAnalytics(db, 's1', 7);
+  assert.equal(scans, 1, 'second call served from cache');
+  assert.equal(a2.orders_count, a1.orders_count);
+  await db.set('orders', 'o1', { shop_id: 's1', status: 'done', total: 40, created_at: Date.now(), items: [] });
+  const a3 = await analytics.shopAnalytics(db, 's1', 7);
+  assert.equal(scans, 2, 'order change invalidates');
+  assert.equal(a3.orders_count, a1.orders_count + 1);
+
+  let platformScans = 0;
+  const qq = db.query.bind(db);
+  db.query = async (c, f) => { if (c === 'orders') platformScans += 1; return qq(c, f); };
+  const p1 = await analytics.platformAnalytics(db, 30);
+  await analytics.platformAnalytics(db, 30);
+  assert.equal(platformScans, 1);
+  assert.equal(p1.orders.count, 1);
+});
+
+test('INC-05: مهمة الاحتفاظ تحذف المنتهي/القديم فقط', async () => {
+  const { runRetention } = require('../server/services/retention');
+  const db = new MemoryDB();
+  const now = Date.now();
+  const DAY = 86400000;
+  await db.set('used_mfa_tokens', 'old', { expires_at: now - 1000 });
+  await db.set('used_mfa_tokens', 'live', { expires_at: now + 60000 });
+  await db.set('loyalty_sessions', 'old', { expires_at: now - 1 });
+  await db.set('loyalty_tg_links', 'live', { expires_at: now + 1000 });
+  await db.set('user_sessions', 'dead', { user_id: 'u', created_at: now - 3 * DAY });
+  await db.set('user_sessions', 'live', { user_id: 'u', created_at: now - 3600000 });
+  await db.set('audit_log', 'ancient', { shop_id: 's', created_at: now - 400 * DAY });
+  await db.set('audit_log', 'recent', { shop_id: 's', created_at: now - 30 * DAY });
+  await db.set('platform_notifications', 'old', { created_at: now - 100 * DAY });
+  await db.set('orders', 'o', { shop_id: 's', created_at: now - 1000 * DAY });
+  const r = await runRetention(db, { now });
+  assert.equal(r.used_mfa_tokens.deleted, 1);
+  assert.equal(r.loyalty_sessions.deleted, 1);
+  assert.equal(r.loyalty_tg_links.deleted, 0);
+  assert.equal(r.user_sessions.deleted, 1);
+  assert.equal(r.audit_log.deleted, 1);
+  assert.equal(r.platform_notifications.deleted, 1);
+  assert.ok(await db.get('used_mfa_tokens', 'live'));
+  assert.ok(await db.get('user_sessions', 'live'));
+  assert.ok(await db.get('audit_log', 'recent'));
+  assert.ok(await db.get('orders', 'o'), 'orders are never touched');
+  const r2 = await runRetention(db, { now, env: { AUDIT_RETENTION_DAYS: '7' } });
+  assert.equal(r2.audit_log.deleted, 1);
+});
+
+test('INC-05: مسار الـ cron مغلق بدون CRON_SECRET ويتطلب الترويسة الصحيحة', async () => {
+  const off = await startServer();
+  assert.equal((await api(off.base, '/api/cron/retention')).status, 503);
+  const secret = 'cron-secret-0123456789abcdef';
+  const on = await startServer({ env: { CRON_SECRET: secret } });
+  assert.equal((await api(on.base, '/api/cron/retention')).status, 401);
+  const bad = await fetch(`${on.base}/api/cron/retention`, { headers: { authorization: 'Bearer nope' } });
+  assert.equal(bad.status, 401);
+  const ok = await fetch(`${on.base}/api/cron/retention`, { headers: { authorization: `Bearer ${secret}` } });
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.ok, true);
+  assert.ok('audit_log' in body.results);
+  const fs = await import('node:fs');
+  const cfg = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.deepEqual(cfg.crons, [{ path: '/api/cron/retention', schedule: '30 2 * * *' }]);
+});

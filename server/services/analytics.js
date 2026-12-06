@@ -14,6 +14,7 @@ function round2(n) {
 }
 
 const tzLib = require('../lib/tz');
+const { memo } = require('../lib/memo');
 
 function dayKey(ts, tz = tzLib.DEFAULT_TZ) {
   return tzLib.dayKey(ts, tz);
@@ -23,7 +24,7 @@ function dayKey(ts, tz = tzLib.DEFAULT_TZ) {
  * ملخص تحليلي كامل للمحل ضمن آخر `days` يومًا.
  * يشمل: series (سلسلة يومية للإيراد والطلبات)، prev (إجمالي النافذة السابقة للمقارنة).
  */
-async function shopAnalytics(db, shopId, days, branchId = null) {
+async function computeShopAnalytics(db, shopId, days, branchId = null) {
   const windowDays = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
   const now = Date.now();
   const since = now - windowDays * DAY;
@@ -133,16 +134,20 @@ async function shopAnalytics(db, shopId, days, branchId = null) {
  * حركة الطلبات على مستوى المنصة، حالة طلبات الاشتراك اليدوية، وMRR تقديري
  * (المحلات النشطة المدفوعة × السعر الشهري الحالي — موسوم كتقدير).
  */
-async function platformAnalytics(db, days) {
+async function computePlatformAnalytics(db, days) {
   const windowDays = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
   const now = Date.now();
   const since = now - windowDays * DAY;
 
-  const [shops, orders, payments, settings] = await Promise.all([
+  // طلبات الاشتراك: نقرأ المعلّقة فقط (قليلة) ونعدّ الباقي بـ count() بدل قراءة كل الوثائق (PERF-02)
+  const countOf = (c, filters) => (typeof db.count === 'function' ? db.count(c, filters) : db.query(c, filters).then((r) => r.length));
+  const [shops, orders, pending, approvedCount, rejectedCount, settings] = await Promise.all([
     db.query('shops', []),
     // single-field range filter: served by Firestore's automatic index
     db.query('orders', [{ field: 'created_at', op: '>=', value: since }]),
-    db.query('payment_requests', []),
+    db.query('payment_requests', [{ field: 'status', value: 'pending' }]),
+    countOf('payment_requests', [{ field: 'status', value: 'approved' }]),
+    countOf('payment_requests', [{ field: 'status', value: 'rejected' }]),
     db.get('platform_settings', 'default'),
   ]);
 
@@ -186,7 +191,6 @@ async function platformAnalytics(db, days) {
     }
   }
 
-  const pending = payments.filter((p) => p.status === 'pending');
   const stale24h = pending.filter((p) => now - Number(p.created_at || 0) >= DAY);
 
   return {
@@ -203,10 +207,30 @@ async function platformAnalytics(db, days) {
     payments: {
       pending: pending.length,
       stale_24h: stale24h.length,
-      approved: payments.filter((p) => p.status === 'approved').length,
-      rejected: payments.filter((p) => p.status === 'rejected').length,
+      approved: approvedCount,
+      rejected: rejectedCount,
     },
   };
 }
 
-module.exports = { shopAnalytics, platformAnalytics };
+/**
+ * نسخ مخزنة مؤقتًا (PERF-02 / ARCH-04):
+ * - المحل: المفتاح يشمل مؤشر تغيّر طلبات المحل (orders:<shopId>) والدقيقة الحالية، فالنتيجة طازجة دائمًا
+ *   ولا يُعاد مسح الطلبات إلا عند تغيّرها فعلًا (قراءة واحدة بدل مئات عند كل فتح/تحديث للوحة).
+ * - المنصة: لوحة الأدمن وحده — صلاحية 5 دقائق تكفي وتمنع مسح طلبات كل المنصة مع كل تحديث.
+ */
+const SHOP_TTL_MS = 60_000;
+const PLATFORM_TTL_MS = 5 * 60_000;
+
+async function shopAnalytics(db, shopId, days, branchId = null) {
+  const rev = typeof db.getRev === 'function' ? await db.getRev(`orders:${shopId}`).catch(() => null) : null;
+  if (!rev) return computeShopAnalytics(db, shopId, days, branchId);
+  const minute = Math.floor(Date.now() / 60_000);
+  return memo(db, `shop:${shopId}:${days}:${branchId || ''}:${rev}:${minute}`, SHOP_TTL_MS, () => computeShopAnalytics(db, shopId, days, branchId));
+}
+
+async function platformAnalytics(db, days) {
+  return memo(db, `platform:${days}`, PLATFORM_TTL_MS, () => computePlatformAnalytics(db, days));
+}
+
+module.exports = { shopAnalytics, platformAnalytics, computeShopAnalytics, computePlatformAnalytics };
