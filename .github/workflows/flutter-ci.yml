@@ -126,7 +126,7 @@ jobs:
             build/app/outputs/flutter-apk/Z-QR-SuperAdmin-v1.2.0-release.apk
 
       - name: Upload Subscriber Signed APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Z-QR-Menu-Subscribers-v1.2.0-release-apk
           path: mobile/build/app/outputs/flutter-apk/Z-QR-Menu-Subscribers-v1.2.0-release.apk
@@ -134,7 +134,7 @@ jobs:
           retention-days: 30
 
       - name: Upload Dedicated Super Admin Signed APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Z-QR-SuperAdmin-v1.2.0-release-apk
           path: mobile/build/app/outputs/flutter-apk/Z-QR-SuperAdmin-v1.2.0-release.apk
@@ -228,7 +228,7 @@ jobs:
           script: bash mobile/scripts/run-logged.sh bash mobile/scripts/run-emulator-suite.sh
       - name: Upload emulator diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-resume-smoke-diagnostics
           path: emulator-results/
