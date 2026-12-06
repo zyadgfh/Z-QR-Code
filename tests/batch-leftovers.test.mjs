@@ -75,3 +75,19 @@ test('الطلب الملغى: لا يظهر نشطًا في المطبخ (وي�
   const shell = read('mobile/lib/features/merchant/merchant_shell_screen.dart');
   assert.equal((shell.match(/o\.status != 'done' && o\.status != 'cancelled'/g) || []).length, 2);
 });
+
+test('رفض طلب تسجيل أثناء اعتماده (approving) يُرفض بـ 409 ولا يكتب فوقه', async () => {
+  const signup = require('../server/services/signupRequests');
+  const db = new MemoryDB();
+  await db.set('signup_requests', 'r1', { status: 'pending', shop_name: 'x', username_normalized: 'x@x.io' });
+  // نحاكي اعتمادًا بدأ بعد قراءة الرفض الأولى: الحالة تتحول بين الفحص والكتابة
+  const get = db.get.bind(db);
+  let first = true;
+  db.get = async (c, id) => {
+    const doc = await get(c, id);
+    if (c === 'signup_requests' && first) { first = false; await db.update('signup_requests', 'r1', { status: 'approving', approving_at: Date.now() }); }
+    return doc;
+  };
+  await assert.rejects(signup.reviewRequest(db, 'r1', { decision: 'rejected', reviewerId: 'a' }), (e) => e.code === 'ALREADY_REVIEWED');
+  assert.equal((await get('signup_requests', 'r1')).status, 'approving');
+});
