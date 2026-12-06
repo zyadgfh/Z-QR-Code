@@ -10,13 +10,24 @@ const { createDB } = require('../server/db');
 
 const PROD = { VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: 'z-qr-menu.vercel.app', TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_WEBHOOK_SECRET: 'Sec_ret-1' };
 
-function tgMock({ ok = true } = {}) {
+// تيليجرام وهمي بحالة: setWebhook يحفظ العنوان، getWebhookInfo يقرؤه، deleteWebhook يمسحه (كما يفعل أي عميل آخر يملك التوكن)
+function tgMock({ ok = true, lastError = null } = {}) {
   const calls = [];
+  const state = { url: '' };
+  const sets = () => calls.filter((c) => c.method === 'setWebhook');
   return {
     calls,
+    state,
+    sets,
     fetchImpl: async (url, init) => {
-      calls.push({ url: String(url), body: init && init.body ? JSON.parse(init.body) : null });
-      return { ok, status: ok ? 200 : 401, json: async () => (ok ? { ok: true, result: true } : { ok: false, description: 'Unauthorized 123:abc' }) };
+      const method = String(url).split('/').pop();
+      calls.push({ url: String(url), method, body: init && init.body ? JSON.parse(init.body) : null });
+      if (!ok) return { ok: false, status: 401, json: async () => ({ ok: false, description: 'Unauthorized 123:abc' }) };
+      if (method === 'getWebhookInfo') {
+        return { ok: true, status: 200, json: async () => ({ ok: true, result: { url: state.url, pending_update_count: 0, ...(lastError ? { last_error_message: lastError, last_error_date: Math.floor(Date.now() / 1000) } : {}) } }) };
+      }
+      if (method === 'setWebhook') state.url = JSON.parse(init.body).url;
+      return { ok: true, status: 200, json: async () => ({ ok: true, result: true }) };
     },
   };
 }
@@ -33,15 +44,15 @@ test('يسجل مرة واحدة ثم لا يكرر، ويعيد التسجيل 
   const tg = tgMock();
   const a = await ensureTelegramWebhook({ db, env: PROD, fetchImpl: tg.fetchImpl });
   assert.equal(a.status, 'set');
-  assert.equal(tg.calls.length, 1);
-  assert.match(tg.calls[0].url, /bot123:abc\/setWebhook$/);
-  assert.deepEqual(tg.calls[0].body, { url: 'https://z-qr-menu.vercel.app/api/public/notify/telegram', secret_token: 'Sec_ret-1', allowed_updates: ['message'], drop_pending_updates: false });
+  assert.equal(tg.sets().length, 1);
+  assert.match(tg.sets()[0].url, /bot123:abc\/setWebhook$/);
+  assert.deepEqual(tg.sets()[0].body, { url: 'https://z-qr-menu.vercel.app/api/public/notify/telegram', secret_token: 'Sec_ret-1', allowed_updates: ['message'], drop_pending_updates: false });
 
   assert.equal((await ensureTelegramWebhook({ db, env: PROD, fetchImpl: tg.fetchImpl })).status, 'unchanged');
-  assert.equal(tg.calls.length, 1);
+  assert.equal(tg.sets().length, 1);
 
   assert.equal((await ensureTelegramWebhook({ db, env: { ...PROD, TELEGRAM_WEBHOOK_SECRET: 'New_secret' }, fetchImpl: tg.fetchImpl })).status, 'set');
-  assert.equal(tg.calls.length, 2);
+  assert.equal(tg.sets().length, 2);
   const state = await db.get('system_state', 'telegram_webhook');
   assert.ok(!JSON.stringify(state).includes('New_secret') && !JSON.stringify(state).includes('123:abc'));
 });
@@ -72,7 +83,7 @@ test('في الإنتاج يُسجَّل الويب هوك تلقائيًا عن
   const { base } = await startServer({ env: PROD, fetchImpl: tg.fetchImpl });
   const body = (await api(base, '/api/health')).json;
   assert.equal(body.telegram.webhook, 'set');
-  assert.equal(tg.calls.length, 1);
+  assert.equal(tg.sets().length, 1);
 });
 
 test('فشل الإقلاع (مثل المهلة) يُعاد تلقائيًا من /api/health ويُحفظ نجاحه', async () => {
@@ -101,4 +112,37 @@ test('تيليجرام البطيء لا يؤخر أول طلب في الإقل�
   const body = (await api(base, '/api/health')).json;
   assert.ok(Date.now() - t0 < 2000, 'health must not wait for Telegram');
   assert.equal(body.telegram.webhook, 'pending');
+});
+
+test('البصمة تقول «مسجل» لكن تيليجرام ممسوح (url فارغ) ← يُعاد التسجيل تلقائيًا', async () => {
+  const db = createDB({ DB_ADAPTER: 'memory' });
+  const tg = tgMock();
+  assert.equal((await ensureTelegramWebhook({ db, env: PROD, fetchImpl: tg.fetchImpl })).status, 'set');
+  tg.state.url = ''; // جهة أخرى تملك التوكن مسحت الويب هوك
+  const r = await ensureTelegramWebhook({ db, env: PROD, fetchImpl: tg.fetchImpl });
+  assert.equal(r.status, 'set');
+  assert.equal(tg.state.url, 'https://z-qr-menu.vercel.app/api/public/notify/telegram');
+  assert.equal((await db.get('system_state', 'telegram_webhook')).repaired, true);
+});
+
+test('خطأ التسليم من تيليجرام (مثل 401 لسر مختلف) يظهر في /api/health بلا أسرار', async () => {
+  const tg = tgMock({ lastError: 'Wrong response from the webhook: 401 Unauthorized' });
+  const { base } = await startServer({ env: { ...PROD, TELEGRAM_WEBHOOK_RECHECK_MS: '1' }, fetchImpl: tg.fetchImpl });
+  assert.match((await api(base, '/api/health')).json.telegram.webhook, /^(set|unchanged)$/);
+  await new Promise((r) => setTimeout(r, 5));
+  const body = (await api(base, '/api/health')).json;
+  assert.equal(body.telegram.webhook, 'unchanged');
+  assert.match(body.telegram.delivery_error, /401/);
+  assert.ok(!JSON.stringify(body).includes('123:abc') && !JSON.stringify(body).includes('Sec_ret'));
+});
+
+test('إعادة التحقق الدورية من /api/health تصلح ويب هوك مُسح بعد الإقلاع', async () => {
+  const tg = tgMock();
+  const { base } = await startServer({ env: { ...PROD, TELEGRAM_WEBHOOK_RECHECK_MS: '1' }, fetchImpl: tg.fetchImpl });
+  assert.match((await api(base, '/api/health')).json.telegram.webhook, /^(set|unchanged)$/);
+  tg.state.url = '';
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await api(base, '/api/health')).json.telegram.webhook, 'set');
+  assert.equal(tg.state.url, 'https://z-qr-menu.vercel.app/api/public/notify/telegram');
+  assert.equal(tg.sets().length, 2);
 });

@@ -27,8 +27,28 @@ function fingerprint(url, env) {
   return `${url}|${h(env.TELEGRAM_WEBHOOK_SECRET)}|${h(env.TELEGRAM_BOT_TOKEN)}`;
 }
 
+const TG_TIMEOUT_MS = 9000;
+const timeoutSignal = () => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(TG_TIMEOUT_MS) : undefined);
+const scrub = (v, token) => String(v || '').split(token).join('***').slice(0, 160);
+
+/** قراءة حالة الويب هوك الفعلية من تيليجرام — المصدر الوحيد للحقيقة (البصمة المحفوظة لا تكفي: أي جهة تملك التوكن قد تمسحه) */
+async function getWebhookInfo(f, token) {
+  const res = await f(`https://api.telegram.org/bot${token}/getWebhookInfo`, { method: 'GET', signal: timeoutSignal() });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.ok !== true || !json.result) throw new Error(String(json.description || `HTTP ${res.status}`));
+  return json.result;
+}
+
+/** خطأ التسليم الأخير الذي يبلغ عنه تيليجرام (مثل 401 عند اختلاف السر) — أحدث من ساعة فقط */
+function deliveryError(info, token) {
+  if (!info || !info.last_error_message) return null;
+  const at = Number(info.last_error_date || 0) * 1000;
+  if (at && Date.now() - at > 3600_000) return null;
+  return scrub(info.last_error_message, token);
+}
+
 /**
- * @returns {Promise<{status: 'skipped'|'unchanged'|'set'|'error', url?: string, error?: string}>}
+ * @returns {Promise<{status: 'skipped'|'unchanged'|'set'|'error', url?: string, error?: string, delivery_error?: string, pending?: number}>}
  */
 async function ensureTelegramWebhook({ db, env = {}, fetchImpl = null, force = false } = {}) {
   const token = String(env.TELEGRAM_BOT_TOKEN || '').trim();
@@ -37,28 +57,39 @@ async function ensureTelegramWebhook({ db, env = {}, fetchImpl = null, force = f
   if (!token || !secret || !url) return { status: 'skipped' };
   if (!/^[A-Za-z0-9_-]{1,256}$/.test(secret)) return { status: 'error', url, error: 'TELEGRAM_WEBHOOK_SECRET يجب أن يكون حروفًا وأرقامًا و _ - فقط' };
 
+  const f = fetchImpl || fetch;
   const fp = fingerprint(url, env);
   const prev = db ? await db.get(STATE_COLLECTION, STATE_ID).catch(() => null) : null;
-  if (!force && prev && prev.fingerprint === fp && prev.ok === true) return { status: 'unchanged', url };
+  const sameConfig = prev && prev.fingerprint === fp && prev.ok === true;
 
-  const f = fetchImpl || fetch;
   try {
+    // نفس الإعداد المسجَّل سابقًا ← نتحقق من تيليجرام نفسه؛ لا نعيد التسجيل إلا إن كان العنوان ممسوحًا أو مختلفًا
+    // (السر لا يظهر في getWebhookInfo، فتغييره يُكتشف بالبصمة)
+    if (!force && sameConfig) {
+      const info = await getWebhookInfo(f, token).catch(() => null);
+      if (info && info.url === url) {
+        const derr = deliveryError(info, token);
+        return { status: 'unchanged', url, ...(derr ? { delivery_error: derr } : {}), pending: Number(info.pending_update_count || 0) };
+      }
+      if (!info) return { status: 'unchanged', url, error: 'تعذر التحقق من تيليجرام الآن' };
+    }
+
     const res = await f(`https://api.telegram.org/bot${token}/setWebhook`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ url, secret_token: secret, allowed_updates: ['message'], drop_pending_updates: false }),
-      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined,
+      signal: timeoutSignal(),
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || json.ok !== true) {
-      const error = String(json.description || `HTTP ${res.status}`).replace(token, '***').slice(0, 160);
+      const error = scrub(json.description || `HTTP ${res.status}`, token);
       if (db) await db.set(STATE_COLLECTION, STATE_ID, { fingerprint: fp, ok: false, url, error, at: Date.now() }).catch(() => {});
       return { status: 'error', url, error };
     }
-    if (db) await db.set(STATE_COLLECTION, STATE_ID, { fingerprint: fp, ok: true, url, at: Date.now() }).catch(() => {});
+    if (db) await db.set(STATE_COLLECTION, STATE_ID, { fingerprint: fp, ok: true, url, at: Date.now(), repaired: Boolean(sameConfig) }).catch(() => {});
     return { status: 'set', url };
   } catch (e) {
-    return { status: 'error', url, error: String((e && e.message) || e).replace(token, '***').slice(0, 160) };
+    return { status: 'error', url, error: scrub((e && e.message) || e, token) };
   }
 }
 
