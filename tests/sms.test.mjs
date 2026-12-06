@@ -4,7 +4,6 @@ import { createRequire } from 'node:module';
 import { startServer, api, login, NILE_OWNER } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
-const { createSms } = require('../server/lib/sms');
 
 /** استبدال fetch مؤقتًا داخل عملية الخادم نفسها — يعاد الأصلي بعد الانتهاء */
 function stubFetch(fn) {
@@ -17,15 +16,19 @@ function stubFetch(fn) {
 
 // ---------- SMS: ملغاة بالكامل ----------
 
-test('SMS: لا تُرسل حتى مع وجود مفاتيح مزود صحيحة', async () => {
+test('SMS: القناة محذوفة — لا واجهة SMS ولا إرسال حتى مع مفاتيح مزود (DEAD-08)', async () => {
   const calls = [];
   const restore = stubFetch(async (url) => {
     calls.push(String(url));
     return { ok: true, status: 200, json: async () => ({}) };
   });
-  const sms = createSms();
-  assert.equal(sms.provider, null);
-  assert.deepEqual(await sms.send('+201000000000', 'hi'), { sent: false, provider: null, reason: 'DISABLED' });
+  assert.equal(require('../server/lib/sms').createSms, undefined);
+  const { createNotifier } = require('../server/lib/notifier');
+  const { MemoryDB } = require('../server/db/memory');
+  const n = createNotifier({ SMS_PROVIDER: 'twilio', TWILIO_SID: 'x', TWILIO_TOKEN: 'y' }, new MemoryDB());
+  assert.equal(n.sendSms, undefined);
+  assert.equal(n.smsEnabled, undefined);
+  await n.orderCreated({ id: 's', name: 'x', phone: '+201000000000' }, { id: 'o', items: [], total: 1 });
   restore();
   assert.deepEqual(calls, []);
 });

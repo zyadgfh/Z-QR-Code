@@ -7,7 +7,6 @@ const { HttpError, h } = require('./lib/errors');
 const { createRedis } = require('./lib/redis');
 const { createNotifier } = require('./lib/notifier');
 const { createPaymentProvider } = require('./lib/payments');
-const { createSms } = require('./lib/sms');
 const { createPlatformNotifications } = require('./services/platformNotifications');
 
 const authRoutes = require('./routes/auth');
@@ -139,8 +138,7 @@ function createApp(opts = {}) {
     next();
   });
 
-  const sms = createSms(env);
-  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, sms, opts.fetchImpl), sms, payments: createPaymentProvider(env) };
+  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, null, opts.fetchImpl), payments: createPaymentProvider(env) };
   ctx.platformNotifications = createPlatformNotifications({ db, env, notifier: ctx.notifier });
   app.set('qm_redis', ctx.redis);
 
@@ -282,6 +280,9 @@ function createApp(opts = {}) {
   app.use('/api', (req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'الصفحة غير موجودة' } });
   });
+
+  // robots.txt / sitemap.xml / رؤوس صفحات المحلات للزواحف (PROP-11..15 + ARCH-08)
+  app.use(require('./routes/seo')({ ...ctx, fetchImpl: opts.fetchImpl }));
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
