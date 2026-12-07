@@ -22,6 +22,7 @@ const analyticsService = require('../services/analytics');
 const financeService = require('../services/finance');
 const auditService = require('../services/audit');
 const customerNotify = require('../services/customerNotify');
+const sessionsService = require('../services/sessions');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
 const signals = require('../lib/signals');
@@ -315,6 +316,8 @@ module.exports = function shopRoutes(ctx) {
       }
       if (updated.status === 'done') {
         await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
+        // كود الجلسة يموت بعد المحاسبة والتسليم (طلب المالك 2026-12-07)
+        await sessionsService.closeByOrder(db, req.member.shop_id, updated.id, 'delivered').catch(() => {});
         const shopDoc = await db.get('shops', req.member.shop_id);
         if (shopDoc) ctx.notifier.orderDone?.(shopDoc, updated).catch(() => {});
       }
