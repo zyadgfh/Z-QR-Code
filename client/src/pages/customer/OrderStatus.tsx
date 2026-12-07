@@ -252,7 +252,7 @@ export default function OrderStatus() {
                     </span>
                   )}
                 </span>
-                <span className="shrink-0 font-bold text-stone-600">{money(lang, it.line_total, st.shop?.currency)}</span>
+                <span className="qm-price shrink-0 text-sm">{money(lang, it.line_total, st.shop?.currency)}</span>
               </div>
             ))}
           </div>
@@ -295,9 +295,9 @@ export default function OrderStatus() {
               <span>{money(lang, lineSum(st), st.shop?.currency)}</span>
             </div>
           )}
-          <div className="mt-3 flex justify-between border-t border-stone-100 pt-2 font-extrabold text-stone-900">
+          <div className="mt-3 flex justify-between border-t border-[var(--separator)] pt-2 font-extrabold text-stone-900">
             <span>{t('total')}</span>
-            <span>{money(lang, st.total, st.shop?.currency)}</span>
+            <span className="qm-price">{money(lang, st.total, st.shop?.currency)}</span>
           </div>
           {(st.points_earned || 0) > 0 && (
             <div className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-50 px-3 py-2 text-center text-xs font-black text-teal-800" dir="auto">
