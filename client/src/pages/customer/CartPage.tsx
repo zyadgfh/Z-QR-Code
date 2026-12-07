@@ -143,7 +143,7 @@ export default function CartPage() {
   };
 
   return (
-    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="tint-scope mx-auto min-h-dvh max-w-lg bg-grouped pb-32" style={brandStyle(slug)}>
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="tint-scope mx-auto min-h-dvh w-full max-w-lg bg-grouped sm:max-w-xl lg:max-w-2xl pb-32" style={brandStyle(slug)}>
       <header className="glass sticky top-0 z-30 flex items-center gap-3 px-4 py-3">
         <Link to={`/${slug}${table ? `/t/${table}` : ''}`} className="rounded-full bg-white/80 px-3 py-1.5 text-sm font-bold text-stone-600 shadow-sm backdrop-blur">
           ‹ {t('back')}
@@ -339,7 +339,7 @@ export default function CartPage() {
       </div>
 
       {lines.length > 0 && canSend && (
-        <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg px-3 pt-3">
+        <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-lg sm:max-w-xl lg:max-w-2xl px-3 pt-3">
           <div className="qm-sheen">
           <SwipeConfirmTrack
             busy={sending}
