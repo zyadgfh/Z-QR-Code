@@ -115,7 +115,7 @@ export default function DashLayout() {
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="dashboard-shell min-h-dvh">
       {/* شريط علوي زجاجي */}
       <header className="dashboard-header glass no-print sticky top-0 z-30">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex w-full max-w-[1680px] items-center gap-2 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <div className="brand-mark flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--tint)] text-base font-bold text-[var(--on-tint)]">
               {shop.name.trim().charAt(0)}
@@ -156,9 +156,9 @@ export default function DashLayout() {
         </div>
       )}
 
-      <div className="dashboard-frame mx-auto flex max-w-6xl gap-5 p-4 sm:p-6">
+      <div className="dashboard-frame mx-auto flex w-full max-w-[1680px] gap-5 p-4 sm:p-6 lg:gap-6 lg:px-8">
         {/* تنقل جانبي بأسلوب macOS */}
-        <nav aria-label={lang === 'ar' ? 'تنقل لوحة التحكم' : 'Dashboard navigation'} className="dashboard-sidebar no-print sticky top-24 hidden h-fit w-56 shrink-0 flex-col gap-0.5 rounded-[22px] p-2 sm:flex">
+        <nav aria-label={lang === 'ar' ? 'تنقل لوحة التحكم' : 'Dashboard navigation'} className="dashboard-sidebar no-print sticky top-24 hidden h-fit w-56 shrink-0 flex-col gap-0.5 rounded-[22px] p-2 sm:flex xl:w-64">
           {navItems.map((n) => (
             <NavLink
               key={n.to}
