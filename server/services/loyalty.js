@@ -11,7 +11,7 @@ const totp = require('../lib/totp');
 // الكسب: عند إنشاء الطلب بنقاط floor(الإجمالي النهائي × points_per_unit) مرة واحدة لكل طلب.
 // الاسترداد: يتطلب تحققًا من ملكية الرقم عبر إما بوت تيليجرام أو Google Authenticator (TOTP) باختيار العميل.
 
-const DEFAULTS = { enabled: false, points_per_unit: 0.5, redeem_value: 1, max_percent: 50 };
+const DEFAULTS = { enabled: false, points_per_unit: 0.5, redeem_value: 1, max_percent: 50, reward_threshold: 30 };
 const SESSION_TTL_MS = 15 * 60 * 1000; // جلسة استرداد موثقة صالحة 15 دقيقة
 const OTP_TTL_MS = 5 * 60 * 1000; // رمز تيليجرام صالح 5 دقائق
 const TG_LINK_TTL_MS = 10 * 60 * 1000; // رمز ربط تيليجرام صالح 10 دقائق
@@ -82,6 +82,12 @@ function normalizeConfig(patch) {
     if (!Number.isFinite(v) || v < 5 || v > 100) throw new HttpError(400, 'INVALID_LOYALTY', 'أقصى نسبة استرداد بين 5% و100%');
     out.max_percent = Math.round(v);
   }
+  // حد المكافأة: عند وصول رصيد الزبون لهذا الرقم يُنبَّه المالك والكاشير على تيليجرام (0 = بلا تنبيه)
+  if (patch.reward_threshold !== undefined) {
+    const v = Math.floor(Number(patch.reward_threshold));
+    if (!Number.isFinite(v) || v < 0 || v > 100000) throw new HttpError(400, 'INVALID_LOYALTY', 'حد نقاط المكافأة بين 0 و100000 نقطة');
+    out.reward_threshold = v;
+  }
   return out;
 }
 
@@ -94,6 +100,7 @@ async function getConfig(db, shop) {
     points_per_unit: ppu ?? DEFAULTS.points_per_unit,
     redeem_value: cfg.redeem_value ?? DEFAULTS.redeem_value,
     max_percent: cfg.max_percent ?? DEFAULTS.max_percent,
+    reward_threshold: cfg.reward_threshold ?? DEFAULTS.reward_threshold,
   };
 }
 
@@ -159,6 +166,10 @@ function writeAccountDeltaTx(tx, shopId, phone, accState, { pointsUsed = 0, poin
     points: nextPoints,
     earned_total: (base.earned_total || 0) + pointsEarned,
     redeemed_total: (base.redeemed_total || 0) + pointsUsed,
+    // علامة تنبيه حد المكافأة تبقى مع الرصيد، وتُصفّر عند الاستبدال (رصيد جديد = وصول جديد)
+    reward_alerted: pointsUsed > 0 ? false : base.reward_alerted === true,
+    reward_threshold_sent: pointsUsed > 0 ? null : base.reward_threshold_sent ?? null,
+    reward_alerted_at: base.reward_alerted_at || null,
     created_at: base.created_at || now,
     updated_at: now,
   };
@@ -182,6 +193,9 @@ function writeAccountReversalTx(tx, shopId, phone, accState, { pointsEarned = 0,
     points: Math.max(0, (base.points || 0) - pointsEarned + pointsUsed),
     earned_total: Math.max(0, (base.earned_total || 0) - pointsEarned),
     redeemed_total: Math.max(0, (base.redeemed_total || 0) - pointsUsed),
+    reward_alerted: base.reward_alerted === true,
+    reward_threshold_sent: base.reward_threshold_sent ?? null,
+    reward_alerted_at: base.reward_alerted_at || null,
     created_at: base.created_at || now,
     updated_at: now,
   });
@@ -251,6 +265,7 @@ async function publicBalance(db, shop, phone, { env = process.env, loyaltyToken 
     points_per_unit: cfg.points_per_unit,
     redeem_value: cfg.redeem_value,
     max_percent: cfg.max_percent,
+    reward_threshold: cfg.reward_threshold,
     verified,
     auth: {
       totp_enabled: Boolean(identity && identity.totp_enabled),
