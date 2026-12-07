@@ -13,8 +13,8 @@ import { BaristaReportButton, StaffAlertsBanner } from '../../components/StaffAl
 /**
  * شاشة التحضير والباريستا (KDS):
  *  - بطاقات كبيرة بخط واضح وتباين عالٍ وتحديث لحظي + صوت تنبيه تلقائي لكل طلب جديد أو مقبول للتحضير.
- *  - الباريستا لا ينقل الطلب إلى «جاهز» بنفسه، بل يضغط زر «نداء الويتر والكاشير للاستلام» فيصدر تنبيه صوتي فوري لهم.
- *  - زر مباشر للباريستا لإرسال ملاحظة/تنبيه مخصص للمدير أو الكاشير.
+ *  - الباريستا يضغط «جاهز» عند انتهاء التحضير: الحالة تصبح جاهزة ويُنبه الويتر تلقائيًا لاستلامها.
+ *  - زر نداء إضافي لإعادة تنبيه الويتر، وزر مباشر لإرسال ملاحظة/تنبيه للمدير أو الكاشير.
  */
 export default function KitchenDisplay() {
   const { token, me, loadMe } = useAuth();
@@ -45,7 +45,9 @@ export default function KitchenDisplay() {
   const role = me?.memberships[0]?.role || 'barista';
   const isBarista = role === 'barista';
   const canAccept = role === 'owner' || role === 'cashier' || role === 'staff';
-  const canStage = !isBarista;
+  const canSetReady = role !== 'waiter';
+  const canDeliver = !isBarista;
+  const canCallPickup = role === 'barista' || role === 'owner' || role === 'cashier' || role === 'staff';
 
   const active = useMemo(
     () =>
@@ -134,6 +136,27 @@ export default function KitchenDisplay() {
       setBusyId(null);
     }
   };
+
+  const ringButton = (o: Order) => (
+    <button
+      disabled={busyId === o.id}
+      onClick={() => callPickup(o)}
+      className={`flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-extrabold transition active:scale-[0.98] disabled:opacity-50 ${
+        o.pickup_called_at ? 'bg-white/15 text-emerald-200' : 'bg-white/10 text-zinc-200 hover:bg-white/15'
+      }`}
+    >
+      <AnimIcon name="bell" size={16} live={Boolean(o.pickup_called_at)} />
+      <span>
+        {o.pickup_called_at
+          ? ar
+            ? `إعادة نداء الاستلام${o.pickup_call_count && o.pickup_call_count > 1 ? ` (×${o.pickup_call_count})` : ''}`
+            : `Ring Pickup Again${o.pickup_call_count && o.pickup_call_count > 1 ? ` (×${o.pickup_call_count})` : ''}`
+          : ar
+            ? 'نداء الويتر للاستلام'
+            : 'Call the waiter'}
+      </span>
+    </button>
+  );
 
   return (
     <div dir={ar ? 'rtl' : 'ltr'} className="min-h-screen bg-zinc-950 text-zinc-100 select-none">
@@ -288,52 +311,38 @@ export default function KitchenDisplay() {
 
                 {o.status === 'preparing' && (
                   <div className="space-y-2">
-                    <button
-                      disabled={busyId === o.id}
-                      onClick={() => callPickup(o)}
-                      className={`flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-lg font-black text-white shadow-lg transition active:scale-[0.98] disabled:opacity-50 ${
-                        o.pickup_called_at ? 'bg-emerald-700 hover:bg-emerald-600' : 'bg-sky-600 hover:bg-sky-500'
-                      }`}
-                    >
-                      <AnimIcon name="bell" size={22} live={Boolean(o.pickup_called_at)} />
-                      <span>
-                        {o.pickup_called_at
-                          ? ar
-                            ? `إعادة نداء الاستلام${o.pickup_call_count && o.pickup_call_count > 1 ? ` (×${o.pickup_call_count})` : ''}`
-                            : `Ring Pickup Again${o.pickup_call_count && o.pickup_call_count > 1 ? ` (×${o.pickup_call_count})` : ''}`
-                          : ar
-                            ? 'نداء الويتر والكاشير للاستلام'
-                            : 'Call Waiter & Cashier'}
-                      </span>
-                    </button>
-                    {canStage && (
+                    {canSetReady && (
                       <button
                         disabled={busyId === o.id}
                         onClick={() => stage(o, 'ready')}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white/10 py-2.5 text-sm font-extrabold text-zinc-200 transition hover:bg-white/15 active:scale-[0.98] disabled:opacity-50"
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-4 text-lg font-black text-white shadow-lg transition active:scale-[0.98] disabled:opacity-50"
                       >
-                        <AnimIcon name="utensils" size={16} />
-                        <span>{ar ? 'تأكيد استلام الطلب للتقديم' : 'Confirm Picked Up (Ready)'}</span>
+                        <AnimatedCheck variant="stroke" tone="white" size={22} />
+                        <span>{ar ? 'جاهز — نادِّ الويتر' : 'Ready — call the waiter'}</span>
                       </button>
                     )}
+                    {canCallPickup && ringButton(o)}
                   </div>
                 )}
 
                 {o.status === 'ready' && (
-                  canStage ? (
-                    <button
-                      disabled={busyId === o.id}
-                      onClick={() => stage(o, 'done')}
-                      className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-4 text-lg font-black text-white shadow-lg transition active:scale-[0.98] disabled:opacity-50"
-                    >
-                      <AnimatedCheck variant="stroke" tone="white" size={22} />
-                      <span>{t('delivered')}</span>
-                    </button>
-                  ) : (
-                    <div className="rounded-2xl bg-emerald-500/15 py-3 text-center text-sm font-extrabold text-emerald-300">
-                      {ar ? 'في انتظار تسليم الويتر للزبون' : 'Waiting for waiter delivery'}
-                    </div>
-                  )
+                  <div className="space-y-2">
+                    {canDeliver ? (
+                      <button
+                        disabled={busyId === o.id}
+                        onClick={() => stage(o, 'done')}
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 py-4 text-lg font-black text-white shadow-lg transition active:scale-[0.98] disabled:opacity-50"
+                      >
+                        <AnimatedCheck variant="stroke" tone="white" size={22} />
+                        <span>{t('delivered')}</span>
+                      </button>
+                    ) : (
+                      <div className="rounded-2xl bg-emerald-500/15 py-3 text-center text-sm font-extrabold text-emerald-300">
+                        {ar ? 'جاهز — في انتظار الويتر يستلمه' : 'Ready — waiting for the waiter'}
+                      </div>
+                    )}
+                    {!canDeliver && canCallPickup && ringButton(o)}
+                  </div>
                 )}
               </article>
             );
