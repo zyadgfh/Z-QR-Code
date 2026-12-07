@@ -74,7 +74,7 @@ h1, h2, h3 {
 /* بطاقة مجمّعة: أبيض على رمادي، حواف 22px، فواصل شعرية */
 .group-card {
   background: var(--surface);
-  border-radius: 22px;
+  border-radius: var(--radius-card, 20px);
   box-shadow: var(--shadow-apple);
 }
 .group-rows > * + * { border-top: 0.5px solid var(--separator); }
@@ -198,21 +198,27 @@ h1, h2, h3 {
    --tint هو لون التمييز الوحيد. كل كلاسات teal-* في Tailwind متربوطة بيه تحت،
    فتغيير الثيم (أو لون الكافيه في منيو الزبون) بيغيّر كل الأزرار والروابط مرة واحدة. */
 :root {
-  --bg: #f2f2f7;
-  --surface: #ffffff;
-  --surface-2: #f2f2f7;
-  --surface-3: #e5e5ea;
-  --text: #000000;
-  --text-2: rgba(60, 60, 67, 0.82);
-  --text-muted: rgba(60, 60, 67, 0.6);
-  --border: rgba(60, 60, 67, 0.14);
-  --separator: rgba(60, 60, 67, 0.18);
+  /* اتجاه الورق: كريمي دافي، حبر قريب من الأسود، فواصل شعرية، ولمسة زجاج واحدة */
+  --bg: #f3ecdf;
+  --surface: #fbf7ef;
+  --surface-2: #efe7d8;
+  --surface-3: #e4dac7;
+  --text: #1b1712;
+  --text-2: rgba(27, 23, 18, 0.8);
+  --text-muted: rgba(27, 23, 18, 0.54);
+  --border: rgba(27, 23, 18, 0.1);
+  --separator: rgba(27, 23, 18, 0.09);
   --tint: #007aff;
   --on-tint: #ffffff;
-  --glass-bg: rgba(255, 255, 255, 0.76);
-  --glass-float-bg: rgba(255, 255, 255, 0.84);
-  --glass-border: rgba(60, 60, 67, 0.1);
-  --shadow-apple: 0 4px 16px rgba(15, 23, 42, 0.045), 0 0 0 0.5px rgba(15, 23, 42, 0.06);
+  --price: #1b1712;
+  --index: rgba(27, 23, 18, 0.34);
+  --brass: #9a7b3f;
+  --radius-card: 20px;
+  --font-display: "Noto Naskh Arabic", "IBM Plex Sans Arabic", Georgia, serif;
+  --glass-bg: rgba(251, 247, 239, 0.78);
+  --glass-float-bg: rgba(251, 247, 239, 0.9);
+  --glass-border: rgba(27, 23, 18, 0.08);
+  --shadow-apple: 0 1px 2px rgba(62, 47, 26, 0.05), 0 10px 28px rgba(62, 47, 26, 0.07), 0 0 0 0.5px rgba(62, 47, 26, 0.05);
   --hero-glow: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--tint) 12%, transparent) 0%, transparent 62%);
 }
 :root[data-apple-theme='cupertino-classic'] { --bg: #f5f5f7; --surface-2: #f5f5f7; --surface-3: #e8e8ed; --tint: #0066cc; --hero-glow: none; }
@@ -222,21 +228,27 @@ h1, h2, h3 {
 :root[data-apple-theme='desert-sand'] { --bg: #f6f1eb; --surface: #fffcf8; --surface-2: #f6f1eb; --surface-3: #ede3d8; --tint: #b45309; --glass-bg: rgba(255, 252, 248, 0.8); }
 
 html.dark {
-  --bg: #05070c;
-  --surface: #181b24;
-  --surface-2: #11141b;
-  --surface-3: #252936;
-  --text: #f5f5f7;
-  --text-2: rgba(235, 235, 245, 0.78);
-  --text-muted: rgba(235, 235, 245, 0.55);
-  --border: rgba(255, 255, 255, 0.1);
-  --separator: rgba(84, 84, 88, 0.62);
+  /* اتجاه الليل: أسود دافي، أسعار نحاسية، من غير حدود */
+  --bg: #100d0a;
+  --surface: #191512;
+  --surface-2: #141110;
+  --surface-3: #241f1a;
+  --text: #f4ede1;
+  --text-2: rgba(244, 237, 225, 0.78);
+  --text-muted: rgba(244, 237, 225, 0.52);
+  --border: rgba(255, 255, 255, 0.055);
+  --separator: rgba(255, 255, 255, 0.07);
   --tint: #0a84ff;
   --on-tint: #ffffff;
-  --glass-bg: rgba(24, 27, 36, 0.74);
-  --glass-float-bg: rgba(36, 40, 52, 0.84);
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --shadow-apple: 0 6px 20px rgba(0, 0, 0, 0.34), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --price: #c9a96a;
+  --index: rgba(201, 169, 106, 0.55);
+  --brass: #c9a96a;
+  --radius-card: 20px;
+  --font-display: "Noto Naskh Arabic", "IBM Plex Sans Arabic", Georgia, serif;
+  --glass-bg: rgba(25, 21, 18, 0.72);
+  --glass-float-bg: rgba(36, 31, 26, 0.84);
+  --glass-border: rgba(255, 255, 255, 0.06);
+  --shadow-apple: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.05);
 }
 html.dark[data-apple-theme='cupertino-classic'] { --bg: #000000; --surface: #1c1c1e; --surface-2: #111113; --surface-3: #2c2c2e; --tint: #2997ff; }
 html.dark[data-apple-theme='titanium-pro'] { --bg: #0c0b0a; --surface: #1f1c19; --surface-2: #161412; --surface-3: #2c2824; --tint: #e2b857; --on-tint: #14110b; --glass-bg: rgba(28, 25, 22, 0.78); }
@@ -248,34 +260,34 @@ html.dark[data-apple-theme='desert-sand'] { --bg: #100c09; --surface: #241d17; -
 .tint-scope {
   --tint: var(--brand, #007aff);
   --on-tint: #ffffff;
-  --bg: #f2f2f7;
-  --surface: #ffffff;
-  --surface-2: #f2f2f7;
-  --surface-3: #e5e5ea;
-  --glass-bg: rgba(255, 255, 255, 0.76);
+  --bg: #f3ecdf;
+  --surface: #fbf7ef;
+  --surface-2: #efe7d8;
+  --surface-3: #e4dac7;
+  --glass-bg: rgba(251, 247, 239, 0.78);
 }
 html.dark .tint-scope {
   --tint: var(--brand, #0a84ff);
-  --bg: #05070c;
-  --surface: #181b24;
-  --surface-2: #11141b;
-  --surface-3: #252936;
-  --glass-bg: rgba(24, 27, 36, 0.74);
+  --bg: #100d0a;
+  --surface: #191512;
+  --surface-2: #141110;
+  --surface-3: #241f1a;
+  --glass-bg: rgba(25, 21, 18, 0.72);
 }
 
 /* رماديات آبل الباردة بدل stone الدافئ في Tailwind (نفس رماديات ميزان) */
 :root {
-  --color-stone-50: #f9f9fb;
-  --color-stone-100: #f2f2f7;
-  --color-stone-200: #e5e5ea;
-  --color-stone-300: #d1d1d6;
-  --color-stone-400: #8e8e93;
-  --color-stone-500: #6e6e73;
-  --color-stone-600: #545458;
-  --color-stone-700: #3a3a3c;
-  --color-stone-800: #2c2c2e;
-  --color-stone-900: #1c1c1e;
-  --color-stone-950: #0b0b0d;
+  --color-stone-50: #faf6ec;
+  --color-stone-100: #f3ecdf;
+  --color-stone-200: #e7decb;
+  --color-stone-300: #d6c9b2;
+  --color-stone-400: #a79b87;
+  --color-stone-500: #7a7060;
+  --color-stone-600: #5a5245;
+  --color-stone-700: #423b31;
+  --color-stone-800: #2b2620;
+  --color-stone-900: #1b1712;
+  --color-stone-950: #0e0c09;
 }
 
 /* مشتقات التمييز + ربط باليتة teal في Tailwind بـ --tint (يتحسب من جديد جوه .tint-scope) */
@@ -681,4 +693,43 @@ html.dark, html.dark .tint-scope {
   .qm-dot-pulse {
     animation: none !important;
   }
+}
+
+
+/* ============================================================
+   الاتجاهات الفخمة المختارة: الورق في الفاتح والليل في الداكن
+   لمسات مشتركة: خط نسخي للعناوين، حواف 20px، أرقام جدولية
+   ============================================================ */
+
+/* السعر: حبر في الفاتح، نحاسي في الليل */
+.qm-price {
+  color: var(--price);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* رقم الصنف الصغير قبل الاسم */
+.qm-index {
+  color: var(--index);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+/* عناوين العرض بالخط النسخي */
+.qm-display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+html.dark .qm-price {
+  text-shadow: 0 0 22px rgba(201, 169, 106, 0.16);
+}
+
+.qm-rows > * + * {
+  border-top: 0.5px solid var(--separator);
 }
