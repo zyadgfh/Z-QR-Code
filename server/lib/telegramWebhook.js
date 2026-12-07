@@ -31,12 +31,32 @@ const TG_TIMEOUT_MS = 9000;
 const timeoutSignal = () => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(TG_TIMEOUT_MS) : undefined);
 const scrub = (v, token) => String(v || '').split(token).join('***').slice(0, 160);
 
+/** أعطال الشبكة/المهلة عابرة وتستحق محاولة ثانية؛ رفض تيليجرام نفسه (توكن غلط) ليس عابرًا */
+const transientError = (e) => {
+  if (!e) return true;
+  if (e.status) return e.status >= 500 || e.status === 429;
+  return true;
+};
+
 /** قراءة حالة الويب هوك الفعلية من تيليجرام — المصدر الوحيد للحقيقة (البصمة المحفوظة لا تكفي: أي جهة تملك التوكن قد تمسحه) */
-async function getWebhookInfo(f, token) {
-  const res = await f(`https://api.telegram.org/bot${token}/getWebhookInfo`, { method: 'GET', signal: timeoutSignal() });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok !== true || !json.result) throw new Error(String(json.description || `HTTP ${res.status}`));
-  return json.result;
+async function getWebhookInfo(f, token, attempt = 0) {
+  try {
+    const res = await f(`https://api.telegram.org/bot${token}/getWebhookInfo`, { method: 'GET', signal: timeoutSignal() });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json.ok !== true || !json.result) {
+      const err = new Error(String(json.description || `HTTP ${res.status}`));
+      err.status = res.status;
+      throw err;
+    }
+    return json.result;
+  } catch (e) {
+    // محاولة ثانية واحدة: إقلاع بارد أو شبكة متعثرة لا يجب أن تُظهر تيليجرام «معطلًا»
+    if (attempt < 1 && transientError(e)) {
+      await new Promise((r) => setTimeout(r, 400));
+      return getWebhookInfo(f, token, attempt + 1);
+    }
+    throw e;
+  }
 }
 
 /** خطأ التسليم الأخير الذي يبلغ عنه تيليجرام (مثل 401 عند اختلاف السر) — أحدث من ساعة فقط */
@@ -71,7 +91,12 @@ async function ensureTelegramWebhook({ db, env = {}, fetchImpl = null, force = f
         const derr = deliveryError(info, token);
         return { status: 'unchanged', url, ...(derr ? { delivery_error: derr } : {}), pending: Number(info.pending_update_count || 0) };
       }
-      if (!info) return { status: 'unchanged', url, error: 'تعذر التحقق من تيليجرام الآن' };
+      if (!info) {
+        // فشل عابر بعد إعداد سليم مسجَّل مسبقًا: لا نعلن خطأ ولا نمسح الحالة الخضراء،
+        // لكن نعلّمها stale ليعيد /api/health التحقق بعد دقيقة بدل عشر
+        if (prev && prev.ok === true) return { status: 'unchanged', url, stale: true };
+        return { status: 'unchanged', url, error: 'تعذر التحقق من تيليجرام الآن' };
+      }
     }
 
     const res = await f(`https://api.telegram.org/bot${token}/setWebhook`, {
