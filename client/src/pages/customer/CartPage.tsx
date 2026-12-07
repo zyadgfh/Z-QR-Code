@@ -177,7 +177,7 @@ export default function CartPage() {
                     {l.options.map((o) => `${lang === 'en' && o.name_en ? o.name_en : o.option_name}${o.price_delta ? ` +${o.price_delta}` : ''}`).join(' · ')}
                   </p>
                 )}
-                <p className="mt-1 text-sm font-extrabold text-teal-700">{money(lang, l.unit_price, currency)}</p>
+                <p className="qm-price mt-1 text-sm">{money(lang, l.unit_price, currency)}</p>
               </div>
               <OdometerStepper value={l.qty} min={0} max={10} size="sm" onChange={(next) => setQty(slug, l.key, next)} />
             </div>
@@ -186,7 +186,7 @@ export default function CartPage() {
                 <AnimatedCross size={13} />
                 <span>{lang === 'ar' ? 'إزالة' : 'Remove'}</span>
               </button>
-              <span className="text-sm font-extrabold tabular-nums text-stone-700">{money(lang, lineTotal(l), currency)}</span>
+              <span className="qm-price text-sm">{money(lang, lineTotal(l), currency)}</span>
             </div>
           </motion.div>
         ))}
@@ -324,7 +324,7 @@ export default function CartPage() {
               )}
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-stone-900">{t('total')}</span>
-                <span className="text-lg font-black text-teal-700">{money(lang, shownTotal, currency)}</span>
+                <span className="qm-price text-lg">{money(lang, shownTotal, currency)}</span>
               </div>
               {quote && quote.points_earned > 0 && (
                 <p className="mt-1 text-[11px] font-bold text-amber-700">
