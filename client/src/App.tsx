@@ -12,6 +12,7 @@ const DashLogin = lazy(() => import('./pages/dash/DashLogin'));
 const DashLayout = lazy(() => import('./pages/dash/DashLayout'));
 const DashHome = lazy(() => import('./pages/dash/DashHome'));
 const DashOrders = lazy(() => import('./pages/dash/DashOrders'));
+const DashDiscounts = lazy(() => import('./pages/dash/DashDiscounts'));
 const DashMenu = lazy(() => import('./pages/dash/DashMenu'));
 const DashTables = lazy(() => import('./pages/dash/DashTables'));
 const DashSettings = lazy(() => import('./pages/dash/DashSettings'));
@@ -69,6 +70,7 @@ export default function App() {
         <Route path="settings" element={<DashSettings />} />
         <Route path="staff" element={<DashStaff />} />
         <Route path="analytics" element={<DashAnalytics />} />
+        <Route path="discounts" element={<DashDiscounts />} />
       </Route>
       <Route path="/admin" element={<AdminPanel />} />
       {/* صفحات قانونية عامة (D6) */}
