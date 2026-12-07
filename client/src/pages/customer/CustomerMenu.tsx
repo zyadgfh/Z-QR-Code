@@ -24,6 +24,7 @@ import WelcomeGate from '../../components/WelcomeGate';
 import { readCustomerPhone, readWelcomeState, shouldShowWelcome } from '../../lib/customerPhone';
 import WaiterCall from '../../components/WaiterCall';
 import { revealSections, popIn } from '../../lib/anim';
+import SessionCodeCard from '../../components/SessionCodeCard';
 
 type Opt = { id: string; name: string; name_en: string | null; price_delta: number };
 type Group = { id: string; name: string; name_en: string | null; selection: 'single' | 'multi'; required: boolean; options: Opt[] };
@@ -1058,6 +1059,9 @@ export default function CustomerMenu() {
         onOpen={openCart}
       />
 
+      {/* كود الجلسة: جلسة واحدة لكل ترابيزة، واللي معاه الكود يضيف على نفس الفاتورة */}
+      <SessionCodeCard slug={slug} lang={lang} table={table === null || table === undefined ? null : String(table)} />
+
       {/* اسأل المنيو (D6) — زر عائم + ورقة إجابة */}
       <AskMenu
         slug={slug}
@@ -1656,4 +1660,4 @@ function AskMenu({
       </FluidSheet>
     </>
   );
-          }
+}
