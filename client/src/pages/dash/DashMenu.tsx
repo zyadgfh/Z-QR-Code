@@ -393,7 +393,7 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
   return (
     <Modal open onClose={onClose} title={item ? `${t('edit')}: ${item.name}` : t('addItem')} wide>
       <div className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <Field label={t('itemName')}><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label={t('itemNameEn')}><Input dir="ltr" value={nameEn} onChange={(e) => setNameEn(e.target.value)} /></Field>
           <Field label={t('price')}><Input type="number" min={0} step="0.5" value={price} onChange={(e) => setPrice(Number(e.target.value))} /></Field>
