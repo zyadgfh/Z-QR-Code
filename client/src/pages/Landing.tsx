@@ -135,7 +135,7 @@ export default function Landing() {
     <div ref={rootRef} dir="rtl" className="min-h-dvh bg-grouped text-label">
       {/* شريط علوي زجاجي */}
       <nav className="glass sticky top-0 z-30">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-3">
+        <div className="mx-auto flex max-w-6xl xl:max-w-7xl items-center justify-between gap-3 px-5 py-3">
           <a href="#top" className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--tint)] text-[var(--on-tint)]">
               <AnimIcon name="qr" size={18} />
@@ -181,7 +181,7 @@ export default function Landing() {
 
       {/* البطل: النص + لقطات حقيقية في إطار لابتوب وموبايل */}
       <header id="top" className="relative overflow-hidden" style={{ background: 'var(--hero-glow)' }}>
-        <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-16 pt-12 lg:grid-cols-[1fr_1.15fr] lg:pt-20">
+        <div className="mx-auto grid max-w-6xl xl:max-w-7xl items-center gap-12 px-5 pb-16 pt-12 lg:grid-cols-[1fr_1.15fr] lg:pt-20">
           <div className="text-center lg:text-start">
             <span data-hero-badge className="tint-soft inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold">
               <AnimIcon name="coffee" size={14} />
@@ -261,7 +261,7 @@ export default function Landing() {
 
       {/* صور الأصناف: أكتر حاجة بتفرّق المنيو */}
       <section data-reveal className="py-14">
-        <div className="mx-auto max-w-6xl px-5">
+        <div className="mx-auto max-w-6xl xl:max-w-7xl px-5">
           <p className="section-label">المنيو</p>
           <h2 className="mt-1 text-[30px] font-bold sm:text-[36px]">صور تفتح النفس</h2>
           <p className="mt-2 max-w-2xl text-[16px] leading-relaxed text-label-2">
@@ -284,7 +284,7 @@ export default function Landing() {
       </section>
 
       {/* بيشتغل إزاي */}
-      <section id="how" data-reveal className="mx-auto max-w-6xl scroll-mt-20 px-5 py-10">
+      <section id="how" data-reveal className="mx-auto max-w-6xl xl:max-w-7xl scroll-mt-20 px-5 py-10">
         <p className="section-label">بيشتغل إزاي</p>
         <h2 className="mt-1 text-[30px] font-bold sm:text-[36px]">من الترابيزة للمطبخ في تلات خطوات</h2>
         <div className="mt-7 grid gap-4 md:grid-cols-3">
@@ -304,7 +304,7 @@ export default function Landing() {
       </section>
 
       {/* الفيلم */}
-      <section id="film" data-reveal className="mx-auto max-w-6xl scroll-mt-20 px-5 py-10">
+      <section id="film" data-reveal className="mx-auto max-w-6xl xl:max-w-7xl scroll-mt-20 px-5 py-10">
         <p className="section-label">الفيلم</p>
         <h2 className="mt-1 text-[30px] font-bold sm:text-[36px]">شوف السيستم شغال في أقل من 4 دقايق</h2>
         <p className="mt-2 max-w-2xl text-[16px] leading-relaxed text-label-2">
@@ -316,7 +316,7 @@ export default function Landing() {
       </section>
 
       {/* لقطات اللوحة */}
-      <section data-reveal className="mx-auto max-w-6xl px-5 py-10">
+      <section data-reveal className="mx-auto max-w-6xl xl:max-w-7xl px-5 py-10">
         <p className="section-label">لوحة التحكم</p>
         <h2 className="mt-1 text-[30px] font-bold sm:text-[36px]">كل حاجة في الكافيه قدامك</h2>
         <div className="mt-6 flex justify-center">
@@ -353,13 +353,13 @@ export default function Landing() {
       </section>
 
       {/* المزايا كقوائم مجمّعة */}
-      <section data-reveal className="mx-auto grid max-w-6xl gap-6 px-5 py-10 md:grid-cols-2">
+      <section data-reveal className="mx-auto grid max-w-6xl xl:max-w-7xl gap-6 px-5 py-10 md:grid-cols-2">
         <FeatureGroup title="للزبون" rows={FOR_GUEST} />
         <FeatureGroup title="ليك وللفريق" rows={FOR_YOU} />
       </section>
 
       {/* السعر */}
-      <section id="price" data-reveal className="mx-auto max-w-6xl scroll-mt-20 px-5 py-10">
+      <section id="price" data-reveal className="mx-auto max-w-6xl xl:max-w-7xl scroll-mt-20 px-5 py-10">
         <div className="group-card mx-auto max-w-xl overflow-hidden text-center">
           <div className="px-6 pb-6 pt-8" style={{ background: 'var(--hero-glow)' }}>
             <p className="section-label">السعر</p>
@@ -460,7 +460,7 @@ export default function Landing() {
       </section>
 
       <footer className="border-t-[0.5px] hairline">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-[13px] text-label-3">
+        <div className="mx-auto flex max-w-6xl xl:max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-[13px] text-label-3">
           <span>{BRAND} · z-qr-menu.vercel.app</span>
           <span className="flex flex-wrap gap-4">
             <Link to="/terms" className="hover:text-tint">الشروط</Link>
@@ -727,4 +727,4 @@ function CheckGlyph() {
       </svg>
     </span>
   );
-}
+    }
