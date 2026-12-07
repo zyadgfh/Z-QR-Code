@@ -100,6 +100,7 @@ export default function DashLayout() {
   const rawNavItems: Array<{ to: string; label: string; icon: AnimIconName; show: boolean }> = [
     { to: '/dash', label: lang === 'ar' ? 'الصفحة الرئيسية' : 'Home', icon: 'home', show: true },
     { to: '/dash/orders', label: t('orders'), icon: 'receipt', show: canOrders || !!mem.perms?.finance_manage },
+    { to: '/dash/sessions', label: lang === 'ar' ? 'جلسات الزباين' : 'Guest sessions', icon: 'qr', show: canOrders },
     { to: '/dash/pos', label: lang === 'ar' ? 'نقطة البيع' : 'POS', icon: 'cart', show: canOrders },
     { to: '/dash/kds', label: t('kdsTitle'), icon: 'chef', show: canOrders },
     { to: '/dash/display', label: t('displayTitle'), icon: 'monitor', show: canOrders },
