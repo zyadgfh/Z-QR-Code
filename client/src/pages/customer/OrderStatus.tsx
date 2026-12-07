@@ -3,6 +3,7 @@ import { brandStyle } from '../../lib/brand';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { readClientToken } from '../../lib/clientSession';
+import { readCustomerName, readCustomerPhone } from '../../lib/customerPhone';
 import { custT, money, Lang } from '../../lib/i18n';
 import {
   AnimIcon,
@@ -498,11 +499,15 @@ function waLink(st: Status, lang: Lang): string {
   const ar = lang === 'ar';
   const lines = st.items.map((i) => `• ${i.qty}× ${ar ? i.name : i.name_en || i.name}${i.options.length ? ' (' + i.options.map((o) => o.option_name).join('، ') + ')' : ''}`);
   const where = st.table_number > 0 ? (ar ? `ترابيزة ${st.table_number}` : `Table ${st.table_number}`) : st.service === 'delivery' ? (ar ? 'دليفري' : 'Delivery') : ar ? 'تيك أواي' : 'Takeaway';
+  const name = readCustomerName();
+  const phone = readCustomerPhone();
   const text = [
     ar ? `طلب جديد من المنيو (${where})` : `New order from the menu (${where})`,
     ...lines,
     st.note ? (ar ? `ملاحظة: ${st.note}` : `Note: ${st.note}`) : '',
-    `${ar ? 'الإجمالي' : 'Total'}: ${st.total}`,
+    `${ar ? 'الإجمالي' : 'Total'}: ${money(lang, st.total, st.shop?.currency || 'EGP')}`,
+    name ? (ar ? `الاسم: ${name}` : `Name: ${name}`) : '',
+    phone ? (ar ? `الموبايل: ${phone}` : `Phone: ${phone}`) : '',
     `#${st.id.slice(-6)}`,
   ].filter(Boolean).join('\n');
   return `https://wa.me/${waNumber(st.shop!.phone)}?text=${encodeURIComponent(text)}`;
