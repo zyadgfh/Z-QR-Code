@@ -21,6 +21,25 @@ type Discount = {
 
 type LinkCode = { code: string; expires_at: number };
 
+type LoyaltyCfg = {
+  enabled: boolean;
+  points_per_unit: number;
+  redeem_value: number;
+  max_percent: number;
+  reward_threshold: number;
+};
+
+type AlertRow = {
+  id: string;
+  customer_name: string | null;
+  phone: string;
+  points: number;
+  threshold: number;
+  delivered: number;
+  targets: number;
+  created_at: number;
+};
+
 /**
  * أكواد الخصم (F-06) — شاشة المالك: ينشئ كودًا بقيمة يحددها (مبلغ أو نسبة)،
  * بصلاحية وحد استخدامات، ويقدر يخصّصه لزبون واحد برقمه — وهي الوجهة التي يفتحها
@@ -49,6 +68,12 @@ export default function DashDiscounts() {
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
 
+  const [loyaltyCfg, setLoyaltyCfg] = useState<LoyaltyCfg | null>(null);
+  const [threshold, setThreshold] = useState('30');
+  const [thresholdBusy, setThresholdBusy] = useState(false);
+  const [thresholdMsg, setThresholdMsg] = useState<string | null>(null);
+  const [alerts, setAlerts] = useState<AlertRow[] | null>(null);
+
   const prefillPhone = useMemo(() => (params.get('phone') || '').trim(), [params]);
 
   const load = async () => {
@@ -65,6 +90,22 @@ export default function DashDiscounts() {
     api<{ linked: boolean }>('/api/shop/telegram/staff-status')
       .then((r) => setStaffLinked(r.linked === true))
       .catch(() => setStaffLinked(null));
+    api<{ loyalty?: Partial<LoyaltyCfg> }>('/api/shop/settings')
+      .then((s) => {
+        const cfg = s.loyalty || {};
+        setLoyaltyCfg({
+          enabled: cfg.enabled === true,
+          points_per_unit: cfg.points_per_unit ?? 0.5,
+          redeem_value: cfg.redeem_value ?? 1,
+          max_percent: cfg.max_percent ?? 50,
+          reward_threshold: cfg.reward_threshold ?? 30,
+        });
+        setThreshold(String(cfg.reward_threshold ?? 30));
+      })
+      .catch(() => {});
+    api<AlertRow[]>('/api/shop/loyalty/reward-alerts')
+      .then((rows) => setAlerts(rows))
+      .catch(() => setAlerts([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillPhone]);
 
@@ -111,6 +152,24 @@ export default function DashDiscounts() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
+  };
+
+  const saveThreshold = async () => {
+    if (!loyaltyCfg) return;
+    setThresholdBusy(true);
+    setThresholdMsg(null);
+    try {
+      const res = await api<{ loyalty: LoyaltyCfg }>('/api/shop/settings', {
+        method: 'PUT',
+        body: { loyalty: { ...loyaltyCfg, reward_threshold: Number(threshold) } },
+      });
+      setLoyaltyCfg({ ...loyaltyCfg, ...res.loyalty });
+      setThreshold(String(res.loyalty.reward_threshold));
+      setThresholdMsg(ar ? 'تم الحفظ — التنبيه يشتغل عند الحد ده.' : 'Saved. The alert fires at this threshold.');
+    } catch (e) {
+      setThresholdMsg(e instanceof Error ? e.message : String(e));
+    }
+    setThresholdBusy(false);
   };
 
   const createLinkCode = async () => {
@@ -192,6 +251,26 @@ export default function DashDiscounts() {
       </Card>
 
       <Card data-card>
+        <CardHead
+          icon="gift"
+          title={ar ? 'حد المكافأة' : 'Reward threshold'}
+          desc={ar ? 'لما رصيد زبون يوصل الرقم ده، المالك والكاشير يستلموا تنبيه تيليجرام مرة واحدة لكل وصول.' : 'When a customer balance reaches this number, the owner and cashier get one Telegram alert per crossing.'}
+        />
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label={ar ? 'النقاط' : 'Points'}>
+            <Input type="number" min={0} max={100000} value={threshold} onChange={(e) => setThreshold(e.target.value)} className="w-28" />
+          </Field>
+          <Btn onClick={saveThreshold} disabled={thresholdBusy || !loyaltyCfg}>
+            <span>{ar ? 'حفظ الحد' : 'Save threshold'}</span>
+          </Btn>
+          <span className="pb-2 text-xs text-stone-400">
+            {loyaltyCfg && !loyaltyCfg.enabled ? (ar ? 'برنامج الولاء مقفول من الإعدادات — التنبيه ما يشتغلش.' : 'Loyalty is off in settings, so the alert will not fire.') : ''}
+          </span>
+        </div>
+        {thresholdMsg && <p className="mt-2 text-sm font-bold text-teal-800">{thresholdMsg}</p>}
+      </Card>
+
+      <Card data-card>
         <CardHead icon="tag" title={ar ? 'الأكواد الحالية' : 'Current codes'} desc={ar ? 'عدد مرات الاستخدام والصلاحية لكل كود.' : 'Usage count and expiry for each code.'} />
         {list === null ? (
           <p className="text-sm text-stone-400">…</p>
@@ -219,6 +298,29 @@ export default function DashDiscounts() {
                 <button onClick={() => remove(d.id)} className="ms-auto rounded-lg p-1.5 text-stone-300 hover:bg-red-50 hover:text-red-500" aria-label={ar ? 'حذف' : 'Delete'}>
                   <AnimIcon name="trash" size={15} />
                 </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card data-card>
+        <CardHead icon="bell" title={ar ? 'آخر تنبيهات الولاء' : 'Recent loyalty alerts'} desc={ar ? 'كل وصول للحد بيتسجل هنا مع عدد المحادثات اللي اتسلمت.' : 'Each threshold crossing is logged here with how many chats got it.'} />
+        {alerts === null ? (
+          <p className="text-sm text-stone-400">…</p>
+        ) : alerts.length === 0 ? (
+          <p className="text-sm text-stone-400">{ar ? 'مفيش تنبيهات لسه.' : 'No alerts yet.'}</p>
+        ) : (
+          <ul className="space-y-2">
+            {alerts.slice(0, 8).map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#f5f5f7] px-3 py-2.5 text-sm">
+                <span className="font-bold text-stone-700">{a.customer_name || (ar ? 'بدون اسم' : 'no name')}</span>
+                <span className="text-stone-500" dir="ltr">{a.phone}</span>
+                <span className="text-stone-500">{a.points} / {a.threshold}</span>
+                <span className="ms-auto text-xs text-stone-500">
+                  {a.delivered}/{a.targets} {ar ? 'محادثة' : 'chats'}
+                </span>
+                <span className="text-xs text-stone-400" dir="ltr">{new Date(a.created_at).toLocaleString(ar ? 'ar-EG' : 'en-GB')}</span>
               </li>
             ))}
           </ul>
