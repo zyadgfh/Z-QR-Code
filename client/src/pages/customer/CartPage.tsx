@@ -340,6 +340,7 @@ export default function CartPage() {
 
       {lines.length > 0 && canSend && (
         <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg px-3 pt-3">
+          <div className="qm-sheen">
           <SwipeConfirmTrack
             busy={sending}
             disabled={!canSend}
@@ -347,6 +348,7 @@ export default function CartPage() {
             busyLabel={t('sending')}
             label={`${t('send')} · ${money(lang, shownTotal, currency)}`}
           />
+          </div>
         </div>
       )}
     </div>
