@@ -173,13 +173,13 @@ export default function SessionCodeCard({
             </p>
           </div>
           <button type="button" onClick={() => setOpen(false)} aria-label={ar ? 'إغلاق' : 'Close'} className="text-stone-400">
-            ✕
+            ×
           </button>
         </div>
         <p className="mt-3 text-center text-3xl font-black tracking-[0.4em] text-teal-800">{session?.code}</p>
         <div className="mt-3 grid grid-cols-3 gap-2">
           <button type="button" onClick={copy} className="rounded-xl bg-stone-100 px-2 py-2 text-[11px] font-extrabold text-stone-700">
-            {copied ? (ar ? 'اتنسخ ✓' : 'Copied ✓') : ar ? 'نسخ' : 'Copy'}
+            {copied ? (ar ? 'اتنسخ' : 'Copied') : ar ? 'نسخ' : 'Copy'}
           </button>
           <button type="button" onClick={share} className="rounded-xl bg-stone-100 px-2 py-2 text-[11px] font-extrabold text-stone-700">
             {ar ? 'مشاركة' : 'Share'}
