@@ -86,7 +86,7 @@ export default function DashHome() {
   const maxQty = stats.top[0]?.qty || 1;
 
   return (
-    <div className="mx-auto w-full max-w-[1680px] px-4 py-4 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-[1680px] px-4 py-4 pb-24 sm:px-6 lg:px-8 lg:pb-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="qm-display text-xl font-extrabold text-stone-900 sm:text-2xl">
@@ -182,7 +182,7 @@ export default function DashHome() {
         {stats.recent.length ? (
           <ul className="divide-y divide-stone-100">
             {stats.recent.map((o) => (
-              <li key={o.id} className="flex items-center justify-between gap-2 py-2 text-xs font-bold">
+              <li key={o.id} className="flex items-center justify-between gap-3 py-2 text-xs font-bold">
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] bg-stone-100 text-stone-600">
                     <AnimIcon name="receipt" size={12} />
@@ -191,10 +191,10 @@ export default function DashHome() {
                     #{String(o.id).slice(-4)} · {o.table_number ? `${ar ? 'طاولة' : 'Table'} ${o.table_number}` : o.service === 'takeaway' ? (ar ? 'تيك أواي' : 'Takeaway') : ar ? 'توصيل' : 'Delivery'}
                   </span>
                 </span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] text-stone-600">{statusLabel(o)}</span>
-                  <span className="qm-price text-stone-900">{money(lang, o.total, currency)}</span>
-                  <span className="text-[10px] text-label-3">{ago(o.created_at)}</span>
+                <span className="flex shrink-0 items-center gap-3 whitespace-nowrap">
+                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] leading-5 text-stone-600">{statusLabel(o)}</span>
+                  <span className="qm-price min-w-[68px] text-end text-stone-900">{money(lang, o.total, currency)}</span>
+                  <span className="hidden w-[52px] text-end text-[10px] text-label-3 sm:inline">{ago(o.created_at)}</span>
                 </span>
               </li>
             ))}
