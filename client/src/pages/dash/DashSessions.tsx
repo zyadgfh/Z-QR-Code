@@ -34,6 +34,7 @@ export default function DashSessions() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -58,13 +59,8 @@ export default function DashSessions() {
   }, [load]);
 
   const closeSession = async (row: SessionRow) => {
-    const ok = window.confirm(
-      ar
-        ? `تقفل حساب ${row.table_number ? `ترابيزة ${row.table_number}` : 'الجلسة'} بمبلغ ${money(lang, row.total, currency)}؟ الكود هيموت ومش هيرجع تاني.`
-        : `Close this bill (${money(lang, row.total, currency)})? The code stops working for good.`
-    );
-    if (!ok) return;
     setBusy(row.id);
+    setConfirmId(null);
     try {
       await api(`/api/shop/sessions/${row.id}/close`, { method: 'POST', body: { reason: 'cashier' } });
       await load();
@@ -183,14 +179,34 @@ export default function DashSessions() {
                   <p className="text-[10px] font-bold text-[var(--label-3)]">{ar ? 'الإجمالي' : 'Total'}</p>
                   <p className="qm-price text-base font-black text-[var(--label)]">{money(lang, row.total, currency)}</p>
                 </div>
-                <button
-                  type="button"
-                  disabled={busy === row.id}
-                  onClick={() => closeSession(row)}
-                  className="rounded-xl bg-[var(--tint)] px-3.5 py-2 text-xs font-extrabold text-[var(--on-tint)] transition active:scale-95 disabled:opacity-50"
-                >
-                  {busy === row.id ? (ar ? '…' : '…') : ar ? 'إقفال الحساب' : 'Close bill'}
-                </button>
+                {confirmId === row.id ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy === row.id}
+                      onClick={() => closeSession(row)}
+                      className="rounded-xl bg-red-600 px-3 py-2 text-xs font-extrabold text-white transition active:scale-95 disabled:opacity-50"
+                    >
+                      {busy === row.id ? '…' : ar ? 'تأكيد الإقفال' : 'Confirm'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmId(null)}
+                      className="rounded-xl bg-[var(--surface-2)] px-2.5 py-2 text-xs font-extrabold text-[var(--label-2)] transition active:scale-95"
+                    >
+                      {ar ? 'رجوع' : 'Back'}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy === row.id}
+                    onClick={() => setConfirmId(row.id)}
+                    className="rounded-xl bg-[var(--tint)] px-3.5 py-2 text-xs font-extrabold text-[var(--on-tint)] transition active:scale-95 disabled:opacity-50"
+                  >
+                    {busy === row.id ? '…' : ar ? 'إقفال الحساب' : 'Close bill'}
+                  </button>
+                )}
               </div>
             </div>
           ))}
