@@ -307,9 +307,14 @@ export default function CustomerMenu() {
     <div
       ref={rootRef}
       dir={dir}
-      className={`tint-scope min-h-dvh bg-grouped pb-32 text-label ${theme ? `menu-theme menu-theme-${theme}` : ''}`}
+      className={`tint-scope qm-grain relative isolate min-h-dvh bg-grouped pb-32 text-label ${theme ? `menu-theme menu-theme-${theme}` : ''}`}
       style={brandStyle(slug, brandColor)}
     >
+      {/* خلفيات المنيو (عينات ٧ و٨ و١٠): تدرّج أزرق/تيل + أرضية نقط + أورورا بطيئة */}
+      <div aria-hidden="true" className="qm-mesh pointer-events-none absolute inset-x-0 top-0 -z-10 h-[620px] overflow-hidden">
+        <div className="qm-dots absolute inset-0 opacity-60" />
+        <div className="qm-aurora"><i /><i /><i /></div>
+      </div>
       {/* ==================== الشريط العلوي الزجاجي لصفحة الهبوط ==================== */}
       <header className="glass sticky top-0 z-30">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6">
@@ -721,7 +726,7 @@ export default function CustomerMenu() {
                 {lang === 'ar' ? 'كل الأصناف' : 'Full menu'}
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="qm-cards-in grid grid-cols-2 gap-3 lg:grid-cols-4">
               {featuredItems.map((it, idx) => {
                 const title = lang === 'en' && it.name_en ? it.name_en : it.name;
                 const desc = lang === 'en' && it.description_en ? it.description_en : it.description;
@@ -856,7 +861,7 @@ export default function CustomerMenu() {
                     </span>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="qm-cards-in grid gap-3 sm:grid-cols-2">
                     {catItems.map((it) => {
                       const sold = it.sold_out === true;
                       const desc = lang === 'en' && it.description_en ? it.description_en : it.description;
@@ -1553,4 +1558,4 @@ function AskMenu({
       </FluidSheet>
     </>
   );
-}
+        }
