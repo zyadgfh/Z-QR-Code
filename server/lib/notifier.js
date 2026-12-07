@@ -148,7 +148,7 @@ function createNotifier(env, db, _unused = null, fetchImpl = null) {
   /** «طلبك جاهز» — تستدعى عند تحويل المرحلة إلى جاهز */
   async function orderReady(shop, order) {
     await Promise.allSettled([
-      sendPush(shop.id, { title: shop.name, body: `طلب #${String(order.id).slice(-4)} جاهز — اذهب للتسليم`, tag: `order:${order.id}:ready`, event: 'ready', role: 'waiter', url: '/dash/waiter' }, { role: eventRole('ready'), fallback: fallbackRoles('ready') }),
+      sendPush(shop.id, { title: shop.name, body: `طلب #${String(order.id).slice(-4)} جاهز عند البار — استلمه للتسليم`, tag: `order:${order.id}:ready`, event: 'ready', role: 'waiter', url: '/dash' }, { role: eventRole('ready'), fallback: fallbackRoles('ready') }),
     ]);
   }
 
