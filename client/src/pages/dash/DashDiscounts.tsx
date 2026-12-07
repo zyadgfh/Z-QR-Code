@@ -19,7 +19,7 @@ type Discount = {
   active: boolean;
 };
 
-type LinkCode = { code: string; expires_at: number };
+type LinkCode = { code: string; expires_at: number; bot_username?: string | null };
 
 type LoyaltyCfg = {
   enabled: boolean;
@@ -177,7 +177,16 @@ export default function DashDiscounts() {
     setLinkError(null);
     setLink(null);
     try {
-      setLink(await api<LinkCode>('/api/shop/telegram/staff-link-code', { method: 'POST' }));
+      const issued = await api<LinkCode>('/api/shop/telegram/staff-link-code', { method: 'POST' });
+      // اسم البوت يجي من /api/health عشان الرابط المباشر t.me?start=<code> — بدون اسم بوت بنعرض الأمر النصي بس
+      let bot: string | null = issued.bot_username ?? null;
+      if (!bot) {
+        try {
+          const health = await api<{ telegram?: { bot?: string | null } }>('/api/health');
+          bot = health?.telegram?.bot ?? null;
+        } catch { /* الأمر النصي كفاية لو الصحة مش متاحة */ }
+      }
+      setLink({ ...issued, bot_username: bot });
     } catch (e) {
       setLinkError(e instanceof Error ? e.message : (ar ? 'ماقدرناش نعمل كود الربط' : 'Unable to create a link code'));
     } finally {
@@ -336,7 +345,7 @@ export default function DashDiscounts() {
         <p className="mb-3 text-sm text-stone-600">
           {staffLinked
             ? (ar ? 'محادثتك مربوطة — إشعارات نقاط الولاء هتوصلك هنا.' : 'Your chat is linked. Loyalty alerts will arrive here.')
-            : (ar ? 'اربط محادثتك بالبوت عشان توصلك إشعارات نقاط الولاء. أنشئ الرمز وابعته للبوت في محادثة خاصة؛ ينتهي بعد 10 دقائق ويُستخدم مرة واحدة.' : 'Link your chat to the bot to receive loyalty alerts. Create a code and send it to the bot in a private chat; it expires after 10 minutes and works once.')}
+            : (ar ? 'اربط محادثتك بالبوت عشان توصلك إشعارات نقاط الولاء. اضغط «إنشاء رمز الربط» وبعدها افتح البوت من الرابط أو ابعت الأمر في محادثة خاصة؛ ينتهي بعد 10 دقائق ويُستخدم مرة واحدة.' : 'Link your chat to the bot to receive loyalty alerts. Create a code and send it to the bot in a private chat; it expires after 10 minutes and works once.')}
         </p>
         {linkError && <Err error={linkError} />}
         <Btn type="button" onClick={createLinkCode} disabled={linkBusy}>
@@ -344,8 +353,18 @@ export default function DashDiscounts() {
         </Btn>
         {link && (
           <div className="mt-3" aria-live="polite">
+            {link.bot_username && (
+              <a
+                className="mb-3 inline-flex items-center gap-2 rounded-xl bg-[#2f6bff] px-4 py-2 text-sm font-bold text-white"
+                href={`https://t.me/${link.bot_username}?start=${link.code}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {ar ? 'افتح البوت واربط المحادثة بضغطة' : 'Open the bot and link in one tap'}
+              </a>
+            )}
             <label htmlFor="staff-telegram-link" className="block text-sm font-bold text-stone-700">
-              {ar ? 'انسخ الأمر وابعته للبوت:' : 'Copy this command and send it to the bot:'}
+              {ar ? 'أو انسخ الأمر كامل وابعته للبوت في محادثة خاصة:' : 'Or copy the whole command and send it to the bot in a private chat:'}
             </label>
             <input
               id="staff-telegram-link"
@@ -361,3 +380,4 @@ export default function DashDiscounts() {
     </div>
   );
 }
+
