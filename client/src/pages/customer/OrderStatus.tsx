@@ -144,7 +144,7 @@ export default function OrderStatus() {
   if (!st) return <Spinner />;
 
   return (
-    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="tint-scope mx-auto min-h-dvh max-w-lg bg-grouped pb-10" style={brandStyle(slug)}>
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="tint-scope mx-auto min-h-dvh w-full max-w-lg bg-grouped sm:max-w-xl lg:max-w-2xl pb-10" style={brandStyle(slug)}>
       <header className="glass sticky top-0 z-30 flex items-center gap-3 px-4 py-3">
         <Link to={`/${slug}${st.table_number ? `/t/${st.table_number}` : ''}`} className="rounded-full bg-white/80 px-3 py-1.5 text-sm font-bold text-stone-600 shadow-sm backdrop-blur">
           ‹ {t('back')}
