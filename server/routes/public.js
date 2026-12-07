@@ -56,7 +56,7 @@ module.exports = function publicRoutes(ctx) {
       keyFn: (req) => `order:${req.ip || 'x'}:${req.params.slug}`,
     }),
     h(async (req, res) => {
-      const result = await ordersService.createPublicOrder(db, req.params.slug, req.body || {}, { env });
+      const result = await ordersService.createPublicOrder(db, req.params.slug, req.body || {}, { env, notifier });
       // إشعار المالك عبر القنوات المتاحة (NOTIF-01/02/04) — fire and forget
       try {
         const shops = await db.query('shops', [{ field: 'slug', value: req.params.slug }]);
@@ -102,7 +102,7 @@ module.exports = function publicRoutes(ctx) {
     '/orders/:id/phone',
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'ophone:' + (req.ip || 'x') }),
     h(async (req, res) => {
-      res.json(await ordersService.setPhone(db, req.params.id, req.body?.phone, req.get('x-client-session'), env));
+      res.json(await ordersService.setPhone(db, req.params.id, req.body?.phone, req.get('x-client-session'), env, notifier));
     })
   );
 
@@ -365,7 +365,12 @@ module.exports = function publicRoutes(ctx) {
           if (chat && chat.type === 'private' && Number.isSafeInteger(chat.id) && match) {
             const shop = await telegramLink.consume(db, match[1], String(chat.id));
             if (shop) {
-              await notifier.sendTelegram(String(chat.id), `تم ربط هذه المحادثة بمحل «${shop.name}» بنجاح — ستصلك إشعارات الطلبات الجديدة هنا.`);
+              await notifier.sendTelegram(
+                String(chat.id),
+                shop.staff_link
+                  ? `تم ربط تيليجرام بحسابك في «${shop.name}» — ستصلك هنا إشعارات نقاط الولاء وأكواد الخصم.`
+                  : `تم ربط هذه المحادثة بمحل «${shop.name}» بنجاح — ستصلك إشعارات الطلبات الجديدة هنا.`
+              );
             }
           }
         }
