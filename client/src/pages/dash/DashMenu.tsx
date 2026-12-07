@@ -282,6 +282,24 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
 
   const itemId = item?.id || savedId;
 
+  // توليد صورة الصنف بالذكاء الاصطناعي من الاسم (D7) — بتتحفظ على السيرفر وتتربط بالصنف
+  const [genBusy, setGenBusy] = useState(false);
+  const generateImage = async () => {
+    setGenBusy(true);
+    setError(null);
+    try {
+      const id = itemId || (await saveItem());
+      if (!id) return;
+      const r = await api<{ photo_url: string }>(`/api/shop/items/${id}/generate-image`, { method: 'POST' });
+      setPhotoUrl(r.photo_url);
+      toast(t('aiPhotoDone'));
+      await onSaved();
+    } catch (e: any) {
+      setError(e.message);
+    }
+    setGenBusy(false);
+  };
+
   const upload = async (file: File) => {
     setUploading(true);
     setError(null);
@@ -393,7 +411,7 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
   return (
     <Modal open onClose={onClose} title={item ? `${t('edit')}: ${item.name}` : t('addItem')} wide>
       <div className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('itemName')}><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label={t('itemNameEn')}><Input dir="ltr" value={nameEn} onChange={(e) => setNameEn(e.target.value)} /></Field>
           <Field label={t('price')}><Input type="number" min={0} step="0.5" value={price} onChange={(e) => setPrice(Number(e.target.value))} /></Field>
@@ -447,6 +465,15 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
             <span>{uploading ? t('uploading') : t('uploadPhoto')}</span>
             <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           </label>
+          <button
+            type="button"
+            onClick={generateImage}
+            disabled={genBusy || uploading || !name.trim()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-600 bg-teal-50 px-3 py-2 text-sm font-extrabold text-teal-800 transition hover:bg-teal-100 active:scale-95 disabled:opacity-60"
+          >
+            {genBusy ? <AnimIcon name="hourglass" size={15} live /> : <AnimIcon name="sparkles" size={15} />}
+            <span>{genBusy ? t('aiPhotoBusy') : t('aiPhoto')}</span>
+          </button>
         </div>
 
         {error && <Err error={error} />}
