@@ -774,7 +774,7 @@ export default function CustomerMenu() {
                         <span className="qm-price text-sm">{money(lang, it.price, currency)}</span>
                         <span
                           aria-hidden="true"
-                          className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--tint)] text-base font-bold text-[var(--on-tint)]"
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface-3)] text-base font-bold text-[var(--text)]"
                         >
                           +
                         </span>
@@ -918,7 +918,7 @@ export default function CustomerMenu() {
                                 ? 'bg-[var(--surface-2)] text-label-3'
                                 : inCartQty > 0
                                   ? 'bg-[var(--tint)] text-xs text-[var(--on-tint)] ring-4 ring-[var(--accent-soft)]'
-                                  : 'bg-[var(--tint)] text-[var(--on-tint)] group-hover:scale-105'
+                                  : 'bg-[var(--surface-3)] text-[var(--text)] group-hover:scale-105'
                             }`}
                           >
                             {inCartQty > 0 ? inCartQty : '+'}
