@@ -5,6 +5,7 @@
  *   ('later' يعيد تذكيره بخطوة الحماية في الزيارة التالية — مرة واحدة لكل جلسة)
  */
 const PHONE_KEY = 'qm-cust-phone';
+const NAME_KEY = 'qm-cust-name';
 const welcomeKey = (slug: string) => `qm-cust-welcome:${slug}`;
 const nagKey = (slug: string) => `qm-cust-welcome-nag:${slug}`;
 
@@ -32,6 +33,15 @@ export function readCustomerPhone(): string {
 export function saveCustomerPhone(phone: string) {
   const clean = phone.trim();
   if (clean) safeSet(localStorage, PHONE_KEY, clean);
+}
+
+export function readCustomerName(): string {
+  return safeGet(localStorage, NAME_KEY) || '';
+}
+
+export function saveCustomerName(name: string) {
+  const clean = name.trim().slice(0, 40);
+  if (clean) safeSet(localStorage, NAME_KEY, clean);
 }
 
 export function readWelcomeState(slug: string): WelcomeState {
