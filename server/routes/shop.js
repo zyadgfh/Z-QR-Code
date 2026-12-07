@@ -361,8 +361,8 @@ module.exports = function shopRoutes(ctx) {
       }
       if (updated.status === 'done') {
         await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
-        // كود الجلسة يموت بعد المحاسبة والتسليم (طلب المالك 2026-12-07)
-        await sessionsService.closeByOrder(db, req.member.shop_id, updated.id, 'delivered').catch(() => {});
+        // التسليم مش محاسبة: الجلسة تفضل مفتوحة وبتجمّع طلبات الترابيزة على نفس الفاتورة
+        // لحد ما الكاشير يقفل الحساب بنفسه (POST /sessions/:id/close).
         const shopDoc = await db.get('shops', req.member.shop_id);
         if (shopDoc) ctx.notifier.orderDone?.(shopDoc, updated).catch(() => {});
       }
