@@ -186,15 +186,19 @@ function writeAccountDeltaTx(tx, shopId, phone, accState, { pointsUsed = 0, poin
 function writeAccountReversalTx(tx, shopId, phone, accState, { pointsEarned = 0, pointsUsed = 0 }, now = Date.now()) {
   if (!accState.exists || (pointsEarned <= 0 && pointsUsed <= 0)) return;
   const base = accState.doc;
+  const nextPoints = Math.max(0, (base.points || 0) - pointsEarned + pointsUsed);
+  // إلغاء الطلب بيرجّع الرصيد تحت حد المكافأة: لازم علامة التنبيه تتصفّر عشان لو الزبون عدّى الحد تاني يتنبّه من جديد
+  const sentThreshold = Number(base.reward_threshold_sent) || 0;
+  const clearAlert = sentThreshold > 0 && nextPoints < sentThreshold;
   tx.set('loyalty_accounts', accState.canonicalId, {
     id: accState.canonicalId,
     shop_id: shopId,
     phone: base.phone || normalizePhone(phone),
-    points: Math.max(0, (base.points || 0) - pointsEarned + pointsUsed),
+    points: nextPoints,
     earned_total: Math.max(0, (base.earned_total || 0) - pointsEarned),
     redeemed_total: Math.max(0, (base.redeemed_total || 0) - pointsUsed),
-    reward_alerted: base.reward_alerted === true,
-    reward_threshold_sent: base.reward_threshold_sent ?? null,
+    reward_alerted: clearAlert ? false : base.reward_alerted === true,
+    reward_threshold_sent: clearAlert ? null : base.reward_threshold_sent ?? null,
     reward_alerted_at: base.reward_alerted_at || null,
     created_at: base.created_at || now,
     updated_at: now,
@@ -642,3 +646,4 @@ module.exports = {
   phoneKey,
   telegramChatForPhone,
 };
+
