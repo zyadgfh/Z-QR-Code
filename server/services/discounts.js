@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
 const { asStr, asMoney, asInt, roundMoney } = require('../lib/validate');
+const { toE164 } = require('../lib/sms');
 
 /**
  * أكواد الخصم (F-06) — كل الحسابات والتحقق خادمي حصريًا:
@@ -41,7 +42,15 @@ function discountFields(body) {
     min_total = asMoney(body.min_total);
     if (min_total === null || min_total < 0) throw new HttpError(400, 'INVALID_MIN_TOTAL', 'الحد الأدنى للفاتورة غير صحيح');
   }
-  return { code, type, value, max_uses, expires_at, min_total };
+  // كود مخصص لزبون واحد (اختياري): يُقبل فقط من نفس الرقم — يخدم مكافأة نقاط الولاء
+  let customer_phone = null;
+  if (body.customer_phone !== undefined && body.customer_phone !== null && String(body.customer_phone).trim() !== '') {
+    const raw = String(body.customer_phone).trim();
+    if (!/^[+\d][\d\s()-]{5,19}$/.test(raw)) throw new HttpError(400, 'PHONE_INVALID', 'رقم هاتف الزبون غير صحيح');
+    customer_phone = toE164(raw, process.env.DEFAULT_COUNTRY_CODE || '20');
+    if (!customer_phone) throw new HttpError(400, 'PHONE_INVALID', 'رقم هاتف الزبون غير صحيح');
+  }
+  return { code, type, value, max_uses, expires_at, min_total, customer_phone };
 }
 
 async function listForShop(db, shopId) {
@@ -57,6 +66,7 @@ async function listForShop(db, shopId) {
       used_count: d.used_count || 0,
       expires_at: d.expires_at,
       min_total: d.min_total,
+      customer_phone: d.customer_phone || null,
       active: d.active !== false,
       created_at: d.created_at,
     }));
@@ -111,8 +121,12 @@ async function findByCode(db, shopId, rawCode) {
   return d;
 }
 
-function validateDoc(d, subtotal, now = Date.now()) {
+function validateDoc(d, subtotal, now = Date.now(), phone = null) {
   if (!d || d.active === false) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم غير صالح');
+  if (d.customer_phone) {
+    const used = phone ? toE164(String(phone).trim(), process.env.DEFAULT_COUNTRY_CODE || '20') : '';
+    if (used !== d.customer_phone) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم مخصص لرقم آخر');
+  }
   if (d.expires_at && now >= d.expires_at) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم غير صالح');
   if (d.max_uses !== null && (d.used_count || 0) >= d.max_uses) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم غير صالح');
   if (d.min_total !== null && subtotal < d.min_total) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم غير صالح');
