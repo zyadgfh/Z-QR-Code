@@ -50,36 +50,12 @@ async function pruneExpired(db, shopId) {
   );
 }
 
-/**
- * جرس الباريستا: ينادي الويتر والكاشير لاستلام الطلب المجهز فورًا دون تغيير حالة الطلب لـ ready.
- */
-async function callPickup(db, shopId, orderId, actor = {}) {
-  if (!['platform_admin', 'owner', 'barista', 'staff'].includes(actor.role)) {
-    throw new HttpError(403, 'ROLE_REQUIRED', 'نداء استلام الطلب مخصص للباريستا');
-  }
-  if (typeof orderId !== 'string' || !orderId) {
-    throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
-  }
-  const order = await db.get('orders', orderId);
-  if (!order || order.shop_id !== shopId || (actor.branch_id && order.branch_id !== actor.branch_id)) {
-    throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
-  }
-  if (order.status !== 'preparing') {
-    throw new HttpError(400, 'INVALID_ORDER_STATE', 'نداء الاستلام متاح للطلبات قيد التحضير فقط');
-  }
-
+/** يكتب (أو يجدّد) تنبيه استلام الطلب الموجّه للويتر والكاشير والمالك */
+async function savePickupAlert(db, shopId, order, actor = {}, senderName = null) {
   const now = Date.now();
-  const senderName = actorDisplay(actor);
-  const ringCount = (order.pickup_call_count || 0) + 1;
-  const updatedOrder = await db.update('orders', orderId, {
-    pickup_called_at: now,
-    pickup_called_by: senderName,
-    pickup_call_count: ringCount,
-  });
-
-  const alertId = `PA-${orderId}`;
+  const alertId = `PA-${order.id}`;
   const existing = await db.get('staff_alerts', alertId);
-  const shortNo = String(orderId).slice(-4);
+  const shortNo = String(order.id).slice(-4);
   const where = order.table_number
     ? `ترابيزة ${order.table_number}`
     : order.service === 'delivery'
@@ -90,21 +66,60 @@ async function callPickup(db, shopId, orderId, actor = {}) {
     kind: 'pickup_call',
     target: 'both',
     target_roles: ['waiter', 'cashier', 'owner'],
-    order_id: orderId,
+    order_id: order.id,
     order_short: shortNo,
     table_number: order.table_number || null,
     service: order.service || 'dine_in',
     branch_id: order.branch_id || null,
     branch_name: order.branch_name || null,
     message: `طلب #${shortNo} (${where}) جاهز عند البار — تعال استلمه`,
-    sender_name: senderName,
+    sender_name: senderName || actorDisplay(actor),
     sender_role: actor.role || 'barista',
     status: 'pending',
     ring_count: existing ? (existing.ring_count || 1) + 1 : 1,
     created_at: existing ? existing.created_at : now,
     updated_at: now,
   };
-  const saved = await db.set('staff_alerts', alertId, alertDoc);
+  return db.set('staff_alerts', alertId, alertDoc);
+}
+
+/**
+ * تنبيه الاستلام التلقائي عند إعلان الباريستا أن الطلب جاهز (ready).
+ * يُنادى الويتر فورًا دون انتظار خطوة إضافية.
+ */
+async function createPickupAlert(db, shopId, order, actor = {}) {
+  if (!order || order.status !== 'ready') return null;
+  const saved = await savePickupAlert(db, shopId, order, actor, actorDisplay(actor));
+  return viewAlert(saved);
+}
+
+/**
+ * جرس الباريستا اليدوي: إعادة نداء الويتر والكاشير لاستلام طلب قيد التحضير أو جاهز.
+ */
+async function callPickup(db, shopId, orderId, actor = {}) {
+  if (!['platform_admin', 'owner', 'barista', 'cashier', 'staff'].includes(actor.role)) {
+    throw new HttpError(403, 'ROLE_REQUIRED', 'نداء استلام الطلب مخصص للباريستا');
+  }
+  if (typeof orderId !== 'string' || !orderId) {
+    throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+  }
+  const order = await db.get('orders', orderId);
+  if (!order || order.shop_id !== shopId || (actor.branch_id && order.branch_id !== actor.branch_id)) {
+    throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+  }
+  if (order.status !== 'preparing' && order.status !== 'ready') {
+    throw new HttpError(400, 'INVALID_ORDER_STATE', 'نداء الاستلام متاح للطلبات قيد التحضير أو الجاهزة فقط');
+  }
+
+  const now = Date.now();
+  const senderName = actorDisplay(actor);
+  const ringCount = (order.pickup_call_count || 0) + 1;
+  const updatedOrder = await db.update('orders', orderId, {
+    pickup_called_at: now,
+    pickup_called_by: senderName,
+    pickup_call_count: ringCount,
+  });
+  const saved = await savePickupAlert(db, shopId, order, actor, senderName);
   return { alert: viewAlert(saved), order: updatedOrder };
 }
 
@@ -206,6 +221,7 @@ async function resolveForOrder(db, shopId, orderId) {
 
 module.exports = {
   callPickup,
+  createPickupAlert,
   createNote,
   listActive,
   resolve,
