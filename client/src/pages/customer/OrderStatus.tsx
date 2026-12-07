@@ -56,6 +56,7 @@ export default function OrderStatus() {
   const [st, setSt] = useState<Status | null>(null);
   const [gone, setGone] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [chatSignal, setChatSignal] = useState(0);
   // تسجيل هاتف الزبون الجالس (F-17) لكسب النقاط
   const [regPhone, setRegPhone] = useState('');
   const [phoneSaved, setPhoneSaved] = useState(false);
@@ -329,20 +330,34 @@ export default function OrderStatus() {
         {st.table_number > 0 && <WaiterCall slug={slug} table={st.table_number} lang={lang} bottomClass="bottom-20" />}
 
         {/* نداء الويتر — محادثة نصية حية مع الكاشير (جلسة لكل ترابيزة، طلبات متعددة) */}
-        {st.table_number > 0 && <ChatWidget slug={slug} table={st.table_number} orderId={orderId} lang={lang} />}
-
-        {/* إرسال الطلب على واتساب المحل — مجاني بدون عمولة */}
-        {st.shop?.phone && (
-          <a
-            href={waLink(st, lang)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 flex items-center justify-center gap-2 rounded-[18px] bg-[#25D366] px-4 py-3 text-sm font-black text-white shadow-apple"
-          >
-            <SocialBrandIcon platform="whatsapp" size={18} />
-            <span>{lang === 'ar' ? 'ابعت الطلب على واتساب الكافيه' : 'Send this order on WhatsApp'}</span>
-          </a>
+        {st.table_number > 0 && (
+          <ChatWidget slug={slug} table={st.table_number} orderId={orderId} lang={lang} openSignal={chatSignal} />
         )}
+
+        {/* أزرار التواصل مع المحل: محادثة الكاشير على الشاشة + واتساب للاستفسارات والشكاوى */}
+        <div className="mt-4 space-y-2.5">
+          {st.table_number > 0 && (
+            <button
+              type="button"
+              onClick={() => setChatSignal((n) => n + 1)}
+              className="flex w-full items-center justify-center gap-2 rounded-[18px] border border-[var(--tint)] bg-[var(--tint)]/10 px-4 py-3 text-sm font-black text-[var(--tint)] shadow-apple transition active:scale-[0.99]"
+            >
+              <AnimIcon name="chat" size={18} />
+              <span>{lang === 'ar' ? 'اتكلم مع الكاشير على الشاشة' : 'Chat with the cashier'}</span>
+            </button>
+          )}
+          {st.shop?.phone && (
+            <a
+              href={waLink(st, lang)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex w-full items-center justify-center gap-2 rounded-[18px] bg-[#25D366] px-4 py-3 text-sm font-black text-white shadow-apple transition active:scale-[0.99]"
+            >
+              <SocialBrandIcon platform="whatsapp" size={18} />
+              <span>{lang === 'ar' ? 'استفسار أو شكوى على واتساب الكافيه' : 'Question or complaint on WhatsApp'}</span>
+            </a>
+          )}
+        </div>
 
         {/* تسجيل الهاتف للزبون الجالس — لكسب نقاط الولاء */}
         {st.table_number > 0 && !st.customer_phone && !phoneSaved && (
