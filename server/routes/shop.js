@@ -296,11 +296,17 @@ module.exports = function shopRoutes(ctx) {
     '/orders/:id/stage',
     h(async (req, res) => {
       requirePerm(req, 'orders', 'لا تملك صلاحية تغيير حالة الطلبات');
-      const updated = await ordersService.setStage(db, req.member.shop_id, req.params.id, req.body && req.body.stage, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null });
-      await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
-      // «طلبك جاهز»: دفع الفريق + إشعار الزبون (Telegram Bot ورسالة واتساب جاهزة)
+      const actor = {
+        role: req.member.role,
+        display_name: req.member.display_name || null,
+        user: req.user,
+        branch_id: req.member.branch_id || null,
+      };
+      const updated = await ordersService.setStage(db, req.member.shop_id, req.params.id, req.body && req.body.stage, actor);
+      // «طلبك جاهز»: تنبيه استلام تلقائي للويتر + دفع الفريق + إشعار الزبون
       let notice = null;
       if (updated.status === 'ready') {
+        await staffAlertsService.createPickupAlert(db, req.member.shop_id, updated, actor).catch(() => {});
         const shopDoc = await db.get('shops', req.member.shop_id);
         if (shopDoc) {
           ctx.notifier.orderReady(shopDoc, updated).catch(() => {}); // دفع الفريق فقط
@@ -308,6 +314,7 @@ module.exports = function shopRoutes(ctx) {
         }
       }
       if (updated.status === 'done') {
+        await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
         const shopDoc = await db.get('shops', req.member.shop_id);
         if (shopDoc) ctx.notifier.orderDone?.(shopDoc, updated).catch(() => {});
       }
