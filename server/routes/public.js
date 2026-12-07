@@ -17,6 +17,7 @@ const waiterService = require('../services/waiter');
 const telegramLink = require('../services/telegramLink');
 const loyaltyService = require('../services/loyalty');
 const signupRequestsService = require('../services/signupRequests');
+const sessionsService = require('../services/sessions');
 
 module.exports = function publicRoutes(ctx) {
   const { db, env, notifier } = ctx;
@@ -112,6 +113,113 @@ module.exports = function publicRoutes(ctx) {
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'rate:' + (req.ip || 'x') }),
     h(async (req, res) => {
       res.json(await ordersService.rateOrder(db, req.params.id, req.body || {}, req.get('x-client-session')));
+    })
+  );
+
+  // ---------- كود الجلسة للزبون (طلب المالك 2026-12-07) ----------
+  // كل زبون بيفتح المنيو بياخد جلسة وكود خاصين بيه، وكل جلسة فاتورتها لوحدها.
+  // الكود بيفتح نفس الجلسة على أي جهاز للزبون نفسه، ومابيدمجش جلسة زبون مع زبون تاني.
+  const shopBySlug = async (slug) => {
+    const rows = await db.query('shops', [{ field: 'slug', value: String(slug || '') }]);
+    if (!rows[0]) throw new HttpError(404, 'SHOP_NOT_FOUND', 'المحل غير موجود');
+    return rows[0];
+  };
+
+  const sessionOrders = async (session) => {
+    const ids = Array.isArray(session.order_ids) ? session.order_ids : [];
+    const out = [];
+    for (const id of ids) {
+      try {
+        const st = await ordersService.publicStatus(db, id);
+        if (st) out.push(st);
+      } catch { /* طلب محذوف أو غير متاح لا يسقط الجلسة */ }
+    }
+    return out;
+  };
+
+  // جلسة جديدة لجهاز جديد — الكود يظهر للزبون مرة واحدة
+  r.post(
+    '/shops/:slug/sessions',
+    rateLimit({ windowMs: 60000, max: 20, keyFn: (req) => `sess:${req.ip || 'x'}:${req.params.slug}` }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      const shop = await shopBySlug(req.params.slug);
+      // ترابيزة عليها جلسة مفتوحة: منفتحش جلسة تانية، نطلب من الزبون كود الجلسة القائمة
+      const openOnTable = await sessionsService.findOpenByTable(db, shop.id, req.body?.table);
+      if (openOnTable) {
+        return res.status(200).json({ requires_code: true, table_number: openOnTable.table_number || null });
+      }
+      const session = await sessionsService.createSession(db, shop.id, {
+        name: req.body?.name,
+        phone: req.body?.phone,
+        table: req.body?.table,
+      });
+      res.status(201).json(sessionsService.publicShape(session));
+    })
+  );
+
+  // الرجوع بالكود من أي جهاز — نفس الجلسة ونفس الفاتورة
+  r.post(
+    '/shops/:slug/sessions/open',
+    rateLimit({ windowMs: 60000, max: 15, keyFn: (req) => `sessopen:${req.ip || 'x'}:${req.params.slug}` }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      const shop = await shopBySlug(req.params.slug);
+      const fingerprint = `${req.ip || 'x'}|${req.get('x-client-session') || ''}`;
+      const session = await sessionsService.openByCode(db, shop.id, req.body?.code, fingerprint);
+      res.json({ ...sessionsService.publicShape(session), orders: await sessionOrders(session) });
+    })
+  );
+
+  // استرجاع الجلسة بتوكن الجهاز (بدون كود)
+  r.get(
+    '/sessions/:id',
+    rateLimit({ windowMs: 60000, max: 120, keyFn: (req) => 'sessget:' + (req.ip || 'x') }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      const shop = await shopBySlug(req.query.slug);
+      const session = await sessionsService.getSession(db, shop.id, req.params.id);
+      if (!session) throw new HttpError(404, 'SESSION_NOT_FOUND', 'الجلسة غير موجودة');
+      if (session.status !== 'open') return res.json({ ...sessionsService.publicShape(session), orders: [], closed: true });
+      await sessionsService.touch(db, session.id);
+      res.json({ ...sessionsService.publicShape(session), orders: await sessionOrders(session) });
+    })
+  );
+
+  // ربط طلب جديد بجلسة الزبون — طلب واحد لا ينتقل بين جلستين أبدًا
+  r.post(
+    '/sessions/:id/orders',
+    rateLimit({ windowMs: 60000, max: 40, keyFn: (req) => 'sessord:' + (req.ip || 'x') }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      const shop = await shopBySlug(req.query.slug);
+      const session = await sessionsService.getSession(db, shop.id, req.params.id);
+      if (!session || session.status !== 'open') throw new HttpError(409, 'SESSION_CLOSED', 'الجلسة اتقفلت، امسح الكود تاني');
+      const orderId = String(req.body?.order_id || '').trim();
+      if (!orderId) throw new HttpError(400, 'INVALID_ORDER', 'رقم الطلب مطلوب');
+      const order = await ordersService.publicStatus(db, orderId).catch(() => null);
+      if (!order) throw new HttpError(404, 'ORDER_NOT_FOUND', 'الطلب غير موجود');
+      // طلب تابع لجلسة تانية لا يُضمّ لجلسة جديدة (كل زبون بفاتورته)
+      const others = await db.query('customer_sessions', [
+        { field: 'shop_id', value: shop.id },
+        { field: 'status', value: 'open' },
+      ]);
+      const owner = others.find((s) => Array.isArray(s.order_ids) && s.order_ids.includes(orderId));
+      if (owner && owner.id !== session.id) throw new HttpError(409, 'ORDER_IN_OTHER_SESSION', 'الطلب ده على جلسة تانية');
+      const updated = await sessionsService.attachOrder(db, shop.id, session.id, orderId);
+      res.json({ ...sessionsService.publicShape(updated || session), orders: await sessionOrders(updated || session) });
+    })
+  );
+
+  // إغلاق الجلسة: بعد المحاسبة ومغادرة الزبون — الكود يموت نهائيًا
+  r.post(
+    '/sessions/:id/close',
+    rateLimit({ windowMs: 60000, max: 20, keyFn: (req) => 'sessclose:' + (req.ip || 'x') }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      const shop = await shopBySlug(req.query.slug);
+      const closed = await sessionsService.closeSession(db, shop.id, req.params.id, { reason: req.body?.reason || 'settled' });
+      res.json(sessionsService.publicShape(closed));
     })
   );
 
