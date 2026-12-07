@@ -106,6 +106,7 @@ export default function DashLayout() {
     { to: '/dash/finance', label: lang === 'ar' ? 'المالية والصندوق' : 'Finance & drawer', icon: 'coins', show: role === 'owner' || !!mem.perms?.orders || !!mem.perms?.finance_read || !!mem.perms?.finance_manage },
     { to: '/dash/analytics', label: t('analytics'), icon: 'chart', show: role === 'owner' || !!mem.perms?.finance_read || !!mem.perms?.finance_manage },
     { to: '/dash/menu', label: t('menu'), icon: 'menu', show: role === 'owner' },
+    { to: '/dash/discounts', label: lang === 'ar' ? 'أكواد الخصم' : 'Discount codes', icon: 'tag', show: role === 'owner' || !!mem.perms?.finance_manage },
     { to: '/dash/tables', label: t('tables'), icon: 'qr', show: role === 'owner' },
     { to: '/dash/staff', label: t('staff'), icon: 'users', show: role === 'owner' },
     { to: '/dash/settings', label: t('settings'), icon: 'settings', show: role === 'owner' },
