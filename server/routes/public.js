@@ -88,6 +88,21 @@ module.exports = function publicRoutes(ctx) {
     })
   );
 
+  // صور الأصناف المحفوظة في Firestore (بديل Storage لما الـbucket مش موجود).
+  // الرابط ثابت لكل صورة، فالرد يتخزن على الـCDN سنة كاملة.
+  r.get(
+    '/images/:key',
+    rateLimit({ windowMs: 60000, max: 600, keyFn: (req) => `img:${req.ip || 'x'}` }),
+    h(async (req, res) => {
+      const img = typeof db.getPublicImage === 'function' ? await db.getPublicImage(req.params.key) : null;
+      if (!img) throw new HttpError(404, 'NOT_FOUND', 'الصورة غير موجودة');
+      res.set('content-type', img.mime || 'image/jpeg');
+      res.set('cache-control', 'public, max-age=31536000, immutable');
+      res.set('x-content-type-options', 'nosniff');
+      res.send(img.buffer);
+    })
+  );
+
   // متابعة حالة الطلب برقم غير قابل للتخمين
   r.get(
     '/orders/:id',
