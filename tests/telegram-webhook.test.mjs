@@ -165,7 +165,8 @@ test('«unchanged» بلا تحقق (تيليجرام لم يرد) يُعاد ف
     await new Promise((r) => setTimeout(r, 10));
   }
   assert.equal(first.webhook, 'unchanged');
-  assert.ok(first.error, 'boot result must be flagged as unverified');
+  // الحالة «unchanged» بعد فشل تحقق عابر تُعلَّم stale (لا error) منذ نقل الحالة الخضراء إلى stale — كلا العلمين مقبول
+  assert.ok(first.error || first.stale === true, 'boot result must be flagged as unverified');
   down = false;
   await new Promise((r) => setTimeout(r, 5));
   const body = (await api(base, '/api/health')).json;
