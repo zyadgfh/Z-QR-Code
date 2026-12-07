@@ -430,15 +430,86 @@ async function askMenu({ question, menuContext, apiKey, model, fallbacks: allFal
   return { answer: text.slice(0, 900) };
 }
 
+/**
+ * توليد صورة صنف بالذكاء الاصطناعي من اسمه (D7): نداء خادمي لنموذج الصور عبر generateContent
+ * مع responseModalities ['IMAGE']؛ الصورة ترجع base64 وتتحفظ في تخزين المحل وتتربط بـ photo_url.
+ * نماذج الصور عند جوجل مالهاش نسخة مجانية، فالتوليد شغال بس على مفتاح مفعّل عليه فوترة.
+ * الافتراضي (أرخص نموذج صور) قابل للتجاوز بمتغير البيئة GEMINI_IMAGE_MODEL.
+ */
+const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-2.1';
+
+async function generateItemImage({ name, name_en, description, category, apiKey, model, fetchImpl } = {}) {
+  if (!apiKey) {
+    throw new HttpError(503, 'AI_NOT_CONFIGURED', 'توليد الصور مش متفعّل لسه. محتاج مفتاح Gemini مفعّل عليه فوترة (GEMINI_API_KEY)');
+  }
+  const dish = typeof name === 'string' ? name.trim().slice(0, 120) : '';
+  if (!dish) throw new HttpError(400, 'NAME_REQUIRED', 'اكتب اسم الصنف الأول عشان نعمل له صورة');
+
+  const prompt =
+    'Photorealistic food photograph for a cafe menu in Egypt, the kind a cafe shoots of its own plate.\n' +
+    'Item: ' + dish + (name_en ? ' (' + String(name_en).slice(0, 100) + ')' : '') + (category ? '. Menu section: ' + String(category).slice(0, 60) : '') + (description ? '. Description: ' + String(description).slice(0, 150) : '') + '.\n' +
+    'Serve it the way a cafe serves it: hot drinks in a ceramic cup on a saucer, iced and cold drinks in a clear glass with ice, juices and smoothies in a tall glass, ' +
+    'desserts and pastries on a small dessert plate, sandwiches on a small board or plate.\n' +
+    'One serving on a warm wooden cafe table, soft natural window light from the side, shallow depth of field, softly blurred cafe background.\n' +
+    'Real proportions and textures: steam, condensation, crumbs, foam, whatever the item really has.\n' +
+    'Square composition, the item fills most of the frame, camera at table level.\n' +
+    'It has to look like a real photograph: not a render, not an illustration, not 3D, not studio advertising.\n' +
+    'No text, no logos, no watermarks, no people, no hands.';
+
+  const doFetch = fetchImpl || globalThis.fetch;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model || DEFAULT_IMAGE_MODEL}:generateContent`;
+  const body = {
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: {
+      responseModalities: ['IMAGE'],
+      imageConfig: { aspectRatio: '1:1', imageSize: '1K' },
+    },
+  };
+
+  let res;
+  try {
+    res = await doFetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new HttpError(502, 'AI_UNREACHABLE', 'ماقدرناش نوصل لخدمة الصور. جرّب كمان شوية');
+  }
+  if (!res.ok) {
+    // 403/429 على نماذج الصور معناها غالبًا إن المفتاح على النسخة المجانية (مفيش نسخة مجانية للصور)
+    const billing = res.status === 403 || res.status === 429;
+    throw new HttpError(
+      502,
+      'AI_ERROR',
+      billing
+        ? `الصورة ما اتعملتش (رمز ${res.status}). نماذج الصور مش على النسخة المجانية — لازم فوترة متفعّلة على مفتاح Gemini`
+        : `الصورة ما اتعملتش (رمز ${res.status}). جرّب تاني`
+    );
+  }
+  const json = await res.json();
+  let img = null;
+  try {
+    img = (json.candidates[0].content.parts || []).find((p) => p.inlineData && p.inlineData.data) || null;
+  } catch {
+    img = null;
+  }
+  if (!img) throw new HttpError(502, 'AI_NO_IMAGE', 'الخدمة ما رجّعتش صورة. جرّب كمان شوية');
+  const mime = /^image\/[\w.+-]+$/.test(String(img.inlineData.mimeType || '')) ? img.inlineData.mimeType : 'image/png';
+  return { mime, data: String(img.inlineData.data) };
+}
+
 module.exports = {
   extractMenu,
   translateMenu,
   askMenu,
+  generateItemImage,
   normalizeDraft,
   parseDataUrl,
   providersFromEnv,
   isConfigured,
   toJsonSchema,
   DEFAULT_MODEL,
+  DEFAULT_IMAGE_MODEL,
   GROQ_DEFAULT_MODEL,
 };
