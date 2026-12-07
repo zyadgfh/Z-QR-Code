@@ -212,6 +212,50 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
+  // ---------- جلسات الزباين (طلب المالك 2026-12-07): كود ٦ أرقام وإجمالي حساب واحد ----------
+  r.get(
+    '/sessions',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية عرض الجلسات');
+      const open = await db.query('customer_sessions', [
+        { field: 'shop_id', value: req.member.shop_id },
+        { field: 'status', value: 'open' },
+      ]);
+      const all = await ordersService.listForShop(db, req.member.shop_id, req.member.branch_id || null);
+      const byId = new Map((all || []).map((o) => [o.id, o]));
+      const list = open
+        .map((s) => {
+          const orders = (Array.isArray(s.order_ids) ? s.order_ids : []).map((id) => byId.get(id)).filter(Boolean);
+          const live = orders.filter((o) => o.status !== 'cancelled');
+          return {
+            id: s.id,
+            code: s.code,
+            table_number: s.table_number || null,
+            guest_name: s.guest_name || null,
+            created_at: s.created_at || null,
+            last_seen_at: s.last_seen_at || s.created_at || null,
+            orders_count: live.length,
+            open_orders: live.filter((o) => o.status !== 'done').length,
+            total: live.reduce((sum, o) => sum + Number(o.total || 0), 0),
+          };
+        })
+        .sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0));
+      res.set('cache-control', 'no-store');
+      res.json(list);
+    })
+  );
+
+  // إقفال جلسة من الكاشير بعد المحاسبة — الكود يموت نهائيًا
+  r.post(
+    '/sessions/:id/close',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية إقفال الجلسات');
+      const closed = await sessionsService.closeSession(db, req.member.shop_id, req.params.id, { reason: 'cashier' });
+      auditService.log(db, req.member, 'session.close', req.params.id).catch(() => {});
+      res.json(sessionsService.publicShape(closed));
+    })
+  );
+
   // ---------- نقطة البيع الداخلية (مستوحاة من Foodscan POS) ----------
   // الموظف يحتاج قراءة المنيو لإنشاء طلب، دون منحه صلاحية تعديلها.
   r.get('/pos/menu', h(async (req, res) => {
