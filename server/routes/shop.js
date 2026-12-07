@@ -906,6 +906,17 @@ module.exports = function shopRoutes(ctx) {
   );
 
   // ---------- حسابات الولاء (F-17) — صلاحية الإعدادات ----------
+  // آخر تنبيهات حد المكافأة (تيليجرام) — للمالك للتحقق من وصولها
+  r.get(
+    '/loyalty/reward-alerts',
+    h(async (req, res) => {
+      requirePerm(req, 'settings');
+      const rows = await db.query('loyalty_reward_alerts', [{ field: 'shop_id', value: req.member.shop_id }]);
+      res.set('cache-control', 'no-store');
+      res.json(rows.sort((a, b) => (b.created_at || 0) - (a.created_at || 0)).slice(0, 20));
+    })
+  );
+
   r.get(
     '/loyalty/accounts',
     h(async (req, res) => {
