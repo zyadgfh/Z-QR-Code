@@ -12,6 +12,7 @@ const ordersService = require('../services/orders');
 const shopsService = require('../services/shops');
 const adminService = require('../services/admin');
 const aiService = require('../services/ai');
+const aiImageProviders = require('../services/aiImageProviders');
 const aiQuota = require('../services/aiQuota');
 const { parseDataUrl } = require('../services/ai');
 const discountsService = require('../services/discounts');
@@ -656,15 +657,27 @@ module.exports = function shopRoutes(ctx) {
         db,
         aiQuota.scopesFor.image(env, req.member.shop_id, perShop),
         () =>
-          aiService.generateItemImage({
-            name: item.name,
-            name_en: item.name_en,
-            description: item.description,
-            category: cat ? cat.name : null,
-            apiKey: env.GEMINI_API_KEY,
-            model: env.GEMINI_IMAGE_MODEL || aiService.DEFAULT_IMAGE_MODEL,
+          aiImageProviders.generateItemImage({
+            prompt: aiService.itemImagePrompt({
+              name: item.name,
+              name_en: item.name_en,
+              description: item.description,
+              category: cat ? cat.name : null,
+            }),
+            env,
+            geminiFallback: env.GEMINI_API_KEY
+              ? () =>
+                  aiService.generateItemImage({
+                    name: item.name,
+                    name_en: item.name_en,
+                    description: item.description,
+                    category: cat ? cat.name : null,
+                    apiKey: env.GEMINI_API_KEY,
+                    model: env.GEMINI_IMAGE_MODEL || aiService.DEFAULT_IMAGE_MODEL,
+                  })
+              : null,
           }),
-        { skip: !env.GEMINI_API_KEY }
+        { skip: !aiImageProviders.activeProviders(env).length && !env.GEMINI_API_KEY }
       );
       const buffer = Buffer.from(img.data, 'base64');
       if (!buffer.length) throw new HttpError(502, 'AI_BAD_IMAGE', 'صورة غير صالحة من الخدمة');
