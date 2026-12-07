@@ -603,7 +603,7 @@ function Group({
         {title}
         <span>({orders.length})</span>
       </h3>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {orders.map((o) => (
           <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} isNew={freshIds.has(o.id)} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} onCancel={onCancel} shopName={shopName} receiptNote={receiptNote} currency={currency} />
         ))}
