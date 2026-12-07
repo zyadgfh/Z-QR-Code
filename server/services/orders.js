@@ -7,6 +7,7 @@ const { asStr, asInt, roundMoney, asMoney } = require('../lib/validate');
 const shops = require('./shops');
 const discounts = require('./discounts');
 const loyalty = require('./loyalty');
+const loyaltyRewards = require('./loyaltyRewards');
 const branches = require('./branches');
 const adminService = require('./admin');
 const publicSession = require('../lib/publicSession');
@@ -195,7 +196,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     : (fn) => db.runTransaction(fn);
 
   // المعاملة الذرية: قراءة الكوبون ورصيد الولاء ← حساب وتحقق ← كتابة الطلب وتحديث الكوبون والرصيد معًا
-  return runner(async (tx) => {
+  const created = await runner(async (tx) => {
     const now = Date.now();
     // 1) جميع القراءات أولًا (عقد معاملات Firestore)
     const freshDiscount = discountCandidate ? await tx.get('discounts', discountCandidate.id) : null;
@@ -207,7 +208,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       ? await finance.readActive(tx, shop.id, options.actor) : null;
 
     // 2) التحقق والحسابات النقية
-    const discount = discountCandidate ? discounts.validateDoc(freshDiscount, total, now) : null;
+    const discount = discountCandidate ? discounts.validateDoc(freshDiscount, total, now, customerPhone) : null;
     let grandTotal = roundMoney(Math.max(0, total - (discount ? discount.amount : 0)) + deliveryFee);
     if (grandTotal < 0) throw new HttpError(400, 'INVALID_TOTAL', 'إجمالي الطلب غير صحيح');
 
@@ -342,6 +343,20 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       created_at: now,
     };
   });
+
+  // تنبيه حد المكافأة (مالك + كاشير على تيليجرام) بعد تثبيت الطلب: تعثر الإشعار لا يُفشل الطلب
+  if (!options.dryRun && customerPhone) {
+    await loyaltyRewards.notifyThresholdSafely({
+      db,
+      env: options.env || process.env,
+      notifier: options.notifier || null,
+      shop,
+      phone: customerPhone,
+      customerName,
+    });
+  }
+
+  return created;
 }
 
 /** إنشاء طلب من شاشة POS بعد المصادقة؛ يعيد استخدام تحقق الأسعار نفسه. */
@@ -407,12 +422,12 @@ async function publicStatus(db, orderId) {
 }
 
 /** تسجيل هاتف الزبون على طلب ترابيزة (F-17) — ذري ويكسب نقاط الولاء مرة واحدة فقط */
-async function setPhone(db, orderId, phone, clientToken, env = process.env) {
+async function setPhone(db, orderId, phone, clientToken, env = process.env, notifier = null) {
   if (typeof orderId !== 'string' || orderId.length < 8) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   phone = typeof phone === 'string' ? phone.trim().slice(0, 20) : '';
   if (!/^[+\d][\d\s()-]{5,19}$/.test(phone)) throw new HttpError(400, 'PHONE_INVALID', 'رقم الموبايل مش صحيح');
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const order = await tx.get('orders', orderId);
     if (!order) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
     publicSession.requireMatch(clientToken, order.client_session_hash);
@@ -440,8 +455,25 @@ async function setPhone(db, orderId, phone, clientToken, env = process.env) {
       }
     }
     tx.update('orders', orderId, patch);
-    return { ok: true, points_earned: pointsEarned };
+    return {
+      ok: true,
+      points_earned: pointsEarned,
+      notify_shop: firstTime && cfg && cfg.enabled && accState ? shop : null,
+      customer_name: order.customer_name || null,
+    };
   });
+
+  if (result.notify_shop) {
+    await loyaltyRewards.notifyThresholdSafely({
+      db,
+      env,
+      notifier,
+      shop: result.notify_shop,
+      phone,
+      customerName: result.customer_name,
+    });
+  }
+  return { ok: true, points_earned: result.points_earned };
 }
 
 /** تقييم الطلب (D6) — مرة واحدة لكل طلب؛ النجوم 1..5 وتعليق اختياري */
