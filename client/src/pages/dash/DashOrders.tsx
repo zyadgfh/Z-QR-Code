@@ -585,6 +585,17 @@ function Group({
   receiptNote: string;
   currency?: string;
 }) {
+  const seenRef = useRef<Set<string> | null>(null);
+  const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const ids = new Set(orders.map((o) => o.id));
+    const prev = seenRef.current;
+    if (prev) {
+      const added = [...ids].filter((id) => !prev.has(id));
+      if (added.length) setFreshIds(new Set(added));
+    }
+    seenRef.current = ids;
+  }, [orders]);
   if (!orders.length) return null;
   return (
     <section>
@@ -594,7 +605,7 @@ function Group({
       </h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {orders.map((o) => (
-          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} onCancel={onCancel} shopName={shopName} receiptNote={receiptNote} currency={currency} />
+          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} isNew={freshIds.has(o.id)} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} onCancel={onCancel} shopName={shopName} receiptNote={receiptNote} currency={currency} />
         ))}
       </div>
     </section>
@@ -620,6 +631,7 @@ function OrderCard({
   t: (k: any) => string;
   lang: 'ar' | 'en';
   tone?: 'red' | 'sky' | 'green';
+  isNew?: boolean;
   onAccept?: (o: Order) => void;
   onCallPickup?: (o: Order) => void;
   onStage?: (o: Order, stage: 'ready' | 'done') => void;
