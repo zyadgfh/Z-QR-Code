@@ -71,6 +71,7 @@ function createApp(opts = {}) {
         delete telegramState.url;
         delete telegramState.delivery_error;
         delete telegramState.pending;
+        delete telegramState.stale;
         Object.assign(telegramState, out);
         return out;
       })
@@ -149,6 +150,7 @@ function createApp(opts = {}) {
   app.get(
     '/api/health',
     h(async (req, res) => {
+      res.set('cache-control', 'no-store');
       const ping = await db.ping();
       const body = { ok: ping.ok, adapter: db.kind };
       const sha = String(env.VERCEL_GIT_COMMIT_SHA || '').trim();
@@ -164,7 +166,8 @@ function createApp(opts = {}) {
       const retryMs = Number(env.TELEGRAM_WEBHOOK_RETRY_MS) || 60_000;
       const recheckMs = Number(env.TELEGRAM_WEBHOOK_RECHECK_MS) || 600_000;
       // «unchanged» بلا تحقق فعلي من تيليجرام (error مرفق) يُعامل كفشل: إعادة بعد دقيقة لا بعد 10
-      const unverified = telegramState.status === 'unchanged' && Boolean(telegramState.error);
+      const unverified = telegramState.status === 'unchanged'
+        && (Boolean(telegramState.error) || telegramState.stale === true);
       if (((telegramState.status === 'error' || unverified) && tgAge > retryMs)
         || ((telegramState.status === 'set' || telegramState.status === 'unchanged') && !unverified && tgAge > recheckMs)) {
         await raceTelegram(8_000);
@@ -174,6 +177,7 @@ function createApp(opts = {}) {
         bot: String(env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '') || null,
         webhook: telegramState.status,
         ...(telegramState.error ? { error: telegramState.error } : {}),
+        ...(telegramState.stale ? { stale: true } : {}),
         ...(telegramState.delivery_error ? { delivery_error: telegramState.delivery_error } : {}),
       };
       res.status(ping.ok ? 200 : 503).json(body);
