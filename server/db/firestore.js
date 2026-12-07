@@ -1,6 +1,7 @@
 'use strict';
 
 const { applyQuery, newRev } = require('./filters');
+const imageStore = require('./imageStore');
 const signals = require('../lib/signals');
 const authCache = require('../lib/authCache');
 
@@ -245,17 +246,73 @@ class FirestoreDB {
     await this._bump(signals.keysFor(c, prev));
   }
 
-  /** رفع صورة إلى Firebase Storage وجعلها قراءة عامة، وإرجاع رابطها */
+  /**
+   * رفع صورة إلى Firebase Storage وجعلها قراءة عامة، وإرجاع رابطها.
+   * لو الـbucket مش موجود (أو Storage مش مفعّل أصلًا) بنقع تلقائيًا على مخزن
+   * Firestore ونفس الواجهة ترجّع رابط يخدم من /api/public/images/<key>.
+   */
   async saveImage(shopId, filename, buffer, mime) {
-    const path = `shops/${shopId}/${filename}`;
-    const file = this.bucket.file(path);
-    await file.save(buffer, {
-      contentType: mime,
-      resumable: false,
-      public: true,
-      metadata: { cacheControl: 'public, max-age=31536000' },
+    if (!this._storageBroken) {
+      try {
+        const path = `shops/${shopId}/${filename}`;
+        const file = this.bucket.file(path);
+        await file.save(buffer, {
+          contentType: mime,
+          resumable: false,
+          public: true,
+          metadata: { cacheControl: 'public, max-age=31536000' },
+        });
+        return `https://storage.googleapis.com/${this._bucketName}/${path}`;
+      } catch (err) {
+        // فشل الـbucket مش خطأ في الصورة نفسها — بنكمل على مخزن Firestore
+        this._storageBroken = true;
+        console.warn(
+          '[firestore] Storage غير متاح، التحويل لمخزن الصور في Firestore:',
+          String((err && err.message) || err).slice(0, 200)
+        );
+      }
+    }
+    return this._saveImageInFirestore(shopId, filename, buffer, mime);
+  }
+
+  /** حفظ صورة عامة في Firestore على أجزاء — بلا أي تكلفة تخزين خارجية */
+  async _saveImageInFirestore(shopId, filename, buffer, mime) {
+    const key = imageStore.newImageKey();
+    const chunks = imageStore.chunkBuffer(buffer);
+    const col = this._col('public_images');
+    const ref = col.doc(key);
+    await ref.set({
+      shop_id: shopId,
+      filename: String(filename || '').slice(0, 160),
+      mime: mime || 'image/jpeg',
+      size: Buffer.byteLength(Buffer.from(buffer || Buffer.alloc(0))),
+      chunks: chunks.length,
+      created_at: Date.now(),
     });
-    return `https://storage.googleapis.com/${this._bucketName}/${path}`;
+    for (let i = 0; i < chunks.length; i += 1) {
+      await ref.collection('chunks').doc(String(i)).set({ data: chunks[i].toString('base64') });
+    }
+    return imageStore.publicImagePath(key);
+  }
+
+  /** قراءة صورة محفوظة في Firestore (للرابط العام) — null لو مش موجودة */
+  async getPublicImage(key) {
+    if (!imageStore.isImageKey(key)) return null;
+    const ref = this._col('public_images').doc(key);
+    const snap = await ref.get();
+    if (!snap.exists) return null;
+    const meta = snap.data() || {};
+    const count = Number(meta.chunks) || 0;
+    if (count <= 0) return null;
+    const parts = [];
+    for (let i = 0; i < count; i += 1) {
+      const part = await ref.collection('chunks').doc(String(i)).get();
+      if (!part.exists) return null;
+      parts.push(String((part.data() || {}).data || ''));
+    }
+    const buffer = imageStore.joinChunks(parts);
+    if (!buffer.length) return null;
+    return { buffer, mime: meta.mime || 'image/jpeg' };
   }
 
   // تخزين الإثباتات داخل Firestore (مجموعة payment_proofs، تُسبق بـstg_ على staging):
