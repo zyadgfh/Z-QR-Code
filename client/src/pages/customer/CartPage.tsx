@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../../lib/api';
 import { saveClientToken } from '../../lib/clientSession';
+import { attachOrderToSession } from '../../lib/customerSession';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, lineTotal } from '../../stores/cart';
 import { staggerCards } from '../../lib/anim';
@@ -132,6 +133,7 @@ export default function CartPage() {
         body,
       });
       saveClientToken('order', res.id, res.client_token);
+      void attachOrderToSession(slug, res.id);
       if (customerName.trim()) saveCustomerName(customerName.trim());
       if (table) localStorage.setItem(`qm-order:${slug}:${table}`, res.id);
       clear(slug);
