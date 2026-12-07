@@ -18,6 +18,7 @@ import { popIn, haloPulse } from '../../lib/anim';
 import { playAlertIfEnabled } from '../../lib/sound';
 import ChatWidget from '../../components/ChatWidget';
 import WaiterCall from '../../components/WaiterCall';
+import SessionBill from '../../components/SessionBill';
 import { visibleInterval } from '../../lib/visiblePoll';
 import { pollMs, useLiveRef, useSignal } from '../../lib/signal';
 
@@ -307,6 +308,9 @@ export default function OrderStatus() {
           )}
         </div>
 
+        {/* إجمالي حساب الجلسة: كل طلبات الترابيزة على فاتورة واحدة */}
+        <SessionBill slug={slug} lang={lang} currency={st.shop?.currency} orderId={st.id} />
+
         {/* إيصال الزبون — طباعة أو حفظ PDF من المتصفح */}
         <button
           onClick={() => printCustomerReceipt(st, lang)}
@@ -531,4 +535,4 @@ function waLink(st: Status, lang: Lang): string {
 /** المرحلة التفصيلية مع توافق الخوادم الأقدم التي ترسل state فقط */
 function stageOf(st: Status): NonNullable<Status['stage']> {
   return st.stage || (st.state === 'accepted' ? 'preparing' : st.state);
-}
+        }
