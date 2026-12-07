@@ -40,8 +40,9 @@ export default function DashOrders() {
 
   const isBarista = mem.role === 'barista';
   const canAccept = mem.role === 'owner' || mem.role === 'cashier' || mem.role === 'staff';
-  const canCallPickup = mem.role === 'barista' || mem.role === 'owner' || mem.role === 'staff';
-  const canStage = !isBarista;
+  const canCallPickup = mem.role === 'barista' || mem.role === 'owner' || mem.role === 'staff' || mem.role === 'cashier';
+  const canSetReady = mem.role !== 'waiter';
+  const canDeliver = !isBarista;
 
   const { orders, error, load, live } = useOrdersLive();
   const [now, setNow] = useState(Date.now());
@@ -330,7 +331,7 @@ export default function DashOrders() {
               }
             : undefined
         }
-        onStage={canStage ? stageOrder : undefined}
+        onStage={canSetReady ? stageOrder : undefined}
         onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
@@ -357,7 +358,7 @@ export default function DashOrders() {
                 })
             : undefined
         }
-        onStage={canStage ? stageOrder : undefined}
+        onStage={canSetReady ? stageOrder : undefined}
         onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
@@ -375,7 +376,7 @@ export default function DashOrders() {
         now={now}
         t={t}
         lang={lang}
-        onStage={canStage ? stageOrder : undefined}
+        onStage={canDeliver ? stageOrder : undefined}
         onCancel={cancelOrder}
         shopName={shopName}
         receiptNote={receiptNote}
@@ -765,8 +766,8 @@ function OrderCard({
         )}
         {o.status === 'preparing' && onStage && (
           <Btn className="flex-1" onClick={() => onStage(o, 'ready')}>
-            <AnimIcon name="utensils" size={14} />
-            <span>{lang === 'ar' ? 'تم الاستلام للتقديم' : 'Picked up (Ready)'}</span>
+            <AnimatedCheck variant="stroke" tone="white" size={14} />
+            <span>{lang === 'ar' ? 'جاهز — نادِّ الويتر' : 'Ready — call the waiter'}</span>
           </Btn>
         )}
         {o.status === 'ready' && onStage && (
@@ -802,4 +803,4 @@ function OrderCard({
       </div>
     </div>
   );
-}
+    }
