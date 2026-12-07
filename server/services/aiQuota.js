@@ -27,6 +27,9 @@ function limits(env = {}) {
     askShop: n('AI_DAILY_ASK_PER_SHOP', 100),
     // سقف المنصة كلها لازم يفضل أقل من الحد اليومي المجاني للمشروع في Google AI Studio
     platform: n('AI_DAILY_PLATFORM', 800),
+    // صور الأصناف مدفوعة (مفيش نسخة مجانية لنماذج الصور) — imagePlatform هي ميزانية المنصة
+    // اليومية، ومنها بيتحسب نصيب كل كافيه (شوف imageLimits). القيمة دي هي سقف الفاتورة اليومية
+    imagePlatform: n('AI_DAILY_IMAGE_PLATFORM', 30),
   };
 }
 
@@ -35,6 +38,24 @@ function quotaDay(now = Date.now()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(
     new Date(now)
   );
+}
+
+/** عدد الكافيهات المشتركة الشغالة دلوقتي (paid_until في المستقبل) — نفس تعريف statusOf في shops */
+async function activeSubscribedShops(db, now = Date.now()) {
+  const shops = await db.query('shops', []);
+  return shops.filter((s) => s && !s.locked && s.paid_until && now < s.paid_until).length;
+}
+
+/**
+ * حد صور الأصناف لكل كافيه في اليوم = ميزانية المنصة اليومية ÷ عدد الكافيهات المشتركة.
+ * بيتحسب كل مرة، فبيتظبط لوحده لما كافيه يشترك أو يقف (من غير أي إعداد يدوي)، وبيرجع
+ * واحد على الأقل لكل كافيه. سقف المنصة (image_platform) بيفضل حد صلب مهما كان العدد.
+ */
+async function imageLimits(db, env = {}, { now = Date.now() } = {}) {
+  const platform = limits(env).imagePlatform;
+  const active = await activeSubscribedShops(db, now);
+  const perShop = Math.max(1, Math.floor(platform / Math.max(1, active)));
+  return { platform, active, perShop };
 }
 
 const docId = (day, scope) => `${day}_${scope}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 300);
@@ -47,6 +68,8 @@ const MESSAGES = {
   askCustomer: 'وصلت لأقصى عدد أسئلة النهارده. اسأل الويتر وهيساعدك',
   askShop: 'المساعد الذكي وصل لحده النهارده في الكافيه ده. اسأل الويتر وهيساعدك',
   platform: 'خدمة الذكاء الاصطناعي وصلت لحدها اليومي. جرّب بكرة',
+  image: 'خلصت مرات توليد صور الأصناف النهارده. جرّب بكرة',
+  imagePlatform: 'خدمة توليد الصور وصلت لحدها اليومي. جرّب بكرة',
 };
 
 /**
@@ -111,6 +134,11 @@ const scopesFor = {
     { kind: 'translate', scope: `translate_${shopId}`, limit: limits(env).translate },
     { kind: 'platform', scope: 'platform', limit: limits(env).platform },
   ],
+  // perShop بيتحسب بـ imageLimits (ميزانية المنصة ÷ الكافيهات المشتركة) قبل النداء
+  image: (env, shopId, perShop) => [
+    { kind: 'image', scope: `img_${shopId}`, limit: Math.max(1, Math.floor(perShop || limits(env).imagePlatform)) },
+    { kind: 'imagePlatform', scope: 'image_platform', limit: limits(env).imagePlatform },
+  ],
   ask: (env, shopId, customer) => [
     { kind: 'askCustomer', scope: `askc_${shopId}_${hashId(customer)}`, limit: limits(env).askCustomer },
     { kind: 'askShop', scope: `ask_${shopId}`, limit: limits(env).askShop },
@@ -122,10 +150,13 @@ const scopesFor = {
 async function remainingFor(db, env, shopId, { now = Date.now() } = {}) {
   const day = quotaDay(now);
   const l = limits(env);
-  const [ex, tr, ask] = await Promise.all([
+  const img = await imageLimits(db, env, { now });
+  const [ex, tr, ask, im, pf] = await Promise.all([
     db.get('ai_usage', docId(day, `extract_${shopId}`)),
     db.get('ai_usage', docId(day, `translate_${shopId}`)),
     db.get('ai_usage', docId(day, `ask_${shopId}`)),
+    db.get('ai_usage', docId(day, `img_${shopId}`)),
+    db.get('ai_usage', docId(day, 'image_platform')),
   ]);
   const left = (doc, limit) => ({ used: (doc && doc.count) || 0, limit, remaining: Math.max(0, limit - ((doc && doc.count) || 0)) });
   return {
@@ -134,7 +165,9 @@ async function remainingFor(db, env, shopId, { now = Date.now() } = {}) {
     translate: left(tr, l.translate),
     ask: left(ask, l.askShop),
     ask_per_customer: l.askCustomer,
+    image: left(im, img.perShop),
+    image_platform: { ...left(pf, img.platform), active_shops: img.active },
   };
 }
 
-module.exports = { limits, quotaDay, consume, withQuota, scopesFor, remainingFor, hashId };
+module.exports = { limits, quotaDay, consume, withQuota, scopesFor, remainingFor, hashId, imageLimits, activeSubscribedShops };
