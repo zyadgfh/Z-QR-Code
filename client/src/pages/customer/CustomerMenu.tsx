@@ -470,7 +470,7 @@ export default function CustomerMenu() {
                       </span>
                     )}
                   </div>
-                  <h1 className="text-2xl font-black tracking-tight text-label sm:text-4xl">{shop?.name}</h1>
+                  <h1 className="qm-display text-2xl tracking-tight text-label sm:text-4xl">{shop?.name}</h1>
                 </div>
               </div>
 
@@ -771,7 +771,7 @@ export default function CustomerMenu() {
                         {desc && <p className="mt-0.5 line-clamp-1 text-[11px] text-label-3">{desc}</p>}
                       </div>
                       <div className="mt-3 flex items-center justify-between gap-2">
-                        <span className="text-sm font-black text-tint">{money(lang, it.price, currency)}</span>
+                        <span className="qm-price text-sm">{money(lang, it.price, currency)}</span>
                         <span
                           aria-hidden="true"
                           className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--tint)] text-base font-bold text-[var(--on-tint)]"
@@ -850,7 +850,7 @@ export default function CustomerMenu() {
               return (
                 <section key={c.id} id={`cat-${c.id}`} data-reveal className="scroll-mt-36">
                   <div className="mb-3 flex items-center justify-between px-1">
-                    <h2 className="flex items-center gap-2 text-xl font-black text-label sm:text-[22px]">
+                    <h2 className="qm-display flex items-center gap-2 text-xl text-label sm:text-[22px]">
                       <span className="tint-soft inline-flex h-8 w-8 items-center justify-center rounded-xl">
                         <AnimIcon name={CATEGORY_ICON_CYCLE[catIdx % CATEGORY_ICON_CYCLE.length]} size={16} />
                       </span>
@@ -862,7 +862,7 @@ export default function CustomerMenu() {
                   </div>
 
                   <div className="qm-cards-in grid gap-3 sm:grid-cols-2">
-                    {catItems.map((it) => {
+                    {catItems.map((it, itIdx) => {
                       const sold = it.sold_out === true;
                       const desc = lang === 'en' && it.description_en ? it.description_en : it.description;
                       const inCartQty = qtyByItemId.get(it.id) || 0;
@@ -871,7 +871,7 @@ export default function CustomerMenu() {
                           key={it.id}
                           type="button"
                           onClick={() => setSelected(it)}
-                          className={`m-item group flex w-full items-center gap-3.5 rounded-[22px] border border-[var(--border)] bg-cell p-3.5 text-start shadow-apple transition hover:border-[var(--tint)] active:scale-[0.99] ${
+                          className={`m-item group flex w-full items-center gap-4 rounded-[20px] border border-[var(--separator)] bg-cell p-4 text-start shadow-apple transition hover:border-[var(--tint)] active:scale-[0.99] ${
                             sold ? 'opacity-55 saturate-50' : ''
                           }`}
                         >
@@ -889,6 +889,7 @@ export default function CustomerMenu() {
                           )}
 
                           <div className="min-w-0 flex-1">
+                            <span className="qm-index mb-1 block">{String(itIdx + 1).padStart(2, '0')}</span>
                             <div className="flex items-center gap-1.5">
                               <p className="truncate text-[16px] font-extrabold text-label">
                                 {lang === 'en' && it.name_en ? it.name_en : it.name}
@@ -901,7 +902,7 @@ export default function CustomerMenu() {
                             </div>
                             {desc && <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-label-3">{desc}</p>}
                             <div className="mt-2 flex flex-wrap items-center gap-2">
-                              <span className="text-[15px] font-black text-tint">{money(lang, it.price, currency)}</span>
+                              <span className="qm-price text-[15px]">{money(lang, it.price, currency)}</span>
                               {Boolean(it.calories) && (
                                 <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[10px] font-bold text-label-3">
                                   {it.calories} kcal
@@ -1558,4 +1559,4 @@ function AskMenu({
       </FluidSheet>
     </>
   );
-        }
+}
