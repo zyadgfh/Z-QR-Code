@@ -438,14 +438,12 @@ async function askMenu({ question, menuContext, apiKey, model, fallbacks: allFal
  */
 const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-2.1';
 
-async function generateItemImage({ name, name_en, description, category, apiKey, model, fetchImpl } = {}) {
-  if (!apiKey) {
-    throw new HttpError(503, 'AI_NOT_CONFIGURED', 'توليد الصور مش متفعّل لسه. محتاج مفتاح Gemini مفعّل عليه فوترة (GEMINI_API_KEY)');
-  }
+/** نص الطلب الموحّد لصورة الصنف — نفس النص لكل المزودين (Gemini و Cloudflare و BytePlus) */
+function itemImagePrompt({ name, name_en, description, category } = {}) {
   const dish = typeof name === 'string' ? name.trim().slice(0, 120) : '';
   if (!dish) throw new HttpError(400, 'NAME_REQUIRED', 'اكتب اسم الصنف الأول عشان نعمل له صورة');
 
-  const prompt =
+  return (
     'Photorealistic food photograph for a cafe menu in Egypt, the kind a cafe shoots of its own plate.\n' +
     'Item: ' + dish + (name_en ? ' (' + String(name_en).slice(0, 100) + ')' : '') + (category ? '. Menu section: ' + String(category).slice(0, 60) : '') + (description ? '. Description: ' + String(description).slice(0, 150) : '') + '.\n' +
     'Serve it the way a cafe serves it: hot drinks in a ceramic cup on a saucer, iced and cold drinks in a clear glass with ice, juices and smoothies in a tall glass, ' +
@@ -454,7 +452,15 @@ async function generateItemImage({ name, name_en, description, category, apiKey,
     'Real proportions and textures: steam, condensation, crumbs, foam, whatever the item really has.\n' +
     'Square composition, the item fills most of the frame, camera at table level.\n' +
     'It has to look like a real photograph: not a render, not an illustration, not 3D, not studio advertising.\n' +
-    'No text, no logos, no watermarks, no people, no hands.';
+    'No text, no logos, no watermarks, no people, no hands.'
+  );
+}
+
+async function generateItemImage({ name, name_en, description, category, apiKey, model, fetchImpl } = {}) {
+  if (!apiKey) {
+    throw new HttpError(503, 'AI_NOT_CONFIGURED', 'توليد الصور مش متفعّل لسه. محتاج مفتاح Gemini مفعّل عليه فوترة (GEMINI_API_KEY)');
+  }
+  const prompt = itemImagePrompt({ name, name_en, description, category });
 
   const doFetch = fetchImpl || globalThis.fetch;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model || DEFAULT_IMAGE_MODEL}:generateContent`;
@@ -504,6 +510,7 @@ module.exports = {
   translateMenu,
   askMenu,
   generateItemImage,
+  itemImagePrompt,
   normalizeDraft,
   parseDataUrl,
   providersFromEnv,
