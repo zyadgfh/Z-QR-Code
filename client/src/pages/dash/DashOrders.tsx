@@ -625,6 +625,7 @@ function OrderCard({
   shopName,
   receiptNote,
   currency = 'EGP',
+  isNew = false,
 }: {
   o: Order;
   now: number;
@@ -641,7 +642,7 @@ function OrderCard({
   currency?: string;
 }) {
   return (
-    <div data-card className={`group-card p-4 ${tone ? TONES[tone] : ''}`}>
+    <div data-card className={`group-card p-4 ${tone ? TONES[tone] : ''} ${isNew ? 'qm-new-order' : ''}`}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-800 px-3 py-1 text-xs font-black text-white">
           {o.table_number ? (
