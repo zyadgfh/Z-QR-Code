@@ -39,11 +39,14 @@ export function useSessionBill(slug: string, orderId?: string) {
       setBill(billOf(s, orderId));
     };
     load();
+    // أول ثواني بعد الطلب الجلسة بتكون لسه بتتحدّث: نسأل بسرعة على 3 و8 ثواني بدل ما نستنى 25
+    const early = [setTimeout(load, 3000), setTimeout(load, 8000)];
     const timer = setInterval(load, 25000);
     const onFocus = () => load();
     window.addEventListener('focus', onFocus);
     return () => {
       alive = false;
+      early.forEach(clearTimeout);
       clearInterval(timer);
       window.removeEventListener('focus', onFocus);
     };
