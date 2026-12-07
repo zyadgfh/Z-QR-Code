@@ -9,7 +9,7 @@ import { useCart, lineTotal } from '../../stores/cart';
 import { staggerCards } from '../../lib/anim';
 import { ensureAudio } from '../../lib/sound';
 import { AnimIcon, AnimatedCross, OdometerStepper, SwipeConfirmTrack } from '../../components/ui';
-import { readCustomerPhone } from '../../lib/customerPhone';
+import { readCustomerPhone, readCustomerName, saveCustomerName } from '../../lib/customerPhone';
 import LoyaltyVerifyCard, { type LoyaltyInfo } from '../../components/LoyaltyVerifyCard';
 
 export default function CartPage() {
@@ -31,6 +31,7 @@ export default function CartPage() {
   const [service, setService] = useState<'takeaway' | 'delivery' | null>(() => (table ? null : 'takeaway'));
   // الرقم المسجل من شاشة الترحيب عند مسح QR (يمكن تعديله هنا)
   const [phone, setPhone] = useState(() => readCustomerPhone());
+  const [customerName, setCustomerName] = useState(() => readCustomerName());
   const [discountCode, setDiscountCode] = useState('');
   // الولاء (F-17): رصيد بالهاتف + التحقق من الملكية عبر تيليجرام أو Google Authenticator
   const [loyaltyState, setLoyaltyState] = useState<{ info: LoyaltyInfo | null; token: string | null }>({
@@ -68,6 +69,7 @@ export default function CartPage() {
     else body.service = service;
     if (branchId) body.branch_id = branchId;
     if (phone.trim()) body.customer_phone = phone.trim();
+    if (customerName.trim()) body.customer_name = customerName.trim();
     if (discountCode.trim()) body.discount_code = discountCode.trim();
     const canRedeem = loyaltyState.info && rp > 0 && (!forQuote || (loyaltyState.info.verified && loyaltyState.token));
     if (canRedeem) {
@@ -130,6 +132,7 @@ export default function CartPage() {
         body,
       });
       saveClientToken('order', res.id, res.client_token);
+      if (customerName.trim()) saveCustomerName(customerName.trim());
       if (table) localStorage.setItem(`qm-order:${slug}:${table}`, res.id);
       clear(slug);
       navigate(`/${slug}/o/${res.id}`, { replace: true });
@@ -243,6 +246,21 @@ export default function CartPage() {
                 </div>
               </div>
             )}
+
+            {/* اسم الزبون — يظهر للكافيه في رسالة الطلب على واتساب */}
+            <div className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple">
+              <label className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold text-stone-500">
+                <AnimIcon name="pencil" size={14} className="text-teal-600" />
+                <span>{lang === 'ar' ? 'اسمك (يظهر للكافيه في الطلب)' : 'Your name (shown to the café)'}</span>
+              </label>
+              <input
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                maxLength={40}
+                placeholder={lang === 'ar' ? 'مثال: زياد' : 'e.g. Zyad'}
+                className="w-full rounded-2xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-bold text-stone-800 outline-none focus:border-teal-600"
+              />
+            </div>
 
             {/* الهاتف ونقاط الولاء مع التحقق عبر Telegram Bot أو Google Authenticator */}
             <LoyaltyVerifyCard
