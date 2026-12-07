@@ -1,0 +1,195 @@
+import { useEffect, useState } from 'react';
+import { AnimIcon } from './ui';
+import { ensureSession, markCodeShown, openWithCode, wasCodeShown, type GuestSession } from '../lib/customerSession';
+
+/**
+ * كود الجلسة (طلب المالك 2026-12-07): جلسة واحدة لكل ترابيزة/زيارة وكود ٦ أرقام.
+ * اللي معاه الكود يدخل نفس الجلسة، يضيف طلبه، ويشوف إجمالي الحساب — كله على فاتورة واحدة.
+ * الكود بيتعرض للزبون مرة واحدة، وبيتقفل نهائيًا بعد المحاسبة.
+ */
+export default function SessionCodeCard({
+  slug,
+  lang,
+  table,
+}: {
+  slug: string;
+  lang: 'ar' | 'en';
+  table?: string | null;
+}) {
+  const ar = lang === 'ar';
+  const [session, setSession] = useState<GuestSession | null>(null);
+  const [open, setOpen] = useState(false);
+  const [entering, setEntering] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    ensureSession(slug, { table: table || undefined })
+      .then(({ session: s, fresh, needsCode }) => {
+        if (!alive) return;
+        if (needsCode) {
+          setEntering(true);
+          return;
+        }
+        if (!s) return;
+        setSession(s);
+        if (fresh && !wasCodeShown(slug, s.id)) {
+          setOpen(true);
+          markCodeShown(slug, s.id);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [slug, table]);
+
+  const copy = async () => {
+    if (!session) return;
+    try {
+      await navigator.clipboard.writeText(session.code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError(ar ? 'النسخ مش متاح، اكتبه بإيدك' : 'Copy unavailable');
+    }
+  };
+
+  const share = async () => {
+    if (!session) return;
+    const text = ar
+      ? `كود جلستنا في الكافيه ${session.code} — افتح المنيو وادخل بيه عشان تطلب أو تشوف الحساب.`
+      : `Our café session code ${session.code} — open the menu and use it to order or see the bill.`;
+    const url = `${window.location.origin}/${slug}`;
+    try {
+      if (navigator.share) await navigator.share({ title: ar ? 'كود الجلسة' : 'Session code', text, url });
+      else {
+        await navigator.clipboard.writeText(`${text} ${url}`);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      }
+    } catch {
+      /* المستخدم قفل المشاركة */
+    }
+  };
+
+  const save = () => {
+    if (!session) return;
+    const body = ar
+      ? `كود الجلسة: ${session.code}\nالرابط: ${window.location.origin}/${slug}\nأي حد معاه الكود ده يقدر يدخل نفس الجلسة ويضيف طلبه.\n`
+      : `Session code: ${session.code}\nLink: ${window.location.origin}/${slug}\nAnyone with this code can join the same session and add an order.\n`;
+    const blob = new Blob([body], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `session-${session.code}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+
+  const submitCode = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      const s = await openWithCode(slug, code);
+      setSession(s);
+      setEntering(false);
+      setOpen(false);
+      setCode('');
+      // الجلسة مرتبطة بترابيزة معينة: نروح على صفحتها عشان الطلبات تتجمع على نفس الفاتورة
+      if (s.table_number && s.table_number !== table) {
+        window.location.href = `/${slug}/t/${s.table_number}`;
+      }
+    } catch (e: any) {
+      setError(e?.message || (ar ? 'الكود مش صالح' : 'Invalid code'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shell = 'rounded-[22px] bg-white p-4 shadow-apple';
+
+  if (!open && !entering) {
+    return (
+      <div className="px-4 pt-3">
+        <button
+          type="button"
+          onClick={() => setEntering(true)}
+          className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-bold text-stone-600 shadow-sm"
+        >
+          <AnimIcon name="qr" size={13} />
+          {ar ? 'عندك كود جلسة؟' : 'Have a session code?'}
+        </button>
+      </div>
+    );
+  }
+
+  if (entering) {
+    return (
+      <div className="px-4 pt-3">
+        <div className={shell}>
+          <p className="text-xs font-extrabold text-stone-900">{ar ? 'ادخل كود الجلسة' : 'Enter session code'}</p>
+          <p className="mt-1 text-[11px] font-bold text-stone-500">
+            {ar ? '٦ أرقام، وهتلاقي طلباتك وإجمالي الحساب زي ما هما.' : 'Six digits to reopen your session and bill.'}
+          </p>
+          <div className="mt-3 flex items-center gap-2">
+            <input
+              inputMode="numeric"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="000000"
+              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-center text-lg font-extrabold tracking-[0.3em] outline-none focus:border-teal-600"
+            />
+            <button
+              type="button"
+              disabled={busy || code.length !== 6}
+              onClick={submitCode}
+              className="shrink-0 rounded-xl bg-teal-700 px-4 py-2 text-xs font-extrabold text-white disabled:opacity-50"
+            >
+              {busy ? '…' : ar ? 'دخول' : 'Open'}
+            </button>
+          </div>
+          {error && <p className="mt-2 text-[11px] font-bold text-red-600">{error}</p>}
+          <button type="button" onClick={() => setEntering(false)} className="mt-2 text-[11px] font-bold text-stone-500">
+            {ar ? 'إلغاء' : 'Cancel'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-4 pt-3">
+      <div className={shell}>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-xs font-extrabold text-stone-900">{ar ? 'كود جلستك' : 'Your session code'}</p>
+            <p className="mt-1 text-[11px] font-bold text-stone-500">
+              {ar
+                ? 'أي حد معاه الكود ده يدخل نفس الجلسة، يضيف طلبه، ويشوف إجمالي الحساب — كله على فاتورة واحدة.'
+                : 'Anyone with this code joins the same session, adds an order and sees the running total.'}
+            </p>
+          </div>
+          <button type="button" onClick={() => setOpen(false)} aria-label={ar ? 'إغلاق' : 'Close'} className="text-stone-400">
+            ✕
+          </button>
+        </div>
+        <p className="mt-3 text-center text-3xl font-black tracking-[0.4em] text-teal-800">{session?.code}</p>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <button type="button" onClick={copy} className="rounded-xl bg-stone-100 px-2 py-2 text-[11px] font-extrabold text-stone-700">
+            {copied ? (ar ? 'اتنسخ ✓' : 'Copied ✓') : ar ? 'نسخ' : 'Copy'}
+          </button>
+          <button type="button" onClick={share} className="rounded-xl bg-stone-100 px-2 py-2 text-[11px] font-extrabold text-stone-700">
+            {ar ? 'مشاركة' : 'Share'}
+          </button>
+          <button type="button" onClick={save} className="rounded-xl bg-stone-100 px-2 py-2 text-[11px] font-extrabold text-stone-700">
+            {ar ? 'حفظ' : 'Save'}
+          </button>
+        </div>
+        {error && <p className="mt-2 text-[11px] font-bold text-red-600">{error}</p>}
+      </div>
+    </div>
+  );
+}
