@@ -22,7 +22,7 @@ type Session = { id: string; table_number: number; status: 'open' | 'closed'; or
  * side 'start' puts the button on the photo side of the menu rows, so it never
  * covers the add (+) buttons, which sit on the end side.
  */
-export default function ChatWidget({ slug, table, orderId, lang, side = 'end', bottomClass = 'bottom-4', panelBottomClass = 'bottom-20' }: { slug: string; table: number; orderId?: string; lang: Lang; side?: 'start' | 'end'; bottomClass?: string; panelBottomClass?: string }) {
+export default function ChatWidget({ slug, table, orderId, lang, side = 'end', bottomClass = 'bottom-4', panelBottomClass = 'bottom-20', openSignal = 0 }: { slug: string; table: number; orderId?: string; lang: Lang; side?: 'start' | 'end'; bottomClass?: string; panelBottomClass?: string; openSignal?: number }) {
   const sideStyle = side === 'start' ? { insetInlineStart: '1rem' } : { insetInlineEnd: '1rem' };
   const t = custT(lang);
   const [open, setOpen] = useState(false);
@@ -38,6 +38,10 @@ export default function ChatWidget({ slug, table, orderId, lang, side = 'end', b
   const headingId = useId();
   const reduced = useReducedMotion();
   const sinceRef = useRef(0);
+  // فتح المحادثة من زر خارجي في صفحة الطلب
+  useEffect(() => {
+    if (openSignal > 0) setOpen(true);
+  }, [openSignal]);
   const sessionIdRef = useRef<string | null>(null);
   const scopeRef = useRef<object>({});
   const inFlightRef = useRef<object | null>(null);
