@@ -374,7 +374,7 @@ export default function CustomerMenu() {
       </div>
       {/* ==================== الشريط العلوي الزجاجي لصفحة الهبوط ==================== */}
       <header className="glass sticky top-0 z-30">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6">
+        <div className="mx-auto flex max-w-6xl xl:max-w-7xl items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6">
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
@@ -460,7 +460,7 @@ export default function CustomerMenu() {
       </header>
 
       {/* ==================== قسم البطل (واجهة هبوط الكافيه المتكاملة) ==================== */}
-      <section className="mx-auto max-w-5xl px-4 pt-4 sm:px-6 sm:pt-6">
+      <section className="mx-auto max-w-6xl xl:max-w-7xl px-4 pt-4 sm:px-6 sm:pt-6">
         <div
           data-reveal
           className="relative overflow-hidden rounded-[28px] border border-[var(--border)] bg-cell shadow-apple"
@@ -710,7 +710,7 @@ export default function CustomerMenu() {
       </section>
 
       {/* ==================== متابعة الطلب النشط + اختيار الفروع + برنامج الولاء ==================== */}
-      <div className="mx-auto max-w-5xl space-y-4 px-4 pt-4 sm:px-6">
+      <div className="mx-auto max-w-6xl xl:max-w-7xl space-y-4 px-4 pt-4 sm:px-6">
         {activeOrder && (
           <Link
             to={`/${slug}/o/${activeOrder}`}
@@ -849,7 +849,7 @@ export default function CustomerMenu() {
       {/* ==================== مستكشف المنيو التفاعلي (شريط الأقسام والبحث + الشبكة) ==================== */}
       <div id="menu-explore" className="scroll-mt-14 pt-5">
         <div className="glass sticky top-[60px] z-20 border-t border-[var(--glass-border)]">
-          <div className="mx-auto max-w-5xl px-4 py-2.5 sm:px-6">
+          <div className="mx-auto max-w-6xl xl:max-w-7xl px-4 py-2.5 sm:px-6">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               {/* شرائح التصنيفات */}
               <nav className="flex gap-2 overflow-x-auto pb-0.5" style={{ scrollbarWidth: 'none' }}>
@@ -899,7 +899,7 @@ export default function CustomerMenu() {
         </div>
 
         {/* أقسام وأصناف المنيو في شبكة متجاوبة */}
-        <main className="mx-auto mt-4 max-w-5xl space-y-7 px-4 sm:px-6">
+        <main className="mx-auto mt-4 max-w-6xl xl:max-w-7xl space-y-7 px-4 sm:px-6">
           {categories
             .filter((c) => catHasMatch(c))
             .map((c) => {
@@ -919,7 +919,7 @@ export default function CustomerMenu() {
                     </span>
                   </div>
 
-                  <div className="qm-cards-in grid gap-3 sm:grid-cols-2">
+                  <div className="qm-cards-in grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {catItems.map((it, itIdx) => {
                       const sold = it.sold_out === true;
                       const desc = lang === 'en' && it.description_en ? it.description_en : it.description;
@@ -1214,7 +1214,7 @@ function LandingFooter({
   const maps = social?.google_maps;
 
   return (
-    <footer className="mx-auto mt-12 max-w-5xl px-4 pb-8 sm:px-6">
+    <footer className="mx-auto mt-12 max-w-6xl xl:max-w-7xl px-4 pb-8 sm:px-6">
       <div className="rounded-[26px] border border-[var(--border)] bg-cell p-6 shadow-apple">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -1656,4 +1656,4 @@ function AskMenu({
       </FluidSheet>
     </>
   );
-}
+          }
