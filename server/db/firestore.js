@@ -277,21 +277,37 @@ class FirestoreDB {
 
   /** حفظ صورة عامة في Firestore على أجزاء — بلا أي تكلفة تخزين خارجية */
   async _saveImageInFirestore(shopId, filename, buffer, mime) {
+    const raw = Buffer.from(buffer || Buffer.alloc(0));
+    if (!raw.length) throw new Error('صورة فاضية');
+    // سقف مقصود: الصورة العادية (1024×1024 JPEG) حدود 600KB، وأي حاجة أكبر بترفض
+    // بدل ما تتحول لأجزاء كتير وتاكل من حصة Firestore المجانية.
+    if (raw.length > FirestoreDB.MAX_STORED_IMAGE_BYTES) {
+      throw new Error('حجم الصورة أكبر من المسموح في مخزن Firestore');
+    }
     const key = imageStore.newImageKey();
-    const chunks = imageStore.chunkBuffer(buffer);
+    const chunks = imageStore.chunkBuffer(raw);
     const col = this._col('public_images');
     const ref = col.doc(key);
+    // الأجزاء الأول وبعدين الميتا: لو أي جزء فشل (حصة/شبكة) الصورة مش بتظهر ناقصة،
+    // وبننضف اللي اتكتب، وصورة الصنف القديمة بتفضل زي ما هي.
+    try {
+      for (let i = 0; i < chunks.length; i += 1) {
+        await ref.collection('chunks').doc(String(i)).set({ data: chunks[i].toString('base64') });
+      }
+    } catch (err) {
+      for (let i = 0; i < chunks.length; i += 1) {
+        await ref.collection('chunks').doc(String(i)).delete().catch(() => {});
+      }
+      throw err;
+    }
     await ref.set({
       shop_id: shopId,
       filename: String(filename || '').slice(0, 160),
       mime: mime || 'image/jpeg',
-      size: Buffer.byteLength(Buffer.from(buffer || Buffer.alloc(0))),
+      size: raw.length,
       chunks: chunks.length,
       created_at: Date.now(),
     });
-    for (let i = 0; i < chunks.length; i += 1) {
-      await ref.collection('chunks').doc(String(i)).set({ data: chunks[i].toString('base64') });
-    }
     return imageStore.publicImagePath(key);
   }
 
@@ -319,6 +335,9 @@ class FirestoreDB {
   // لا طريق لها إطلاقًا من الإنترنت — أقوى من Storage المفتوح الذي يسمح بالقراءة
   // بأي مفتاح معروف (قواعد المشروع لا يمكن نشر default-deny فيها دون Blaze).
   static PROOF_MAX_STORED_BYTES = 700_000;
+
+  /** سقف حجم الصورة الواحدة في مخزن Firestore (الصورة العادية حدود 600KB) */
+  static MAX_STORED_IMAGE_BYTES = 8 * 1024 * 1024;
 
   async savePrivateProof(key, buffer, mime, filename) {
     const raw = Buffer.from(buffer);
