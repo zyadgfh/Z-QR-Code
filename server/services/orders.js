@@ -50,6 +50,12 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     if (!/^[+\d][\d\s()-]{5,19}$/.test(phone)) throw new HttpError(400, 'INVALID_PHONE_ORDER', 'رقم الهاتف غير صحيح');
     customerPhone = phone;
   }
+  // اسم الزبون (اختياري): يظهر في رسالة الطلب على واتساب المحل ولوحة الطلبات
+  let customerName = null;
+  if (payload.customer_name !== undefined && payload.customer_name !== null && payload.customer_name !== '') {
+    customerName = asStr(payload.customer_name, { min: 2, max: 40 });
+    if (!customerName) throw new HttpError(400, 'INVALID_NAME_ORDER', 'اسم الزبون غير صحيح');
+  }
   // الفرع (F-04): اختياري — يجب أن يكون فرعًا نشطًا من فروع هذا المحل
   let branchId = null;
   let branchName = null;
@@ -258,6 +264,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       table_number: table || null,
       service,
       customer_phone: customerPhone,
+      customer_name: customerName,
       branch_id: branchId,
       branch_name: branchName,
       note,
