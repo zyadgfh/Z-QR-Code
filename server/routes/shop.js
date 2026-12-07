@@ -619,6 +619,43 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
+  // ---------- توليد صورة صنف بالذكاء الاصطناعي من الاسم (D7) — صلاحية menu + حصة يومية ----------
+  r.post(
+    '/items/:id/generate-image',
+    rateLimit({ windowMs: 60000, max: 12, keyFn: (req) => 'imgen:' + ((req.member && req.member.shop_id) || req.ip || 'x') }),
+    h(async (req, res) => {
+      requirePerm(req, 'menu');
+      const item = await db.get('items', req.params.id);
+      // 404 واحد للحالتين: الصنف مش موجود، أو مش بتاع المحل — بلا كشف وجود
+      if (!item || item.shop_id !== req.member.shop_id) throw new HttpError(404, 'NOT_FOUND', 'الصنف غير موجود');
+      const cat = item.category_id ? await db.get('categories', item.category_id) : null;
+      // نصيب الكافيه النهارده = ميزانية المنصة اليومية ÷ عدد الكافيهات المشتركة
+      const perShop = (await aiQuota.imageLimits(db, env)).perShop;
+      const img = await aiQuota.withQuota(
+        db,
+        aiQuota.scopesFor.image(env, req.member.shop_id, perShop),
+        () =>
+          aiService.generateItemImage({
+            name: item.name,
+            name_en: item.name_en,
+            description: item.description,
+            category: cat ? cat.name : null,
+            apiKey: env.GEMINI_API_KEY,
+            model: env.GEMINI_IMAGE_MODEL || aiService.DEFAULT_IMAGE_MODEL,
+          }),
+        { skip: !env.GEMINI_API_KEY }
+      );
+      const buffer = Buffer.from(img.data, 'base64');
+      if (!buffer.length) throw new HttpError(502, 'AI_BAD_IMAGE', 'صورة غير صالحة من الخدمة');
+      const ext = (img.mime.split('/')[1] || 'png').replace(/[^\w]/g, '') || 'png';
+      const filename = `ai-${item.id}-${Date.now()}.${ext}`;
+      const url = await db.saveImage(req.member.shop_id, filename, buffer, img.mime);
+      await db.update('items', item.id, { photo_url: url });
+      auditService.log(db, req.member, 'item.image_ai', item.name).catch(() => {});
+      res.json({ photo_url: url });
+    })
+  );
+
   // ---------- ترجمة المنيو AI (A-01): اقتراح للمراجعة — بلا كتابة في القاعدة ----------
   r.post(
     '/menu/translate',
