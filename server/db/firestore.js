@@ -50,6 +50,9 @@ class FirestoreDB {
     // مسماة منفصلة (مثال: 'staging') بدل الافتراضية — دونها يشارك الإنتاج وstaging
     // نفس قاعدة (default) نفس المشروع.
     this.db = env.FIRESTORE_DB_ID ? getFirestore(app, env.FIRESTORE_DB_ID) : getFirestore();
+    // Firestore يرفض أي قيمة undefined داخل المستند (مثال: صنف بلا وصف أو مسببات حساسية).
+    // بدل ما تفشل الكتابة بـ500، نخلي العميل يتجاهل الحقول غير المعرّفة — يشمل set/create/transactions.
+    this.db.settings({ ignoreUndefinedProperties: true });
     this.bucket = getStorage().bucket();
     // عزل بديل بلا تكلفة: بادئة أسماء الـcollections — staging يعمل على
     // stg_* داخل نفس القاعدة بينما الإنتاج يبقى بدون بادئة. بديل مجاني لقاعدة
