@@ -678,6 +678,7 @@ export function StepTrack({
                   }
                   className={clsx(
                     'flex h-8 w-8 items-center justify-center rounded-full text-xs font-black transition-colors duration-200',
+                    current && !reduced && 'qm-dot-pulse',
                     done
                       ? 'bg-teal-700 text-white shadow-xs'
                       : 'bg-stone-200 text-stone-500 dark:bg-stone-700 dark:text-stone-400'
@@ -699,7 +700,7 @@ export function StepTrack({
                   <motion.div
                     initial={false}
                     animate={{ scaleX: activeStep > idx ? 1 : 0 }}
-                    transition={reduced ? { duration: 0 } : APPLE_SPRINGS.critical}
+                    transition={reduced ? { duration: 0 } : { duration: 0.7, ease: [0.22, 0.9, 0.28, 1] }}
                     className="h-full w-full origin-left rtl:origin-right rounded-full bg-teal-600 dark:bg-teal-400"
                   />
                 </div>
