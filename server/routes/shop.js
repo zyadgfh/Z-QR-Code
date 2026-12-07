@@ -556,6 +556,24 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
+  // ربط محادثة عضو الفريق بحسابه — الكاشير يستقبل إشعارات نقاط الولاء على تيليجرام
+  r.post(
+    '/telegram/staff-link-code',
+    rateLimit({ windowMs: 60000, max: 5, keyFn: (req) => 'telegram-staff-link:' + req.member.shop_id + ':' + req.user.id }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      res.json(await telegramLink.issueForMember(db, env, req.member.shop_id, req.user.id));
+    })
+  );
+
+  r.get(
+    '/telegram/staff-status',
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      res.json({ linked: req.member.telegram_verified === true && Boolean(req.member.telegram_chat_id) });
+    })
+  );
+
   // ---------- الإعدادات + رفع الصور (مالك فقط) ----------
   r.get(
     '/settings',
