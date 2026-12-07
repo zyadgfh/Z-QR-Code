@@ -429,7 +429,7 @@ export default function CustomerMenu() {
               className="pointer-events-none relative h-28 w-full overflow-hidden sm:h-36"
               style={{
                 background:
-                  'radial-gradient(110% 130% at 85% 0%, color-mix(in srgb, var(--tint) 26%, transparent) 0%, transparent 65%), radial-gradient(90% 110% at 10% 15%, color-mix(in srgb, var(--tint) 16%, transparent) 0%, transparent 60%), linear-gradient(180deg, color-mix(in srgb, var(--tint) 10%, var(--surface)) 0%, var(--surface) 100%)',
+                  'radial-gradient(110% 130% at 85% 0%, color-mix(in srgb, var(--brass) 20%, transparent) 0%, transparent 65%), radial-gradient(90% 110% at 10% 15%, color-mix(in srgb, var(--brass) 11%, transparent) 0%, transparent 60%), linear-gradient(180deg, color-mix(in srgb, var(--brass) 7%, var(--surface)) 0%, var(--surface) 100%)',
               }}
             >
               <div
@@ -751,7 +751,7 @@ export default function CustomerMenu() {
                           className="flex h-full w-full items-center justify-center"
                           style={{
                             background:
-                              'radial-gradient(85% 85% at 50% 25%, color-mix(in srgb, var(--tint) 18%, transparent) 0%, transparent 75%)',
+                              'radial-gradient(85% 85% at 50% 25%, color-mix(in srgb, var(--brass) 15%, transparent) 0%, transparent 75%)',
                           }}
                         >
                           <span className="tint-soft flex h-12 w-12 items-center justify-center rounded-2xl">
@@ -1559,4 +1559,4 @@ function AskMenu({
       </FluidSheet>
     </>
   );
-}
+            }
