@@ -8,6 +8,7 @@ import {
   ArrowUp,
   Ban,
   BarChart3,
+  House,
   Bell,
   BellOff,
   Bike,
@@ -463,6 +464,7 @@ interface IconSpec {
 }
 
 const REGISTRY = {
+  home: { icon: House, motion: 'glide' },
   settings: { icon: Settings, motion: 'celestial' },
   sliders: { icon: SlidersHorizontal, motion: 'pop' },
   'user-plus': { icon: UserPlus, motion: 'pop' },
