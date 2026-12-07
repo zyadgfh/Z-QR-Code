@@ -118,6 +118,63 @@ export default function CustomerMenu() {
   const rootRef = useRef<HTMLDivElement>(null);
   const cartLines = useCart((st) => st.bySlug[slug] || []);
 
+  const addLine = useCart((st) => st.add);
+  const setLineQty = useCart((st) => st.setQty);
+  const removeLine = useCart((st) => st.remove);
+
+  /** ٣) الصنف بيطير للسلة: دايرة صغيرة تسيب الكارت وتنزل على أيقونة السلة */
+  const flyToCart = (from: HTMLElement | null) => {
+    if (!from || typeof window === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const a = from.getBoundingClientRect();
+    const pill = document.getElementById('qm-cart-pill');
+    const b = pill ? pill.getBoundingClientRect() : { left: window.innerWidth - 56, top: 12, width: 0, height: 0 };
+    const size = 16;
+    const dot = document.createElement('span');
+    dot.style.cssText = `position:fixed;left:${a.left + a.width / 2 - size / 2}px;top:${a.top + a.height / 2 - size / 2}px;width:${size}px;height:${size}px;border-radius:999px;background:var(--tint);z-index:70;pointer-events:none;will-change:transform`;
+    document.body.appendChild(dot);
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+    const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const anim = dot.animate(
+      [
+        { transform: 'translate(0,0) scale(1)', opacity: 1 },
+        { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 60}px) scale(0.95)`, opacity: 1, offset: 0.5 },
+        { transform: `translate(${dx}px, ${dy}px) scale(0.3)`, opacity: 0.15 },
+      ],
+      { duration: 620, easing: 'cubic-bezier(0.4,0.05,0.5,1)' }
+    );
+    anim.onfinish = () => {
+      dot.remove();
+      const target = document.getElementById('qm-cart-pill');
+      if (target) target.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 340, easing: 'ease-out' });
+      const badge = document.getElementById('qm-cart-badge');
+      if (badge) badge.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.4)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' });
+    };
+  };
+
+  const quickAdd = (it: Item, from: HTMLElement | null) => {
+    const line = cartLines.find((l) => l.item_id === it.id);
+    if (line) setLineQty(slug, line.key, line.qty + 1);
+    else
+      addLine(slug, {
+        key: `${it.id}:${Date.now().toString(36)}`,
+        item_id: it.id,
+        name: it.name,
+        name_en: it.name_en ?? null,
+        unit_price: it.price,
+        qty: 1,
+        options: [],
+      });
+    flyToCart(from);
+  };
+
+  const quickDec = (it: Item) => {
+    const line = cartLines.find((l) => l.item_id === it.id);
+    if (!line) return;
+    if (line.qty <= 1) removeLine(slug, line.key);
+    else setLineQty(slug, line.key, line.qty - 1);
+  };
+
   const shopLang = (data?.shop?.menu_language || 'ar') as Lang;
   const setCurrency = useCart((st) => st.setCurrency);
   useEffect(() => {
@@ -386,13 +443,14 @@ export default function CustomerMenu() {
 
             {cartCount > 0 && canOrderNow && (
               <button
+                id="qm-cart-pill"
                 type="button"
                 onClick={openCart}
                 className="hidden min-h-9 items-center gap-1.5 rounded-full bg-[var(--tint)] px-3.5 py-1.5 text-xs font-extrabold text-[var(--on-tint)] shadow-sm transition hover:brightness-105 active:scale-95 sm:inline-flex"
               >
                 <AnimIcon name="cart" size={14} />
                 <span>{t('cart')}</span>
-                <span className="rounded-full bg-black/20 px-1.5 py-0.5 text-[11px]">
+                <span id="qm-cart-badge" className="rounded-full bg-black/20 px-1.5 py-0.5 text-[11px]">
                   <RollingNumber value={cartCount} />
                 </span>
               </button>
@@ -867,11 +925,18 @@ export default function CustomerMenu() {
                       const desc = lang === 'en' && it.description_en ? it.description_en : it.description;
                       const inCartQty = qtyByItemId.get(it.id) || 0;
                       return (
-                        <button
+                        <div
                           key={it.id}
-                          type="button"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => setSelected(it)}
-                          className={`m-item group flex w-full items-center gap-4 rounded-[20px] border border-[var(--separator)] bg-cell p-4 text-start shadow-apple transition hover:border-[var(--tint)] active:scale-[0.99] ${
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelected(it);
+                            }
+                          }}
+                          className={`m-item group flex w-full cursor-pointer items-center gap-4 rounded-[20px] border border-[var(--separator)] bg-cell p-4 text-start shadow-apple transition hover:border-[var(--tint)] active:scale-[0.99] ${
                             sold ? 'opacity-55 saturate-50' : ''
                           }`}
                         >
@@ -911,19 +976,51 @@ export default function CustomerMenu() {
                             </div>
                           </div>
 
-                          <span
-                            aria-hidden="true"
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-black transition ${
-                              sold
-                                ? 'bg-[var(--surface-2)] text-label-3'
-                                : inCartQty > 0
-                                  ? 'bg-[var(--tint)] text-xs text-[var(--on-tint)] ring-4 ring-[var(--accent-soft)]'
-                                  : 'bg-[var(--surface-3)] text-[var(--text)] group-hover:scale-105'
-                            }`}
-                          >
-                            {inCartQty > 0 ? inCartQty : '+'}
-                          </span>
-                        </button>
+                          {inCartQty > 0 && !sold ? (
+                            <div className="qm-stepper flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--surface-2)] p-0.5 shadow-apple">
+                              <button
+                                type="button"
+                                aria-label={lang === 'ar' ? 'أنقص واحد' : 'Remove one'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  quickDec(it);
+                                }}
+                                className="flex h-8 w-8 items-center justify-center rounded-full text-base font-black text-[var(--text)] transition active:scale-90"
+                              >
+                                −
+                              </button>
+                              <span className="w-6 text-center text-sm font-black tabular-nums text-[var(--text)]">{inCartQty}</span>
+                              <button
+                                type="button"
+                                aria-label={lang === 'ar' ? 'زوّد واحد' : 'Add one'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  quickAdd(it, e.currentTarget);
+                                }}
+                                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--tint)] text-base font-black text-[var(--on-tint)] transition active:scale-90"
+                              >
+                                +
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={lang === 'ar' ? 'أضف للسلة' : 'Add to cart'}
+                              disabled={sold}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                quickAdd(it, e.currentTarget);
+                              }}
+                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-black transition ${
+                                sold
+                                  ? 'bg-[var(--surface-2)] text-label-3'
+                                  : 'bg-[var(--surface-3)] text-[var(--text)] hover:scale-105 active:scale-95'
+                              }`}
+                            >
+                              +
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -1559,4 +1656,4 @@ function AskMenu({
       </FluidSheet>
     </>
   );
-            }
+}
