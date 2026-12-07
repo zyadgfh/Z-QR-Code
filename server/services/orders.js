@@ -529,20 +529,21 @@ async function accept(db, shopId, orderId, etaMinutes, actor = {}) {
 
 /**
  * تقدم المراحل: قيد التحضير → جاهز → تم.
- * الباريستا لم يعد يغيّر المرحلة إلى ready؛ بدلًا من ذلك يستخدم جرس استلام الطلب
- * لينتقل الويتر أو الكاشير لاستلام الطلب وتحديث مرحلته.
+ * الباريستا هو من يعلن «جاهز» بعد انتهاء التحضير، فيظهر الطلب جاهزًا في كل الشاشات
+ * ويُنشأ تنبيه استلام تلقائي للويتر، ثم يؤكد الويتر (أو الكاشير) التسليم.
  */
+const STAGE_ROLES = {
+  ready: ['platform_admin', 'owner', 'cashier', 'barista', 'staff', 'waiter'],
+  done: ['platform_admin', 'owner', 'cashier', 'staff', 'waiter'],
+};
+
 async function setStage(db, shopId, orderId, stage, actor = {}) {
-  const allowed = stage === 'ready' || stage === 'done'
-    ? ['platform_admin', 'owner', 'waiter', 'cashier', 'staff']
-    : [];
+  const allowed = STAGE_ROLES[stage] || [];
   if (!allowed.includes(actor.role)) {
     throw new HttpError(
       403,
       'ROLE_REQUIRED',
-      stage === 'ready'
-        ? 'اعتماد جاهزية الطلب للاستلام مخصص للويتر أو الكاشير'
-        : 'تسليم الطلب يحتاج دور الويتر أو الكاشير'
+      stage === 'done' ? 'تسليم الطلب يحتاج دور الويتر أو الكاشير' : 'اعتماد جاهزية الطلب مخصص لفريق البار أو الكاشير'
     );
   }
   return db.runTransaction(async (tx) => {
@@ -553,8 +554,12 @@ async function setStage(db, shopId, orderId, stage, actor = {}) {
       throw new HttpError(400, 'INVALID_TRANSITION', 'لا يمكن نقل الطلب لهذه المرحلة من حالته الحالية');
     const fields = { shop_id: shopId, status: stage, pickup_called_at: null };
     if (stage === 'ready') {
+      // إعلان الجاهزية نفسه هو نداء الويتر: يُسجَّل وقت النداء وعدّاده
+      fields.pickup_called_at = Date.now();
+      fields.pickup_called_by = actor.display_name || actor.user?.email || actor.user?.id || null;
+      fields.pickup_call_count = (order.pickup_call_count || 0) + 1;
       fields.ready_by = actor.user?.email || actor.user?.id || null;
-      fields.prepared_by = order.pickup_called_by || fields.ready_by;
+      fields.prepared_by = fields.pickup_called_by || fields.ready_by;
       fields.ready_at = Date.now();
     }
     if (stage === 'done') {
