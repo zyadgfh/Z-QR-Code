@@ -12,6 +12,7 @@ import { useIdleLogout } from '../../components/useIdleLogout';
 import { StaffAlertsBanner } from '../../components/StaffAlerts';
 import ChangePasswordCard from '../../components/ChangePassword';
 import RecoveryTelegramCard from '../../components/RecoveryTelegramCard';
+import StaffTelegramLinkCard from '../../components/StaffTelegramLinkCard';
 import { API_BASE } from '../../lib/api';
 
 /** هيكل لوحة الكافيه بأسلوب ميزان: خلفية رمادية مجمّعة، شريط جانبي كبطاقة، وشريط تبويب عائم على الموبايل */
@@ -155,6 +156,7 @@ export default function DashLayout() {
             </div>
             <ChangePasswordCard onChanged={() => { loadMe(); }} />
             <RecoveryTelegramCard />
+            <StaffTelegramLinkCard />
           </div>
         </div>
       )}
@@ -292,3 +294,4 @@ function ThemeSwitcher({ lang }: { lang: 'ar' | 'en' }) {
     />
   );
 }
+
