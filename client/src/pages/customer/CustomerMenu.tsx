@@ -712,6 +712,13 @@ export default function CustomerMenu() {
 
       {/* ==================== متابعة الطلب النشط + اختيار الفروع + برنامج الولاء ==================== */}
       <div className="mx-auto max-w-6xl xl:max-w-7xl space-y-4 px-4 pt-4 sm:px-6">
+        <SessionCodeCard
+          slug={slug}
+          lang={lang}
+          table={table === null || table === undefined ? null : String(table)}
+          currency={currency}
+        />
+
         {activeOrder && (
           <Link
             to={`/${slug}/o/${activeOrder}`}
@@ -1059,8 +1066,7 @@ export default function CustomerMenu() {
         onOpen={openCart}
       />
 
-      {/* كود الجلسة: جلسة واحدة لكل ترابيزة، واللي معاه الكود يضيف على نفس الفاتورة */}
-      <SessionCodeCard slug={slug} lang={lang} table={table === null || table === undefined ? null : String(table)} />
+      {/* كود الجلسة + إجمالي الحساب: جلسة واحدة للترابيزة، واللي معاه الكود يضيف على نفس الفاتورة */}
 
       {/* اسأل المنيو (D6) — زر عائم + ورقة إجابة */}
       <AskMenu
@@ -1660,4 +1666,4 @@ function AskMenu({
       </FluidSheet>
     </>
   );
-}
+           }
