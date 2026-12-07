@@ -75,7 +75,7 @@ test('المالك لا يستطيع تعطيل آخر مالك عبر إدار�
   assert.equal(res.status, 404);
 });
 
-test('مسار الطلب: الكاشير يقبل ثم الباريستا يرن جرس الاستلام ثم الويتر يستلم ويسلم', async () => {
+test('مسار الطلب: الكاشير يقبل ثم الباريستا يعلن الجاهزية فيُنبه الويتر تلقائيًا ثم الويتر يسلم', async () => {
   const { base } = await startServer();
   const ownerToken = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const accounts = [
@@ -114,21 +114,18 @@ test('مسار الطلب: الكاشير يقبل ثم الباريستا ير�
   });
   assert.equal(accepted.status, 200);
   assert.equal(accepted.json.accepted_by, 'cashier2@nile.app');
+  assert.equal(accepted.json.status, 'preparing');
 
-  // الباريستا لا ينقل الطلب إلى ready أو done بنفسه
-  const baristaReady = await api(base, `/api/shop/orders/${id}/stage`, {
+  // الباريستا يعلن انتهاء التحضير: الحالة تصبح ready والتنبيه يصل الويتر تلقائيًا
+  const ready = await api(base, `/api/shop/orders/${id}/stage`, {
     token: tokens.barista,
     method: 'POST',
     body: { stage: 'ready' },
   });
-  assert.equal(baristaReady.status, 403);
-
-  // بدلًا من ذلك يرن جرس الاستلام فينبه الويتر والكاشير فورًا
-  const pickupBell = await api(base, `/api/shop/orders/${id}/call-pickup`, {
-    token: tokens.barista,
-    method: 'POST',
-  });
-  assert.equal(pickupBell.status, 201);
+  assert.equal(ready.status, 200);
+  assert.equal(ready.json.status, 'ready');
+  assert.equal(ready.json.ready_by, 'barista2@nile.app');
+  assert.ok(ready.json.pickup_called_at, 'وقت نداء الاستلام يُسجَّل مع الجاهزية');
 
   const waiterAlerts = await api(base, '/api/shop/staff-alerts', { token: tokens.waiter });
   assert.equal(waiterAlerts.status, 200);
@@ -138,15 +135,14 @@ test('مسار الطلب: الكاشير يقبل ثم الباريستا ير�
   assert.equal(cashierAlerts.status, 200);
   assert.ok(cashierAlerts.json.some((a) => a.kind === 'pickup_call' && a.order_id === id));
 
-  // الويتر يستلم الطلب للتقديم (ready) فيختفي نداء الاستلام تلقائيًا
-  const ready = await api(base, `/api/shop/orders/${id}/stage`, {
-    token: tokens.waiter,
+  // إعادة النداء يدويًا ممكنة والطلب جاهز
+  const reRing = await api(base, `/api/shop/orders/${id}/call-pickup`, {
+    token: tokens.barista,
     method: 'POST',
-    body: { stage: 'ready' },
   });
-  assert.equal(ready.status, 200);
-  assert.equal(ready.json.ready_by, 'waiter2@nile.app');
+  assert.equal(reRing.status, 201);
 
+  // الباريستا لا يسلّم الطلب بنفسه
   const baristaDone = await api(base, `/api/shop/orders/${id}/stage`, {
     token: tokens.barista,
     method: 'POST',
@@ -161,4 +157,8 @@ test('مسار الطلب: الكاشير يقبل ثم الباريستا ير�
   });
   assert.equal(done.status, 200);
   assert.equal(done.json.delivered_by, 'waiter2@nile.app');
+
+  // التسليم يغلق تنبيه الاستلام
+  const afterDone = await api(base, '/api/shop/staff-alerts', { token: tokens.waiter });
+  assert.ok(!afterDone.json.some((a) => a.order_id === id));
 });
