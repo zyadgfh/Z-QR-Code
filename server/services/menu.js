@@ -322,7 +322,9 @@ async function publicMenu(db, slug) {
   }
   // مواعيد العمل (F-05): خارج الدوام → منيو يظهر لكن الطلبات مغلقة
   const openNow = shops.isOpenNow(shop);
-  const full = await listFull(db, shop.id);
+  // المنيو والفروع قراءات مستقلة عن بعضها: تتبعت مع بعض في موجة واحدة بدل موجتين
+  // متتاليتين. الفروع كانت بتستنى المنيو تخلص، وده كان أكبر جزء من ثانية على cache miss.
+  const [full, branchList] = await Promise.all([listFull(db, shop.id), branches.listPublic(db, shop.id)]);
   return {
     open: openNow,
     reason: openNow ? undefined : 'closed_hours',
@@ -346,7 +348,7 @@ async function publicMenu(db, slug) {
       loyalty: (await require('./loyalty').getConfig(db, shop)) || null,
     },
     // الفروع النشطة (F-04) — يختار الزبون فرعه قبل الطلب
-    branches: await branches.listPublic(db, shop.id),
+    branches: branchList,
     categories: full.categories,
     // النافد اليوم يظهر معتيمًا (sold_out) والمخفي نهائيًا يختفي (available=false)
     items: full.items
