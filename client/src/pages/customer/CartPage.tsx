@@ -47,7 +47,7 @@ export default function CartPage() {
   const branches = useCart((s) => s.branchesBySlug[slug] || []);
   const setBranch = useCart((s) => s.setBranch);
 
-  const lang = (new URLSearchParams(location.search).get('lang') as Lang) || 'ar';
+  const lang = ((new URLSearchParams(location.search).get('lang') || localStorage.getItem('qm-cust-lang') || 'ar') as Lang);
   const t = custT(lang);
   const reduced = useReducedMotion();
 
