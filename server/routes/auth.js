@@ -6,6 +6,7 @@ const { h, HttpError } = require('../lib/errors');
 const { hashPassword, verifyPasswordAsync, hashPasswordAsync, signToken, bearerToken, verifyToken } = require('../lib/auth');
 const { asStr, isEmail, parseUserIdentifier } = require('../lib/validate');
 const { rateLimit: baseRateLimit } = require('../lib/ratelimit');
+const { loginDelay, resetLogin } = require('../lib/loginThrottle');
 
 // كل مسارات المصادقة حساسة: عدّادها مشترك عبر Redis
 const rateLimit = (opts) => baseRateLimit({ ...opts, shared: true });
@@ -16,7 +17,6 @@ const shops = require('../services/shops');
 const ACCESS_TTL = 12 * 60 * 60 * 1000; // جلسة لوحة: 12 ساعة مطلقة
 // compared against when the email does not exist, so both paths cost the same scrypt time
 const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
-const loginEmailKey = (req) => 'loginacct:' + String((req.body && (req.body.email || req.body.username || req.body.identifier)) || '').trim().toLowerCase().slice(0, 120);
 const bearerKey = (prefix) => (req) => prefix + crypto.createHash('sha256').update(String(req.headers.authorization || req.ip || 'x')).digest('hex').slice(0, 32);
 const MFA_TTL = 5 * 60 * 1000;
 
@@ -63,8 +63,13 @@ module.exports = function authRoutes(ctx) {
   r.post(
     '/login',
     rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => `login:${req.ip || 'x'}` }),
-    // per account too: guessing one owner's password from many IPs is capped
-    rateLimit({ windowMs: 15 * 60000, max: 20, keyFn: loginEmailKey }),
+    // per account: تأخير متزايد بمفتاح موحّد بدل قفل صلب (SEC-04) — صيغ الرقم المختلفة مفتاح واحد،
+    // ومفيش سقف يقفل صاحب الحساب بره
+    loginDelay({
+      country: env.DEFAULT_PHONE_COUNTRY_CODE || '20',
+      baseMs: Number(env.LOGIN_DELAY_BASE_MS) || 250,
+      maxMs: Number(env.LOGIN_DELAY_MAX_MS) || 4000,
+    }),
     h(async (req, res) => {
       const rawId = asStr(req.body && (req.body.email ?? req.body.username ?? req.body.identifier), { max: 160, min: 3 });
       const parsed = parseUserIdentifier(rawId || '', env.DEFAULT_PHONE_COUNTRY_CODE || '20');
@@ -84,6 +89,7 @@ module.exports = function authRoutes(ctx) {
         const mfa_token = signToken(user.id, secret(), { expiresMs: MFA_TTL, tv: user.token_version || 0, kind: 'mfa', jti: 'mfa_' + crypto.randomBytes(12).toString('hex') });
         return res.json({ mfa_required: true, mfa_token, user: { id: user.id, email: user.email, role: user.role } });
       }
+      resetLogin(req);
       const { token } = await createSession(req, user);
       res.json({
         token,
