@@ -261,7 +261,7 @@ function RenewCard({ mem }: { mem: Membership }) {
         <div className="mt-4 rounded-2xl bg-[#f5f5f7] p-4 text-start">
           <p className="mb-1 text-sm">
             <span className="font-bold text-stone-500">{t('monthlyPrice')}: </span>
-            <span className="font-bold text-teal-700">{details.monthly_price} ج.م</span>
+            <span className="font-bold text-teal-700">{details.monthly_price} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
           </p>
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-stone-600">{details.payment_instructions}</p>
         </div>
@@ -294,4 +294,3 @@ function ThemeSwitcher({ lang }: { lang: 'ar' | 'en' }) {
     />
   );
 }
-
