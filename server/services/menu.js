@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
 const { asStr, asMoney, asBool, asInt, asImageUrl } = require('../lib/validate');
 const adminService = require('./admin');
+const menuCache = require('../lib/menuCache');
 
 /** جلب مستند ينتمي للمحل — 404 إن لم يوجد أو لا يخص هذا المحل (لا نكشف الوجود) */
 async function mustOwn(db, col, id, shopId) {
@@ -32,19 +33,23 @@ async function createCategory(db, shopId, body) {
   const { name, name_en } = catFields(body);
   const sort = await nextSort(db, 'categories', shopId);
   const id = crypto.randomUUID();
-  return db.set('categories', id, {
+  const doc = await db.set('categories', id, {
     shop_id: shopId,
     name,
     name_en: name_en ?? null,
     sort_order: sort,
     created_at: Date.now(),
   });
+  menuCache.invalidate(db, shopId);
+  return doc;
 }
 
 async function updateCategory(db, shopId, catId, body) {
   await mustOwn(db, 'categories', catId, shopId);
   const { name, name_en } = catFields(body);
-  return db.update('categories', catId, { name, name_en: name_en ?? null });
+  const out = await db.update('categories', catId, { name, name_en: name_en ?? null });
+  menuCache.invalidate(db, shopId);
+  return out;
 }
 
 /** حذف متتالٍ: التصنيف → أصنافه → مجموعات الخيارات → الخيارات */
@@ -56,6 +61,7 @@ async function deleteCategory(db, shopId, catId) {
   ]);
   for (const item of items) await deleteItem(db, shopId, item.id);
   await db.delete('categories', catId);
+  menuCache.invalidate(db, shopId);
 }
 
 // ---------- الأصناف ----------
@@ -151,8 +157,14 @@ async function createItem(db, shopId, body) {
   };
   // حدود الخطة المجانية (BIZ-02): عدد الأصناف النشطة محدود على free — مفروض خادميًا وبلا سباق
   const limitMsg = 'بلغتَ حد الأصناف للخطة المجانية — أخفِ أصنافًا غير مطلوبة أو رقِّ للخطة الاحترافية';
-  if (fields.available === false) return db.set('items', id, doc); // صنف مخفي لا يستهلك من الحد
-  return withFreeItemSlot(db, shopId, limitMsg, (tx) => (tx ? tx.create('items', id, doc) : db.set('items', id, doc)));
+  if (fields.available === false) {
+    const hidden = await db.set('items', id, doc); // صنف مخفي لا يستهلك من الحد
+    menuCache.invalidate(db, shopId);
+    return hidden;
+  }
+  const created = await withFreeItemSlot(db, shopId, limitMsg, (tx) => (tx ? tx.create('items', id, doc) : db.set('items', id, doc)));
+  menuCache.invalidate(db, shopId);
+  return created;
 }
 
 async function updateItem(db, shopId, itemId, body) {
@@ -165,9 +177,13 @@ async function updateItem(db, shopId, itemId, body) {
   // إظهار صنف مخفي يستهلك من حد الخطة المجانية — نفس القفل الذري
   if (fields.available === true && item.available === false) {
     const limitMsg = 'وصلت لحد الأصناف في الخطة المجانية. اخفي صنف تاني الأول أو رقّي للخطة الاحترافية';
-    return withFreeItemSlot(db, shopId, limitMsg, (tx) => (tx ? (tx.update('items', itemId, fields), { ...item, ...fields }) : db.update('items', itemId, fields)));
+    const shown = await withFreeItemSlot(db, shopId, limitMsg, (tx) => (tx ? (tx.update('items', itemId, fields), { ...item, ...fields }) : db.update('items', itemId, fields)));
+    menuCache.invalidate(db, shopId);
+    return shown;
   }
-  return db.update('items', itemId, fields);
+  const updated = await db.update('items', itemId, fields);
+  menuCache.invalidate(db, shopId);
+  return updated;
 }
 
 async function deleteItem(db, shopId, itemId) {
@@ -182,6 +198,7 @@ async function deleteItem(db, shopId, itemId) {
     await db.delete('option_groups', g.id);
   }
   await db.delete('items', itemId);
+  menuCache.invalidate(db, shopId);
 }
 
 // ---------- مجموعات الخيارات (أحجام / إضافات) + الخيارات ----------
@@ -247,6 +264,7 @@ async function saveGroup(db, shopId, itemId, groupId, body) {
     createdOptions.push({ id: doc.id, name: doc.name, name_en: doc.name_en, price_delta: doc.price_delta });
   }
   const group = await db.get('option_groups', gid);
+  menuCache.invalidate(db, shopId);
   return { ...group, options: createdOptions };
 }
 
@@ -255,6 +273,7 @@ async function deleteGroup(db, shopId, groupId) {
   const opts = await db.query('options', [{ field: 'group_id', value: group.id }]);
   for (const o of opts) await db.delete('options', o.id);
   await db.delete('option_groups', group.id);
+  menuCache.invalidate(db, shopId);
 }
 
 // ---------- القراءة ----------
@@ -309,8 +328,8 @@ async function listFull(db, shopId) {
   };
 }
 
-/** قائمة العميل العامة — الأصناف المتاحة فقط */
-async function publicMenu(db, slug) {
+/** بناء المنيو العام — الأصناف المتاحة فقط */
+async function buildPublicMenu(db, slug) {
   const shops = require('./shops');
   const branches = require('./branches');
   const shop = await shops.findBySlug(db, slug);
@@ -318,14 +337,14 @@ async function publicMenu(db, slug) {
   if (shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   const shopStatus = shops.statusOf(shop);
   if (shopStatus === 'locked') {
-    return { open: false, reason: shopStatus, shop: { slug: shop.slug, name: shop.name, logo_url: shop.logo_url } };
+    return { shopId: shop.id, body: { open: false, reason: shopStatus, shop: { slug: shop.slug, name: shop.name, logo_url: shop.logo_url } } };
   }
   // مواعيد العمل (F-05): خارج الدوام → منيو يظهر لكن الطلبات مغلقة
   const openNow = shops.isOpenNow(shop);
   // المنيو والفروع قراءات مستقلة عن بعضها: تتبعت مع بعض في موجة واحدة بدل موجتين
   // متتاليتين. الفروع كانت بتستنى المنيو تخلص، وده كان أكبر جزء من ثانية على cache miss.
   const [full, branchList] = await Promise.all([listFull(db, shop.id), branches.listPublic(db, shop.id)]);
-  return {
+  const body = {
     open: openNow,
     reason: openNow ? undefined : 'closed_hours',
     shop: {
@@ -355,6 +374,12 @@ async function publicMenu(db, slug) {
       .filter((i) => i.available !== false)
       .map((i) => ({ ...i, sold_out: i.sold_out === true })),
   };
+  return { shopId: shop.id, body };
+}
+
+/** قائمة العميل العامة — الأصناف المتاحة فقط (كاش قصير في ذاكرة النسخة) */
+async function publicMenu(db, slug) {
+  return menuCache.cached(db, String(slug || ''), () => buildPublicMenu(db, slug));
 }
 
 /** استيراد منيو CSV (F-13): تحقق صف-بصف، صف خاطئ لا يفشل الملف، معاينة قبل الاعتماد */
@@ -430,6 +455,7 @@ async function importMenu(db, shopId, csvText, { dry_run = false } = {}) {
       errors.push({ row: ri + 1, error: (e && e.message) || 'خطأ غير معروف' });
     }
   }
+  if (!dry_run) menuCache.invalidate(db, shopId);
   return { ok: true, dry_run: dry_run === true, created_categories: createdCategories, created_items: createdItems, errors };
 }
 

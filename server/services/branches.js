@@ -49,6 +49,7 @@ async function create(db, shopId, body) {
     created_at: Date.now(),
   };
   await db.set('branches', id, row);
+  require('../lib/menuCache').invalidate(db, shopId);
   return row;
 }
 
@@ -64,7 +65,9 @@ async function patchBranch(db, shopId, branchId, patch) {
   if (patch && patch.address !== undefined) out.address = asStr(patch.address, { min: 0, max: 200 }) || null;
   if (patch && patch.phone !== undefined) out.phone = asStr(patch.phone, { min: 0, max: 20 }) || null;
   if (patch && patch.active !== undefined) out.active = patch.active === true;
-  return db.update('branches', branchId, out);
+  const updated = await db.update('branches', branchId, out);
+  require('../lib/menuCache').invalidate(db, shopId);
+  return updated;
 }
 
 async function remove(db, shopId, branchId) {
@@ -80,6 +83,7 @@ async function remove(db, shopId, branchId) {
   if (openShifts.length)
     throw new HttpError(409, 'BRANCH_HAS_OPEN_SHIFT', 'أغلق ورديات الفرع المفتوحة قبل حذفه');
   await db.delete('branches', branchId);
+  require('../lib/menuCache').invalidate(db, shopId);
   return { ok: true };
 }
 

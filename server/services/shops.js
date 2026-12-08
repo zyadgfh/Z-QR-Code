@@ -276,7 +276,10 @@ async function updateSettings(db, shopId, patch) {
     }
     out.loyalty = loyalty.normalizeConfig(merged);
   }
-  return db.update('shops', shopId, out);
+  const updated = await db.update('shops', shopId, out);
+  // الإعدادات بتظهر في المنيو العام (الاسم، اللوجو، المواعيد، العملة، الولاء): الكاش يتلغي
+  require('../lib/menuCache').invalidate(db, shopId);
+  return updated;
 }
 
 /**

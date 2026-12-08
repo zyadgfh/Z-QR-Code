@@ -21,7 +21,7 @@ export async function startServer({ env = {}, seed = true, fetchImpl = null, db:
     db,
     seed,
     fetchImpl,
-    env: { DB_ADAPTER: 'memory', JWT_SECRET: 'test-secret', MFA_ENFORCED: '0', ...env },
+    env: { DB_ADAPTER: 'memory', JWT_SECRET: 'test-secret', MFA_ENFORCED: '0', PUBLIC_MENU_CACHE_MS: '0', ...env },
   });
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));

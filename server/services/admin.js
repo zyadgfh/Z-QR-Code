@@ -169,13 +169,16 @@ async function markPaid(db, shopId, { months = 1, invoice } = {}) {
   const base = Math.max(now, shop.paid_until || 0);
   const paidUntil = base + shops.PAID_DAYS * 86400000 * Math.max(1, Math.min(12, months));
   const out = await db.update('shops', shopId, { paid_until: paidUntil, locked: false });
+  require('../lib/menuCache').invalidate(db, shopId);
   return { ...out, invoice };
 }
 
 async function setLocked(db, shopId, locked) {
   const shop = await shops.byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-  return db.update('shops', shopId, { locked: locked === true });
+  const out = await db.update('shops', shopId, { locked: locked === true });
+  require('../lib/menuCache').invalidate(db, shopId);
+  return out;
 }
 
 /** خطة المحل (BIZ-02): free بحدود المنصة، pro بلا حدود */
@@ -183,7 +186,9 @@ async function setPlan(db, shopId, plan) {
   const shop = await shops.byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   if (plan !== 'free' && plan !== 'pro') throw new HttpError(400, 'INVALID_PLAN', 'الخطة يجب أن تكون free أو pro');
-  return db.update('shops', shopId, { plan });
+  const out = await db.update('shops', shopId, { plan });
+  require('../lib/menuCache').invalidate(db, shopId);
+  return out;
 }
 
 /**
@@ -213,7 +218,9 @@ async function setBranchPlan(db, shopId, body = {}) {
 async function setArchived(db, shopId, archived) {
   const shop = await shops.byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-  return db.update('shops', shopId, { archived: archived === true });
+  const out = await db.update('shops', shopId, { archived: archived === true });
+  require('../lib/menuCache').invalidate(db, shopId);
+  return out;
 }
 
 /** نظرة عامة على المنصة: مقاييس المحلات والطلبات والإيراد المتوقع */
