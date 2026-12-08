@@ -23,7 +23,7 @@ type Session = { id: string; table_number: number; status: 'open' | 'closed'; or
  * covers the add (+) buttons, which sit on the end side.
  */
 export default function ChatWidget({ slug, table, orderId, lang, side = 'end', bottomClass = 'bottom-4', panelBottomClass = 'bottom-20', openSignal = 0 }: { slug: string; table: number; orderId?: string; lang: Lang; side?: 'start' | 'end'; bottomClass?: string; panelBottomClass?: string; openSignal?: number }) {
-  const sideStyle = side === 'start' ? { insetInlineStart: '1rem' } : { insetInlineEnd: '1rem' };
+  const sideStyle = side === 'start' ? { insetInlineStart: '0.5rem' } : { insetInlineEnd: '1rem' };
   const t = custT(lang);
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
