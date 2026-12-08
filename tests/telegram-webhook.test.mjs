@@ -173,3 +173,45 @@ test('«unchanged» بلا تحقق (تيليجرام لم يرد) يُعاد ف
   assert.equal(body.telegram.webhook, 'unchanged');
   assert.equal(body.telegram.error, undefined, 'must re-verify instead of waiting the 10-minute recheck');
 });
+
+test('recheckDelay: pending/error يعيد المحاولة بتباعد متزايد، set دوري، skipped لا شيء', () => {
+  const { recheckDelay } = require('../server/lib/telegramWebhook.js');
+  const opts = { retryMs: 60_000, recheckMs: 600_000 };
+  assert.equal(recheckDelay({ status: 'skipped' }, opts), null);
+  assert.equal(recheckDelay({ status: 'pending', attempts: 1 }, opts), 120_000);
+  assert.equal(recheckDelay({ status: 'pending', attempts: 2 }, opts), 240_000);
+  assert.equal(recheckDelay({ status: 'error', attempts: 9 }, opts), 600_000); // بسقف recheckMs
+  assert.equal(recheckDelay({ status: 'set', attempts: 0 }, opts), 600_000);
+  assert.equal(recheckDelay({ status: 'unchanged', stale: true, attempts: 1 }, opts), 120_000);
+  assert.notEqual(recheckDelay({ status: 'pending', attempts: 0 }, opts), null, 'pending كان بيعلق للأبد');
+});
+
+test('pending بعد مهلة الإقلاع تُعاد المحاولة من /api/health وتتحول set', async () => {
+  // أول نداء setWebhook بيسيب الاتصال معلّق (زي شبكة سايبة) — الحالة تفضل pending بعد مهلة الإقلاع
+  const tg = tgMock();
+  let hang = true;
+  const fetchImpl = async (url, init) => {
+    if (hang && String(url).endsWith('/setWebhook')) {
+      await new Promise(() => {}); // للأبد
+    }
+    return tg.fetchImpl(url, init);
+  };
+  const db = createDB({ DB_ADAPTER: 'memory' });
+  const { base } = await startServer({
+    db,
+    env: { ...PROD, TELEGRAM_BOOT_WAIT_MS: '20', TELEGRAM_INFLIGHT_MAX_MS: '40', TELEGRAM_WEBHOOK_RETRY_MS: '1', TELEGRAM_WEBHOOK_RECHECK_MS: '3600000' },
+    fetchImpl,
+  });
+  const boot = (await api(base, '/api/health')).json.telegram;
+  assert.equal(boot.webhook, 'pending', 'مهلة الإقلاع القصيرة تسيب الحالة pending');
+  hang = false;
+  await new Promise((r) => setTimeout(r, 60));
+  let last = boot;
+  for (let i = 0; i < 100; i += 1) {
+    last = (await api(base, '/api/health')).json.telegram;
+    if (last.webhook === 'set') break;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.equal(last.webhook, 'set', 'pending لازم تتعاد محاولتها من health، مش تعلق');
+  assert.ok(tg.sets().length >= 1);
+});

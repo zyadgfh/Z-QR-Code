@@ -58,33 +58,49 @@ function createApp(opts = {}) {
 
   // ويب هوك بوت تيليجرام: يُسجَّل تلقائيًا في الإنتاج (مرة لكل توكن/سر/نطاق).
   // الإقلاع ينتظر حتى 10 ثوانٍ فقط؛ النتيجة المتأخرة تُسجَّل عند وصولها، والفشل يُعاد تلقائيًا من /api/health (مرة/دقيقة).
-  const telegramState = { status: 'pending', at: 0 };
+  const telegramState = { status: 'pending', at: 0, attempts: 0 };
   let telegramInflight = null;
+  let telegramStartedAt = 0;
+  let telegramSeq = 0;
+  // نداء سايب على الشبكة مايقفلش إعادة المحاولة للأبد: بعد المهلة دي بنعتبره ميت ونبدأ محاولة جديدة
+  const telegramInflightMaxMs = Math.max(1, Number(env.TELEGRAM_INFLIGHT_MAX_MS) || 45_000);
   const runTelegramWebhook = () => {
-    if (telegramInflight) return telegramInflight;
+    if (telegramInflight && Date.now() - telegramStartedAt < telegramInflightMaxMs) return telegramInflight;
     const { ensureTelegramWebhook } = require('./lib/telegramWebhook');
+    const seq = ++telegramSeq;
     telegramState.at = Date.now();
-    telegramInflight = ensureTelegramWebhook({ db, env, fetchImpl: opts.fetchImpl })
+    telegramStartedAt = Date.now();
+    telegramState.attempts = (Number(telegramState.attempts) || 0) + 1;
+    const run = ensureTelegramWebhook({ db, env, fetchImpl: opts.fetchImpl })
       .catch((e) => ({ status: 'error', error: String((e && e.message) || e).slice(0, 160) }))
       .then((out) => {
+        if (seq !== telegramSeq) return out; // محاولة قديمة انتهت بعد استبدالها: حالتها مش أحدث
         delete telegramState.error;
         delete telegramState.url;
         delete telegramState.delivery_error;
         delete telegramState.pending;
         delete telegramState.stale;
         Object.assign(telegramState, out);
+        // العمر يُحسب من آخر فحص مكتمل، مش من بدايته
+        telegramState.at = Date.now();
+        // نجاح ← نرجع لجدول إعادة التحقق الدوري بدل التأخير المتزايد
+        if (out && (out.status === 'set' || out.status === 'unchanged')) telegramState.attempts = 0;
         return out;
-      })
-      .finally(() => { telegramInflight = null; });
-    return telegramInflight;
+      });
+    telegramInflight = run;
+    // محاولة قديمة انتهت بعد ما اتبدلت: ماتكتبش حالتها فوق الحالة الأحدث
+    const clear = () => { if (telegramInflight === run) telegramInflight = null; };
+    run.then(clear, clear);
+    return run;
   };
   const raceTelegram = (ms) => Promise.race([
     runTelegramWebhook(),
     new Promise((resolve) => setTimeout(() => resolve(null), ms).unref?.()),
   ]);
+  const telegramBootWait = Math.max(1, Number(env.TELEGRAM_BOOT_WAIT_MS) || 10_000);
   const telegramReady = (async () => {
     if (db.ready) await db.ready.catch(() => {});
-    return raceTelegram(10_000);
+    return raceTelegram(telegramBootWait);
   })().catch(() => null);
 
   const app = express();
@@ -163,13 +179,14 @@ function createApp(opts = {}) {
       // فشل سابق (مثل مهلة إقلاع بارد) ← إعادة محاولة واحدة على الأكثر كل دقيقة لكل نسخة
       // ونجاح سابق ← إعادة تحقق من تيليجرام كل 10 دقائق (يصلح الويب هوك تلقائيًا إن مسحته جهة أخرى تملك التوكن)
       const tgAge = Date.now() - telegramState.at;
-      const retryMs = Number(env.TELEGRAM_WEBHOOK_RETRY_MS) || 60_000;
-      const recheckMs = Number(env.TELEGRAM_WEBHOOK_RECHECK_MS) || 600_000;
-      // «unchanged» بلا تحقق فعلي من تيليجرام (error مرفق) يُعامل كفشل: إعادة بعد دقيقة لا بعد 10
-      const unverified = telegramState.status === 'unchanged'
-        && (Boolean(telegramState.error) || telegramState.stale === true);
-      if (((telegramState.status === 'error' || unverified) && tgAge > retryMs)
-        || ((telegramState.status === 'set' || telegramState.status === 'unchanged') && !unverified && tgAge > recheckMs)) {
+      // pending/error/stale تُعاد بتباعد متزايد (SEC/FLOW: الحالة كانت تعلق pending للأبد)،
+      // وset/unchanged تُعاد التحقق منها كل 10 دقائق
+      const { recheckDelay } = require('./lib/telegramWebhook');
+      const dueMs = recheckDelay(telegramState, {
+        retryMs: Number(env.TELEGRAM_WEBHOOK_RETRY_MS) || 60_000,
+        recheckMs: Number(env.TELEGRAM_WEBHOOK_RECHECK_MS) || 600_000,
+      });
+      if (dueMs !== null && tgAge > dueMs) {
         await raceTelegram(8_000);
       }
       body.telegram = {

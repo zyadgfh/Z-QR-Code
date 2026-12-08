@@ -118,4 +118,27 @@ async function ensureTelegramWebhook({ db, env = {}, fetchImpl = null, force = f
   }
 }
 
-module.exports = { ensureTelegramWebhook, webhookUrl, WEBHOOK_PATH };
+/**
+ * كم يمرّ قبل إعادة الفحص؟ (يستخدمه /api/health)
+ * - pending: الحالة الأولية اللي بتفضل لو مهلة الإقلاع خلصت قبل ما الفحص يكمل. كانت مش داخلة في
+ *   شروط إعادة المحاولة خالص، فكانت بتفضل pending للأبد والسيرفر مايعرفش حالة الويب هوك.
+ * - error / stale: إعادة بتأخير متزايد (retryMs ثم ضعفه… حتى recheckMs) عشان تعطّل تيليجرام
+ *   مايولّدش محاولة كل دقيقة للأبد.
+ * - set / unchanged: إعادة تحقق دورية عادية.
+ * - skipped: مفيش إعداد أصلًا، مفيش حاجة تتعمل.
+ * @returns {number|null} المدة بالمللي ثانية، أو null لو مفيش حاجة تستحق إعادة الفحص
+ */
+function recheckDelay(state, { retryMs = 60_000, recheckMs = 600_000 } = {}) {
+  if (!state) return null;
+  const status = state.status;
+  if (status === 'skipped') return null;
+  const failed = status === 'error' || status === 'pending' || state.stale === true;
+  if (failed) {
+    const attempts = Math.max(0, Number(state.attempts) || 0);
+    return Math.min(recheckMs, retryMs * 2 ** Math.min(attempts, 6));
+  }
+  if (status === 'set' || status === 'unchanged') return recheckMs;
+  return retryMs;
+}
+
+module.exports = { ensureTelegramWebhook, webhookUrl, WEBHOOK_PATH, recheckDelay };
