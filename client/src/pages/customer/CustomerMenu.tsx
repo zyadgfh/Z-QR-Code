@@ -365,7 +365,7 @@ export default function CustomerMenu() {
     <div
       ref={rootRef}
       dir={dir}
-      className={`tint-scope qm-grain relative isolate min-h-dvh bg-grouped pb-32 text-label ${theme ? `menu-theme menu-theme-${theme}` : ''}`}
+      className={`tint-scope qm-grain relative isolate min-h-dvh bg-grouped pb-64 md:pb-32 text-label ${theme ? `menu-theme menu-theme-${theme}` : ''}`}
       style={brandStyle(slug, brandColor)}
     >
       {/* خلفيات المنيو (عينات ٧ و٨ و١٠): تدرّج أزرق/تيل + أرضية نقط + أورورا بطيئة */}
@@ -375,7 +375,7 @@ export default function CustomerMenu() {
       </div>
       {/* ==================== الشريط العلوي الزجاجي لصفحة الهبوط ==================== */}
       <header className="glass sticky top-0 z-30">
-        <div className="mx-auto flex max-w-6xl xl:max-w-7xl items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6">
+        <div className="mx-auto flex max-w-6xl xl:max-w-7xl items-center justify-between gap-2.5 ps-4 pe-4 py-2.5 sm:ps-6 sm:pe-6 md:ps-16">
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
@@ -461,7 +461,7 @@ export default function CustomerMenu() {
       </header>
 
       {/* ==================== قسم البطل (واجهة هبوط الكافيه المتكاملة) ==================== */}
-      <section className="mx-auto max-w-6xl xl:max-w-7xl px-4 pt-4 sm:px-6 sm:pt-6">
+      <section className="mx-auto max-w-6xl xl:max-w-7xl ps-4 pe-4 pt-4 sm:ps-6 sm:pe-6 sm:pt-6 md:ps-16">
         <div
           data-reveal
           className="relative overflow-hidden rounded-[28px] border border-[var(--border)] bg-cell shadow-apple"
@@ -711,7 +711,7 @@ export default function CustomerMenu() {
       </section>
 
       {/* ==================== متابعة الطلب النشط + اختيار الفروع + برنامج الولاء ==================== */}
-      <div className="mx-auto max-w-6xl xl:max-w-7xl space-y-4 px-4 pt-4 sm:px-6">
+      <div className="mx-auto max-w-6xl xl:max-w-7xl space-y-4 ps-4 pe-4 pt-4 sm:ps-6 sm:pe-6 md:ps-16">
         <SessionCodeCard
           slug={slug}
           lang={lang}
@@ -857,7 +857,7 @@ export default function CustomerMenu() {
       {/* ==================== مستكشف المنيو التفاعلي (شريط الأقسام والبحث + الشبكة) ==================== */}
       <div id="menu-explore" className="scroll-mt-14 pt-5">
         <div className="glass sticky top-[60px] z-20 border-t border-[var(--glass-border)]">
-          <div className="mx-auto max-w-6xl xl:max-w-7xl px-4 py-2.5 sm:px-6">
+          <div className="mx-auto max-w-6xl xl:max-w-7xl ps-4 pe-4 py-2.5 sm:ps-6 sm:pe-6 md:ps-16">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               {/* شرائح التصنيفات */}
               <nav className="flex gap-2 overflow-x-auto pb-0.5" style={{ scrollbarWidth: 'none' }}>
@@ -907,7 +907,7 @@ export default function CustomerMenu() {
         </div>
 
         {/* أقسام وأصناف المنيو في شبكة متجاوبة */}
-        <main className="mx-auto mt-4 max-w-6xl xl:max-w-7xl space-y-7 px-4 sm:px-6">
+        <main className="mx-auto mt-4 max-w-6xl xl:max-w-7xl space-y-7 ps-4 pe-4 sm:ps-6 sm:pe-6 md:ps-16">
           {categories
             .filter((c) => catHasMatch(c))
             .map((c) => {
@@ -1224,7 +1224,7 @@ function LandingFooter({
   const maps = social?.google_maps;
 
   return (
-    <footer className="mx-auto mt-12 max-w-6xl xl:max-w-7xl px-4 pb-8 sm:px-6">
+    <footer className="mx-auto mt-12 max-w-6xl xl:max-w-7xl ps-4 pe-4 pb-8 sm:ps-6 sm:pe-6 md:ps-16">
       <div className="rounded-[26px] border border-[var(--border)] bg-cell p-6 shadow-apple">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -1617,11 +1617,10 @@ function AskMenu({
         onClick={() => onOpenChange(true)}
         aria-label={t('askMenu')}
         title={t('askMenu')}
-        className={`no-print glass-float fixed ${bottomClass} z-40 inline-flex h-12 w-12 items-center justify-center gap-2 rounded-full border border-white/60 text-sm font-extrabold text-stone-900 shadow-apple transition active:scale-95 sm:h-auto sm:w-auto sm:rounded-[22px] sm:px-4 sm:py-2.5`}
-        style={{ insetInlineStart: '1rem' }}
+        className={`no-print glass-float fixed ${bottomClass} z-40 inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/60 text-sm font-extrabold text-stone-900 shadow-apple transition active:scale-95`}
+        style={{ insetInlineStart: '0.5rem' }}
       >
         <AnimIcon name="sparkles" size={18} className="text-[var(--tint,#007aff)]" />
-        <span className="hidden sm:inline">{t('askMenu')}</span>
       </button>
 
       <FluidSheet open={open} onClose={() => onOpenChange(false)} dir={dir} maxWidthClass="sm:max-w-md">
@@ -1666,4 +1665,4 @@ function AskMenu({
       </FluidSheet>
     </>
   );
-           }
+          }
