@@ -73,7 +73,11 @@ export default function OrderStatus() {
   const pulseMM = useRef<{ revert: () => void } | null>(null);
   const poppedCheck = useRef(false);
 
-  const lang = (st?.shop?.menu_language || 'ar') as Lang;
+  // لغة الزائر اللي اختارها من المنيو (أو ?lang= في اللينك) قبل لغة المحل الافتراضية
+  const guestLang =
+    (localStorage.getItem('qm-cust-lang') as Lang | null) ||
+    (new URLSearchParams(location.search).get('lang') as Lang | null);
+  const lang = (guestLang || st?.shop?.menu_language || 'ar') as Lang;
   const t = custT(lang);
 
   useEffect(() => {
@@ -535,4 +539,4 @@ function waLink(st: Status, lang: Lang): string {
 /** المرحلة التفصيلية مع توافق الخوادم الأقدم التي ترسل state فقط */
 function stageOf(st: Status): NonNullable<Status['stage']> {
   return st.stage || (st.state === 'accepted' ? 'preparing' : st.state);
-        }
+}
