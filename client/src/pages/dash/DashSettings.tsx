@@ -39,7 +39,7 @@ import { type BranchPlan, CHOOSE_TIER_EVENT, supportLink, tierLabel } from '../.
 type Summary = {
   shop: Shop & { currency?: string };
   my_role: string;
-  subscription?: { monthly_price: number; payment_instructions: string };
+  subscription?: { monthly_price: number; payment_instructions: string; payment_instructions_en?: string };
   branch_plan?: BranchPlan;
 };
 
@@ -610,7 +610,9 @@ export default function DashSettings() {
                 </p>
               )}
               <p className="rounded-2xl bg-[#f5f5f7] p-3.5 text-xs font-semibold leading-relaxed text-stone-600 sm:col-span-2">
-                {summary.subscription.payment_instructions}
+                {lang === 'en' && summary.subscription.payment_instructions_en
+                  ? summary.subscription.payment_instructions_en
+                  : summary.subscription.payment_instructions}
               </p>
             </>
           )}

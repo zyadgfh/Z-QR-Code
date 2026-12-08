@@ -241,7 +241,7 @@ export default function DashLayout() {
 function RenewCard({ mem }: { mem: Membership }) {
   const { lang } = useDashLang();
   const t = dashT(lang);
-  const [details, setDetails] = useState<{ monthly_price: number; payment_instructions: string } | null>(null);
+  const [details, setDetails] = useState<{ monthly_price: number; payment_instructions: string; payment_instructions_en?: string } | null>(null);
 
   useEffect(() => {
     fetch(`${API_BASE}/api/shop/summary`, { headers: { authorization: `Bearer ${useAuth.getState().token}` } })
@@ -263,7 +263,7 @@ function RenewCard({ mem }: { mem: Membership }) {
             <span className="font-bold text-stone-500">{t('monthlyPrice')}: </span>
             <span className="font-bold text-teal-700">{details.monthly_price} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
           </p>
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-stone-600">{details.payment_instructions}</p>
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-stone-600">{lang === 'en' && details.payment_instructions_en ? details.payment_instructions_en : details.payment_instructions}</p>
         </div>
       )}
     </div>

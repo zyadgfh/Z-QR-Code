@@ -305,6 +305,8 @@ const DEFAULT_SETTINGS = {
   monthly_price: 399,
   payment_instructions:
     'حوّل مبلغ الاشتراك على InstaPay / فودافون كاش على الرقم: 01001234567 (QR Menu)، ثم ابعت صورة التحويل للدعم وسيتم التفعيل خلال دقائق.',
+  payment_instructions_en:
+    'Transfer the subscription amount via InstaPay / Vodafone Cash to 01001234567 (QR Menu), then send the transfer screenshot to support and it will be activated within minutes.',
   free_item_limit: 50,
   free_order_limit: 200,
   // branch packages: 1 branch = monthly_price, then these
@@ -329,6 +331,7 @@ async function getSettings(db) {
   return {
     monthly_price: s.monthly_price,
     payment_instructions: s.payment_instructions,
+    payment_instructions_en: s.payment_instructions_en ?? DEFAULT_SETTINGS.payment_instructions_en,
     free_item_limit: s.free_item_limit ?? DEFAULT_SETTINGS.free_item_limit,
     free_order_limit: s.free_order_limit ?? DEFAULT_SETTINGS.free_order_limit,
     price_2_branches: s.price_2_branches ?? DEFAULT_SETTINGS.price_2_branches,
