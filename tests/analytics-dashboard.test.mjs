@@ -65,10 +65,11 @@ test('تحليلات المنصة: المحلات بالحالة وسلسلة ا
     created_at: now,
     archived: false,
     status: 'active',
+    plan: 'pro',
     trial_ends_at: now + 7 * DAY,
     paid_until: now + 30 * DAY,
   });
-  await db.update('shops', 'shop_nile', { paid_until: now + 10 * DAY, status: 'active', archived: false });
+  await db.update('shops', 'shop_nile', { paid_until: now + 10 * DAY, status: 'active', archived: false, plan: 'pro' });
   await seedOrder(db, { shopId: 'shop_nile', total: 150, daysAgo: 0.5 });
   await seedOrder(db, { shopId: 'shop_new_paid', total: 250, daysAgo: 0.5 });
   await db.set('payment_requests', 'pr_pending', {
@@ -86,6 +87,7 @@ test('تحليلات المنصة: المحلات بالحالة وسلسلة ا
   assert.ok(out.shops.total >= 3);
   assert.ok(out.shops.active >= 2);
   assert.equal(out.monthly_price, 399);
+  // BUG-05: MRR بقى بمعادلة الأدمن نفسها — مجموع سعر باقة كل محل pro (مش عدد النشطين × سعر واحد)
   assert.ok(out.estimated_mrr >= 2 * 399);
   assert.equal(out.shops_created_series.length, 30);
   const todayCreated = out.shops_created_series.reduce((acc, r) => acc + r.shops, 0);

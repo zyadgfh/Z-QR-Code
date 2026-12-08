@@ -14,6 +14,8 @@ function round2(n) {
 }
 
 const tzLib = require('../lib/tz');
+const shopsSvc = require('./shops');
+const branchPlans = require('../lib/branchPlans');
 const { memo } = require('../lib/memo');
 
 function dayKey(ts, tz = tzLib.DEFAULT_TZ) {
@@ -153,13 +155,8 @@ async function computePlatformAnalytics(db, days) {
 
   const monthlyPrice = Math.round(Number((settings && settings.monthly_price) || 399));
   const live = shops.filter((s) => s.archived !== true);
-  const statusOf = (s) => {
-    if (s.archived === true) return 'archived';
-    if (s.status === 'locked') return 'locked';
-    if (s.paid_until && now < s.paid_until) return 'active';
-    if (s.trial_ends_at && now < s.trial_ends_at) return 'trial';
-    return 'locked';
-  };
+  // BUG-05: نفس مصدر الحالة اللي شاشة الأدمن بتستخدمه (shops.statusOf) بدل نسخة تانية هنا
+  const statusOf = (s) => shopsSvc.statusOf(s, now);
 
   const counts = { total: live.length, active: 0, trial: 0, locked: 0 };
   const createdSeries = new Map();
@@ -196,7 +193,10 @@ async function computePlatformAnalytics(db, days) {
   return {
     days: windowDays,
     shops: counts,
-    estimated_mrr: counts.active * monthlyPrice,
+    // BUG-05: نفس معادلة الأدمن — مجموع سعر باقة كل فرع للمحلات pro، مش عدد النشطين × سعر واحد
+    estimated_mrr: Math.round(
+      live.filter((s) => s.plan === 'pro').reduce((sum, s) => sum + (branchPlans.shopMonthlyPrice(s, settings) || 0), 0)
+    ),
     monthly_price: monthlyPrice,
     shops_created_series: [...createdSeries.values()],
     orders: {
