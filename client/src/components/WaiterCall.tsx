@@ -16,7 +16,7 @@ import { pollMs, useLiveRef, useSignal } from '../lib/signal';
 type Call = { id: string; table_number: number; status: 'pending' | 'on_the_way' };
 
 export default function WaiterCall({ slug, table, lang, bottomClass = 'bottom-20', side = 'end' }: { slug: string; table: number; lang: Lang; bottomClass?: string; side?: 'start' | 'end' }) {
-  const sideStyle = side === 'start' ? { insetInlineStart: '1rem' } : { insetInlineEnd: '1rem' };
+  const sideStyle = side === 'start' ? { insetInlineStart: '0.5rem' } : { insetInlineEnd: '1rem' };
   const t = custT(lang);
   const [call, setCall] = useState<Call | null>(null);
   const [busy, setBusy] = useState(false);
