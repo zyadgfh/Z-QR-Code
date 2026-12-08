@@ -28,11 +28,11 @@ export default function DashHome() {
     const open = today.filter((o) => o.status === 'pending' || o.status === 'preparing' || o.status === 'ready');
     const avg = live0.length ? Math.round(revenue / live0.length) : 0;
 
-    const counts = new Map<string, { name: string; qty: number; total: number }>();
+    const counts = new Map<string, { name: string; nameEn: string | null; qty: number; total: number }>();
     live0.forEach((o) => {
       (o.items || []).forEach((it) => {
         const key = it.item_id || it.name;
-        const cur = counts.get(key) || { name: it.name, qty: 0, total: 0 };
+        const cur = counts.get(key) || { name: it.name, nameEn: it.name_en || null, qty: 0, total: 0 };
         cur.qty += Number(it.qty || 0);
         cur.total += Number(it.line_total || Number(it.unit_price || 0) * Number(it.qty || 0));
         counts.set(key, cur);
@@ -130,7 +130,7 @@ export default function DashHome() {
               {stats.top.map((it, i) => (
                 <li key={`${it.name}-${i}`}>
                   <div className="flex items-center justify-between text-xs font-bold text-stone-800">
-                    <span className="truncate pe-2">{it.name}</span>
+                    <span className="truncate pe-2">{!ar && it.nameEn ? it.nameEn : it.name}</span>
                     <span className="shrink-0 text-label-3">
                       {it.qty} · {money(lang, it.total, currency)}
                     </span>

@@ -88,7 +88,7 @@ async function computeShopAnalytics(db, shopId, days, branchId = null) {
     branchMap.set(key, rec);
 
     for (const it of o.items || []) {
-      const item = itemMap.get(it.name) || { name: it.name, qty: 0, revenue: 0 };
+      const item = itemMap.get(it.name) || { name: it.name, name_en: it.name_en || null, qty: 0, revenue: 0 };
       item.qty += it.qty;
       item.revenue = round2(item.revenue + (it.line_total || 0));
       itemMap.set(it.name, item);

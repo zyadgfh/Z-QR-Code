@@ -19,7 +19,7 @@ type Analytics = {
   loyalty_discount_total: number;
   points_earned_total: number;
   status_counts: Record<string, number>;
-  top_items: { name: string; qty: number; revenue: number }[];
+  top_items: { name: string; name_en?: string | null; qty: number; revenue: number }[];
   hourly: number[];
   branches: { name: string | null; orders: number; revenue: number }[];
   ratings: { count: number; avg: number | null; dist: number[] };
@@ -182,7 +182,7 @@ export default function DashAnalytics() {
               {data.top_items.length === 0 ? (
                 <EmptyState icon="trophy" title={t('noData')} />
               ) : (
-                <HBarList items={data.top_items.map((it) => ({ label: it.name, value: it.qty }))} formatValue={fmtQty} emptyText={t('noData')} />
+                <HBarList items={data.top_items.map((it) => ({ label: lang === 'en' && it.name_en ? it.name_en : it.name, value: it.qty }))} formatValue={fmtQty} emptyText={t('noData')} />
               )}
             </Panel>
 
