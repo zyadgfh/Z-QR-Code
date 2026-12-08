@@ -15,7 +15,7 @@ function ordersCsv(orders, { timeZone = 'Africa/Cairo' } = {}) {
   };
   const serviceLabel = (o) =>
     o.service === 'takeaway' ? 'تيك أواي' : o.service === 'delivery' ? 'توصيل' : o.table_number || '—';
-  const statusLabel = { pending: 'بانتظار القبول', preparing: 'قيد التحضير', ready: 'جاهز', done: 'تم' };
+  const statusLabel = { pending: 'بانتظار القبول', preparing: 'قيد التحضير', ready: 'جاهز', done: 'تم', cancelled: 'ملغى' };
   const lines = [
     ['رقم الطلب', 'التاريخ', 'النوع', 'الهاتف', 'الأصناف', 'الخصم', 'رسوم التوصيل', 'الإجمالي', 'الحالة']
       .map(q)
