@@ -86,7 +86,7 @@ test('في الإنتاج يُسجَّل الويب هوك تلقائيًا عن
   assert.equal(tg.sets().length, 1);
 });
 
-test('فشل الإقلاع (مثل المهلة) يُعاد تلقائيًا من /api/health ويُحفظ نجاحه', async () => {
+test('فشل الإقلاع (مثل المهلة) يُعاد تلقائيًا من /api/health في الخلفية ويُحفظ نجاحه', async () => {
   let n = 0;
   const fetchImpl = async () => {
     n += 1;
@@ -95,10 +95,16 @@ test('فشل الإقلاع (مثل المهلة) يُعاد تلقائيًا م
   };
   const { base, db } = await startServer({ env: { ...PROD, TELEGRAM_WEBHOOK_RETRY_MS: '1' }, fetchImpl });
   await new Promise((r) => setTimeout(r, 5));
+  // /api/health مايستناش تيليجرام: بيبدأ الإعادة ويرد بحالته الحالية
+  const t0 = Date.now();
+  const first = (await api(base, '/api/health')).json;
+  assert.ok(Date.now() - t0 < 2000, '/api/health must not wait for the Telegram retry');
+  assert.ok(['pending', 'error', 'set', 'unchanged'].includes(first.telegram.webhook));
+  for (let i = 0; i < 100 && n < 2; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(n, 2);
   const body = (await api(base, '/api/health')).json;
   assert.equal(body.telegram.webhook, 'set');
   assert.equal(body.telegram.error, undefined);
-  assert.equal(n, 2);
   assert.equal((await db.get('system_state', 'telegram_webhook')).ok, true);
   // بعد النجاح لا اتصالات إضافية
   await api(base, '/api/health');
@@ -142,9 +148,11 @@ test('إعادة التحقق الدورية من /api/health تصلح ويب ه
   assert.match((await api(base, '/api/health')).json.telegram.webhook, /^(set|unchanged)$/);
   tg.state.url = '';
   await new Promise((r) => setTimeout(r, 5));
-  assert.equal((await api(base, '/api/health')).json.telegram.webhook, 'set');
+  await api(base, '/api/health'); // بتبدأ إعادة التحقق في الخلفية (مش جوه مسار الطلب)
+  for (let i = 0; i < 100 && tg.sets().length < 2; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(tg.state.url, 'https://z-qr-menu.vercel.app/api/public/notify/telegram');
   assert.equal(tg.sets().length, 2);
+  assert.equal((await api(base, '/api/health')).json.telegram.webhook, 'set');
 });
 
 test('«unchanged» بلا تحقق (تيليجرام لم يرد) يُعاد فحصه بعد مهلة الفشل القصيرة لا بعد 10 دقائق', async () => {

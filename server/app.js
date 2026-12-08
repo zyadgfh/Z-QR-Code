@@ -58,7 +58,7 @@ function createApp(opts = {}) {
 
   // ويب هوك بوت تيليجرام: يُسجَّل تلقائيًا في الإنتاج (مرة لكل توكن/سر/نطاق).
   // الإقلاع ينتظر حتى 10 ثوانٍ فقط؛ النتيجة المتأخرة تُسجَّل عند وصولها، والفشل يُعاد تلقائيًا من /api/health (مرة/دقيقة).
-  const telegramState = { status: 'pending', at: 0, attempts: 0 };
+  const telegramState = { status: 'pending', at: Date.now(), attempts: 0 };
   let telegramInflight = null;
   let telegramStartedAt = 0;
   let telegramSeq = 0;
@@ -187,7 +187,10 @@ function createApp(opts = {}) {
         recheckMs: Number(env.TELEGRAM_WEBHOOK_RECHECK_MS) || 600_000,
       });
       if (dueMs !== null && tgAge > dueMs) {
-        await raceTelegram(8_000);
+        // إعادة الفحص بتشتغل في الخلفية: /api/health مسار طلب ومابيستناش تيليجرام.
+        // قبل كده كان بيستنى لحد 8 ثواني، ودي كانت بتعمل ذيل 5–9 ثواني في اختبار الحمل.
+        // النتيجة بتتحفظ في telegramState وتظهر في الرد اللي بعده.
+        runTelegramWebhook().catch(() => {});
       }
       body.telegram = {
         configured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET),
