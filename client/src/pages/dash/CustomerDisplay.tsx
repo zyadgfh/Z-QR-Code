@@ -9,14 +9,14 @@ import { useOrdersLive, Order } from '../../hooks/useOrdersLive';
 import { AnimIcon, AnimatedCheck, Err, LivePulseDot } from '../../components/ui';
 
 /** شارة العمر — لونها يشتد كلما طال الانتظار */
-function ageChip(ms: number) {
+function ageChip(ms: number, lang: 'ar' | 'en') {
   const m = Math.max(0, Math.floor(ms / 60000));
   const tone =
     m < 5 ? 'bg-emerald-500/20 text-emerald-300' : m < 10 ? 'bg-amber-500/20 text-amber-300' : 'bg-red-500/20 text-red-300 animate-pulse';
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-lg font-black ${tone}`}>
       <AnimIcon name="timer" size={18} />
-      <span>{m} د</span>
+      <span>{m} {lang === 'ar' ? 'د' : 'm'}</span>
     </span>
   );
 }
@@ -77,7 +77,7 @@ export default function CustomerDisplay() {
             <AnimIcon name="cart" size={24} />
           )}
         </p>
-        {ageChip(now - o.created_at)}
+        {ageChip(now - o.created_at, lang)}
       </div>
       <p className="text-sm font-black opacity-70">#{String(o.id).slice(-4)}</p>
       <p className="mt-1 inline-flex items-center gap-2 text-lg font-black">{title}</p>
