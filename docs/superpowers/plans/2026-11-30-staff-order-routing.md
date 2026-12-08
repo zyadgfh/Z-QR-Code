@@ -46,7 +46,6 @@
 - [ ] أضف مسارات المالك لإدارة الموظفين وإعادة تعيين كلمة المرور ومسار تغيير كلمة المرور الإجباري.
 - [ ] أضف حراس الدور إلى قبول/جاهز/تم مع تسجيل هوية المنفذ.
 - [ ] شغّل الاختبار المستهدف ثم `npm test`.
-- [ ] Commit: `feat: add operational staff roles and account management` مع trailer `Co-authored-by: Manus <dev-agent@manus.ai>`.
 
 ### Task 2: مسار الطلب والتوجيه والتسجيل
 
