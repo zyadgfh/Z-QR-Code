@@ -3,7 +3,7 @@ import { brandStyle } from '../../lib/brand';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../../lib/api';
-import { saveClientToken } from '../../lib/clientSession';
+import { saveClientToken, deviceId } from '../../lib/clientSession';
 import { attachOrderToSession } from '../../lib/customerSession';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, lineTotal } from '../../stores/cart';
@@ -131,6 +131,7 @@ export default function CartPage() {
       const res = await api<{ id: string; client_token?: string }>(`/api/public/shops/${slug}/orders`, {
         method: 'POST',
         body,
+        clientToken: deviceId(),
       });
       saveClientToken('order', res.id, res.client_token);
       void attachOrderToSession(slug, res.id);

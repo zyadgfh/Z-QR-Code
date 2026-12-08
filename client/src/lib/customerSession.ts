@@ -1,4 +1,5 @@
 import { api } from './api';
+import { deviceId } from './clientSession';
 
 /**
  * كود الجلسة للزبون (طلب المالك 2026-12-07):
@@ -68,7 +69,7 @@ export function markCodeShown(slug: string, id: string) {
 /** استرجاع الجلسة المحفوظة على الجهاز */
 export async function fetchSession(slug: string, id: string): Promise<GuestSession | null> {
   try {
-    return await api<GuestSession>(`/api/public/sessions/${encodeURIComponent(id)}?slug=${encodeURIComponent(slug)}`);
+    return await api<GuestSession>(`/api/public/sessions/${encodeURIComponent(id)}?slug=${encodeURIComponent(slug)}`, { clientToken: deviceId() });
   } catch {
     return null;
   }
@@ -94,6 +95,7 @@ export async function ensureSession(
       {
         method: 'POST',
         body: { name: meta.name || undefined, phone: meta.phone || undefined, table: meta.table || undefined },
+        clientToken: deviceId(),
       },
     );
     // ترابيزة عليها جلسة مفتوحة: مفيش جلسة جديدة — الزبون يدخل كود الجلسة القائمة
@@ -113,6 +115,7 @@ export async function openWithCode(slug: string, code: string): Promise<GuestSes
   const session = await api<GuestSession>(`/api/public/shops/${encodeURIComponent(slug)}/sessions/open`, {
     method: 'POST',
     body: { code: digits },
+    clientToken: deviceId(),
   });
   saveSessionId(slug, session.id);
   return session;
@@ -126,6 +129,7 @@ export async function attachOrderToSession(slug: string, orderId: string): Promi
     await api(`/api/public/sessions/${encodeURIComponent(id)}/orders?slug=${encodeURIComponent(slug)}`, {
       method: 'POST',
       body: { order_id: orderId },
+      clientToken: deviceId(),
     });
   } catch {
     /* الربط لا يُسقط الطلب */
@@ -139,6 +143,7 @@ export async function closeSession(slug: string): Promise<void> {
     await api(`/api/public/sessions/${encodeURIComponent(id)}/close?slug=${encodeURIComponent(slug)}`, {
       method: 'POST',
       body: { reason: 'left' },
+      clientToken: deviceId(),
     });
   } catch {
     /* ignore */

@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { h, HttpError } = require('../lib/errors');
-const { rateLimit } = require('../lib/ratelimit');
+const { rateLimit, customerLimit } = require('../lib/ratelimit');
 const { sendWithEtag } = require('../lib/etag');
 const menuService = require('../services/menu');
 const ordersService = require('../services/orders');
@@ -50,12 +50,8 @@ module.exports = function publicRoutes(ctx) {
   // إرسال طلب — مع تحديد معدل ضد السبام
   r.post(
     '/shops/:slug/orders',
-    rateLimit({
-      windowMs: 60000,
-      // a busy cafe puts many phones behind one Wi-Fi IP: limit per IP and cafe
-      max: 40,
-      keyFn: (req) => `order:${req.ip || 'x'}:${req.params.slug}`,
-    }),
+    // مقهى كامل ورا IP واحد: الحد على الزبون نفسه (جهاز أو ترابيزة) + سقف IP كشبكة أمان
+    ...customerLimit({ prefix: 'order', max: 40, netMax: 240, withTable: true, withSlug: true }),
     h(async (req, res) => {
       const result = await ordersService.createPublicOrder(db, req.params.slug, req.body || {}, { env, notifier });
       // إشعار المالك عبر القنوات المتاحة (NOTIF-01/02/04) — fire and forget
@@ -106,7 +102,7 @@ module.exports = function publicRoutes(ctx) {
   // متابعة حالة الطلب برقم غير قابل للتخمين
   r.get(
     '/orders/:id',
-    rateLimit({ windowMs: 60000, max: 600, keyFn: (req) => 'status:' + (req.ip || 'x') }),
+    ...customerLimit({ prefix: 'status', max: 120, netMax: 1200 }),
     h(async (req, res) => {
       const status = await ordersService.publicStatus(db, req.params.id);
       sendWithEtag(req, res, { ...status, signal: signals.signalId(signals.orderKey(req.params.id)) });
@@ -155,7 +151,7 @@ module.exports = function publicRoutes(ctx) {
   // جلسة جديدة لجهاز جديد — الكود يظهر للزبون مرة واحدة
   r.post(
     '/shops/:slug/sessions',
-    rateLimit({ windowMs: 60000, max: 20, keyFn: (req) => `sess:${req.ip || 'x'}:${req.params.slug}` }),
+    ...customerLimit({ prefix: 'sess', max: 20, netMax: 120, withTable: true, withSlug: true }),
     h(async (req, res) => {
       res.set('cache-control', 'no-store');
       const shop = await shopBySlug(req.params.slug);
@@ -176,7 +172,7 @@ module.exports = function publicRoutes(ctx) {
   // الرجوع بالكود من أي جهاز — نفس الجلسة ونفس الفاتورة
   r.post(
     '/shops/:slug/sessions/open',
-    rateLimit({ windowMs: 60000, max: 15, keyFn: (req) => `sessopen:${req.ip || 'x'}:${req.params.slug}` }),
+    ...customerLimit({ prefix: 'sessopen', max: 15, netMax: 90, withSlug: true }),
     h(async (req, res) => {
       res.set('cache-control', 'no-store');
       const shop = await shopBySlug(req.params.slug);
@@ -189,7 +185,7 @@ module.exports = function publicRoutes(ctx) {
   // استرجاع الجلسة بتوكن الجهاز (بدون كود)
   r.get(
     '/sessions/:id',
-    rateLimit({ windowMs: 60000, max: 120, keyFn: (req) => 'sessget:' + (req.ip || 'x') }),
+    ...customerLimit({ prefix: 'sessget', max: 120, netMax: 600 }),
     h(async (req, res) => {
       res.set('cache-control', 'no-store');
       const shop = await shopBySlug(req.query.slug);
@@ -204,7 +200,7 @@ module.exports = function publicRoutes(ctx) {
   // ربط طلب جديد بجلسة الزبون — طلب واحد لا ينتقل بين جلستين أبدًا
   r.post(
     '/sessions/:id/orders',
-    rateLimit({ windowMs: 60000, max: 40, keyFn: (req) => 'sessord:' + (req.ip || 'x') }),
+    ...customerLimit({ prefix: 'sessord', max: 40, netMax: 240 }),
     h(async (req, res) => {
       res.set('cache-control', 'no-store');
       const shop = await shopBySlug(req.query.slug);
@@ -229,7 +225,7 @@ module.exports = function publicRoutes(ctx) {
   // إغلاق الجلسة: بعد المحاسبة ومغادرة الزبون — الكود يموت نهائيًا
   r.post(
     '/sessions/:id/close',
-    rateLimit({ windowMs: 60000, max: 20, keyFn: (req) => 'sessclose:' + (req.ip || 'x') }),
+    ...customerLimit({ prefix: 'sessclose', max: 20, netMax: 120 }),
     h(async (req, res) => {
       res.set('cache-control', 'no-store');
       const shop = await shopBySlug(req.query.slug);
@@ -244,7 +240,7 @@ module.exports = function publicRoutes(ctx) {
     '/shops/:slug/chat',
     // customers poll this every few seconds and a whole cafe can share one
     // Wi-Fi IP, so the limit is per IP and cafe, and generous
-    rateLimit({ windowMs: 60000, max: 600, keyFn: (req) => 'chatread:' + (req.ip || 'x') + ':' + req.params.slug }),
+    ...customerLimit({ prefix: 'chatread', max: 600, netMax: 1800, withSlug: true }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -296,7 +292,7 @@ module.exports = function publicRoutes(ctx) {
 
   r.get(
     '/shops/:slug/waiter-call',
-    rateLimit({ windowMs: 60000, max: 600, keyFn: (req) => 'waiterread:' + (req.ip || 'x') + ':' + req.params.slug }),
+    ...customerLimit({ prefix: 'waiterread', max: 600, netMax: 1800, withSlug: true }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -320,7 +316,7 @@ module.exports = function publicRoutes(ctx) {
   // «اسأل المنيو» (D6) — Gemini خادمي على بيانات المنيو المتاحة فقط، محدود المعدل
   r.post(
     '/shops/:slug/ask',
-    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'ask:' + (req.ip || 'x') + ':' + req.params.slug }),
+    ...customerLimit({ prefix: 'ask', max: 10, netMax: 60, withSlug: true }),
     h(async (req, res) => {
       const menu = await menuService.publicMenu(db, req.params.slug);
       const catName = new Map((menu.categories || []).map((c) => [c.id, c.name]));

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { brandStyle } from '../../lib/brand';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
-import { readClientToken } from '../../lib/clientSession';
+import { readClientToken, deviceId } from '../../lib/clientSession';
 import { readCustomerName, readCustomerPhone } from '../../lib/customerPhone';
 import { custT, money, Lang } from '../../lib/i18n';
 import {
@@ -97,7 +97,7 @@ export default function OrderStatus() {
   useEffect(() => {
     let alive = true;
     const load = () =>
-      api<Status>(`/api/public/orders/${orderId}`)
+      api<Status>(`/api/public/orders/${orderId}`, { clientToken: deviceId() })
         .then((d) => {
           if (!alive) return;
           const stage = d.stage || (d.state === 'accepted' ? 'preparing' : d.state);
