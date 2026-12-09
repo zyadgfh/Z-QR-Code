@@ -159,7 +159,8 @@ async function reviewRequest(db, id, { decision, reviewerId, slug, name, table_c
       const cur = await tx.get('signup_requests', id);
       if (!cur) throw new HttpError(404, 'NOT_FOUND', 'طلب التسجيل غير موجود');
       if (cur.status !== 'pending') throw new HttpError(409, 'ALREADY_REVIEWED', 'تمت مراجعة طلب التسجيل هذا مسبقًا أو جارٍ اعتماده');
-      const patch = { status: 'rejected', reviewed_at: now, reviewed_by: reviewerId || null, rejection_reason: cleanReason };
+      // SEC-15: بعد المراجعة لا يبقى أي hash لكلمة مرور في طلب مرفوض
+      const patch = { status: 'rejected', reviewed_at: now, reviewed_by: reviewerId || null, rejection_reason: cleanReason, password_hash: null };
       tx.update('signup_requests', id, patch);
       return { ...cur, ...patch };
     });
@@ -208,6 +209,8 @@ async function reviewRequest(db, id, { decision, reviewerId, slug, name, table_c
     reviewed_by: reviewerId || null,
     created_shop_id: createdShop.id,
     created_slug: createdShop.slug,
+    // SEC-15: المحل أخد الـhash بالفعل — لا داعي لبقائه في طلب التسجيل
+    password_hash: null,
   });
 
   return { request: publicView(updated), shop: createdShop };
