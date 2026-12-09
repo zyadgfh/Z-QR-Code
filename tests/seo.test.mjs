@@ -155,6 +155,9 @@ test('لا انحراف بين نص الهبوط المرئي والنص الذ�
   assert.ok(landing.includes(content.FAQS[0][0].slice(0, 20)), 'أول سؤال شائع موجود في المرئي');
   assert.ok(landing.includes(content.FAQS[0][1].slice(0, 40)), 'أول إجابة موجودة في المرئي');
   for (const [, t] of content.STEPS) assert.ok(landing.includes(t), t);
+  // العنوان الذي يضبطه العميل لازم يطابق عنوان الخادم حرفيًا (Googlebot يشغّل JS فيقرأ عنوان العميل)
+  assert.ok(landing.includes("'برنامج منيو إلكتروني وطلبات للكافيهات | ' + BRAND"), 'عنوان العميل مطابق');
+  assert.ok(content.TITLE === 'برنامج منيو إلكتروني وطلبات للكافيهات | QR Menu', 'عنوان الخادم بنفس الترتيب');
 });
 
 test('vercel.json: الصفحات القانونية للزواحف قبل /:slug، وllms.txt وملف الصورة موجودان', () => {

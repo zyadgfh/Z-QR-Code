@@ -48,14 +48,14 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./client/public/media/screens/dash-orders.jpg" alt="لوحة الطلبات اللحظية" width="100%" />
+      <img src="./client/public/media/screens/dash-orders.webp" alt="لوحة الطلبات اللحظية" width="100%" />
       <br />
       <strong>لوحة الطلبات اللحظية وجرس الاستلام</strong>
       <br />
       <sub>استقبال فوري عبر SSE مع تنبيه صوتي وتحديد وقت التحضير وحالة الاستلام</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./client/public/media/screens/dash-pos.jpg" alt="نقطة البيع POS" width="100%" />
+      <img src="./client/public/media/screens/dash-pos.webp" alt="نقطة البيع POS" width="100%" />
       <br />
       <strong>شاشة الكاشير ونقطة البيع (POS)</strong>
       <br />
@@ -64,14 +64,14 @@
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./client/public/media/screens/dash-analytics.jpg" alt="تحليلات الإيرادات" width="100%" />
+      <img src="./client/public/media/screens/dash-analytics.webp" alt="تحليلات الإيرادات" width="100%" />
       <br />
       <strong>التحليلات والتقارير المالية</strong>
       <br />
       <sub>متابعة الإيرادات وعدد الطلبات ومتوسط الفاتورة ومقارنة الفترات وتصدير CSV</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./client/public/media/screens/dash-tables.jpg" alt="أكواد QR للطاولات" width="100%" />
+      <img src="./client/public/media/screens/dash-tables.webp" alt="أكواد QR للطاولات" width="100%" />
       <br />
       <strong>إدارة الطاولات وتوليد أكواد QR</strong>
       <br />
@@ -81,7 +81,7 @@
 </table>
 
 <div align="center">
-  <img src="./client/public/media/screens/menu-phone.jpg" alt="منيو الزبون على الهاتف" width="280" />
+  <img src="./client/public/media/screens/menu-phone.webp" alt="منيو الزبون على الهاتف" width="280" />
   <br />
   <strong>منيو الزبون على الجوال عبر مسح رمز QR</strong>
   <br />

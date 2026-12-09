@@ -30,7 +30,7 @@ const SALES_WA_FALLBACK = ((import.meta.env.VITE_SALES_WHATSAPP as string | unde
 const DEMO = (import.meta.env.VITE_DEMO_SLUG as string | undefined)?.trim() || '';
 const BRAND = (import.meta.env.VITE_BRAND as string | undefined) || 'QR Menu';
 const FILM = '/media/z-qr-film.mp4';
-const FILM_POSTER = '/media/z-qr-film-poster.jpg';
+const FILM_POSTER = '/media/z-qr-film-poster.webp';
 
 // منيو الكافيه التجريبي اللي في الفيلم واللقطات: أسماء وأسعار خيالية
 const FOOD: ReadonlyArray<readonly [string, string, number]> = [
@@ -53,10 +53,10 @@ const STEPS: ReadonlyArray<readonly [AnimIconName, string, string, string]> = [
 ];
 
 const SCREENS = [
-  { id: 'orders', label: 'الطلبات', src: '/media/screens/dash-orders.jpg', text: 'كل طلب جديد بيظهر هنا ومعاه صوت. تقبله، تكتب وقت التجهيز، وتعلّم عليه أول ما يجهز.' },
-  { id: 'pos', label: 'الكاشير', src: '/media/screens/dash-pos.jpg', text: 'اللي بيطلب من على الكاونتر بتسجله من هنا، ويدخل نفس قايمة الطلبات ونفس المطبخ.' },
-  { id: 'analytics', label: 'التحليلات', src: '/media/screens/dash-analytics.jpg', text: 'الإيراد وعدد الطلبات ومتوسط الفاتورة، لآخر أسبوع أو شهر أو تلات شهور.' },
-  { id: 'tables', label: 'أكواد QR', src: '/media/screens/dash-tables.jpg', text: 'تكتب عدد الترابيزات وتطبع الأكواد PDF. لو عدّلت المنيو بعدين، مش محتاج تطبع تاني.' },
+  { id: 'orders', label: 'الطلبات', src: '/media/screens/dash-orders.webp', text: 'كل طلب جديد بيظهر هنا ومعاه صوت. تقبله، تكتب وقت التجهيز، وتعلّم عليه أول ما يجهز.' },
+  { id: 'pos', label: 'الكاشير', src: '/media/screens/dash-pos.webp', text: 'اللي بيطلب من على الكاونتر بتسجله من هنا، ويدخل نفس قايمة الطلبات ونفس المطبخ.' },
+  { id: 'analytics', label: 'التحليلات', src: '/media/screens/dash-analytics.webp', text: 'الإيراد وعدد الطلبات ومتوسط الفاتورة، لآخر أسبوع أو شهر أو تلات شهور.' },
+  { id: 'tables', label: 'أكواد QR', src: '/media/screens/dash-tables.webp', text: 'تكتب عدد الترابيزات وتطبع الأكواد PDF. لو عدّلت المنيو بعدين، مش محتاج تطبع تاني.' },
 ] as const;
 
 const FOR_GUEST: ReadonlyArray<readonly [AnimIconName | 'whatsapp', string, string, string]> = [
@@ -114,7 +114,8 @@ export default function Landing() {
   useEffect(() => {
     document.documentElement.dir = 'rtl';
     document.documentElement.lang = 'ar';
-    document.title = BRAND + ' | منيو QR لكافيهك';
+    // نفس عنوان الـSEO بالحرف: Googlebot يشغّل JavaScript، فعنوان العميل يتفوّق على عنوان الخادم لو اختلفا
+    document.title = 'برنامج منيو إلكتروني وطلبات للكافيهات | ' + BRAND;
   }, []);
 
   useEffect(() => {
@@ -274,9 +275,9 @@ export default function Landing() {
           </div>
 
           <div data-hero-stage className="relative mx-auto w-full max-w-[640px] pb-10 lg:pb-0">
-            <LaptopFrame src="/media/screens/dash-orders.jpg" alt="لوحة الطلبات لكافيه تجريبي اسمه ركن البن" />
+            <LaptopFrame src="/media/screens/dash-orders.webp" alt="لوحة الطلبات لكافيه تجريبي اسمه ركن البن" />
             <div className="absolute -bottom-2 end-0 w-[30%] min-w-[120px] lg:-bottom-10 lg:-end-8">
-              <PhoneFrame src="/media/screens/menu-phone.jpg" alt="منيو ركن البن على موبايل الزبون" />
+              <PhoneFrame src="/media/screens/menu-phone.webp" alt="منيو ركن البن على موبايل الزبون" />
             </div>
           </div>
         </div>
@@ -295,7 +296,7 @@ export default function Landing() {
           <div className="landing-marquee__track">
             {[...FOOD, ...FOOD].map(([img, name, price], i) => (
               <figure key={i} aria-hidden={i >= FOOD.length} className="group-card w-[200px] shrink-0 overflow-hidden sm:w-[230px]">
-                <img src={`/media/food/${img}.jpg`} alt={i < FOOD.length ? name : ''} loading="lazy" width={460} height={460} className="aspect-square w-full object-cover" />
+                <img src={`/media/food/${img}.webp`} alt={i < FOOD.length ? name : ''} loading="lazy" width={460} height={460} className="aspect-square w-full object-cover" />
                 <figcaption className="flex items-center justify-between gap-2 px-3.5 py-3">
                   <span className="truncate text-[15px] font-semibold">{name}</span>
                   <span className="shrink-0 text-[14px] font-bold text-tint">{price} ج.م</span>
