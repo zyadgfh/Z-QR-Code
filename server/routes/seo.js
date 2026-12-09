@@ -89,6 +89,63 @@ module.exports = function seoRoutes(ctx) {
     return res.send(head ? seo.inject(template, head, { lang }) : template);
   }
 
+  /**
+   * صفحة الهبوط للزواحف: على Vercel تُوجَّه للخادم من الزواحف فقط (vercel.json)،
+   * وعلى خادم مستقل تخدم الجميع. الرأس والنص الاتنين من الخادم لأن محتوى الـSPA
+   * لا يراه أي زاحف بلا JavaScript.
+   */
+  async function homePage(req, res, next) {
+    try {
+      const base = seo.baseUrl(env, req);
+      const info = await memo(db, 'seo:home', 5 * 60 * 1000, async () => {
+        const settings = await require('../services/admin').getSettings(db);
+        const plans = Array.isArray(settings.plans) ? settings.plans : [];
+        const one = plans.find((pl) => Number(pl.branches) === 1) || plans[0] || null;
+        const rows = await db.query('shops', []);
+        const live = rows
+          .filter((sh) => sh.archived !== true && sh.slug && shops.statusOf(sh) !== 'locked')
+          .sort((a, b) => String(a.slug).localeCompare(String(b.slug)));
+        return {
+          price: one && Number.isFinite(Number(one.price)) ? Number(one.price) : null,
+          demoSlug: live[0] ? live[0].slug : null,
+          supportWhatsapp: String(settings.support_whatsapp || '').replace(/\D/g, '') || null,
+        };
+      });
+      const template = await seo.loadTemplate(env, { fetchImpl, req });
+      const head = seo.landingHead(base, { price: info.price });
+      const body = seo.landingBody({ base, demoSlug: info.demoSlug, price: info.price, supportWhatsapp: info.supportWhatsapp });
+      res.set('cache-control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
+      res.type('html');
+      if (!template) {
+        return res.send(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8" />${head}</head><body>${body}</body></html>`);
+      }
+      return res.send(seo.inject(template, head, { lang: 'ar', bodyHtml: body }));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** الصفحات القانونية: عنوان ووصف وcanonical خاص بكل صفحة بدل عنوان الموقع الافتراضي */
+  function legalPage(kind) {
+    return async (req, res, next) => {
+      try {
+        const base = seo.baseUrl(env, req);
+        const template = await seo.loadTemplate(env, { fetchImpl, req });
+        const head = seo.legalHead(base, kind);
+        res.set('cache-control', 'public, max-age=0, s-maxage=600');
+        res.type('html');
+        if (!template) return res.send(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="UTF-8" />${head || ''}</head><body></body></html>`);
+        return res.send(head ? seo.inject(template, head, { lang: 'ar' }) : template);
+      } catch (err) {
+        next(err);
+      }
+    };
+  }
+
+  // الترتيب مهم: الصفحات القانونية قبل /:slug حتى لا تُعامَل كاسم محل
+  r.get('/', homePage);
+  r.get('/privacy', legalPage('privacy'));
+  r.get('/terms', legalPage('terms'));
   r.get('/:slug', shopPage);
   r.get('/:slug/t/:table', shopPage);
   return r;
