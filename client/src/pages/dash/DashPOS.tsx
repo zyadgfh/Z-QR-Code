@@ -26,6 +26,22 @@ export default function DashPOS() {
   const [cart, setCart] = useState<Record<string, CartLine>>({});
   const [service, setService] = useState<'pos' | 'takeaway'>('pos');
   const [payment, setPayment] = useState('cash');
+  // طرق الدفع بتيجي من إعدادات المحل (مش قائمة ثابتة في الكود) — والكاشير بياخد اللي مفعّل بس
+  const [payMethods, setPayMethods] = useState<{ id: string; label_ar: string; label_en?: string; kind: string }[]>([]);
+  useEffect(() => {
+    let alive = true;
+    api<{ methods: { id: string; label_ar: string; label_en?: string; kind: string; enabled?: boolean }[] }>('/api/shop/payment-methods')
+      .then((d) => {
+        if (!alive) return;
+        const list = (d.methods || []).filter((m) => m.enabled !== false);
+        setPayMethods(list);
+        setPayment((cur) => (list.some((m) => m.id === cur) ? cur : list.find((m) => m.kind === 'cash')?.id || list[0]?.id || 'unpaid'));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [phone, setPhone] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -148,7 +164,12 @@ export default function DashPOS() {
           </div>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
             <Select value={service} onChange={(e) => setService(e.target.value as 'pos' | 'takeaway')}><option value="pos">{ar ? 'طلب كاشير' : 'Counter order'}</option><option value="takeaway">{ar ? 'تيك أواي' : 'Takeaway'}</option></Select>
-            <Select value={payment} onChange={(e) => setPayment(e.target.value)}><option value="cash">{ar ? 'نقدي' : 'Cash'}</option><option value="card">{ar ? 'بطاقة' : 'Card'}</option><option value="instapay">InstaPay</option><option value="wallet">{ar ? 'محفظة' : 'Wallet'}</option><option value="unpaid">{ar ? 'آجل / غير مدفوع' : 'Unpaid'}</option></Select>
+            <Select value={payment} onChange={(e) => setPayment(e.target.value)}>
+              {payMethods.map((m) => (
+                <option key={m.id} value={m.id}>{ar ? m.label_ar : m.label_en || m.label_ar}</option>
+              ))}
+              <option value="unpaid">{ar ? 'آجل / غير مدفوع' : 'Unpaid'}</option>
+            </Select>
             <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={ar ? 'هاتف العميل (اختياري)' : 'Customer phone (optional)'} dir="ltr" />
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={ar ? 'ملاحظة الطلب (اختياري)' : 'Order note (optional)'} />
           </div>

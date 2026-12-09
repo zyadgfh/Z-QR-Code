@@ -5,8 +5,8 @@ import { useDashLang } from '../../stores/dashlang';
 import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Err, Field, Input, Spinner } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 
-type Staff = { id: string; email: string; created_at: number; perms: { orders: boolean; menu: boolean; settings: boolean; prices: boolean; finance_read?: boolean; finance_manage?: boolean }; branch_id?: string | null };
-const PERMS = ['orders', 'menu', 'settings', 'prices', 'finance_read', 'finance_manage'] as const;
+type Staff = { id: string; email: string; created_at: number; perms: { orders: boolean; menu: boolean; settings: boolean; prices: boolean; payments?: boolean; finance_read?: boolean; finance_manage?: boolean }; branch_id?: string | null };
+const PERMS = ['orders', 'menu', 'settings', 'prices', 'payments', 'finance_read', 'finance_manage'] as const;
 type Perm = (typeof PERMS)[number];
 
 export default function DashStaff() {
@@ -139,7 +139,7 @@ export default function DashStaff() {
 }
 
 
-const PERM_KEYS = { orders: 'permOrders', menu: 'permMenu', settings: 'permSettings', prices: 'permPrices' } as const;
+const PERM_KEYS = { orders: 'permOrders', menu: 'permMenu', settings: 'permSettings', prices: 'permPrices', payments: 'permPrices' } as const;
 
 function PermsPanel({ userId, perms, lang, onSaved }: { userId: string; perms: Staff['perms']; lang: 'ar' | 'en'; onSaved: () => void }) {
   const t = dashT(lang);
@@ -180,7 +180,7 @@ function PermsPanel({ userId, perms, lang, onSaved }: { userId: string; perms: S
             }`}
           >
             {state[p] ? <AnimatedCheck variant="stroke" tone="teal" size={13} /> : <AnimatedCross size={12} />}
-            <span>{p === 'finance_read' ? (lang === 'ar' ? 'عرض المالية' : 'Finance read') : p === 'finance_manage' ? (lang === 'ar' ? 'إدارة المالية' : 'Finance manage') : t(PERM_KEYS[p])}</span>
+            <span>{p === 'payments' ? (lang === 'ar' ? 'طرق الدفع' : 'Payment methods') : p === 'finance_read' ? (lang === 'ar' ? 'عرض المالية' : 'Finance read') : p === 'finance_manage' ? (lang === 'ar' ? 'إدارة المالية' : 'Finance manage') : t(PERM_KEYS[p])}</span>
           </button>
         ))}
       </div>

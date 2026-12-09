@@ -64,13 +64,108 @@ type AdminShop = {
   logo_url?: string | null;
 };
 
-type PlatformSettings = { monthly_price: number; price_2_branches?: number; price_3_branches?: number; payment_instructions: string; free_item_limit?: number; free_order_limit?: number; platform_name?: string;
+type PayMethod = {
+  id: string;
+  kind: string;
+  label_ar: string;
+  label_en?: string;
+  values?: string[];
+  note_ar?: string;
+  note_en?: string;
+  enabled?: boolean;
+  sort?: number;
+};
+
+type Plan = { branches: number; price: number };
+
+type PlatformSettings = { monthly_price: number | null; price_2_branches?: number | null; price_3_branches?: number | null;
+  plans?: Plan[];
+  payment_methods?: PayMethod[];
+  settings_rev?: number;
+  support_whatsapp?: string;
+  payment_instructions_en?: string;
+  payment_instructions: string; free_item_limit?: number; free_order_limit?: number; platform_name?: string;
   platform_description?: string;
   support_email?: string;
   default_language?: 'ar' | 'en';
   shop_creation_enabled?: boolean;
   admin_telegram_chat_id?: string;
 };
+
+
+/** سعر باقة: فاضي = مش محدد، والواجهة بتقول «تواصل مع الدعم» بدل ما تفترض رقم */
+function PlanPriceField({ label, branches, plans, onChange }: { label: string; branches: number; plans: Plan[]; onChange: (list: Plan[]) => void }) {
+  const current = plans.find((p) => Number(p.branches) === branches)?.price ?? '';
+  return (
+    <Field label={label}>
+      <Input
+        type="number"
+        min={1}
+        dir="ltr"
+        placeholder="غير محدد"
+        value={current}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          const rest = plans.filter((p) => Number(p.branches) !== branches);
+          const next = e.target.value === '' || !(v > 0) ? rest : [...rest, { branches, price: Math.round(v) }];
+          onChange(next.sort((a, b) => a.branches - b.branches));
+        }}
+      />
+    </Field>
+  );
+}
+
+/** محرر طرق الدفع: كل طريقة ليها أكتر من رقم، والتعديل بيتسجل قبل/بعد في الأوديت */
+function MethodsEditor({ methods, onChange, lang }: { methods: PayMethod[]; onChange: (m: PayMethod[]) => void; lang: 'ar' | 'en' }) {
+  const patch = (i: number, p: Partial<PayMethod>) => onChange(methods.map((m, j) => (j === i ? { ...m, ...p } : m)));
+  return (
+    <div className="space-y-2">
+      {methods.length === 0 && (
+        <p className="rounded-2xl bg-[#f5f5f7] px-3.5 py-2.5 text-xs font-bold text-stone-500">
+          {lang === 'ar' ? 'مفيش طرق دفع — أصحاب الكافيهات مش هيقدروا يطلبوا تفعيل.' : 'No payment methods yet.'}
+        </p>
+      )}
+      {methods.map((m, i) => (
+        <div key={i} className="grid gap-2 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-2">
+          <Field label={lang === 'ar' ? 'الاسم بالعربي' : 'Arabic label'}>
+            <Input value={m.label_ar} onChange={(e) => patch(i, { label_ar: e.target.value })} />
+          </Field>
+          <Field label="Name (English)">
+            <Input dir="ltr" value={m.label_en ?? ''} onChange={(e) => patch(i, { label_en: e.target.value })} />
+          </Field>
+          <Field label={lang === 'ar' ? 'النوع' : 'Kind'}>
+            <Select value={m.kind} onChange={(e) => patch(i, { kind: e.target.value })}>
+              <option value="instapay">InstaPay</option>
+              <option value="wallet">Wallet</option>
+              <option value="card">Card</option>
+              <option value="cash">Cash</option>
+              <option value="other">Other</option>
+            </Select>
+          </Field>
+          <Field label={lang === 'ar' ? 'الأرقام / الحسابات (بفاصلة)' : 'Numbers / accounts (comma)'}>
+            <Input
+              dir="ltr"
+              value={(m.values ?? []).join(', ')}
+              onChange={(e) => patch(i, { values: e.target.value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean) })}
+            />
+          </Field>
+          <div className="flex items-center justify-between sm:col-span-2">
+            <label className="flex items-center gap-2 text-xs font-bold">
+              <input type="checkbox" checked={m.enabled !== false} onChange={(e) => patch(i, { enabled: e.target.checked })} />
+              {lang === 'ar' ? 'مفعّلة' : 'Enabled'}
+            </label>
+            <button type="button" onClick={() => onChange(methods.filter((_, j) => j !== i))} className="text-xs font-extrabold text-red-600">
+              {lang === 'ar' ? 'حذف' : 'Remove'}
+            </button>
+          </div>
+        </div>
+      ))}
+      <Btn type="button" onClick={() => onChange([...methods, { id: '', kind: 'instapay', label_ar: '', label_en: '', values: [], enabled: true }])}>
+        {lang === 'ar' ? '+ إضافة طريقة دفع' : '+ Add payment method'}
+      </Btn>
+    </div>
+  );
+}
 
 type Overview = {
   shops_total: number;
@@ -1009,24 +1104,41 @@ export default function AdminPanel() {
                 <Card data-card>
                   <CardHead icon="credit-card" title={t('settingsBilling')} desc={t('settingsBillingDesc')} />
                   <div className="grid gap-4 sm:grid-cols-3">
-                    <Field label={t('monthlyPrice')}>
-                      <Input type="number" min={1} dir="ltr" value={settings.monthly_price} onChange={(e) => setSettings({ ...settings, monthly_price: Number(e.target.value) })} />
-                    </Field>
-                    <Field label={lang === 'ar' ? 'باقة فرعين (ج.م/شهر)' : '2 branches (EGP/mo)'}>
-                      <Input type="number" min={1} dir="ltr" value={settings.price_2_branches ?? 599} onChange={(e) => setSettings({ ...settings, price_2_branches: Number(e.target.value) })} />
-                    </Field>
-                    <Field label={lang === 'ar' ? 'باقة 3 فروع (ج.م/شهر)' : '3 branches (EGP/mo)'}>
-                      <Input type="number" min={1} dir="ltr" value={settings.price_3_branches ?? 799} onChange={(e) => setSettings({ ...settings, price_3_branches: Number(e.target.value) })} />
+                    <PlanPriceField label={lang === 'ar' ? 'باقة فرع واحد (ج.م/شهر)' : '1 branch (EGP/mo)'} branches={1} plans={settings.plans ?? []} onChange={(plans) => setSettings({ ...settings, plans })} />
+                    <PlanPriceField label={lang === 'ar' ? 'باقة فرعين (ج.م/شهر)' : '2 branches (EGP/mo)'} branches={2} plans={settings.plans ?? []} onChange={(plans) => setSettings({ ...settings, plans })} />
+                    <PlanPriceField label={lang === 'ar' ? 'باقة 3 فروع (ج.م/شهر)' : '3 branches (EGP/mo)'} branches={3} plans={settings.plans ?? []} onChange={(plans) => setSettings({ ...settings, plans })} />
+                    <Field label={lang === 'ar' ? 'رقم واتساب الدعم' : 'Support WhatsApp'}>
+                      <Input dir="ltr" placeholder="2010xxxxxxxx" value={settings.support_whatsapp ?? ''} onChange={(e) => setSettings({ ...settings, support_whatsapp: e.target.value })} />
                     </Field>
                     <div className="sm:col-span-3">
                       <Field label={t('paymentInstructions')}>
                         <Textarea rows={3} value={settings.payment_instructions} onChange={(e) => setSettings({ ...settings, payment_instructions: e.target.value })} />
                       </Field>
                     </div>
+                    <div className="sm:col-span-3">
+                      <Field label={lang === 'ar' ? 'نفس التعليمات بالإنجليزي' : 'Instructions (English)'}>
+                        <Textarea dir="ltr" rows={2} value={settings.payment_instructions_en ?? ''} onChange={(e) => setSettings({ ...settings, payment_instructions_en: e.target.value })} />
+                      </Field>
+                    </div>
+                  </div>
+                  <div className="mt-5">
+                    <p className="mb-1 text-sm font-extrabold">{lang === 'ar' ? 'طرق دفع الاشتراك' : 'Subscription payment methods'}</p>
+                    <p className="mb-3 text-xs font-bold text-stone-500">
+                      {lang === 'ar'
+                        ? 'الأرقام دي بتظهر لصاحب الكافيه في بطاقة الاشتراك بس — مش في الصفحة العامة، وكل طلب دفع بياخد لقطة منها.'
+                        : 'Shown to the café owner in the subscription card only, and each payment request keeps a snapshot.'}
+                    </p>
+                    <MethodsEditor lang={lang} methods={settings.payment_methods ?? []} onChange={(payment_methods) => setSettings({ ...settings, payment_methods })} />
                   </div>
                   <div className="mt-4 flex items-center gap-2">
                     <Btn
-                      onClick={() => saveSection('billing', { monthly_price: settings.monthly_price, price_2_branches: settings.price_2_branches ?? 599, price_3_branches: settings.price_3_branches ?? 799, payment_instructions: settings.payment_instructions })}
+                      onClick={() => saveSection('billing', {
+                        plans: settings.plans ?? [],
+                        payment_methods: settings.payment_methods ?? [],
+                        payment_instructions: settings.payment_instructions,
+                        payment_instructions_en: settings.payment_instructions_en ?? '',
+                        support_whatsapp: settings.support_whatsapp ?? '',
+                      })}
                       disabled={secBusy === 'billing'}
                     >
                       {secBusy === 'billing' ? '…' : t('saveThisSection')}

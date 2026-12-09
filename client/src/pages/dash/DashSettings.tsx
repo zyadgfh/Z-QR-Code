@@ -74,6 +74,115 @@ const THEMES: Array<{ id: string; icon: AnimIconName }> = [
 
 const DAY_DATE = new Date(2024, 0, 7);
 
+
+type ShopMethod = { id: string; kind: string; label_ar: string; label_en?: string; values?: string[]; enabled?: boolean; sort?: number };
+
+/**
+ * طرق الدفع اللي الكاشير بيستخدمها جوه الكافيه (مستوى المحل).
+ * المالك بيعدلها دائمًا، والكاشير بس لو عنده صلاحية «طرق الدفع».
+ */
+function CounterMethodsCard({ lang }: { lang: 'ar' | 'en' }) {
+  const ar = lang === 'ar';
+  const [methods, setMethods] = useState<ShopMethod[]>([]);
+  const [canEdit, setCanEdit] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api<{ methods: ShopMethod[]; can_edit: boolean }>('/api/shop/payment-methods')
+      .then((d) => {
+        if (!alive) return;
+        setMethods(d.methods || []);
+        setCanEdit(d.can_edit === true);
+        setLoaded(true);
+      })
+      .catch(() => alive && setLoaded(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const patch = (i: number, p: Partial<ShopMethod>) => setMethods((list) => list.map((m, j) => (j === i ? { ...m, ...p } : m)));
+
+  const save = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const out = await api<{ methods: ShopMethod[] }>('/api/shop/payment-methods', { method: 'PUT', body: { methods } });
+      setMethods(out.methods || methods);
+      setMsg(ar ? 'تم الحفظ' : 'Saved');
+    } catch (e: any) {
+      setMsg(e.message || (ar ? 'ماحصلش حفظ' : 'Could not save'));
+    }
+    setBusy(false);
+  };
+
+  if (!loaded) return null;
+
+  return (
+    <Card data-card>
+      <CardHead
+        icon="credit-card"
+        title={ar ? 'طرق الدفع عند الكاشير' : 'Counter payment methods'}
+        desc={ar ? 'اللي بتظهر للكاشير في شاشة البيع وفي المالية. لازم طريقة كاش واحدة على الأقل.' : 'Shown to the cashier in POS and finance. At least one cash method is required.'}
+      />
+      <div className="space-y-2">
+        {methods.map((m, i) => (
+          <div key={m.id || i} className="grid gap-2 rounded-2xl border border-stone-200 bg-white p-3 sm:grid-cols-2">
+            <Field label={ar ? 'الاسم بالعربي' : 'Arabic label'}>
+              <Input disabled={!canEdit} value={m.label_ar} onChange={(e) => patch(i, { label_ar: e.target.value })} />
+            </Field>
+            <Field label="Name (English)">
+              <Input dir="ltr" disabled={!canEdit} value={m.label_en ?? ''} onChange={(e) => patch(i, { label_en: e.target.value })} />
+            </Field>
+            <Field label={ar ? 'النوع' : 'Kind'}>
+              <Select disabled={!canEdit} value={m.kind} onChange={(e) => patch(i, { kind: e.target.value })}>
+                <option value="cash">{ar ? 'كاش' : 'Cash'}</option>
+                <option value="card">{ar ? 'بطاقة' : 'Card'}</option>
+                <option value="instapay">InstaPay</option>
+                <option value="wallet">{ar ? 'محفظة إلكترونية' : 'Wallet'}</option>
+                <option value="other">{ar ? 'أخرى' : 'Other'}</option>
+              </Select>
+            </Field>
+            <Field label={ar ? 'رقم/حساب (اختياري)' : 'Number (optional)'}>
+              <Input
+                dir="ltr"
+                disabled={!canEdit}
+                value={(m.values ?? []).join(', ')}
+                onChange={(e) => patch(i, { values: e.target.value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean) })}
+              />
+            </Field>
+            <div className="flex items-center justify-between sm:col-span-2">
+              <label className="flex items-center gap-2 text-xs font-bold">
+                <input type="checkbox" disabled={!canEdit} checked={m.enabled !== false} onChange={(e) => patch(i, { enabled: e.target.checked })} />
+                {ar ? 'مفعّلة' : 'Enabled'}
+              </label>
+              {canEdit && (
+                <button type="button" onClick={() => setMethods((list) => list.filter((_, j) => j !== i))} className="text-xs font-extrabold text-red-600">
+                  {ar ? 'حذف' : 'Remove'}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      {canEdit && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Btn type="button" onClick={() => setMethods((list) => [...list, { id: '', kind: 'cash', label_ar: '', label_en: '', values: [], enabled: true }])}>
+            {ar ? '+ إضافة طريقة' : '+ Add method'}
+          </Btn>
+          <Btn type="button" onClick={save} disabled={busy}>
+            {busy ? '…' : ar ? 'حفظ طرق الدفع' : 'Save methods'}
+          </Btn>
+          {msg && <span className="text-xs font-bold text-stone-500">{msg}</span>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function DashSettings() {
   const { lang } = useDashLang();
   const t = dashT(lang);
@@ -86,6 +195,8 @@ export default function DashSettings() {
   const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
   // which branch package the owner pays for (null = keep the current one)
   const [tier, setTier] = useState<number | null>(null);
+  // طريقة الدفع اللي صاحب الكافيه حوّل عليها — الخادم بياخد لقطة منها على الطلب
+  const [payMethod, setPayMethod] = useState<string>('');
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   // هوية المحل
@@ -247,9 +358,16 @@ export default function DashSettings() {
           reader.readAsDataURL(paymentFile);
         });
       }
+      const methods = ((summary.subscription as unknown as { payment_methods?: { id: string; enabled?: boolean }[] })?.payment_methods ?? []).filter((m) => m.enabled !== false);
+      const methodId = payMethod || methods[0]?.id || '';
+      if (!methodId) {
+        setPaymentMessage(lang === 'ar' ? 'إدارة المنصة لسه مضافتش طرق دفع. كلمنا على واتساب.' : 'No payment methods are available yet.');
+        setPaymentBusy(false);
+        return;
+      }
       const created = await api<PaymentRequest>('/api/shop/payment-requests', {
         method: 'POST',
-        body: { proof: { filename, mime, base64 }, branch_limit: tier ?? undefined },
+        body: { proof: { filename, mime, base64 }, branch_limit: tier ?? undefined, method_id: methodId },
       });
       setPaymentRequests((items) => [created, ...items]);
       setPaymentFile(null);
@@ -601,7 +719,11 @@ export default function DashSettings() {
             <>
               <p>
                 <span className="font-bold text-stone-400">{t('monthlyPrice')}: </span>
-                <span className="font-extrabold text-teal-700">{summary.subscription.monthly_price} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
+                <span className="font-extrabold text-teal-700">
+                  {summary.subscription.monthly_price
+                    ? `${summary.subscription.monthly_price} ${lang === 'ar' ? 'ج.م' : 'EGP'}`
+                    : (lang === 'ar' ? 'تواصل مع الدعم' : 'Contact support')}
+                </span>
               </p>
               {summary.branch_plan && (
                 <p>
@@ -619,6 +741,9 @@ export default function DashSettings() {
           )}
         </div>
       </Card>
+
+      {/* ---------- طرق الدفع عند الكاشير (مستوى المحل) ---------- */}
+      <CounterMethodsCard lang={lang} />
 
       {/* ---------- الدفع اليدوي وإثبات التحويل ---------- */}
       {summary.my_role === 'owner' && (
@@ -650,7 +775,9 @@ export default function DashSettings() {
                         className={`rounded-2xl border px-2 py-3 text-center transition active:scale-[0.97] disabled:opacity-40 ${active ? 'border-[var(--tint,#007aff)] bg-[var(--tint,#007aff)]/10' : 'border-stone-200 bg-white'}`}
                       >
                         <span className="block text-sm font-black text-stone-800">{tierLabel(n, lang)}</span>
-                        <span className="mt-0.5 block text-xs font-extrabold text-stone-500">{plan.prices[String(n)]} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
+                        <span className="mt-0.5 block text-xs font-extrabold text-stone-500">
+                          {plan.prices[String(n)] ? `${plan.prices[String(n)]} ${lang === 'ar' ? 'ج.م' : 'EGP'}` : (lang === 'ar' ? 'تواصل مع الدعم' : 'Contact us')}
+                        </span>
                         {n === plan.branch_limit && <span className="mt-1 block text-[10px] font-bold text-stone-400">{lang === 'ar' ? 'باقتك دلوقتي' : 'Current'}</span>}
                       </button>
                     );
@@ -670,12 +797,62 @@ export default function DashSettings() {
           <div className="rounded-2xl bg-[#f5f5f7] p-3.5 text-sm leading-relaxed text-stone-600">
             {(() => {
               const plan = summary.branch_plan;
-              const amount = tier && plan ? plan.prices[String(tier)] : summary.subscription?.monthly_price ?? 399;
+              const amount = tier && plan ? plan.prices[String(tier)] : summary.subscription?.monthly_price;
+              if (!amount) {
+                return lang === 'ar'
+                  ? 'السعر لسه متحددش من إدارة المنصة. كلمنا على واتساب ونبعتلك تفاصيل الاشتراك.'
+                  : 'The price has not been set yet. Message us on WhatsApp for subscription details.';
+              }
               return lang === 'ar'
                 ? `المبلغ المطلوب: ${amount} ج.م في الشهر. ابعت سكرين شوت التحويل، وإحنا بنصغّر الصورة لو كبيرة.`
                 : `Amount due: ${amount} EGP a month. Send a screenshot of the transfer; large images are shrunk automatically.`;
             })()}
           </div>
+          {(() => {
+            const methods = ((summary.subscription as unknown as { payment_methods?: { id: string; label_ar: string; label_en?: string; values?: string[]; enabled?: boolean }[] })?.payment_methods ?? []).filter((m) => m.enabled !== false);
+            if (!methods.length) {
+              return (
+                <p className="mt-3 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-sm font-bold text-amber-800">
+                  {lang === 'ar' ? 'إدارة المنصة لسه مضافتش طرق دفع. كلمنا على واتساب ونبعتلك بيانات التحويل.' : 'No payment methods have been added yet.'}
+                </p>
+              );
+            }
+            return (
+              <div className="mt-4">
+                <p className="mb-2 text-xs font-extrabold text-stone-500">{lang === 'ar' ? 'حوّل على' : 'Transfer to'}</p>
+                <div className="space-y-2">
+                  {methods.map((m) => {
+                    const active = (payMethod || methods[0].id) === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setPayMethod(m.id)}
+                        className={`w-full rounded-2xl border p-3 text-start transition active:scale-[0.99] ${active ? 'border-[var(--tint,#007aff)] bg-[var(--tint,#007aff)]/10' : 'border-stone-200 bg-white'}`}
+                      >
+                        <span className="block text-sm font-black text-stone-800">{lang === 'en' && m.label_en ? m.label_en : m.label_ar}</span>
+                        <span className="mt-1.5 flex flex-wrap gap-1.5">
+                          {(m.values ?? []).map((v) => (
+                            <span
+                              key={v}
+                              dir="ltr"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigator.clipboard?.writeText(v);
+                              }}
+                              className="inline-flex cursor-copy items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-stone-700 ring-1 ring-stone-200"
+                            >
+                              {v} <span className="text-stone-400">{lang === 'ar' ? 'نسخ' : 'copy'}</span>
+                            </span>
+                          ))}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-stone-200 px-3.5 py-2.5 text-sm font-bold text-stone-600 transition hover:bg-stone-50 active:scale-[0.97]">
               <AnimIcon name="upload" size={15} />
