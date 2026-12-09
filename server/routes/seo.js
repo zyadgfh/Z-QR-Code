@@ -39,17 +39,28 @@ module.exports = function seoRoutes(ctx) {
   r.get('/sitemap.xml', async (req, res, next) => {
     try {
       const base = seo.baseUrl(env, req);
-      const slugs = await memo(db, 'seo:sitemap', 60 * 60 * 1000, async () => {
+      const entries = await memo(db, 'seo:sitemap', 60 * 60 * 1000, async () => {
         const rows = await db.query('shops', []);
         return rows
           .filter((s) => s.archived !== true && s.slug && shops.statusOf(s) !== 'locked')
-          .map((s) => s.slug)
-          .sort();
+          .map((s) => ({ slug: s.slug, lastmod: s.updated_at || s.created_at || null }))
+          .sort((a, b) => String(a.slug).localeCompare(String(b.slug)));
       });
-      const urls = [`${base}/`, `${base}/privacy`, `${base}/terms`, ...slugs.map((s) => `${base}/${encodeURIComponent(s)}`)];
+      // lastmod يساعد جوجل يعيد الزحف بعد تعديل المنيو أو بيانات المحل
+      const day = (ts) => {
+        const n = Number(ts);
+        if (!Number.isFinite(n) || n <= 0) return null;
+        return new Date(n).toISOString().slice(0, 10);
+      };
+      const urls = [
+        { loc: `${base}/`, lastmod: null },
+        { loc: `${base}/privacy`, lastmod: null },
+        { loc: `${base}/terms`, lastmod: null },
+        ...entries.map((s) => ({ loc: `${base}/${encodeURIComponent(s.slug)}`, lastmod: day(s.lastmod) })),
+      ];
       res.type('application/xml').set('cache-control', 'public, max-age=0, s-maxage=3600');
       res.send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
-        .map((u) => `  <url><loc>${seo.esc(u)}</loc></url>`)
+        .map((u) => `  <url><loc>${seo.esc(u.loc)}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}</url>`)
         .join('\n')}\n</urlset>\n`);
     } catch (err) {
       next(err);
