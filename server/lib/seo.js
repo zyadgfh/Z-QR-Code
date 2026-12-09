@@ -247,7 +247,7 @@ function landingHead(base, { price = null, priceCurrency = 'EGP' } = {}) {
  * نص صفحة الهبوط كما يراه الزاحف بلا JavaScript: نفس كلام الصفحة المرئية
  * (h1 واحد، ثم h2/h3 بالترتيب)، مع روابط داخلية حقيقية.
  */
-function landingBody({ base = '', demoSlug = null, price = null, supportWhatsapp = null } = {}) {
+function landingBody({ base = '', demoSlug = null, price = null, supportWhatsapp = null, shops = [] } = {}) {
   const e = esc;
   const link = (href, text) => `<a href="${e(href)}">${e(text)}</a>`;
   const priceLine =
@@ -274,6 +274,7 @@ function landingBody({ base = '', demoSlug = null, price = null, supportWhatsapp
     `<li>${link('/privacy', 'سياسة الخصوصية')}</li>`,
     `<li>${link('/terms', 'الشروط والأحكام')}</li>`,
     '</ul>',
+    cafesList(base, shops),
     supportWhatsapp
       ? `<p>للتواصل مع المبيعات على واتساب: <a href="https://wa.me/${e(supportWhatsapp)}">${e(supportWhatsapp)}</a></p>`
       : '',
@@ -295,6 +296,51 @@ function legalHead(base, kind) {
   });
 }
 
+/**
+ * نص صفحة منيو المحل للزاحف: h1 باسم المحل، ثم h2 لكل قسم وأصنافه بأسعاره،
+ * ورابط رجوع للمنصة. نفس بيانات المنيو التي يراها الزبون، بلا أي كتابة.
+ */
+function shopBody(menu, { base = '' } = {}) {
+  const shop = menu.shop || {};
+  const e = esc;
+  const items = Array.isArray(menu.items) ? menu.items : [];
+  const cats = Array.isArray(menu.categories) ? menu.categories : [];
+  const currency = shop.currency || 'EGP';
+  const priceOf = (i) => (Number.isFinite(Number(i.price)) ? `${Number(i.price)} ${currency}` : '');
+  const sections = cats.map((c) => {
+    const rows = items.filter((i) => i.category_id === c.id);
+    if (!rows.length) return '';
+    return [
+      `<h2>${e(c.name)}</h2>`,
+      '<ul>',
+      ...rows.map((i) => `<li>${e(i.name)}${priceOf(i) ? ` — ${e(priceOf(i))}` : ''}${i.description ? `. ${e(i.description)}` : ''}</li>`),
+      '</ul>',
+    ].join('\n');
+  }).filter(Boolean);
+  return [
+    '<main id="seo-main">',
+    `<h1>${e(shop.name || '')}</h1>`,
+    shop.tagline ? `<p>${e(shop.tagline)}</p>` : '',
+    shop.phone ? `<p>هاتف: ${e(shop.phone)}</p>` : '',
+    ...sections,
+    '<h2>عن المنصة</h2>',
+    `<p>هذا المنيو يعمل بمنيو QR: ${base ? `<a href="${e(base)}/">` : ''}اعمل منيو لكافيهك ووصلك الطلبات على اللوحة${base ? '</a>' : ''}.</p>`,
+    '</main>',
+  ].filter(Boolean).join('\n');
+}
+
+/** روابط داخلية من صفحة الهبوط إلى الكافيهات الحية */
+function cafesList(base, shops = []) {
+  const rows = (Array.isArray(shops) ? shops : []).filter((sh) => sh && sh.slug);
+  if (!rows.length) return '';
+  return [
+    '<h2>كافيهات على المنصة</h2>',
+    '<ul>',
+    ...rows.slice(0, 40).map((sh) => `<li><a href="${esc(base)}/${esc(sh.slug)}">${esc(sh.name || sh.slug)}</a></li>`),
+    '</ul>',
+  ].join('\n');
+}
+
 const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|facebookcatalog|whatsapp|telegram|twitter|slack|linkedin|discord|pinterest|embedly|skypeuripreview|vkshare|redditbot|applebot|bingpreview|google-inspectiontool/i;
 
 module.exports = {
@@ -307,6 +353,8 @@ module.exports = {
   shopHead,
   landingHead,
   landingBody,
+  shopBody,
+  cafesList,
   legalHead,
   defaultImage,
   BOT_UA,
