@@ -110,6 +110,8 @@ function createApp(opts = {}) {
   require('./lib/menuCache').configure({ ttlMs: env.PUBLIC_MENU_CACHE_MS });
   // معرّف لكل طلب يظهر في الاستجابة وفي سجل الأخطاء (ARCH-14)
   app.use(require('./lib/monitor').requestId());
+  // عدّاد قرايات Firestore لكل مسار (بيتعرض للأدمن على /api/admin/read-stats)
+  app.use(require('./lib/readStats').middleware());
   // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس قبل المتابعة
   // تيليجرام خارج بوابة الجاهزية عمدًا: لا يؤخر أول طلب في الإقلاع البارد؛ النتيجة محفوظة والفشل يُعاد من /api/health
   void telegramReady;

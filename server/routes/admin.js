@@ -28,6 +28,15 @@ module.exports = function adminRoutes(ctx) {
     })
   );
 
+  // قرايات Firestore لكل مسار على النسخة دي (من آخر cold start): بتحدد أنهي شاشة بتاكل الحصة
+  r.get(
+    '/read-stats',
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      res.json(require('../lib/readStats').snapshot());
+    })
+  );
+
   r.get(
     '/overview',
     h(async (req, res) => {

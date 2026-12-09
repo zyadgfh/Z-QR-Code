@@ -41,8 +41,8 @@ module.exports = function publicRoutes(ctx) {
     h(async (req, res) => {
       const menu = await menuService.publicMenu(db, req.params.slug);
       // كاش حافة قصير (PERF-07): كل مسح QR لم يعد يصل للدالة وFirestore؛
-      // تعديل المالك يظهر خلال ≤10 ث، والخادم يرفض أي صنف نفد عند إنشاء الطلب.
-      res.set('cache-control', 'public, max-age=0, s-maxage=10, stale-while-revalidate=30');
+      // تعديل المالك يظهر للزباين خلال ≤60 ث (الداشبورد فوري)، والخادم يرفض أي صنف نفد عند إنشاء الطلب.
+      res.set('cache-control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=30');
       sendWithEtag(req, res, menu);
     })
   );

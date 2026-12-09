@@ -176,7 +176,7 @@ test('PERF-07: المنيو العام بكاش حافة قصير وETag يعي�
   const r = await raw(base, '/api/public/shops/nile-cafe/menu');
   assert.equal(r.status, 200);
   assert.match(r.headers['cache-control'], /public/);
-  assert.match(r.headers['cache-control'], /s-maxage=10/);
+  assert.match(r.headers['cache-control'], /s-maxage=60/);
   assert.ok(r.headers.etag);
   const again = await raw(base, '/api/public/shops/nile-cafe/menu', { headers: { 'if-none-match': r.headers.etag } });
   assert.equal(again.status, 304);

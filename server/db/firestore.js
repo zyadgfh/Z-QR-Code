@@ -4,6 +4,7 @@ const { applyQuery, newRev } = require('./filters');
 const imageStore = require('./imageStore');
 const signals = require('../lib/signals');
 const authCache = require('../lib/authCache');
+const readStats = require('../lib/readStats');
 
 const warnedIndexes = new Set();
 /** Firestore code 9 = FAILED_PRECONDITION (composite index missing or still building) */
@@ -74,6 +75,7 @@ class FirestoreDB {
 
   async get(c, id) {
     const snap = await this._col(c).doc(id).get();
+    readStats.record(1); // قراية مستند حتى لو مش موجود
     return snap.exists ? { id: snap.id, ...snap.data() } : null;
   }
 
@@ -81,6 +83,7 @@ class FirestoreDB {
     let q = this._col(c);
     for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
     const snap = await q.get();
+    readStats.record(Math.max(1, snap.size));
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
 
@@ -90,6 +93,7 @@ class FirestoreDB {
     const countSnap = await q.count().get();
     if (orderBy) q = q.orderBy(orderBy, direction);
     const snap = await q.offset(offset).limit(limit).get();
+    readStats.record(Math.max(1, snap.size) + 1); // الصفحة + استعلام العدّ
     return { items: snap.docs.map((d) => ({ id: d.id, ...d.data() })), total: countSnap.data().count };
   }
 
@@ -101,6 +105,7 @@ class FirestoreDB {
       if (orderBy) q = q.orderBy(orderBy, direction);
       if (Number.isFinite(limit) && limit > 0) q = q.limit(limit);
       const snap = await q.get();
+      readStats.record(Math.max(1, snap.size));
       return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     } catch (err) {
       if (!isMissingIndex(err)) throw err;
@@ -115,6 +120,7 @@ class FirestoreDB {
       let q = this._col(c);
       for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
       const snap = await q.count().get();
+      readStats.record(1); // العدّ بيتحسب قراية لكل 1000 مدخل فهرس (نحسبها 1 كحد أدنى)
       return snap.data().count;
     } catch (err) {
       if (!isMissingIndex(err)) throw err;
@@ -132,6 +138,7 @@ class FirestoreDB {
   async getRev(key) {
     const ref = this._revRef(key);
     const snap = await ref.get();
+    readStats.record(1);
     if (snap.exists && snap.data().v) return snap.data().v;
     const v = newRev();
     await ref.set({ v, at: Date.now() });
@@ -183,6 +190,7 @@ class FirestoreDB {
       const tx = {
         get: async (c, id) => {
           const snap = await t.get(this._col(c).doc(id));
+          readStats.record(1);
           const doc = snap.exists ? { id: snap.id, ...snap.data() } : null;
           if (doc && signals.isWatched(c)) seen.set(`${c}/${id}`, doc);
           return doc;
