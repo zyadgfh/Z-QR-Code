@@ -3,7 +3,7 @@ import { api } from '../lib/api';
 import { useDashLang } from '../stores/dashlang';
 import { Btn, Card, CardHead, Err } from './ui';
 
-type LinkCode = { code: string; expires_at: number };
+type LinkCode = { code: string; expires_at: number; bot_username?: string | null; deep_link?: string | null };
 
 export default function TelegramLinkCard() {
   const { lang } = useDashLang();
@@ -39,8 +39,18 @@ export default function TelegramLinkCard() {
       </Btn>
       {link && (
         <div className="mt-3" aria-live="polite">
+          {link.deep_link && (
+            <a
+              href={link.deep_link}
+              target="_blank"
+              rel="noreferrer"
+              className="mb-3 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-extrabold text-white"
+            >
+              {ar ? 'افتح تيليجرام واضغط Start للربط' : 'Open Telegram and press Start'}
+            </a>
+          )}
           <label htmlFor="telegram-link-command" className="block text-sm font-bold text-stone-700">
-            {ar ? 'انسخ الأمر وأرسله إلى البوت:' : 'Copy this command and send it to the bot:'}
+            {ar ? 'أو انسخ الأمر وأرسله إلى البوت:' : 'Or copy this command and send it to the bot:'}
           </label>
           <input id="telegram-link-command" className="mt-2 w-full rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm"
             dir="ltr" readOnly value={`/start ${link.code}`} onFocus={(event) => event.currentTarget.select()} />

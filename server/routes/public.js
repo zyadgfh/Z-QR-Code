@@ -19,6 +19,10 @@ const loyaltyService = require('../services/loyalty');
 const signupRequestsService = require('../services/signupRequests');
 const sessionsService = require('../services/sessions');
 
+// ردود البوت عند فتح المحادثة: تيليجرام يمنع البوت من بدء محادثة، فالربط لازم يبدأ من رابط في اللوحة
+const NO_LINK_TEXT = 'لربط محادثتك: افتح لوحة التحكم ← الإعدادات ← إشعارات تيليجرام ← «إنشاء رمز الربط»، وبعدين افتح رابط تيليجرام اللي هيظهرلك واضغط Start من نفس الجهاز.\n\nTo connect: open your dashboard → Settings → Telegram notifications → Create link code, then open the Telegram link it shows and press Start on this device.';
+const DEAD_LINK_TEXT = 'رابط الربط منتهي أو مستخدم قبل كده — اعمل رمز ربط جديد من لوحة التحكم وافتحه من جديد.\n\nThis link expired or was already used — create a new link code in your dashboard and open it again.';
+
 module.exports = function publicRoutes(ctx) {
   const { db, env, notifier } = ctx;
   const r = express.Router();
@@ -476,21 +480,24 @@ module.exports = function publicRoutes(ctx) {
             : 'رابط الربط منتهي أو مستخدم. أنشئ رابطًا جديدًا من الإعدادات في لوحة التحكم.');
         } else if (chat && chat.type === 'private' && Number.isSafeInteger(chat.id) && adminMatch) {
           const ok = await adminService.consumeAdminTelegramLink(db, adminMatch[1], String(chat.id));
-          if (ok) {
-            await notifier.sendTelegram(String(chat.id), 'تم ربط هذه المحادثة بحساب السوبر أدمن بنجاح — ستصلك طلبات تسجيل الكافيهات الجديدة وطلبات الدفع هنا فورًا.');
-          }
+          await notifier.sendTelegram(String(chat.id), ok
+            ? 'تم ربط هذه المحادثة بحساب السوبر أدمن بنجاح — ستصلك طلبات تسجيل الكافيهات الجديدة وطلبات الدفع هنا فورًا.'
+            : DEAD_LINK_TEXT);
         } else {
           const match = text.match(/^\/start\s+([A-Za-z0-9_-]{32})\s*$/);
           if (chat && chat.type === 'private' && Number.isSafeInteger(chat.id) && match) {
             const shop = await telegramLink.consume(db, match[1], String(chat.id));
-            if (shop) {
-              await notifier.sendTelegram(
-                String(chat.id),
-                shop.staff_link
+            await notifier.sendTelegram(
+              String(chat.id),
+              shop
+                ? (shop.staff_link
                   ? `تم ربط تيليجرام بحسابك في «${shop.name}» — ستصلك هنا إشعارات نقاط الولاء وأكواد الخصم.`
-                  : `تم ربط هذه المحادثة بمحل «${shop.name}» بنجاح — ستصلك إشعارات الطلبات الجديدة هنا.`
-              );
-            }
+                  : `تم ربط هذه المحادثة بمحل «${shop.name}» بنجاح — ستصلك إشعارات الطلبات الجديدة هنا.`)
+                : DEAD_LINK_TEXT
+            );
+          } else if (chat && chat.type === 'private' && Number.isSafeInteger(chat.id) && /^\/start\b/.test(text)) {
+            // فتح البوت بلا رابط ربط: البوت لا يقدر يبدأ محادثة بنفسه، فبنقول له من فين يجيب الرابط
+            await notifier.sendTelegram(String(chat.id), NO_LINK_TEXT);
           }
         }
       }

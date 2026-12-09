@@ -5,6 +5,18 @@ const { HttpError } = require('../lib/errors');
 
 const LINK_LIFETIME_MS = 10 * 60 * 1000;
 
+/** اسم البوت بدون @ — لبناء رابط فتح تيليجرام مباشرة (نقرة واحدة بدل نسخ أمر) */
+function botUsername(env) {
+  const u = String((env && env.TELEGRAM_BOT_USERNAME) || '').trim().replace(/^@/, '');
+  return /^[A-Za-z0-9_]{4,64}$/.test(u) ? u : null;
+}
+
+/** رابط يفتح البوت بنفس الرمز: الضغط على Start يرسل /start <code> تلقائيًا */
+function deepLink(env, code) {
+  const u = botUsername(env);
+  return u ? `https://t.me/${u}?start=${encodeURIComponent(code)}` : null;
+}
+
 function configured(env) {
   return Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET);
 }
@@ -19,7 +31,7 @@ async function issue(db, env, shopId) {
     telegram_link_hash: crypto.createHash('sha256').update(code).digest('hex'),
     telegram_link_expires_at: expiresAt,
   });
-  return { code, expires_at: expiresAt };
+  return { code, expires_at: expiresAt, bot_username: botUsername(env), deep_link: deepLink(env, code) };
 }
 
 async function consume(db, code, chatId) {
@@ -56,7 +68,7 @@ async function issueForMember(db, env, shopId, userId) {
     telegram_link_expires_at: expiresAt,
     updated_at: Date.now(),
   });
-  return { code, expires_at: expiresAt };
+  return { code, expires_at: expiresAt, bot_username: botUsername(env), deep_link: deepLink(env, code) };
 }
 
-module.exports = { configured, issue, issueForMember, consume };
+module.exports = { configured, issue, issueForMember, consume, botUsername, deepLink };
