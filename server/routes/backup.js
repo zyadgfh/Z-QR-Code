@@ -22,6 +22,7 @@ const tokenVault = require('../lib/tokenVault');
 const drive = require('../services/googleDrive');
 const backup = require('../services/backup');
 const audit = require('../services/audit');
+const backupConfig = require('../services/backupConfig');
 
 const STATE_TTL_MS = 15 * 60 * 1000;
 
@@ -57,8 +58,16 @@ module.exports = function backupRoutes(ctx) {
   const fetchImpl = ctx.fetchImpl || null;
   const r = express.Router();
 
-  function featureReady() {
-    return drive.oauthConfigured(env) && tokenVault.available(env) && Boolean(drive.redirectUri(env));
+  // إعدادات النسخ الاحتياطي وقت التشغيل: من إعدادات المنصة + مشتقاتها، مش من env الاستضافة
+  r.use(
+    h(async (req, res, next) => {
+      req.backupEnv = await backupConfig.resolve(db, env, req);
+      next();
+    })
+  );
+
+  function featureReady(e) {
+    return drive.oauthConfigured(e) && tokenVault.available(e) && Boolean(drive.redirectUri(e));
   }
 
   function requireOwner(req) {
@@ -69,7 +78,7 @@ module.exports = function backupRoutes(ctx) {
   r.get(
     '/drive/callback',
     h(async (req, res) => {
-      const base = String(env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+      const base = backupConfig.baseUrlFromRequest(req) || String(env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
       const back = (flag) => res.redirect(302, `${base}/dash/settings?backup=${flag}`);
       const state = verifyState(env, req.query && req.query.state);
       if (!state) return back('bad_state');
@@ -79,9 +88,9 @@ module.exports = function backupRoutes(ctx) {
       try {
         const tokens = await drive.exchangeCode({
           code,
-          clientId: env.GOOGLE_OAUTH_CLIENT_ID,
-          clientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET,
-          redirect: drive.redirectUri(env),
+          clientId: req.backupEnv.GOOGLE_OAUTH_CLIENT_ID,
+          clientSecret: req.backupEnv.GOOGLE_OAUTH_CLIENT_SECRET,
+          redirect: drive.redirectUri(req.backupEnv),
           fetchImpl,
         });
         if (!tokens.refresh_token) return back('no_refresh');
@@ -94,7 +103,7 @@ module.exports = function backupRoutes(ctx) {
           scope: tokens.scope,
           userId: state.user_id,
           folderId,
-          env,
+          env: req.backupEnv,
         });
         audit
           .log(db, { shop_id: state.shop_id, user_id: state.user_id, role: 'owner' }, 'backup.drive_connect', 'Drive connected')
@@ -111,15 +120,15 @@ module.exports = function backupRoutes(ctx) {
     '/cron/run',
     h(async (req, res) => {
       const retention = require('../services/retention');
-      if (String(env.BACKUP_ENABLED || '') !== '1') {
+      if (req.backupEnv.BACKUP_ENABLED !== '1') {
         return res.status(503).json({ error: { code: 'BACKUP_DISABLED', message: 'النسخ التلقائي مقفول (BACKUP_ENABLED=1 عشان يتفتح)' } });
       }
       if (!retention.cronAuthorized(req, env)) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'غير مصرح' } });
-      if (!featureReady()) {
+      if (!featureReady(req.backupEnv)) {
         return res.status(503).json({ error: { code: 'BACKUP_NOT_CONFIGURED', message: 'النسخ الاحتياطي مش مهيأ على السيرفر' } });
       }
       res.set('cache-control', 'no-store');
-      const limit = Math.max(1, Math.min(20, Number(env.BACKUP_CRON_LIMIT) || 5));
+      const limit = Math.max(1, Math.min(20, Number(req.backupEnv.BACKUP_CRON_LIMIT) || 5));
       const conns = await db.query(backup.CONNECTIONS, []);
       const due = conns.filter((c) => c.auto !== false).slice(0, limit);
       const results = [];
@@ -156,8 +165,8 @@ module.exports = function backupRoutes(ctx) {
       const conn = await backup.getConnection(db, req.member.shop_id);
       res.set('cache-control', 'no-store');
       res.json({
-        available: featureReady(),
-        reason: featureReady() ? null : 'النسخ الاحتياطي مش مهيأ على السيرفر بعد',
+        available: featureReady(req.backupEnv),
+        reason: featureReady(req.backupEnv) ? null : 'النسخ الاحتياطي مش مهيأ على السيرفر بعد',
         connection: backup.publicConnection(conn),
       });
     })
@@ -168,7 +177,7 @@ module.exports = function backupRoutes(ctx) {
     rateLimit({ windowMs: 10 * 60 * 1000, max: 10, keyFn: (req) => `bkconn:${req.member && req.member.shop_id}` }),
     h(async (req, res) => {
       requireOwner(req);
-      if (!featureReady()) throw new HttpError(503, 'BACKUP_NOT_CONFIGURED', 'النسخ الاحتياطي مش مهيأ على السيرفر بعد');
+      if (!featureReady(req.backupEnv)) throw new HttpError(503, 'BACKUP_NOT_CONFIGURED', 'النسخ الاحتياطي مش مهيأ على السيرفر بعد');
       const state = signState(env, {
         shop_id: req.member.shop_id,
         user_id: req.user.id,
@@ -177,8 +186,8 @@ module.exports = function backupRoutes(ctx) {
       });
       res.json({
         url: drive.authorizeUrl({
-          clientId: env.GOOGLE_OAUTH_CLIENT_ID,
-          redirect: drive.redirectUri(env),
+          clientId: req.backupEnv.GOOGLE_OAUTH_CLIENT_ID,
+          redirect: drive.redirectUri(req.backupEnv),
           state,
         }),
       });
@@ -189,7 +198,7 @@ module.exports = function backupRoutes(ctx) {
     '/drive/disconnect',
     h(async (req, res) => {
       requireOwner(req);
-      const out = await backup.disconnect(db, req.member.shop_id, { env, fetchImpl });
+      const out = await backup.disconnect(db, req.member.shop_id, { env: req.backupEnv, fetchImpl });
       audit.log(db, { shop_id: req.member.shop_id, user_id: req.user.id, role: 'owner' }, 'backup.drive_disconnect', JSON.stringify(out)).catch(() => {});
       res.json(out);
     })
@@ -200,7 +209,7 @@ module.exports = function backupRoutes(ctx) {
     rateLimit({ windowMs: 60 * 60 * 1000, max: 6, keyFn: (req) => `bkrun:${req.member && req.member.shop_id}` }),
     h(async (req, res) => {
       requireOwner(req);
-      if (!featureReady()) throw new HttpError(503, 'BACKUP_NOT_CONFIGURED', 'النسخ الاحتياطي مش مهيأ على السيرفر بعد');
+      if (!featureReady(req.backupEnv)) throw new HttpError(503, 'BACKUP_NOT_CONFIGURED', 'النسخ الاحتياطي مش مهيأ على السيرفر بعد');
       try {
         const out = await backup.runBackup(db, req.member.shop_id, { env, fetchImpl, trigger: 'manual' });
         audit.log(db, { shop_id: req.member.shop_id, user_id: req.user.id, role: 'owner' }, 'backup.run', `${out.bytes} bytes`).catch(() => {});
@@ -219,8 +228,8 @@ module.exports = function backupRoutes(ctx) {
     '/drive/files',
     h(async (req, res) => {
       requireOwner(req);
-      if (!featureReady()) throw new HttpError(503, 'BACKUP_NOT_CONFIGURED', 'النسخ الاحتياطي مش مهيأ على السيرفر بعد');
-      const files = await backup.listBackups(db, req.member.shop_id, { env, fetchImpl });
+      if (!featureReady(req.backupEnv)) throw new HttpError(503, 'BACKUP_NOT_CONFIGURED', 'النسخ الاحتياطي مش مهيأ على السيرفر بعد');
+      const files = await backup.listBackups(db, req.member.shop_id, { env: req.backupEnv, fetchImpl });
       res.set('cache-control', 'no-store');
       res.json({ files });
     })
@@ -232,7 +241,7 @@ module.exports = function backupRoutes(ctx) {
       requireOwner(req);
       const fileId = asStr(req.body && req.body.file_id, { max: 120 });
       if (!fileId) throw new HttpError(400, 'FILE_REQUIRED', 'اختار نسخة');
-      const data = await backup.fetchBackupFile(db, req.member.shop_id, fileId, { env, fetchImpl });
+      const data = await backup.fetchBackupFile(db, req.member.shop_id, fileId, { env: req.backupEnv, fetchImpl });
       const mode = req.body && req.body.mode === 'same_shop' ? 'same_shop' : 'new_shop';
       const out = await backup.previewRestore(db, data, {
         mode,
@@ -252,7 +261,7 @@ module.exports = function backupRoutes(ctx) {
       const fileId = asStr(body.file_id, { max: 120 });
       if (!fileId) throw new HttpError(400, 'FILE_REQUIRED', 'اختار نسخة');
       if (body.confirm !== true) throw new HttpError(400, 'CONFIRM_REQUIRED', 'الاسترجاع محتاج تأكيد صريح');
-      const data = await backup.fetchBackupFile(db, req.member.shop_id, fileId, { env, fetchImpl });
+      const data = await backup.fetchBackupFile(db, req.member.shop_id, fileId, { env: req.backupEnv, fetchImpl });
 
       if (body.mode === 'same_shop') {
         const out = await backup.restoreCatalog(db, req.member.shop_id, data, { confirmName: asStr(body.confirm_name, { max: 60 }) });

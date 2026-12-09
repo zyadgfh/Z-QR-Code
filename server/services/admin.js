@@ -319,6 +319,11 @@ const DEFAULT_SETTINGS = {
   payment_methods: [],
   // الباقات الشهرية فقط (قرار المالك): سعر لكل عدد فروع
   plans: [],
+  // النسخ الاحتياطي: الاعتماديات بتتسجل هنا (السوبر أدمن) بدل ما تتضبط في الاستضافة
+  google_oauth_client_id: '',
+  google_oauth_client_secret_set: false,
+  backup_enabled: false,
+  backup_cron_limit: 5,
   settings_rev: 0,
   support_whatsapp: '',
   free_item_limit: 50,
@@ -376,6 +381,11 @@ async function getSettings(db) {
       .filter((p) => Number.isInteger(p.branches) && p.branches >= 1 && Number.isFinite(p.price) && p.price > 0)
       .sort((a, b) => a.branches - b.branches),
     payment_methods: legacyMethods,
+    // معرّف OAuth عادي (مش سر). السر نفسه عمره ما بيرجع — بس علم إنه متسجل.
+    google_oauth_client_id: s.google_oauth_client_id || '',
+    google_oauth_client_secret_set: Boolean(s.google_oauth_client_secret_enc),
+    backup_enabled: s.backup_enabled === true,
+    backup_cron_limit: Math.max(1, Math.min(20, Number(s.backup_cron_limit) || 5)),
     settings_rev: Number(s.settings_rev) || 0,
     support_whatsapp: s.support_whatsapp || '',
     payment_instructions: s.payment_instructions || DEFAULT_SETTINGS.payment_instructions,
@@ -391,7 +401,7 @@ async function getSettings(db) {
   };
 }
 
-async function updateSettings(db, patch = {}) {
+async function updateSettings(db, patch = {}, env = {}) {
   const current = await getSettings(db);
   const out = { ...current };
   // الباقات الشهرية بس: [{branches, price}] — مفيش سعر افتراضي في الكود
@@ -478,8 +488,35 @@ async function updateSettings(db, patch = {}) {
     if (v && !/^-?\d{4,25}$/.test(v)) throw new HttpError(400, 'INVALID_CHAT_ID', 'معرّف محادثة تيليجرام غير صحيح');
     out.admin_telegram_chat_id = v;
   }
+  // اعتماديات النسخ الاحتياطي (Drive): المعرّف عادي، والسر بيتخزن مشفّر ومش بيرجع أبدًا
+  if (patch.google_oauth_client_id !== undefined) {
+    const v = String(patch.google_oauth_client_id || '').trim().slice(0, 200);
+    if (v && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(v))
+      throw new HttpError(400, 'INVALID_CLIENT_ID', 'معرّف OAuth لازم يكون على شكل xxx.apps.googleusercontent.com');
+    out.google_oauth_client_id = v;
+  }
+  let secretPatch;
+  if (patch.google_oauth_client_secret !== undefined) {
+    const secret = String(patch.google_oauth_client_secret || '').trim();
+    if (secret) {
+      const keyEnv = require('./backupConfig').vaultEnv(env);
+      if (!require('../lib/tokenVault').available(keyEnv))
+        throw new HttpError(400, 'BACKUP_KEY_UNAVAILABLE', 'مفتاح تشفير النسخ مش متاح على السيرفر');
+      secretPatch = require('../lib/tokenVault').encrypt(keyEnv, secret);
+    } else {
+      secretPatch = null;
+    }
+  }
+  if (patch.backup_enabled !== undefined) out.backup_enabled = patch.backup_enabled === true;
+  if (patch.backup_cron_limit !== undefined) {
+    const n = Math.floor(Number(patch.backup_cron_limit));
+    if (!Number.isInteger(n) || n < 1 || n > 20) throw new HttpError(400, 'INVALID_LIMIT', 'حد النسخ التلقائي من 1 إلى 20');
+    out.backup_cron_limit = n;
+  }
+
   // مفيش تغيير فعلي؟ منكتبش ومنزوّدش الإصدار (عشان الكاش مايتلغيش على الفاضي)
   const changed = Object.keys(out).filter((k) => k !== 'settings_rev' && JSON.stringify(out[k]) !== JSON.stringify(current[k]));
+  if (secretPatch !== undefined) changed.push('google_oauth_client_secret');
   if (!changed.length) return { ...current };
   // كل تعديل بيرفع الإصدار: أي حاجة متخزنة بلقطة بتقدر تعرف إن الإعدادات اتغيرت بعدها
   out.settings_rev = (Number(current.settings_rev) || 0) + 1;
@@ -487,9 +524,16 @@ async function updateSettings(db, patch = {}) {
   await db.set('platform_settings', 'default', {
     ...existingRaw,
     ...out,
+    ...(secretPatch !== undefined ? { google_oauth_client_secret_enc: secretPatch } : {}),
     updated_at: Date.now(),
   });
-  return { ...out, _changed: changed };
+  // السر المشفّر عمره ما يخرج في أي رد: بنشيله وبنقول إنه متسجل بس
+  const { google_oauth_client_secret_enc: _omit, ...safeOut } = out;
+  return {
+    ...safeOut,
+    google_oauth_client_secret_set: secretPatch !== undefined ? Boolean(secretPatch) : Boolean(existingRaw.google_oauth_client_secret_enc),
+    _changed: changed,
+  };
 }
 
 /** إصدار رمز ربط تيليجرام مؤقت للسوبر أدمن لاستقبال طلبات التسجيل والدفع */

@@ -84,6 +84,10 @@ type PlatformSettings = { monthly_price: number | null; price_2_branches?: numbe
   settings_rev?: number;
   support_whatsapp?: string;
   payment_instructions_en?: string;
+  google_oauth_client_id?: string;
+  google_oauth_client_secret_set?: boolean;
+  backup_enabled?: boolean;
+  backup_cron_limit?: number;
   payment_instructions: string; free_item_limit?: number; free_order_limit?: number; platform_name?: string;
   platform_description?: string;
   support_email?: string;
@@ -164,6 +168,80 @@ function MethodsEditor({ methods, onChange, lang }: { methods: PayMethod[]; onCh
         {lang === 'ar' ? '+ إضافة طريقة دفع' : '+ Add payment method'}
       </Btn>
     </div>
+  );
+}
+
+
+/**
+ * اعتماديات النسخ الاحتياطي على Google Drive.
+ * السر مكتوب مرة واحدة، بيتخزن مشفّر، وعمره ما بيرجع في أي رد — عشان كده الحقل
+ * بيفضل فاضي وبيقول «متسجل» بدل ما يعرضه.
+ */
+function DriveCredsCard({ settings, lang, onSaved }: { settings: PlatformSettings; lang: 'ar' | 'en'; onSaved: (s: PlatformSettings) => void }) {
+  const ar = lang === 'ar';
+  const [clientId, setClientId] = useState(settings.google_oauth_client_id ?? '');
+  const [secret, setSecret] = useState('');
+  const [enabled, setEnabled] = useState(settings.backup_enabled === true);
+  const [limit, setLimit] = useState(String(settings.backup_cron_limit ?? 5));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const save = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const body: Record<string, unknown> = { google_oauth_client_id: clientId, backup_enabled: enabled, backup_cron_limit: Number(limit) };
+      if (secret.trim()) body.google_oauth_client_secret = secret.trim();
+      const out = await api<PlatformSettings>('/api/admin/settings', { method: 'PUT', body });
+      onSaved(out);
+      setSecret('');
+      setMsg(ar ? 'تم الحفظ' : 'Saved');
+    } catch (e: any) {
+      setMsg(e.message || (ar ? 'ماحصلش حفظ' : 'Could not save'));
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Card data-card>
+      <CardHead
+        icon="cloud"
+        title={ar ? 'النسخ الاحتياطي على Google Drive' : 'Google Drive backup'}
+        desc={ar ? 'المعرّف والسر بيتسجلوا هنا مرة واحدة. مفيش أي إعداد في الاستضافة.' : 'Enter the OAuth client once. No hosting configuration needed.'}
+      />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={ar ? 'معرّف OAuth (Client ID)' : 'OAuth Client ID'}>
+          <Input dir="ltr" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="xxxx.apps.googleusercontent.com" />
+        </Field>
+        <Field label={ar ? 'السر (Client Secret)' : 'Client Secret'}>
+          <Input
+            dir="ltr"
+            type="password"
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+            placeholder={settings.google_oauth_client_secret_set ? (ar ? 'متسجل — اكتب قيمة جديدة للتغيير' : 'Saved — type to replace') : (ar ? 'اكتب السر هنا مرة واحدة' : 'Enter the secret once')}
+          />
+        </Field>
+        <Field label={ar ? 'أقصى عدد كافيهات في النسخة اليومية' : 'Max cafés per daily run'}>
+          <Input type="number" min={1} max={20} dir="ltr" value={limit} onChange={(e) => setLimit(e.target.value)} />
+        </Field>
+        <Field label={ar ? 'النسخ التلقائي اليومي' : 'Daily automatic backup'}>
+          <label className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-bold">
+            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+            {enabled ? (ar ? 'مفعّل' : 'On') : (ar ? 'مقفول' : 'Off')}
+          </label>
+        </Field>
+      </div>
+      <div className="mt-4 flex items-center gap-2">
+        <Btn type="button" onClick={save} disabled={busy}>
+          {busy ? '…' : ar ? 'حفظ إعدادات النسخ' : 'Save backup settings'}
+        </Btn>
+        {settings.google_oauth_client_secret_set && !msg && (
+          <span className="text-xs font-bold text-stone-500">{ar ? 'السر متسجل ومشفّر' : 'Secret saved (encrypted)'}</span>
+        )}
+        {msg && <span className="text-xs font-bold text-stone-500">{msg}</span>}
+      </div>
+    </Card>
   );
 }
 
@@ -1146,6 +1224,8 @@ export default function AdminPanel() {
                     {secSaved === 'billing' && <Ok>{t('saved')}</Ok>}
                   </div>
                 </Card>
+
+                <DriveCredsCard lang={lang} settings={settings} onSaved={(out) => setSettings((cur) => ({ ...(cur || out), ...out }))} />
 
                 <Card data-card>
                   <CardHead icon="layers" title={t('settingsLimits')} desc={t('settingsLimitsDesc')} />

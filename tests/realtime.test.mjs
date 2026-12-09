@@ -174,13 +174,15 @@ test('Notifier: طلب جديد يرسل تيليجرام عند توفر الت
   }
 });
 
-test('Web Push: المفتاح معطل بلا VAPID، وتسجيل/إلغاء اشتراك يعملان', async () => {
+test('Web Push: المفتاح متاح بمفاتيح مشتقة، وتسجيل/إلغاء اشتراك يعملان', async () => {
   const { base, db } = await startServer();
   const token = await loginOwner(base);
 
+  // مفاتيح VAPID بقت بتتشتق من JWT_SECRET لو مش في env — فالإشعارات شغالة بدون إعداد استضافة
   const k = await api(base, '/api/shop/push/key', { token });
   assert.equal(k.status, 200);
-  assert.equal(k.json.enabled, false);
+  assert.equal(k.json.enabled, true);
+  assert.ok(typeof k.json.key === 'string' && k.json.key.length > 40);
 
   const sub = { endpoint: 'https://fcm.googleapis.com/qm-test-sub', keys: { p256dh: 'p256dh-key', auth: 'auth-key' } };
   const s = await api(base, '/api/shop/push/subscribe', { method: 'POST', token, body: { subscription: sub } });

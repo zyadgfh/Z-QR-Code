@@ -214,7 +214,7 @@ module.exports = function adminRoutes(ctx) {
     h(async (req, res) => {
       // بنقرأ «قبل» بنفسنا عشان سجل التدقيق يحمل الفرق الحقيقي مش مفتاح الطلب
       const before = await adminService.getSettings(db);
-      const out = await adminService.updateSettings(db, req.body || {});
+      const out = await adminService.updateSettings(db, req.body || {}, env);
       const { _changed, ...after } = out;
       const changed = _changed || [];
       const pick = (obj) => Object.fromEntries(changed.map((k) => [k, obj[k]]));
@@ -298,7 +298,7 @@ module.exports = function adminRoutes(ctx) {
   }));
 
   r.get('/push/vapid-key', (req, res) => {
-    res.json({ public_key: env.VAPID_PUBLIC_KEY || null });
+    res.json({ public_key: require('../lib/pushKeys').resolve(env)?.publicKey || null });
   });
 
   r.post('/push/subscribe', h(async (req, res) => {

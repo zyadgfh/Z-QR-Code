@@ -10,11 +10,13 @@
 // قناة SMS ملغاة بقرار المالك (DEAD-08): لا بوابة ولا إرسال؛ الوسيط الثالث يُتجاهل للتوافق
 function createNotifier(env, db, _unused = null, fetchImpl = null) {
   const telegramToken = env.TELEGRAM_BOT_TOKEN || '';
+  // مفاتيح VAPID: من env لو موجودة، وإلا مشتقة من JWT_SECRET (مفيش خطوة استضافة)
+  const pushKeys = require('./pushKeys').resolve(env);
   let vapid = null;
-  if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
+  if (pushKeys) {
     try {
       const webpush = require('web-push');
-      webpush.setVapidDetails(env.VAPID_SUBJECT || 'mailto:support@qrmenu.app', env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY);
+      webpush.setVapidDetails(pushKeys.subject, pushKeys.publicKey, pushKeys.privateKey);
       vapid = webpush;
     } catch (e) {
       console.error('[notifier] web-push غير متاح:', e.message);
@@ -167,7 +169,7 @@ function createNotifier(env, db, _unused = null, fetchImpl = null) {
     orderDone,
     telegramEnabled: !!telegramToken,
     pushEnabled: !!vapid,
-    publicKey: env.VAPID_PUBLIC_KEY || null,
+    publicKey: pushKeys ? pushKeys.publicKey : null,
   };
 }
 
