@@ -9,16 +9,16 @@
 | البند | العنوان | الحالة الآن | الدليل في الكود |
 |---|---|---|---|
 | SEC-01 | موظف بلا صلاحية `orders` يقبل/يغيّر الطلبات | **مُغلق** | `server/routes/shop.js:200` (القائمة)، `:312` (accept)، `:347` (stage) كلها تستدعي `requirePerm(req,'orders')` |
-| SEC-02 | حارس اللوحة يتجاهل حالة العضوية/المحل؛ البث بلا MFA | **جزئي** | البث الحي أصبح `enforceMfa: true` (`shop.js:44`). فحص `membership.active` و`shop.archived` لم يُتحقق منه بعد |
+| SEC-02 | حارس اللوحة يتجاهل حالة العضوية/المحل؛ البث بلا MFA | **مُغلق (step 03)** | البث `enforceMfa: true`؛ والحارس يرفض العضوية غير النشطة (`MEMBERSHIP_INACTIVE`) والمحل المؤرشف/المفقود (`SHOP_UNAVAILABLE`) ويحترم `x-shop-id` (`NO_ACCESS_TO_SHOP`) — `server/routes/shop.js` + `server/lib/shopStatus.js` |
 | SEC-03 | الاستيلاء المسبق على الدومين | **مُغلق** | `server/services/domains.js`: `setDomain` لا يمنع إلا إذا كان الدومين لدى محل آخر بحالة `verified`؛ المطالبة `pending` لا تحجز |
 | SEC-04 | تجاوز حد الدخول بصيغ الهاتف + قفل DoS | **مُغلق** | `server/routes/auth.js`: الدخول يمرّ بـ`loginDelay` على مفتاح موحّد بعد `parseUserIdentifier`، وتأخير متزايد بدل قفل صلب |
 | SEC-05 | `X-Forwarded-For` يلغي حدود IP بدون بروكسي | **مُغلق (step 02)** | `server/lib/trustProxy.js` + `app.set('trust proxy', resolveTrustProxy(env))`؛ افتراضي `false` إلا على منصات بروكسي معروفة (Vercel/Render/Fly) |
-| SEC-06 | إعادة استخدام كود TOTP وسباقات MFA | **جزئي** | `used_mfa_tokens` يُفحص (`auth.js:361`) ثم يُكتب (`:378`) — ما زال فحصًا ثم كتابة غير ذرية. تتبّع خطوة TOTP موجود للولاء (`loyalty.js:540,555`) وغير موجود لدخول المالك |
+| SEC-06 | إعادة استخدام كود TOTP وسباقات MFA | **مُغلق (step 03)** | `/2fa/challenge` يستهلك `mfa` jti ذرّيًا (`claimOnce`)، ويستهلك كود الاسترداد داخل معاملة، ويرفض إعادة استخدام خطوة TOTP (`totp:<userId>:<step>`) — `server/routes/auth.js` + `matchTotpStep` في `server/lib/totp.js` |
 | SEC-07 | إعداد 2FA وتغيير كلمة المرور بلا إعادة مصادقة | **مُغلق جزئيًا (step 02)** | `/2fa/setup` يتحقق من كلمة المرور إن أُرسلت، وإلا يطلب جلسة عمرها ≤ 10 دقائق (`server/lib/reauth.js`) وإلا `REAUTH_REQUIRED`. تغيير كلمة المرور نفسه يبقى بكلمة المرور الحالية فقط |
 | SEC-08 | إعادة تعيين كلمة مالك: عشوائية ضعيفة وبلا تدقيق | **مُغلق** | `admin.js:304` يستخدم `crypto.randomInt`؛ يرفع `token_version` ويضبط `must_change_password`؛ ويُسجَّل `admin.reset_owner_password` في `routes/admin.js:200`. يبقى أن كلمة المرور تُعاد نصًا في الرد (بالقصد، مرة واحدة) |
 | SEC-09 | الاستيلاء على حساب ولاء برقم غير محمي | **غير متحقق** | يحتاج قراءة مسار إعداد TOTP للولاء (`loyalty.js`) واختبارًا |
-| SEC-10 | رقم الهاتف وتوكن الولاء في query string | **جزئي** | `public.js:397` ما زال يقرأ `req.query.phone`؛ التوكن أصبح يُفضّل ترويسة `x-loyalty-token` مع fallback للـquery (`:399`) |
-| SEC-11 | اختطاف اشتراك Push | **جزئي** | `push_subscriptions` أصبح يخزّن `shop_id` و`user_id` مع مفتاح من hash الـendpoint (`shop.js` `/push/subscribe`)، لكن المسار بلا `rateLimit` |
+| SEC-10 | رقم الهاتف وتوكن الولاء في query string | **مُغلق (step 03)** | الرقم من `x-loyalty-phone` والتوكن من `x-loyalty-token` فقط؛ fallback الـquery للتوكن أُزيل (`server/routes/public.js`). العميل الويب يرسل الترويسات (`client/src/lib/api.ts`، `WelcomeGate.tsx`، `LoyaltyVerifyCard.tsx`). يبقى `?phone=` مقبولًا للتوافق، وجانب الجوال يحتاج إصدارًا |
+| SEC-11 | اختطاف اشتراك Push | **مُغلق (step 03)** | `/push/subscribe` خلف `rateLimit` (10/دقيقة لكل مستخدم) + سقف `MAX_PUSH_SUBS_PER_USER` (افتراضي 10) يُبقي الأحدث — `server/routes/shop.js` |
 | SEC-12 | `/api/health` يكشف تفاصيل داخلية، ولا CSP | **مُغلق جزئيًا (step 02)** | نصوص الأخطاء الداخلية استُبدلت بأعلام/أكواد (`seed_error: true`, `error: 'DB_UNAVAILABLE'`, `error: 'WEBHOOK_ERROR'`)؛ وأُضيفت `Content-Security-Policy` على ردود الخادم. سياسة صفحة الـSPA (Vercel) تحتاج جولة تحقق في متصفح قبل الفرض |
 | SEC-13 | أسرار احتياطية مكتوبة في الكود | **مُغلق (step 02)** | مصدر واحد `server/lib/secrets.js`: البيئة، وإلا خطأ صريح في الإنتاج، وإلا سر عشوائي لكل عملية. لم يبقَ أي ثابت `dev-secret-change-me` أو `qm-pepper` في الخادم |
 | SEC-14 | توكن اللوحة في `localStorage` | **مفتوح** | `client/src/stores/auth.ts:64,68,93` |
@@ -26,7 +26,7 @@
 | SEC-16 | أسرار Vercel قابلة للقراءة ومشتركة مع Preview | **غير متحقق** | لا توجد أداة Vercel في سطح هذه المهمة. يحتاج فحصًا من المالك أو من وكيل يملك الصلاحية |
 | SEC-17 | ثقة شهادات في debug + جلب خطوط وقت التشغيل (موبايل) | **غير متحقق** | لا Flutter SDK هنا |
 
-**الخلاصة**: من 17 بندًا، 4 مُغلقة (SEC-01/03/04/08)، 4 جزئية (SEC-02/06/10/11)، 6 مفتوحة (SEC-05/07/12/13/14/15)، و3 غير متحققة (SEC-09/16/17). لا يوجد أي بند مفتوح بدرجة P0/P1 حسب تصنيف التدقيق الأصلي؛ أعلى ما تبقّى P2.
+**الخلاصة بعد step 03**: من 17 بندًا، 13 مُغلقة أو مُغلقة جزئيًا بقيود موثّقة (SEC-01/02/03/04/05/06/07/08/10/11/12/13/15)، و1 مفتوح (SEC-14: التوكن في `localStorage`)، و3 غير متحققة (SEC-09/16/17). لا يوجد أي بند مفتوح بدرجة P0/P1 حسب تصنيف التدقيق الأصلي؛ أعلى ما تبقّى P2.
 
 ## 2) سطح جديد لم يكن في تدقيق 2026-12-05
 
@@ -75,4 +75,4 @@
 
 الملف: `tests/agent-hardening-sec.test.mjs` (12 اختبارًا، كلها ناجحة). الاختبارات الكاملة بعد التغيير: **379 ناجح / 0 فاشل**، والبناء و`check:bundle` و`npm audit` خضراء.
 
-**ما تبقّى مفتوحًا بعد step 02**: SEC-02 (فحص العضوية/الأرشفة)، SEC-06 (ذرّية رموز MFA)، SEC-09، SEC-10 (الهاتف في query)، SEC-11 (حد معدل على تسجيل Push)، SEC-14 (التوكن في localStorage)، SEC-16، SEC-17، NEW-01.
+**ما تبقّى مفتوحًا بعد step 03**: SEC-14 (التوكن في localStorage)، SEC-09 (الاستيلاء على حساب ولاء)، SEC-16 (أسرار Vercel)، SEC-17 (شهادات debug/خطوط الموبايل)، NEW-01 (مفتاح اشتقاق `JWT_SECRET`). الثلاثة الأولى تحتاج إصدار عميل أو صلاحية Vercel أو بناء الجوال؛ NEW-01 قرار المالك.
