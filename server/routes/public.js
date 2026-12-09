@@ -394,9 +394,10 @@ module.exports = function publicRoutes(ctx) {
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-      const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
+      // SEC-10: الرقم من ترويسة أو query (توافق)، أما توكن الولاء فمن الترويسة فقط — لا يعود في أي رابط
+      const phone = String(req.get('x-loyalty-phone') || (typeof req.query.phone === 'string' ? req.query.phone : '')).trim();
       if (!phone) throw new HttpError(400, 'PHONE_REQUIRED', 'رقم الهاتف مطلوب');
-      const loyaltyToken = req.get('x-loyalty-token') || (typeof req.query.loyalty_token === 'string' ? req.query.loyalty_token : null);
+      const loyaltyToken = req.get('x-loyalty-token') || null;
       res.json(await loyaltyService.publicBalance(db, shop, phone, { env, loyaltyToken }));
     })
   );

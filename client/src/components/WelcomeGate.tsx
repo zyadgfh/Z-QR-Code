@@ -79,8 +79,10 @@ export default function WelcomeGate({
   };
 
   const refreshInfo = async (tok: string | null = token) => {
-    const qs = new URLSearchParams({ phone: cleanPhone, ...(tok ? { loyalty_token: tok } : {}) });
-    const r = await api<RegisterResult>(`${base}?${qs}`);
+    // SEC-10: الرقم والتوكن في ترويسات، لا في الرابط (ما يتسجلش في سجلات البروكسي/المتصفح)
+    const r = await api<RegisterResult>(base, {
+      headers: { 'x-loyalty-phone': cleanPhone, ...(tok ? { 'x-loyalty-token': tok } : {}) },
+    });
     setInfo(r);
     return r;
   };

@@ -90,9 +90,10 @@ export default function LoyaltyVerifyCard({
     }
     const savedTok = readLoyaltyToken(ph);
     const timer = setTimeout(() => {
-      const qs = new URLSearchParams({ phone: ph });
-      if (savedTok) qs.set('loyalty_token', savedTok);
-      api<LoyaltyInfo>(`/api/public/shops/${encodeURIComponent(slug)}/loyalty?${qs.toString()}`)
+      // SEC-10: لا توكن ولا رقم في الرابط
+      api<LoyaltyInfo>(`/api/public/shops/${encodeURIComponent(slug)}/loyalty`, {
+        headers: { 'x-loyalty-phone': ph, ...(savedTok ? { 'x-loyalty-token': savedTok } : {}) },
+      })
         .then((r) => {
           if (!r.enabled) {
             setInfo(null);
