@@ -28,6 +28,7 @@ const sessionsService = require('../services/sessions');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
 const signals = require('../lib/signals');
+const shopStatus = require('../lib/shopStatus');
 const waiterService = require('../services/waiter');
 const staffAlertsService = require('../services/staffAlerts');
 const telegramLink = require('../services/telegramLink');
@@ -38,15 +39,29 @@ module.exports = function shopRoutes(ctx) {
   const { db, env } = ctx;
   const r = express.Router();
 
-  // ---------- الحماية: مستخدم مسجّل + عضوية محل (+ جلسات وMFA عبر lib/session) ----------
+  // حالة المحل (مؤرشف/مقفول) — كاش قصير بدل قراءة Firestore في كل طلب (SEC-02)
+  // الكاش في lib/shopStatus حتى يُبطَل من مسارات الإدارة لحظة القفل/الأرشفة/الدفع
+  const shopStatusTtl = () => shopStatus.ttlOf(env, 60000);
+  const shopBlocked = (shopId) => shopStatus.blockedReason(db, shopId, shopStatusTtl());
+
+  // ---------- الحماية: مستخدم مسجّل + عضوية نشطة + محل غير مؤرشف/مقفول (+ جلسات وMFA عبر lib/session) ----------
   r.use(
     h(async (req, res, next) => {
       const { user } = await authenticate(ctx, req, { enforceMfa: true });
       let { value: mems, cached } = await authCache.getMemberships(db, user.id);
       if (!mems.length && cached) mems = (await authCache.getMemberships(db, user.id, { fresh: true })).value;
       if (!mems.length) throw new HttpError(403, 'NO_SHOP', 'لا يوجد محل مرتبط بهذا الحساب');
+      // SEC-02: العضوية المعطلة لا تفتح اللوحة، والاختيار صريح لو المستخدم عنده أكثر من عضوية
+      const active = mems.filter((m) => m && m.active !== false);
+      if (!active.length) throw new HttpError(403, 'MEMBERSHIP_INACTIVE', 'العضوية موقوفة — تواصل مع مالك المحل');
+      const wanted = String(req.get('x-shop-id') || '').trim();
+      const chosen = (wanted && active.find((m) => m.shop_id === wanted)) || active[0];
+      if (wanted && chosen.shop_id !== wanted)
+        throw new HttpError(403, 'NO_ACCESS_TO_SHOP', 'لا تملك عضوية في هذا المحل');
+      const blocked = await shopBlocked(chosen.shop_id);
+      if (blocked) throw new HttpError(403, 'SHOP_UNAVAILABLE', 'المحل غير متاح حاليًا');
       req.user = user;
-      req.member = mems[0]; // v1: عضوية واحدة لكل مستخدم
+      req.member = chosen;
       next();
     })
   );

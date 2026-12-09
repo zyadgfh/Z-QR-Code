@@ -170,6 +170,7 @@ async function markPaid(db, shopId, { months = 1, invoice } = {}) {
   const base = Math.max(now, shop.paid_until || 0);
   const paidUntil = base + shops.PAID_DAYS * 86400000 * Math.max(1, Math.min(12, months));
   const out = await db.update('shops', shopId, { paid_until: paidUntil, locked: false });
+  require('../lib/shopStatus').invalidate(shopId);
   require('../lib/menuCache').invalidate(db, shopId);
   return { ...out, invoice };
 }
@@ -178,6 +179,7 @@ async function setLocked(db, shopId, locked) {
   const shop = await shops.byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   const out = await db.update('shops', shopId, { locked: locked === true });
+  require('../lib/shopStatus').invalidate(shopId);
   require('../lib/menuCache').invalidate(db, shopId);
   return out;
 }
@@ -212,7 +214,9 @@ async function setBranchPlan(db, shopId, body = {}) {
   }
   if (limit > branchPlans.SELF_SERVE_MAX && !(patch.custom_price || (body.custom_price === undefined && shop.custom_price)))
     throw new HttpError(400, 'CUSTOM_PRICE_REQUIRED', 'أكتر من 3 فروع محتاج سعر خاص متفق عليه مع الكافيه');
-  return db.update('shops', shopId, patch);
+  const updated = await db.update('shops', shopId, patch);
+  require('../lib/shopStatus').invalidate(shopId);
+  return updated;
 }
 
 /** أرشفة/استعادة محل — الأرشفة تخفيه من الزبائن (404) ومن القائمة الافتراضية */
@@ -220,6 +224,7 @@ async function setArchived(db, shopId, archived) {
   const shop = await shops.byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   const out = await db.update('shops', shopId, { archived: archived === true });
+  require('../lib/shopStatus').invalidate(shopId);
   require('../lib/menuCache').invalidate(db, shopId);
   return out;
 }
