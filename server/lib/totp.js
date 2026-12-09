@@ -95,7 +95,9 @@ function generateRecoveryCodes(n = 8) {
 
 /** hash بفلفلة JWT_SECRET — يمنع قراءة الأكواد حتى من تسريب قاعدة البيانات */
 function hashWithPepper(value, secret) {
-  return crypto.createHmac('sha256', String(secret || 'qm-pepper')).update(String(value)).digest('hex');
+  // مفيش فلفل ثابت في الكود (SEC-13): المصدر الوحيد هو lib/secrets
+  const s = secret || require('./secrets').mfaPepper();
+  return crypto.createHmac('sha256', String(s)).update(String(value)).digest('hex');
 }
 
 module.exports = {

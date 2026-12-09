@@ -30,8 +30,9 @@ const METHODS = ['telegram', 'totp'];
 
 const GENERIC_FAIL = 'تعذر التحقق: الرمز غير صحيح أو منتهي، أو هذه الطريقة غير مفعّلة لهذا الحساب.';
 
+const { mfaPepper } = require('../lib/secrets');
 const sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
-const pepperOf = (env = {}) => env.MFA_PEPPER || env.JWT_SECRET || 'qm-pepper';
+const pepperOf = (env = {}) => mfaPepper(env);
 const botConfigured = (env = {}) => Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET);
 
 async function findUser(db, env, identifier) {
