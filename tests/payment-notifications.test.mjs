@@ -13,7 +13,7 @@ test('FCM token محصور بأدمن المنصة، والإشعار يسجل �
   assert.equal(registered.json.token, undefined);
 
   const proof = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
-  const created = await api(base, '/api/shop/payment-requests', { token: owner, method: 'POST', body: { proof: { filename: 'receipt.png', mime: 'image/png', base64: proof } } });
+  const created = await api(base, '/api/shop/payment-requests', { token: owner, method: 'POST', body: { method_id: 'instapay', proof: { filename: 'receipt.png', mime: 'image/png', base64: proof } } });
   assert.equal(created.status, 201);
   await new Promise((resolve) => setTimeout(resolve, 10));
   const inbox = await api(base, '/api/admin/notifications', { token: admin });

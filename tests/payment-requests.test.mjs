@@ -9,6 +9,7 @@ test('طلب الدفع يثبت السعر الحالي 399 ويقبل صورة
   const out = await createPaymentRequest(db, 'shop_nile', {
     amount: 399,
     currency: 'EGP',
+    method_id: 'instapay',
     proof: { filename: 'receipt.png', mime: 'image/png', buffer: png },
   });
   assert.equal(out.status, 'pending');
@@ -45,11 +46,16 @@ test('المسارات: المالك ينشئ، أدمن يرى ويراجع، �
   const owner = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const admin = await login(base, ADMIN.email, ADMIN.password);
   const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
+  // كل طلب لازم إثبات مختلف: نفس الصورة مرفوضة (PROOF_REUSED) لأنها بتفتح باب تكرار الدفع
+  const pngX = (n) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(16, n)]).toString('base64');
   const created = await api(base, '/api/shop/payment-requests', { token: owner, method: 'POST', body: {
-    proof: { filename: 'receipt.png', mime: 'image/png', base64: png },
+    method_id: 'instapay',
+    proof: { filename: 'receipt.png', mime: 'image/png', base64: pngX(1) },
   }});
   assert.equal(created.status, 201);
   assert.equal(created.json.amount, 399);
+  assert.equal(created.json.method_id, 'instapay');
+  assert.equal(created.json.method_snapshot.label_ar, 'انستاباي');
   assert.equal(created.json.status, 'pending');
   assert.equal(created.json.proof_url, undefined);
 
@@ -65,7 +71,8 @@ test('المسارات: المالك ينشئ، أدمن يرى ويراجع، �
   assert.equal(repeat.status, 409);
 
   const second = await api(base, '/api/shop/payment-requests', { token: owner, method: 'POST', body: {
-    proof: { filename: 'receipt.png', mime: 'image/png', base64: png },
+    method_id: 'instapay',
+    proof: { filename: 'receipt.png', mime: 'image/png', base64: pngX(2) },
   }});
   assert.equal(second.status, 201);
   assert.notEqual(second.json.id, created.json.id);
@@ -76,13 +83,16 @@ test('إثبات الدفع لا يُكشف لغير أدمن المنصة', asy
   const owner = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const admin = await login(base, ADMIN.email, ADMIN.password);
   const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
+  // كل طلب لازم إثبات مختلف: نفس الصورة مرفوضة (PROOF_REUSED) لأنها بتفتح باب تكرار الدفع
+  const pngX = (n) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(16, n)]).toString('base64');
   const created = await api(base, '/api/shop/payment-requests', { token: owner, method: 'POST', body: {
-    proof: { filename: 'receipt.png', mime: 'image/png', base64: png },
+    method_id: 'instapay',
+    proof: { filename: 'receipt.png', mime: 'image/png', base64: pngX(3) },
   }});
   const forbidden = await api(base, `/api/admin/payment-requests/${created.json.id}/proof`, { token: owner });
   assert.equal(forbidden.status, 403);
   const proof = await raw(base, `/api/admin/payment-requests/${created.json.id}/proof`, { headers: { authorization: `Bearer ${admin}` } });
   assert.equal(proof.status, 200);
   assert.equal(proof.headers['content-type'], 'image/png');
-  assert.deepEqual(proof.buffer, Buffer.from('89504e470d0a1a0a', 'hex'));
+  assert.deepEqual(proof.buffer, Buffer.from(pngX(3), 'base64'));
 });

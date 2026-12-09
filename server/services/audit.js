@@ -8,7 +8,7 @@ const crypto = require('crypto');
  * لا أسرار ولا توكنات — تفاصيل نصية قصيرة فقط.
  */
 
-async function log(db, member, action, detail) {
+async function log(db, member, action, detail, extra = null) {
   try {
     let email = (member && member.email) || null;
     const userId = (member && member.user_id) || null;
@@ -22,9 +22,17 @@ async function log(db, member, action, detail) {
       email,
       role: (member && member.role) || null,
       action: String(action).slice(0, 60),
-      detail: detail ? String(detail).slice(0, 300) : '',
+      detail: detail ? String(detail).slice(0, 600) : '',
       created_at: Date.now(),
     };
+    // قبل/بعد: بيسمح بمراجعة أي تعديل على إعدادات أو طرق دفع من غير ما نصدّق الواجهة.
+    // السقف 1200 حرف لكل جانب، ومفيش أسرار: الأسرار مش بتتخزن في الإعدادات أصلًا.
+    if (extra && typeof extra === 'object') {
+      if (extra.entity) entry.entity = String(extra.entity).slice(0, 40);
+      if (extra.entity_id) entry.entity_id = String(extra.entity_id).slice(0, 80);
+      if (extra.before !== undefined) entry.before = String(typeof extra.before === 'string' ? extra.before : JSON.stringify(extra.before)).slice(0, 1200);
+      if (extra.after !== undefined) entry.after = String(typeof extra.after === 'string' ? extra.after : JSON.stringify(extra.after)).slice(0, 1200);
+    }
     await db.set('audit_log', 'aud_' + crypto.randomUUID(), entry);
   } catch {
     /* التدقيق لا يُسقط الإجراء الأصلي أبدًا */

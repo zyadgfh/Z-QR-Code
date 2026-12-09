@@ -140,6 +140,14 @@ async function createShop(
 }
 
 /** تحديث إعدادات المحل (المالك فقط) */
+/** طرق الدفع عند الكاشير: القائمة جاهزة ومطبّعة من الخدمة (المالك/الكاشير بصلاحية payments) */
+async function setPaymentMethods(db, shopId, methods) {
+  const shop = await byId(db, shopId);
+  if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  await db.update('shops', shopId, { payment_methods: methods, payment_methods_updated_at: Date.now() });
+  return methods;
+}
+
 async function updateSettings(db, shopId, patch) {
   const shop = await byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -317,7 +325,7 @@ function isOpenNow(shop, now = Date.now()) {
 // ---------- حسابات الموظفين (المالك فقط) ----------
 
 const OPERATIONAL_ROLES = ['cashier', 'barista', 'waiter'];
-const DEFAULT_STAFF_PERMS = { orders: true, menu: false, settings: false, prices: false };
+const DEFAULT_STAFF_PERMS = { orders: true, menu: false, settings: false, prices: false, payments: false };
 
 // أي دور غير معروف يصبح كاشير (DEAD-10: كان فرعًا ثلاثيًا بنتيجتين متطابقتين)
 function normalizeStaffRole(role) {
@@ -448,7 +456,7 @@ async function resetStaffPassword(db, shopId, userId, password) {
 }
 
 /** تحديث مصفوفة صلاحيات موظف (F-12) — مفاتيح محصورة، الفرض في مسارات الخادم */
-const STAFF_PERMS = ['orders', 'menu', 'settings', 'prices', 'finance_read', 'finance_manage'];
+const STAFF_PERMS = ['orders', 'menu', 'settings', 'prices', 'payments', 'finance_read', 'finance_manage'];
 async function setStaffPerms(db, shopId, userId, patch) {
   const mems = await db.query('memberships', [
     { field: 'shop_id', value: shopId },
@@ -459,7 +467,7 @@ async function setStaffPerms(db, shopId, userId, patch) {
     throw new HttpError(409, 'SHIFT_OPEN', 'أغلق وردية الموظف قبل سحب صلاحية الطلبات');
   const unknown = Object.keys(patch || {}).filter((key) => !STAFF_PERMS.includes(key));
   if (unknown.length) throw new HttpError(400, 'UNKNOWN_PERMISSION', `صلاحية غير مسموحة: ${unknown[0]}`);
-  const cur = mems[0].perms || { orders: true, menu: false, settings: false, prices: false };
+  const cur = mems[0].perms || { ...DEFAULT_STAFF_PERMS };
   const out = Object.fromEntries(STAFF_PERMS.map((key) => [key, cur[key] === true]));
   for (const k of STAFF_PERMS) {
     if (patch && patch[k] !== undefined) out[k] = patch[k] === true;
@@ -539,6 +547,7 @@ module.exports = {
   emailTaken,
   createShop,
   updateSettings,
+  setPaymentMethods,
   addStaff,
   listStaff, setStaffPerms, exportShop,
   updateStaff,

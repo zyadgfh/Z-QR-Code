@@ -20,6 +20,7 @@ const branchesService = require('../services/branches');
 const branchPlans = require('../lib/branchPlans');
 const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
+const pmMethods = require('../services/paymentMethods');
 const financeService = require('../services/finance');
 const auditService = require('../services/audit');
 const customerNotify = require('../services/customerNotify');
@@ -70,6 +71,8 @@ module.exports = function shopRoutes(ctx) {
     const out = await paymentRequestsService.createPaymentRequest(db, req.member.shop_id, {
       proof: { filename: p.filename, mime: p.mime, buffer },
       branch_limit: req.body?.branch_limit,
+      method_id: req.body?.method_id,
+      amount: req.body?.amount,
     });
     ctx.platformNotifications.notifyAdmins('payment_created', out).catch(() => {});
     res.status(201).json(out);
@@ -78,7 +81,7 @@ module.exports = function shopRoutes(ctx) {
   // مصفوفة الصلاحيات (F-12): المالك يمرر دائمًا؛ الموظف بحسب مصفوفته — الفرض خادمي لا واجهي
   function hasPerm(req, key) {
     if (req.member.role === 'owner') return true;
-    const perms = req.member.perms || { orders: true, menu: false, settings: false, prices: false };
+    const perms = req.member.perms || { orders: true, menu: false, settings: false, prices: false, payments: false };
     return perms[key] === true;
   }
   function requirePerm(req, key, msg) {
@@ -173,7 +176,7 @@ module.exports = function shopRoutes(ctx) {
         const used = (await db.query('branches', [{ field: 'shop_id', value: shop.id }])).length;
         const plan = branchPlans.planInfo(shop, settings, used);
         // monthly_price here is what this cafe pays for its branch package
-        out.subscription = { ...settings, monthly_price: plan.monthly_price || settings.monthly_price, base_price: settings.monthly_price };
+        out.subscription = { ...settings, monthly_price: plan.monthly_price, base_price: branchPlans.priceForBranches(settings, 1) };
         out.branch_plan = plan;
       }
       res.json(out);
@@ -671,6 +674,38 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
+  // ---------- طرق الدفع عند الكاشير (مستوى المحل) ----------
+  // القراءة لأي موظف عنده orders (شاشة البيع محتاجة القائمة)، والتعديل لصاحب صلاحية payments.
+  // المالك بيمر دائمًا. كل تعديل بيتسجل في الأوديت قبل/بعد.
+  r.get(
+    '/payment-methods',
+    h(async (req, res) => {
+      requirePerm(req, 'orders');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const methods = pmMethods.shopList(shop).sort((a, b) => a.sort - b.sort);
+      res.json({ methods, can_edit: hasPerm(req, 'payments'), is_default: !(Array.isArray(shop.payment_methods) && shop.payment_methods.length) });
+    })
+  );
+  r.put(
+    '/payment-methods',
+    h(async (req, res) => {
+      requirePerm(req, 'payments');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const before = pmMethods.shopList(shop).sort((a, b) => a.sort - b.sort);
+      const methods = pmMethods.normalizeList((req.body || {}).methods, { requireCash: true });
+      const saved = await shopsService.setPaymentMethods(db, req.member.shop_id, methods);
+      await auditService
+        .log(db, req.member, 'shop.payment_methods', `methods=${saved.length}`, {
+          entity: 'shop',
+          entity_id: req.member.shop_id,
+          before: before.map((m) => ({ id: m.id, kind: m.kind, enabled: m.enabled, sort: m.sort })),
+          after: saved.map((m) => ({ id: m.id, kind: m.kind, enabled: m.enabled, sort: m.sort })),
+        })
+        .catch(() => {});
+      res.json({ methods: saved });
+    })
+  );
+
   r.post(
     '/uploads',
     rateLimit({ windowMs: 60000, max: 30, keyFn: (req) => 'upload:' + req.member.shop_id }),
@@ -817,7 +852,7 @@ module.exports = function shopRoutes(ctx) {
       orders_this_month: ordersThisMonth,
       order_limit: settings.free_order_limit,
       delivery_fee: (shop && shop.delivery_fee) || 0,
-      monthly_price: branchPlans.shopMonthlyPrice(shop, settings) || settings.monthly_price,
+      monthly_price: branchPlans.shopMonthlyPrice(shop, settings),
       branch_limit: branchPlans.branchLimit(shop),
       branches_used: (await db.query('branches', [{ field: 'shop_id', value: req.member.shop_id }])).length,
     });

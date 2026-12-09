@@ -3,6 +3,7 @@
 const { HttpError } = require('../lib/errors');
 const { asStr, asMoney, asInt } = require('../lib/validate');
 const shops = require('./shops');
+const paymentMethods = require('./paymentMethods');
 const branchPlans = require('../lib/branchPlans');
 
 // ---------- لوحة المنصة (الأدمن فقط) ----------
@@ -308,17 +309,20 @@ function genPassword() {
 
 // ---------- إعدادات المنصة ----------
 
+// ملاحظة أمان/ملكية: مفيش أي رقم دفع أو سعر ثابت هنا. كل حاجة السوبر أدمن بيدخلها
+// من إعدادات المنصة؛ ولو مش موجودة، الواجهة بتقول «تواصل مع الدعم» ومحدش بياخد فلوس.
 const DEFAULT_SETTINGS = {
-  monthly_price: 399,
-  payment_instructions:
-    'حوّل مبلغ الاشتراك على InstaPay / فودافون كاش على الرقم: 01001234567 (QR Menu)، ثم ابعت صورة التحويل للدعم وسيتم التفعيل خلال دقائق.',
-  payment_instructions_en:
-    'Transfer the subscription amount via InstaPay / Vodafone Cash to 01001234567 (QR Menu), then send the transfer screenshot to support and it will be activated within minutes.',
+  // نص عام بدون أي رقم أو سعر — الأرقام بتتضاف من إعدادات المنصة
+  payment_instructions: 'حوّل مبلغ الاشتراك على الطريقة اللي تختارها، ثم ارفع صورة التحويل وسيتم التفعيل خلال دقائق.',
+  payment_instructions_en: 'Transfer the subscription amount with the method you choose, then upload the receipt and it will be activated shortly.',
+  // طرق دفع الاشتراك: كل طريقة ليها أكتر من رقم/حساب
+  payment_methods: [],
+  // الباقات الشهرية فقط (قرار المالك): سعر لكل عدد فروع
+  plans: [],
+  settings_rev: 0,
+  support_whatsapp: '',
   free_item_limit: 50,
   free_order_limit: 200,
-  // branch packages: 1 branch = monthly_price, then these
-  price_2_branches: 599,
-  price_3_branches: 799,
   // هوية المنصة العامة (D7) — تظهر في الصفحات القانونية والتذييل
   platform_name: 'QR Menu',
   platform_description: 'منصة قوائم المطاعم برمز QR — منيو وطلبات وفروع وولاء للمحلات',
@@ -335,14 +339,28 @@ async function getSettings(db) {
     await db.set('platform_settings', 'default', { ...out, updated_at: Date.now() });
     return out;
   }
+  const plans = Array.isArray(s.plans) ? s.plans : [];
+  const priceFor = (branches) => {
+    const hit = plans.find((p) => Number(p.branches) === branches);
+    const v = hit ? Number(hit.price) : null;
+    return Number.isFinite(v) && v > 0 ? v : null;
+  };
   return {
-    monthly_price: s.monthly_price,
-    payment_instructions: s.payment_instructions,
-    payment_instructions_en: s.payment_instructions_en ?? DEFAULT_SETTINGS.payment_instructions_en,
+    // الأسعار بتُشتق من الباقات؛ مفيش قيمة افتراضية
+    monthly_price: priceFor(1),
+    price_2_branches: priceFor(2),
+    price_3_branches: priceFor(3),
+    plans: plans
+      .map((p) => ({ branches: Math.floor(Number(p.branches)), price: Math.round(Number(p.price)) }))
+      .filter((p) => Number.isInteger(p.branches) && p.branches >= 1 && Number.isFinite(p.price) && p.price > 0)
+      .sort((a, b) => a.branches - b.branches),
+    payment_methods: Array.isArray(s.payment_methods) ? s.payment_methods : [],
+    settings_rev: Number(s.settings_rev) || 0,
+    support_whatsapp: s.support_whatsapp || '',
+    payment_instructions: s.payment_instructions || DEFAULT_SETTINGS.payment_instructions,
+    payment_instructions_en: s.payment_instructions_en || DEFAULT_SETTINGS.payment_instructions_en,
     free_item_limit: s.free_item_limit ?? DEFAULT_SETTINGS.free_item_limit,
     free_order_limit: s.free_order_limit ?? DEFAULT_SETTINGS.free_order_limit,
-    price_2_branches: s.price_2_branches ?? DEFAULT_SETTINGS.price_2_branches,
-    price_3_branches: s.price_3_branches ?? DEFAULT_SETTINGS.price_3_branches,
     platform_name: s.platform_name ?? DEFAULT_SETTINGS.platform_name,
     platform_description: s.platform_description ?? DEFAULT_SETTINGS.platform_description,
     support_email: s.support_email ?? '',
@@ -355,15 +373,51 @@ async function getSettings(db) {
 async function updateSettings(db, patch = {}) {
   const current = await getSettings(db);
   const out = { ...current };
-  if (patch.monthly_price !== undefined) {
-    const v = asMoney(patch.monthly_price);
-    if (v === null || v <= 0) throw new HttpError(400, 'INVALID_PRICE', 'سعر الاشتراك غير صحيح');
-    out.monthly_price = v;
+  // الباقات الشهرية بس: [{branches, price}] — مفيش سعر افتراضي في الكود
+  let plans = Array.isArray(out.plans) ? out.plans.map((p) => ({ ...p })) : [];
+  const setPlan = (branches, value) => {
+    const v = asMoney(value);
+    if (v === null || v <= 0) throw new HttpError(400, 'INVALID_PRICE', 'سعر الباقة غير صحيح');
+    const i = plans.findIndex((p) => Number(p.branches) === branches);
+    if (i >= 0) plans[i] = { branches, price: v };
+    else plans.push({ branches, price: v });
+  };
+  if (patch.plans !== undefined) {
+    if (!Array.isArray(patch.plans)) throw new HttpError(400, 'INVALID_PLANS', 'الباقات لازم تكون قائمة');
+    plans = [];
+    for (const raw of patch.plans) {
+      const branches = Math.floor(Number(raw && raw.branches));
+      if (!Number.isInteger(branches) || branches < 1 || branches > 3)
+        throw new HttpError(400, 'INVALID_PLAN', 'عدد الفروع في الباقة من 1 إلى 3');
+      setPlan(branches, raw.price);
+    }
   }
+  // توافق مع واجهة قديمة كانت بتعدل الأسعار كأرقام منفصلة
+  if (patch.monthly_price !== undefined) setPlan(1, patch.monthly_price);
+  if (patch.price_2_branches !== undefined) setPlan(2, patch.price_2_branches);
+  if (patch.price_3_branches !== undefined) setPlan(3, patch.price_3_branches);
+  out.plans = plans.filter((p) => Number(p.price) > 0).sort((a, b) => a.branches - b.branches);
+  // الحقول المشتقة لازم تتحدث مع الباقات، وإلا الرد بيرجع سعر قديم
+  const derived = (n) => {
+    const hit = out.plans.find((p) => Number(p.branches) === n);
+    return hit ? Number(hit.price) : null;
+  };
+  out.monthly_price = derived(1);
+  out.price_2_branches = derived(2);
+  out.price_3_branches = derived(3);
   if (patch.payment_instructions !== undefined) {
-    const v = asStr(patch.payment_instructions, { max: 2000 });
-    if (!v) throw new HttpError(400, 'INVALID_INSTRUCTIONS', 'نص تعليمات الدفع مطلوب');
-    out.payment_instructions = v;
+    out.payment_instructions = asStr(patch.payment_instructions, { max: 2000 }) || '';
+  }
+  if (patch.payment_instructions_en !== undefined) {
+    out.payment_instructions_en = asStr(patch.payment_instructions_en, { max: 2000 }) || '';
+  }
+  if (patch.payment_methods !== undefined) {
+    out.payment_methods = paymentMethods.normalizeList(patch.payment_methods);
+  }
+  if (patch.support_whatsapp !== undefined) {
+    const v = String(patch.support_whatsapp || '').replace(/[^0-9+]/g, '').slice(0, 20);
+    if (v && !/^\+?\d{8,15}$/.test(v)) throw new HttpError(400, 'INVALID_WHATSAPP', 'رقم واتساب الدعم غير صحيح');
+    out.support_whatsapp = v;
   }
   if (patch.free_item_limit !== undefined) {
     const v = asInt(patch.free_item_limit, { min: 1, max: 10000 });
@@ -375,13 +429,7 @@ async function updateSettings(db, patch = {}) {
     if (!v) throw new HttpError(400, 'INVALID_LIMIT', 'حد الطلبات غير صحيح');
     out.free_order_limit = v;
   }
-  for (const key of ['price_2_branches', 'price_3_branches']) {
-    if (patch[key] !== undefined) {
-      const v = asMoney(patch[key]);
-      if (v === null || v <= 0) throw new HttpError(400, 'INVALID_PRICE', 'سعر الباقة مش صحيح');
-      out[key] = v;
-    }
-  }
+
   // هوية المنصة العامة (D7)
   if (patch.platform_name !== undefined) {
     const v = asStr(patch.platform_name, { min: 2, max: 60 });
@@ -409,13 +457,18 @@ async function updateSettings(db, patch = {}) {
     if (v && !/^-?\d{4,25}$/.test(v)) throw new HttpError(400, 'INVALID_CHAT_ID', 'معرّف محادثة تيليجرام غير صحيح');
     out.admin_telegram_chat_id = v;
   }
+  // مفيش تغيير فعلي؟ منكتبش ومنزوّدش الإصدار (عشان الكاش مايتلغيش على الفاضي)
+  const changed = Object.keys(out).filter((k) => k !== 'settings_rev' && JSON.stringify(out[k]) !== JSON.stringify(current[k]));
+  if (!changed.length) return { ...current };
+  // كل تعديل بيرفع الإصدار: أي حاجة متخزنة بلقطة بتقدر تعرف إن الإعدادات اتغيرت بعدها
+  out.settings_rev = (Number(current.settings_rev) || 0) + 1;
   const existingRaw = (await db.get('platform_settings', 'default')) || {};
   await db.set('platform_settings', 'default', {
     ...existingRaw,
     ...out,
     updated_at: Date.now(),
   });
-  return out;
+  return { ...out, _changed: changed };
 }
 
 /** إصدار رمز ربط تيليجرام مؤقت للسوبر أدمن لاستقبال طلبات التسجيل والدفع */

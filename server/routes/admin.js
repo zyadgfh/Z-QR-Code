@@ -145,7 +145,8 @@ module.exports = function adminRoutes(ctx) {
       const months = Math.max(1, Math.min(12, Number(req.body && req.body.months) || 1));
       const settings = await adminService.getSettings(db);
       const shopDoc = await db.get('shops', req.params.id);
-      const monthly = require('../lib/branchPlans').shopMonthlyPrice(shopDoc, settings) || settings.monthly_price;
+      const monthly = require('../lib/branchPlans').shopMonthlyPrice(shopDoc, settings);
+      if (!monthly) throw new HttpError(400, 'PRICE_NOT_SET', 'الباقة ملهاش سعر محدد — اضبط أسعار الباقات أو سعر مخصص للمحل الأول');
       const amount = Math.round(monthly * months);
       const invoice = await ctx.payments.createInvoice({ amount, description: `اشتراك ${months} شهر` });
       const out = await adminService.markPaid(db, req.params.id, { months, invoice });
@@ -211,10 +212,21 @@ module.exports = function adminRoutes(ctx) {
   r.put(
     '/settings',
     h(async (req, res) => {
+      // بنقرأ «قبل» بنفسنا عشان سجل التدقيق يحمل الفرق الحقيقي مش مفتاح الطلب
+      const before = await adminService.getSettings(db);
       const out = await adminService.updateSettings(db, req.body || {});
+      const { _changed, ...after } = out;
+      const changed = _changed || [];
+      const pick = (obj) => Object.fromEntries(changed.map((k) => [k, obj[k]]));
       // إعدادات المنصة ليست لمحل بعينه (shop_id=null) — تظهر في سجل التدقيق العام
-      await auditService.log(db, { shop_id: null, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'platform.settings', Object.keys(req.body || {}).join(', '));
-      res.json(out);
+      await auditService.log(
+        db,
+        { shop_id: null, user_id: req.user.id, email: req.user.email, role: 'platform_admin' },
+        'platform.settings',
+        changed.join(', ') || 'no-op',
+        { entity: 'platform_settings', before: pick(before), after: pick(after) }
+      );
+      res.json(after);
     })
   );
 

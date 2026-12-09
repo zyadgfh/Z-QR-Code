@@ -13,6 +13,7 @@ const adminService = require('./admin');
 const publicSession = require('../lib/publicSession');
 const finance = require('./finance');
 const reversal = require('./orderReversal');
+const pmMethods = require('./paymentMethods');
 
 /**
  * إنشاء طلب من العميل — التحقق الكامل يقع على الخادم:
@@ -160,10 +161,28 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       throw new HttpError(400, 'INVALID_TIP', 'الإكرامية يجب أن تكون بين 0 و1000');
   }
 
-  const paymentMethods = ['cash', 'card', 'instapay', 'wallet', 'unpaid'];
-  if (options.allowPos && payload.payment_method !== undefined && !paymentMethods.includes(String(payload.payment_method)))
-    throw new HttpError(400, 'INVALID_PAYMENT_METHOD', 'طريقة الدفع غير صحيحة');
-  const paymentMethod = options.allowPos ? String(payload.payment_method || 'cash') : 'unpaid';
+  // طريقة الدفع بتتحقق من طرق المحل المفعّلة (مش من قائمة ثابتة في الكود)،
+  // وبنحفظ لقطة (id + نوع + الاسم) على الطلب عشان تعديل الطريقة بعدين ميوهمش التقارير.
+  let paymentMethod = 'unpaid';
+  let paymentKind = null;
+  let paymentSnapshot = null;
+  if (options.allowPos) {
+    const wanted = payload.payment_method === undefined || payload.payment_method === null || payload.payment_method === ''
+      ? null
+      : String(payload.payment_method);
+    if (wanted === 'unpaid') {
+      paymentMethod = 'unpaid';
+    } else {
+      const enabled = pmMethods.shopList(shop).filter((m) => m.enabled);
+      const hit = wanted
+        ? enabled.find((m) => m.id === wanted) || null
+        : enabled.find((m) => m.kind === 'cash') || enabled[0] || null;
+      if (!hit) throw new HttpError(400, 'INVALID_PAYMENT_METHOD', 'طريقة الدفع غير صحيحة');
+      paymentMethod = hit.id;
+      paymentKind = hit.kind;
+      paymentSnapshot = pmMethods.snapshotOf(hit);
+    }
+  }
   const paymentStatus = options.allowPos && paymentMethod !== 'unpaid' ? 'paid' : 'unpaid';
 
   // التحقق من مصادقة رقم الولاء قبل الاسترداد
@@ -282,6 +301,8 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       tax_total: taxTotal,
       tip,
       payment_method: paymentMethod,
+      payment_kind: paymentKind,
+      payment_snapshot: paymentSnapshot,
       payment_status: paymentStatus,
       paid_at: paymentStatus === 'paid' ? now : null,
       paid_by: paymentStatus === 'paid' ? options.actor?.user_id || null : null,
@@ -298,7 +319,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     };
 
     if (options.actor && paymentStatus === 'paid') {
-      finance.writeEvent(tx, activeShift, { shop_id: shop.id, branch_id: branchId, user_id: options.actor.user_id, user_name: options.actor.user_name, type: 'payment', order_id: id, amount: grandTotal, tax: taxTotal, tip, method: paymentMethod, created_at: now });
+      finance.writeEvent(tx, activeShift, { shop_id: shop.id, branch_id: branchId, user_id: options.actor.user_id, user_name: options.actor.user_name, type: 'payment', order_id: id, amount: grandTotal, tax: taxTotal, tip, method: paymentMethod, method_kind: paymentKind || 'other', method_snapshot: paymentSnapshot, created_at: now });
     }
     tx.create('orders', id, order);
 
@@ -338,6 +359,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       branch_name: branchName,
       service,
       payment_method: paymentMethod,
+      payment_kind: paymentKind,
       payment_status: paymentStatus,
       source: order.source,
       created_at: now,

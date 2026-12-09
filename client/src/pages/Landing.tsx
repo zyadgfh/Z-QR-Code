@@ -23,12 +23,10 @@ import { API_BASE } from '../lib/api';
  * لقطات حقيقية من المنتج ببيانات كافيه تجريبي (ركن البُن)، وفيلم تعريفي بزر تشغيل.
  * الرقم والسعر من متغيرات VITE_ (انظر README).
  */
-// رقم المبيعات الرسمي هو الافتراضي، ويتغير من VITE_SALES_WHATSAPP لو لزم
-const SALES_WA = ((import.meta.env.VITE_SALES_WHATSAPP as string | undefined) || '201221194577').replace(/\D/g, '');
-const PRICE = (import.meta.env.VITE_MONTHLY_PRICE as string | undefined) || '399';
-// باقات الفروع: فرعين وتلات فروع بسعر ثابت، وأكتر من كده بالاتفاق مع الدعم
-const PRICE_2 = (import.meta.env.VITE_PRICE_2_BRANCHES as string | undefined) || '599';
-const PRICE_3 = (import.meta.env.VITE_PRICE_3_BRANCHES as string | undefined) || '799';
+// مفيش أسعار ولا أرقام ثابتة في الكود: الأسعار ورقم التواصل بيتقروا وقت التشغيل من
+// /api/public/platform، فأي تعديل من السوبر أدمن بيظهر هنا فورًا بدون نشر.
+// (VITE_SALES_WHATSAPP بيبقى احتياطي لرقم المبيعات فقط، ومش رقم دفع.)
+const SALES_WA_FALLBACK = ((import.meta.env.VITE_SALES_WHATSAPP as string | undefined) || '').replace(/\D/g, '');
 const DEMO = (import.meta.env.VITE_DEMO_SLUG as string | undefined)?.trim() || '';
 const BRAND = (import.meta.env.VITE_BRAND as string | undefined) || 'QR Menu';
 const FILM = '/media/z-qr-film.mp4';
@@ -72,7 +70,7 @@ const FOR_GUEST: ReadonlyArray<readonly [AnimIconName | 'whatsapp', string, stri
 const FOR_YOU: ReadonlyArray<readonly [AnimIconName | 'whatsapp', string, string, string]> = [
   ['chef', '#FF3B30', 'شاشة باريستا وجرس استلام فوري', 'الباريستا يرن الجرس للكاشير والويتر ويبعت تنبيهات نواقص فورية للمدير'],
   ['users', '#5856D6', 'حسابات مخصصة للفريق', 'مالك، كاشير، باريستا، وويتر — كل موظف بصلاحياته مع حماية 2FA'],
-  ['building', '#8E8E93', 'أكتر من فرع', `كل فرع بطلباته وعنوانه. فرعين بـ ${PRICE_2} و3 فروع بـ ${PRICE_3}`],
+  ['building', '#8E8E93', 'أكتر من فرع', 'كل فرع بطلباته وعنوانه، وباقة أوفر من اشتراكين منفصلين.'],
   ['bell', '#34C759', 'تنبيهات صوتية وإشعارات لحظية', 'تنبيه صوتي مفعّل تلقائيًا للطلبات الجديدة ونداء الطاولات وإشعارات تيليجرام'],
   ['upload', '#007AFF', 'المنيو بذكاء Gemini أو CSV', 'ارفع صورة منيو ورقي أو ملف CSV وتصدّر تقاريرك وقت ما تحب'],
 ];
@@ -80,8 +78,8 @@ const FOR_YOU: ReadonlyArray<readonly [AnimIconName | 'whatsapp', string, string
 const FAQS = [
   ['إزاي أسجّل حساب للكافيه بتاعي؟', 'اضغط على «تسجيل حساب جديد» من أعلى الصفحة، اكتب اسم الكافيه واختار اسم المستخدم (بريدك الإلكتروني أو رقم موبايلك) وكلمة السر، وهيوصلك التفعيل فور مراجعة إدارة المنصة وتدخل بنفس بياناتك من «دخول الكافيهات».'],
   ['محتاج أجهزة أو برنامج؟', 'لا. اللوحة بتفتح من المتصفح على أي موبايل أو تابلت أو لابتوب، ومتاح كمان تطبيق أندرويد أصلي للعملاء والكافيهات المشتركة.'],
-  ['فيه عمولة على الطلبات؟', `لا. بتدفع ${PRICE} جنيه في الشهر وبس، ومفيش نسبة على أي طلب.`],
-  ['عندي أكتر من فرع؟', `الاشتراك الأساسي لفرع واحد. فرعين بـ ${PRICE_2} جنيه في الشهر، و3 فروع بـ ${PRICE_3}. لو أكتر من 3، كلمنا على واتساب ونتفق على السعر.`],
+  ['فيه عمولة على الطلبات؟', 'لا. اشتراك شهري ثابت وبس، ومفيش نسبة على أي طلب.'],
+  ['عندي أكتر من فرع؟', 'الاشتراك الأساسي لفرع واحد، وللفرعين والتلاتة باقات أوفر (شوف قسم السعر). لو أكتر من 3، كلمنا على واتساب ونتفق على السعر.'],
   ['الدفع إزاي؟', 'فودافون كاش أو إنستا باي. بترفع صورة التحويل من الإعدادات، والاشتراك بيتفعّل بعد المراجعة.'],
   ['لو وقفت الاشتراك؟', 'المنيو بيتقفل لحد ما تجدد، وأصنافك وبياناتك بتفضل محفوظة زي ما هي.'],
 ] as const;
@@ -95,6 +93,8 @@ export default function Landing() {
   const [screen, setScreen] = useState<(typeof SCREENS)[number]['id']>('orders');
   const [filmOpen, setFilmOpen] = useState(false);
   const [signupOpen, setSignupOpen] = useState(() => searchParams.get('signup') === '1');
+  const [plans, setPlans] = useState<Record<number, number> | null>(null);
+  const [platform, setPlatform] = useState<{ support_whatsapp: string } | null>(null);
 
   useEffect(() => {
     if (searchParams.get('signup') === '1') {
@@ -126,9 +126,32 @@ export default function Landing() {
     };
   }, []);
 
+  // الأسعار ورقم التواصل من إعدادات المنصة وقت التشغيل (مفيش أرقام في الكود)
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API_BASE}/api/public/platform`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!alive || !d) return;
+        const map: Record<number, number> = {};
+        for (const p of Array.isArray(d.plans) ? d.plans : []) {
+          if (p && Number(p.branches) && Number(p.price) > 0) map[Number(p.branches)] = Number(p.price);
+        }
+        setPlans(map);
+        setPlatform({ support_whatsapp: d.support_whatsapp || '' });
+      })
+      .catch(() => alive && setPlans({}));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const msg = encodeURIComponent('السلام عليكم، عايز أجرب منيو QR للكافيه بتاعي (التجربة المجانية)');
-  const cta = SALES_WA ? `https://wa.me/${SALES_WA}?text=${msg}` : '#';
-  const numericPrice = Number(PRICE) || 399;
+  const salesWa = (platform?.support_whatsapp || SALES_WA_FALLBACK).replace(/\D/g, '');
+  const cta = salesWa ? `https://wa.me/${salesWa}?text=${msg}` : '#';
+  const price1 = plans?.[1] ?? null;
+  const price2 = plans?.[2] ?? null;
+  const price3 = plans?.[3] ?? null;
   const current = SCREENS.find((s) => s.id === screen) || SCREENS[0];
 
   return (
@@ -194,7 +217,7 @@ export default function Landing() {
             </h1>
             <p data-hero-sub className="mx-auto mt-5 max-w-xl text-[17px] leading-relaxed text-label-2 lg:mx-0">
               الزبون يمسح الكود اللي على الترابيزة، يشوف الأصناف بصورها ويبعت طلبه. وانت تسمع التنبيه وتلاقي الطلب قدامك في اللوحة.
-              اشتراك ثابت {PRICE} جنيه في الشهر، ومن غير عمولة.
+              اشتراك شهري ثابت، ومن غير عمولة.
             </p>
             <div data-hero-cta className="mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
               <Link
@@ -238,7 +261,7 @@ export default function Landing() {
             <dl className="mx-auto mt-10 grid max-w-md grid-cols-3 overflow-hidden rounded-[18px] bg-cell text-center shadow-apple lg:mx-0">
               {[
                 ['7 أيام', 'تجربة مجانية'],
-                [`${PRICE} ج.م`, 'في الشهر'],
+                [price1 ? `${price1} ج.م` : 'حسب الباقة', 'في الشهر'],
                 ['0%', 'عمولة'],
               ].map(([v, k], i) => (
                 <div key={k} className={`px-2 py-3.5 ${i ? 'border-s-[0.5px] hairline' : ''}`}>
@@ -365,8 +388,14 @@ export default function Landing() {
             <p className="section-label">السعر</p>
             <h2 className="mt-1 text-[26px] font-bold">سعر واضح، من غير مفاجآت</h2>
             <p className="mt-4 text-[56px] font-bold leading-none text-tint">
-              <RollingNumber value={numericPrice} />
-              <span className="ms-2 text-[18px] font-semibold text-label-2">ج.م في الشهر</span>
+              {price1 ? (
+                <>
+                  <RollingNumber value={price1} />
+                  <span className="ms-2 text-[18px] font-semibold text-label-2">ج.م في الشهر</span>
+                </>
+              ) : (
+                <span className="text-[26px]">كلمنا لمعرفة السعر</span>
+              )}
             </p>
             <p className="mt-2 text-[15px] font-semibold text-label-2">لفرع واحد</p>
             <p className="mt-3 text-[15px] text-label-2">أول 7 أيام مجانًا، ومن غير ما تدفع حاجة مقدّم.</p>
@@ -383,8 +412,8 @@ export default function Landing() {
             <p className="mb-2 text-[13px] font-semibold text-label-3">عندك أكتر من فرع؟</p>
             <dl className="grid gap-2 text-[15px]">
               {[
-                ['فرعين', `${PRICE_2} ج.م في الشهر`],
-                ['3 فروع', `${PRICE_3} ج.م في الشهر`],
+                ['فرعين', price2 ? `${price2} ج.م في الشهر` : 'كلمنا'],
+                ['3 فروع', price3 ? `${price3} ج.م في الشهر` : 'كلمنا'],
                 ['أكتر من 3 فروع', 'كلمنا على واتساب'],
               ].map(([k, v]) => (
                 <div key={k} className="flex items-center justify-between gap-3 rounded-xl bg-[var(--surface-2)] px-4 py-2.5">
@@ -412,7 +441,7 @@ export default function Landing() {
               <SocialBrandIcon platform="whatsapp" size={17} />
               <span>أو كلّمنا على واتساب</span>
             </a>
-            <p className="mt-2 text-[13px] text-label-3" dir="ltr">+{SALES_WA.replace(/^(\d{2})(\d{3})(\d{3})(\d+)$/, '$1 $2 $3 $4')}</p>
+            {salesWa && <p className="mt-2 text-[13px] text-label-3" dir="ltr">+{salesWa.replace(/^(\d{2})(\d{3})(\d{3})(\d+)$/, '$1 $2 $3 $4')}</p>}
           </div>
         </div>
       </section>

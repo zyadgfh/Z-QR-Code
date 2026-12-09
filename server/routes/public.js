@@ -356,12 +356,19 @@ module.exports = function publicRoutes(ctx) {
     '/platform',
     h(async (req, res) => {
       const s = await adminService.getSettings(db);
+      // الأسعار بتُقرأ وقت التشغيل: تعديل السوبر أدمن بيظهر على صفحة الهبوط فورًا بدون نشر.
+      // أرقام التحويل مش بتتعرّض هنا — دي للمالك المسجّل بس.
+      const paymentMethods = require('../services/paymentMethods');
       res.json({
         name: s.platform_name,
         description: s.platform_description,
         support_email: s.support_email || null,
+        support_whatsapp: s.support_whatsapp || null,
         default_language: s.default_language,
         shop_creation_enabled: s.shop_creation_enabled !== false,
+        plans: Array.isArray(s.plans) ? s.plans : [],
+        methods: paymentMethods.platformEnabledMethods(s).map((m) => ({ id: m.id, label_ar: m.label_ar, label_en: m.label_en, kind: m.kind })),
+        settings_rev: Number(s.settings_rev) || 0,
       });
     })
   );

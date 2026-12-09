@@ -451,7 +451,7 @@ module.exports = function authRoutes(ctx) {
                 display_name: m.display_name || null,
                 branch_id: m.branch_id || null,
                 // نفس افتراض الخادم في hasPerm حتى لا تتعارض الواجهة مع الـ API (SEC-01)
-                perms: m.perms || { orders: true, menu: false, settings: false, prices: false },
+                perms: m.perms || { orders: true, menu: false, settings: false, prices: false, payments: false },
                 active: m.active !== false && user.active !== false,
                 must_change_password: m.must_change_password === true || user.must_change_password === true,
                 shop: {

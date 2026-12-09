@@ -1,27 +1,36 @@
 'use strict';
 
 /**
- * Branch packages. The monthly price depends on how many branches a cafe may run:
- *   1 branch  = settings.monthly_price (399 by default)
- *   2 branches = settings.price_2_branches (599)
- *   3 branches = settings.price_3_branches (799)
- *   more than 3: arranged with support; the platform admin sets the limit and
- *   a custom price on the cafe.
- * A cafe starts (and stays during the free trial) on 1 branch.
+ * باقات الفروع. السعر بييجي من إعدادات المنصة فقط — مفيش أي رقم افتراضي هنا:
+ *   1 فرع  = سعر الباقة رقم 1
+ *   2 فرع  = سعر الباقة رقم 2
+ *   3 فروع = سعر الباقة رقم 3
+ *   أكتر من 3: بتُرتّب مع الدعم، والأدمن بيحدد السقف والسعر المخصص للمحل.
+ * لو السوبر أدمن لسه محددش سعر باقة، السعر بيرجع null والواجهة بتقول «تواصل مع الدعم»
+ * — بدل ما تاخد رقم من الكود. (باقات شهرية فقط، بقرار المالك.)
  */
 
-const DEFAULT_PRICE_2 = 599;
-const DEFAULT_PRICE_3 = 799;
 const SELF_SERVE_MAX = 3;
 const HARD_MAX = 50;
-const SUPPORT_WHATSAPP = '201221194577';
 
+/** خريطة {branches: price} من إعدادات المنصة — فاضية لو مفيش باقات مسجلة */
 function branchPrices(settings = {}) {
-  return {
-    1: Math.round(Number(settings.monthly_price) || 399),
-    2: Math.round(Number(settings.price_2_branches) || DEFAULT_PRICE_2),
-    3: Math.round(Number(settings.price_3_branches) || DEFAULT_PRICE_3),
-  };
+  const plans = Array.isArray(settings && settings.plans) ? settings.plans : [];
+  const out = {};
+  for (const p of plans) {
+    const branches = Math.floor(Number(p && p.branches));
+    const price = Number(p && p.price);
+    if (Number.isInteger(branches) && branches >= 1 && Number.isFinite(price) && price > 0) {
+      out[branches] = Math.round(price);
+    }
+  }
+  return out;
+}
+
+function priceForBranches(settings, branches) {
+  const prices = branchPrices(settings);
+  const hit = prices[Math.floor(Number(branches))];
+  return hit || null;
 }
 
 function branchLimit(shop) {
@@ -29,11 +38,11 @@ function branchLimit(shop) {
   return Number.isFinite(n) && n >= 1 ? Math.min(n, HARD_MAX) : 1;
 }
 
-/** what this cafe pays per month for its current package (null = ask support) */
+/** اللي الكافيه بيدفعه شهريًا لباقته الحالية (null = السعر مش متحدد، تواصل مع الدعم) */
 function shopMonthlyPrice(shop, settings) {
   const custom = Number(shop && shop.custom_price);
   if (Number.isFinite(custom) && custom > 0) return Math.round(custom);
-  return branchPrices(settings)[branchLimit(shop)] || null;
+  return priceForBranches(settings, branchLimit(shop));
 }
 
 function planInfo(shop, settings, branchesUsed) {
@@ -45,17 +54,15 @@ function planInfo(shop, settings, branchesUsed) {
     monthly_price: shopMonthlyPrice(shop, settings),
     prices: branchPrices(settings),
     self_serve_max: SELF_SERVE_MAX,
-    support_whatsapp: SUPPORT_WHATSAPP,
+    support_whatsapp: (settings && settings.support_whatsapp) || null,
   };
 }
 
 module.exports = {
-  DEFAULT_PRICE_2,
-  DEFAULT_PRICE_3,
   SELF_SERVE_MAX,
   HARD_MAX,
-  SUPPORT_WHATSAPP,
   branchPrices,
+  priceForBranches,
   branchLimit,
   shopMonthlyPrice,
   planInfo,

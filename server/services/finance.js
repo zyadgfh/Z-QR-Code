@@ -4,7 +4,11 @@ const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
 const { asMoney, asStr, roundMoney } = require('../lib/validate');
 
+// أنواع الدفع المعتمدة في دفتر الوردية (buckets). أي طريقة دفع في المحل بتتجمّع
+// تحت نوعها، والتفاصيل (اسم الطريقة ولقطتها) بتتسجل على الحدث نفسه.
 const METHODS = ['cash', 'card', 'instapay', 'wallet'];
+const BUCKETS = [...METHODS, 'other'];
+const paymentMethods = require('./paymentMethods');
 const pointerId = (shopId, userId) => crypto.createHash('sha256').update(`${shopId}:${userId}`).digest('hex');
 const money = (v, allowZero = false) => {
   const n = asMoney(v);
@@ -29,11 +33,12 @@ function addShiftEvent(tx, shift, event) {
   // وردية بلا فرع = وردية على مستوى المحل (يفتحها المالك/موظف غير مقيد بفرع) وتقبل أي فرع (FUNC-02).
   // الموظف المقيد بفرع تُفتح ورديته دائمًا على فرعه، فلا يمكنه التحصيل لفرع آخر.
   if (shift.branch_id && shift.branch_id !== (event.branch_id || null)) throw new HttpError(403, 'BRANCH_SCOPE', 'الوردية تتبع فرعًا مختلفًا');
-  const totals = { cash: 0, card: 0, instapay: 0, wallet: 0, ...(shift.totals || {}) };
+  const totals = { cash: 0, card: 0, instapay: 0, wallet: 0, other: 0, ...(shift.totals || {}) };
+  const bucket = BUCKETS.includes(event.method_kind) ? event.method_kind : BUCKETS.includes(event.method) ? event.method : 'other';
   let cashExpenses = shift.cash_expenses || 0;
-  if (event.type === 'payment') totals[event.method] = roundMoney(totals[event.method] + event.amount);
-  if (event.type === 'refund') totals[event.method] = roundMoney(totals[event.method] - event.amount);
-  if (event.type === 'expense' && event.method === 'cash') cashExpenses = roundMoney(cashExpenses + event.amount);
+  if (event.type === 'payment') totals[bucket] = roundMoney(totals[bucket] + event.amount);
+  if (event.type === 'refund') totals[bucket] = roundMoney(totals[bucket] - event.amount);
+  if (event.type === 'expense' && bucket === 'cash') cashExpenses = roundMoney(cashExpenses + event.amount);
   tx.update('finance_shifts', shift.id, { totals, cash_expenses: cashExpenses });
 }
 function writeEvent(tx, shift, event) {
@@ -79,8 +84,14 @@ async function closeShift(db, shopId, actor, body) {
 async function expense(db, shopId, actor, body, pettyOnly = false) {
   const amount = money(body.amount);
   const description = label(body.description);
-  const method = body.method || 'cash';
-  if (!METHODS.includes(method) || (pettyOnly && method !== 'cash')) throw new HttpError(400, 'INVALID_PAYMENT_METHOD', 'طريقة الدفع غير صحيحة');
+  // طريقة المصروف لازم تكون من طرق المحل المفعّلة — الخادم هو اللي بيتحقق، مش الواجهة
+  const shopDoc = await db.get('shops', shopId);
+  const hit = paymentMethods.shopFind(shopDoc, body.method || 'cash');
+  const legacyKind = METHODS.includes(String(body.method || '')) ? String(body.method) : null;
+  if (!hit && !legacyKind) throw new HttpError(400, 'INVALID_PAYMENT_METHOD', 'طريقة الدفع غير صحيحة');
+  const method = hit ? hit.id : legacyKind;
+  const methodKind = hit ? hit.kind : legacyKind;
+  if (pettyOnly && methodKind !== 'cash') throw new HttpError(400, 'INVALID_PAYMENT_METHOD', 'المصروف النثري كاش فقط');
   const requestedBranch = typeof body.branch_id === 'string' && body.branch_id ? body.branch_id : null;
   if (actor.branch_id && requestedBranch && requestedBranch !== actor.branch_id) throw new HttpError(403, 'BRANCH_SCOPE', 'الفرع غير مسموح');
   if (requestedBranch) {
@@ -92,24 +103,30 @@ async function expense(db, shopId, actor, body, pettyOnly = false) {
     const shift = await readActive(tx, shopId, actor);
     if (pettyOnly && !shift) throw new HttpError(409, 'NO_OPEN_SHIFT', 'المصروف النثري يحتاج وردية مفتوحة');
     const branchId = actor.branch_id || requestedBranch || shift?.branch_id || null;
-    const event = { shop_id: shopId, branch_id: branchId, user_id: actor.user_id, user_name: actor.user_name, type: 'expense', amount, method, description, created_at: Date.now() };
+    const event = { shop_id: shopId, branch_id: branchId, user_id: actor.user_id, user_name: actor.user_name, type: 'expense', amount, method, method_kind: methodKind, method_snapshot: paymentMethods.snapshotOf(hit), description, created_at: Date.now() };
     addShiftEvent(tx, shift, event);
     tx.create('finance_events', id, { ...event, shift_id: shift?.id || null });
     return { id, ...event, shift_id: shift?.id || null };
   });
 }
 async function payOrder(db, shopId, actor, orderId, method) {
-  if (!METHODS.includes(method)) throw new HttpError(400, 'INVALID_PAYMENT_METHOD', 'طريقة الدفع غير صحيحة');
+  const shopDoc = await db.get('shops', shopId);
+  const hit = paymentMethods.shopFind(shopDoc, method);
+  const legacyKind = METHODS.includes(String(method || '')) ? String(method) : null;
+  if (!hit && !legacyKind) throw new HttpError(400, 'INVALID_PAYMENT_METHOD', 'طريقة الدفع غير صحيحة');
+  const methodId = hit ? hit.id : legacyKind;
+  const methodKind = hit ? hit.kind : legacyKind;
+  const methodSnapshot = hit ? paymentMethods.snapshotOf(hit) : null;
   return db.runTransaction(async (tx) => {
     const order = await tx.get('orders', orderId);
     const shift = await readActive(tx, shopId, actor);
     if (!order || order.shop_id !== shopId || (actor.branch_id && order.branch_id !== actor.branch_id)) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
     if (order.payment_status === 'paid' || order.payment_status === 'refunded') throw new HttpError(409, 'ALREADY_PAID', 'تمت معالجة الدفع مسبقًا');
     const now = Date.now();
-    const event = { shop_id: shopId, branch_id: order.branch_id || null, user_id: actor.user_id, user_name: actor.user_name, type: 'payment', order_id: orderId, amount: order.total, tax: order.tax_total || 0, tip: order.tip || 0, method, created_at: now };
+    const event = { shop_id: shopId, branch_id: order.branch_id || null, user_id: actor.user_id, user_name: actor.user_name, type: 'payment', order_id: orderId, amount: order.total, tax: order.tax_total || 0, tip: order.tip || 0, method: methodId, method_kind: methodKind, method_snapshot: methodSnapshot, created_at: now };
     addShiftEvent(tx, shift, event);
     tx.create('finance_events', crypto.randomUUID(), { ...event, shift_id: shift?.id || null });
-    tx.update('orders', orderId, { shop_id: shopId, payment_status: 'paid', payment_method: method, paid_at: now, paid_by: actor.user_id, payment_shift_id: shift?.id || null });
+    tx.update('orders', orderId, { shop_id: shopId, payment_status: 'paid', payment_method: methodId, payment_kind: methodKind, payment_snapshot: methodSnapshot, paid_at: now, paid_by: actor.user_id, payment_shift_id: shift?.id || null });
     return { ok: true, payment_status: 'paid', shift_id: shift?.id || null };
   });
 }
@@ -124,10 +141,11 @@ async function refundOrder(db, shopId, actor, orderId, body, env = process.env) 
     // عكس النقاط وعدّاد الخصم في نفس المعاملة (FUNC-03) — القراءات قبل أي كتابة
     const benefits = order && order.shop_id === shopId ? await reversal.readTx(tx, order, prepared, env) : null;
     if (!order || order.shop_id !== shopId || (actor.branch_id && order.branch_id !== actor.branch_id)) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
-    if (order.payment_status !== 'paid' || !METHODS.includes(order.payment_method)) throw new HttpError(409, 'NOT_PAID', 'الطلب غير مدفوع أو مسترد بالفعل');
+    const refundKind = order.payment_kind || (METHODS.includes(order.payment_method) ? order.payment_method : null);
+    if (order.payment_status !== 'paid' || !refundKind) throw new HttpError(409, 'NOT_PAID', 'الطلب غير مدفوع أو مسترد بالفعل');
     if (!order.paid_by) throw new HttpError(409, 'LEGACY_PAYMENT', 'لا يمكن استرداد دفعة سابقة لإنشاء السجل المالي من هنا');
     const now = Date.now();
-    const event = { shop_id: shopId, branch_id: order.branch_id || null, user_id: actor.user_id, user_name: actor.user_name, type: 'refund', order_id: orderId, amount: order.total, tax: order.tax_total || 0, tip: order.tip || 0, method: order.payment_method, description, created_at: now };
+    const event = { shop_id: shopId, branch_id: order.branch_id || null, user_id: actor.user_id, user_name: actor.user_name, type: 'refund', order_id: orderId, amount: order.total, tax: order.tax_total || 0, tip: order.tip || 0, method: order.payment_method, method_kind: refundKind, method_snapshot: order.payment_snapshot || null, description, created_at: now };
     addShiftEvent(tx, shift, event);
     tx.create('finance_events', crypto.randomUUID(), { ...event, shift_id: shift?.id || null });
     tx.update('orders', orderId, { shop_id: shopId, payment_status: 'refunded', refunded_at: now, refunded_by: actor.user_id, refund_reason: description, ...reversal.writeTx(tx, order, benefits, now) });
@@ -143,13 +161,14 @@ async function report(db, shopId, branchId, days) {
   const [allEvents, allShifts] = await Promise.all([db.queryOrdered('finance_events', [...filters, { field: 'created_at', op: '>=', value: since }], { orderBy: 'created_at', direction: 'desc' }), db.query('finance_shifts', filters)]);
   const events = allEvents.filter(e => e.created_at >= since && (!branchId || e.branch_id === branchId)).sort((a, b) => b.created_at - a.created_at);
   const shifts = allShifts.filter(s => (!branchId || s.branch_id === branchId) && (s.opened_at >= since || s.status === 'open')).sort((a, b) => b.opened_at - a.opened_at);
-  const totals = { payments: 0, refunds: 0, expenses: 0, tax: 0, tips: 0, cash: 0, card: 0, instapay: 0, wallet: 0, unassigned_payments: 0 };
+  const totals = { payments: 0, refunds: 0, expenses: 0, tax: 0, tips: 0, cash: 0, card: 0, instapay: 0, wallet: 0, other: 0, unassigned_payments: 0 };
   for (const e of events) {
     if (e.type === 'expense') totals.expenses += e.amount;
     if (e.type === 'payment' || e.type === 'refund') {
       const sign = e.type === 'payment' ? 1 : -1;
       totals[e.type === 'payment' ? 'payments' : 'refunds'] += e.amount;
-      totals[e.method] += sign * e.amount;
+      const bucket = BUCKETS.includes(e.method_kind) ? e.method_kind : BUCKETS.includes(e.method) ? e.method : 'other';
+      totals[bucket] += sign * e.amount;
       totals.tax += sign * (e.tax || 0);
       totals.tips += sign * (e.tip || 0);
       if (e.type === 'payment' && !e.shift_id) totals.unassigned_payments += e.amount;
@@ -160,4 +179,4 @@ async function report(db, shopId, branchId, days) {
   totals.operating_result = roundMoney(totals.net_sales - totals.expenses);
   return { days: n, since, currency: shop.currency || 'EGP', branch_id: branchId || null, totals, events: events.slice(0, 200), shifts: shifts.slice(0, 100) };
 }
-module.exports = { METHODS, readActive, writeEvent, openShift, activeShift, closeShift, expense, payOrder, refundOrder, report };
+module.exports = { METHODS, BUCKETS, readActive, writeEvent, openShift, activeShift, closeShift, expense, payOrder, refundOrder, report };

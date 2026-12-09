@@ -245,11 +245,24 @@ async function seedDemo(db) {
     '', 120, { eta_minutes: 10, accepted_at: now - 115 * MIN }
   );
 
-  // ----- إعدادات المنصة -----
+  // ----- إعدادات المنصة (ديمو للتطوير/الاختبار فقط) -----
+  // الإنتاج بيبدأ من غير أي سعر أو رقم: السوبر أدمن هو اللي بيحددهم من الإعدادات.
   await db.set('platform_settings', 'default', {
-    monthly_price: 399,
+    plans: [
+      { branches: 1, price: 399 },
+      { branches: 2, price: 599 },
+      { branches: 3, price: 799 },
+    ],
+    payment_methods: [
+      { id: 'instapay', kind: 'instapay', label_ar: 'انستاباي', label_en: 'InstaPay', values: ['01001234567'], note_ar: '', note_en: '', enabled: true, sort: 1 },
+      { id: 'vodafone-cash', kind: 'wallet', label_ar: 'فودافون كاش', label_en: 'Vodafone Cash', values: ['01001234567'], note_ar: '', note_en: '', enabled: true, sort: 2 },
+    ],
+    settings_rev: 1,
+    support_whatsapp: '201221194577',
     payment_instructions:
-      'حوّل مبلغ الاشتراك على InstaPay / فودافون كاش على الرقم: 01001234567 (QR Menu)، ثم ابعت صورة التحويل للدعم على واتساب وسيتم التفعيل خلال دقائق.',
+      'حوّل مبلغ الاشتراك على الطريقة اللي تختارها، ثم ارفع صورة التحويل وسيتم التفعيل خلال دقائق.',
+    payment_instructions_en:
+      'Transfer the subscription amount with the method you choose, then upload the receipt and it will be activated shortly.',
     updated_at: now,
   });
 }

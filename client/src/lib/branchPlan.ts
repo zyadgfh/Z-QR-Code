@@ -18,7 +18,9 @@ export function tierLabel(n: number, lang: 'ar' | 'en'): string {
 }
 
 export function supportLink(plan: Pick<BranchPlan, 'support_whatsapp'> | null, lang: 'ar' | 'en'): string {
-  const phone = (plan?.support_whatsapp || '201221194577').replace(/\D/g, '');
+  // الرقم بييجي من إعدادات المنصة فقط — مفيش رقم ثابت في الكود
+  const phone = (plan?.support_whatsapp || '').replace(/\D/g, '');
+  if (!phone) return '';
   const text = lang === 'ar' ? 'السلام عليكم، عايز باقة لأكتر من 3 فروع للكافيه بتاعي' : 'Hi, I need a package for more than 3 branches';
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }

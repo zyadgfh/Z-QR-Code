@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const { HttpError } = require('../lib/errors');
 const adminService = require('./admin');
+const paymentMethods = require('./paymentMethods');
 const branchPlans = require('../lib/branchPlans');
 
 // سقف تخزين الإثباتات: تخزن داخل وثيقة Firestore (بديل Storage المفتوح) —
@@ -54,7 +55,7 @@ function validateProof(proof) {
   return { ...proof, filename: String(proof.filename || 'proof').slice(0, 160), buffer };
 }
 
-async function createPaymentRequest(db, shopId, input) {
+async function createPaymentRequest(db, shopId, input = {}) {
   const shop = await db.get('shops', shopId);
   if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   const proof = validateProof(input.proof);
@@ -66,9 +67,27 @@ async function createPaymentRequest(db, shopId, input) {
   if (!Number.isInteger(tier) || tier < 1) throw new HttpError(400, 'INVALID_BRANCH_LIMIT', 'اختار باقة الفروع');
   if (tier > branchPlans.SELF_SERVE_MAX && tier !== current)
     throw new HttpError(400, 'CONTACT_SUPPORT', 'لأكتر من 3 فروع كلمنا على واتساب ونظبطلك الباقة');
-  const amount = tier === current
-    ? branchPlans.shopMonthlyPrice(shop, settings)
-    : branchPlans.branchPrices(settings)[tier];
+  // السعر من إعدادات المنصة بس. لو مش محدد، بنرفض بدل ما ناخد رقم من الكود.
+  const amount = tier === current ? branchPlans.shopMonthlyPrice(shop, settings) : branchPlans.priceForBranches(settings, tier);
+  if (!amount) throw new HttpError(409, 'PRICE_NOT_SET', 'سعر الباقة لسه متحددش من إدارة المنصة — تواصل مع الدعم');
+  // أي مبلغ جاي من العميل لازم يطابق المحسوب خادميًا؛ مفيش «ثقة في الواجهة»
+  if (input.amount !== undefined && input.amount !== null && Math.round(Number(input.amount)) !== Math.round(Number(amount))) {
+    throw new HttpError(400, 'AMOUNT_MISMATCH', 'المبلغ المطلوب مش مطابق لسعر الباقة الحالي');
+  }
+
+  // طريقة الدفع: لازم تكون من قائمة السوبر أدمن، وبنخزّن لقطة منها
+  const methods = paymentMethods.platformEnabledMethods(settings);
+  if (!methods.length) throw new HttpError(409, 'NO_PAYMENT_METHODS', 'إدارة المنصة لسه مضافتش طرق دفع');
+  let method = null;
+  if (input.method_id) method = paymentMethods.platformFind(settings, input.method_id);
+  else if (methods.length === 1) method = methods[0];
+  if (!method) throw new HttpError(400, 'METHOD_REQUIRED', 'اختار طريقة الدفع اللي حوّلت عليها');
+
+  // نفس صورة التحويل ما تتحسبش مرتين (ولا على محل تاني)
+  const proofSha = crypto.createHash('sha256').update(proof.buffer).digest('hex');
+  const reused = await db.query('payment_requests', [{ field: 'proof_sha256', value: proofSha }]);
+  if (reused.length) throw new HttpError(409, 'PROOF_REUSED', 'صورة التحويل دي مستخدمة قبل كده في طلب دفع تاني');
+
   const id = crypto.randomUUID();
   const key = `${id}-${crypto.randomBytes(12).toString('hex')}`;
   await db.savePrivateProof(key, proof.buffer, proof.mime, proof.filename);
@@ -77,9 +96,20 @@ async function createPaymentRequest(db, shopId, input) {
     id,
     shop_id: shopId,
     status: 'pending',
-    amount: Math.round(Number(amount) || Number(settings.monthly_price) || 399),
+    amount: Math.round(Number(amount)),
     branch_limit: tier,
     currency: 'EGP',
+    // لقطة ثابتة: تعديل الطريقة أو السعر بعد كده مش بيعيد كتابة تاريخ الطلب
+    method_id: method.id,
+    method_snapshot: {
+      id: method.id,
+      kind: method.kind,
+      label_ar: method.label_ar,
+      label_en: method.label_en,
+      values: (method.values || []).slice(0, paymentMethods.MAX_VALUES),
+    },
+    settings_rev: Number(settings.settings_rev) || 0,
+    proof_sha256: proofSha,
     proof_storage_key: key,
     proof_filename: proof.filename,
     proof_mime: proof.mime,
