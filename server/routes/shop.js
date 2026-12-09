@@ -294,23 +294,37 @@ module.exports = function shopRoutes(ctx) {
     res.json({ enabled: !!ctx.notifier?.pushEnabled, key: ctx.notifier?.publicKey || null });
   }));
 
-  r.post('/push/subscribe', h(async (req, res) => {
-    const sub = req.body && req.body.subscription;
-    if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || !sub.keys.p256dh || !sub.keys.auth)
-      throw new HttpError(400, 'BAD_SUBSCRIPTION', 'اشتراك غير صالح');
-    const id = require('crypto').createHash('sha256').update(sub.endpoint).digest('hex').slice(0, 32);
-    await db.set('push_subscriptions', id, {
-      shop_id: req.member.shop_id,
-      user_id: req.user.id,
-      endpoint: sub.endpoint,
-      keys: sub.keys,
-      role: shopsService.normalizeStaffRole(req.member.role, req.member.perms),
-      branch_id: req.member.branch_id || null,
-      active: true,
-      created_at: Date.now(),
-    });
-    res.json({ ok: true });
-  }));
+  r.post(
+    '/push/subscribe',
+    // SEC-11: بلا حد معدل كان أي حساب يقدر يغرق التخزين بالاشتراكات
+    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'pushsub:' + (req.user ? req.user.id : req.ip || 'x') }),
+    h(async (req, res) => {
+      const sub = req.body && req.body.subscription;
+      if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || !sub.keys.p256dh || !sub.keys.auth)
+        throw new HttpError(400, 'BAD_SUBSCRIPTION', 'اشتراك غير صالح');
+      // سقف لكل مستخدم: نحتفظ بأحدث الاشتراكات ونحذف الأقدم
+      const mine = await db.query('push_subscriptions', [{ field: 'user_id', value: req.user.id }]);
+      const MAX_PUSH_SUBS = Math.max(1, Number(env.MAX_PUSH_SUBS_PER_USER) || 10);
+      if (mine.length >= MAX_PUSH_SUBS) {
+        const stale = mine
+          .sort((a, b) => Number(a.created_at || 0) - Number(b.created_at || 0))
+          .slice(0, mine.length - MAX_PUSH_SUBS + 1);
+        for (const row of stale) await db.delete('push_subscriptions', row.id).catch(() => {});
+      }
+      const id = require('crypto').createHash('sha256').update(sub.endpoint).digest('hex').slice(0, 32);
+      await db.set('push_subscriptions', id, {
+        shop_id: req.member.shop_id,
+        user_id: req.user.id,
+        endpoint: sub.endpoint,
+        keys: sub.keys,
+        role: shopsService.normalizeStaffRole(req.member.role, req.member.perms),
+        branch_id: req.member.branch_id || null,
+        active: true,
+        created_at: Date.now(),
+      });
+      res.json({ ok: true });
+    })
+  );
 
   r.post('/push/unsubscribe', h(async (req, res) => {
     const endpoint = req.body && req.body.endpoint;
