@@ -13,6 +13,7 @@ const authRoutes = require('./routes/auth');
 const publicRoutes = require('./routes/public');
 const shopRoutes = require('./routes/shop');
 const adminRoutes = require('./routes/admin');
+const backupRoutes = require('./routes/backup');
 
 function createApp(opts = {}) {
   const env = opts.env || process.env;
@@ -163,7 +164,7 @@ function createApp(opts = {}) {
     next();
   });
 
-  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, null, opts.fetchImpl), payments: createPaymentProvider(env) };
+  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, null, opts.fetchImpl), payments: createPaymentProvider(env), fetchImpl: opts.fetchImpl || null };
   ctx.platformNotifications = createPlatformNotifications({ db, env, notifier: ctx.notifier });
   app.set('qm_redis', ctx.redis);
 
@@ -309,6 +310,8 @@ function createApp(opts = {}) {
   app.use('/api/public', publicRoutes(ctx));
   app.use('/api/shop', shopRoutes(ctx));
   app.use('/api/admin', adminRoutes(ctx));
+  // النسخ الاحتياطي على درايف: /api/backup/drive/callback عام، والباقي تحت جلسة المالك، والكرون مقفول بـBACKUP_ENABLED
+  app.use('/api/backup', backupRoutes(ctx));
   app.use('/api', (req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'الصفحة غير موجودة' } });
   });

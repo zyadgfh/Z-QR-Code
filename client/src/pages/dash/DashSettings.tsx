@@ -24,6 +24,7 @@ import {
 import ChangePasswordCard from '../../components/ChangePassword';
 import DiscountsCard from '../../components/DiscountsCard';
 import BackupCard from '../../components/BackupCard';
+import DriveBackupCard from '../../components/DriveBackupCard';
 import TaxCard from '../../components/TaxCard';
 import ReceiptCard from '../../components/ReceiptCard';
 import DomainCard from '../../components/DomainCard';
@@ -728,6 +729,7 @@ export default function DashSettings() {
       <DomainCard />
       {summary.my_role === 'owner' && <TelegramLinkCard />}
       <BackupCard />
+      {summary.my_role === 'owner' && <DriveBackupCard />}
       <AuditCard />
       <ChangePasswordCard />
       <RecoveryTelegramCard />

@@ -12,6 +12,10 @@
     {
       "path": "/api/cron/retention",
       "schedule": "30 2 * * *"
+    },
+    {
+      "path": "/api/backup/cron/run",
+      "schedule": "15 3 * * *"
     }
   ],
   "headers": [

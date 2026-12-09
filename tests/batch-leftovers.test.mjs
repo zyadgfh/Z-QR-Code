@@ -162,5 +162,10 @@ test('INC-05: مسار الـ cron مغلق بدون CRON_SECRET ويتطلب ا
   assert.ok('audit_log' in body.results);
   const fs = await import('node:fs');
   const cfg = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
-  assert.deepEqual(cfg.crons, [{ path: '/api/cron/retention', schedule: '30 2 * * *' }]);
+  // كل كرون لازم يكون مسارًا محميًا بسر CRON_SECRET — ممنوع كرون جديد من غير بوابة
+  const allowed = new Set(['/api/cron/retention', '/api/backup/cron/run']);
+  const paths = cfg.crons.map((c) => c.path);
+  assert.ok(paths.includes('/api/cron/retention'));
+  assert.ok(paths.every((p) => allowed.has(p)), `cron غير معروف: ${paths.join(',')}`);
+  assert.equal(cfg.crons.find((c) => c.path === '/api/cron/retention').schedule, '30 2 * * *');
 });
