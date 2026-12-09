@@ -67,6 +67,21 @@ function verifyTotp(secretBase32, code, { now = Date.now(), step = 30000, window
   return false;
 }
 
+/** يرجع رقم الخطوة المطابقة (أو null) — لازم لمنع إعادة استخدام نفس الكود داخل النافذة */
+function matchTotpStep(secretBase32, code, { now = Date.now(), step = 30000, window = 1 } = {}) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) return null;
+  const secretBuf = base32Decode(secretBase32);
+  if (!secretBuf.length) return null;
+  const current = Math.floor(now / step);
+  for (let i = -window; i <= window; i++) {
+    const expected = totpCodeAtStep(secretBuf, current + i);
+    const a = Buffer.from(code.trim());
+    const b = Buffer.from(expected);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return current + i;
+  }
+  return null;
+}
+
 function generateSecret() {
   return base32Encode(crypto.randomBytes(20));
 }
@@ -104,6 +119,7 @@ module.exports = {
   base32Encode,
   base32Decode,
   verifyTotp,
+  matchTotpStep,
   totpCodeAtStep,
   generate,
   generateSecret,

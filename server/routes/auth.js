@@ -37,6 +37,19 @@ module.exports = function authRoutes(ctx) {
   }
 
   /** إنشاء جلسة جديدة: توكن + سجل جهاز + علامة نشاط في Redis */
+  /** حجز معرّف لمرة واحدة بشكل ذرّي: true = اتحجز الآن، false = كان محجوز قبل كده */
+  async function claimOnce(id, doc) {
+    try {
+      await db.create('used_mfa_tokens', id, doc);
+      return true;
+    } catch (e) {
+      const code = e && (e.code || e.status);
+      if (code === 'ALREADY_EXISTS' || code === 6 || /already exists/i.test(String((e && e.message) || '')))
+        return false;
+      throw e;
+    }
+  }
+
   async function createSession(req, user) {
     const jti = crypto.randomUUID();
     const token = signToken(user.id, secret(), { expiresMs: ACCESS_TTL, tv: user.token_version || 0, jti });
@@ -374,20 +387,43 @@ module.exports = function authRoutes(ctx) {
         throw new HttpError(401, 'UNAUTHORIZED', 'ابدأ تسجيل الدخول من جديد');
       const code = typeof (req.body && req.body.code) === 'string' ? req.body.code.trim() : '';
       let usedRecovery = false;
-      let ok = totp.verifyTotp(user.mfa_secret, code);
+      let matchedStep = null;
+      let ok = false;
+      if (/^\d{6}$/.test(code)) {
+        matchedStep = totp.matchTotpStep(user.mfa_secret, code);
+        ok = matchedStep !== null;
+      }
       if (!ok && /^[0-9a-f]{4}-[0-9a-f]{4}$/i.test(code)) {
         const hash = totp.hashWithPepper(code.toLowerCase(), pepper());
-        const hashes = user.recovery_hashes || [];
-        const idx = hashes.indexOf(hash);
-        if (idx >= 0) {
+        // SEC-06: استهلاك كود الاسترداد ذري — طلبان متوازيان بنفس الكود ما ينجحوش مع بعض
+        const consumed = await db.runTransaction(async (tx) => {
+          const fresh = await tx.get('users', user.id);
+          const hashes = (fresh && fresh.recovery_hashes) || [];
+          const idx = hashes.indexOf(hash);
+          if (idx < 0) return false;
+          tx.update('users', user.id, { recovery_hashes: hashes.filter((_, i) => i !== idx) });
+          return true;
+        });
+        if (consumed) {
           usedRecovery = true;
-          const remaining = hashes.filter((_, i) => i !== idx);
-          await db.update('users', user.id, { recovery_hashes: remaining });
           ok = true;
         }
       }
       if (!ok) throw new HttpError(401, 'BAD_CODE', 'الرمز غير صحيح');
-      if (payload.jti) await db.set('used_mfa_tokens', payload.jti, { user_id: user.id, expires_at: payload.exp, created_at: Date.now() });
+      // SEC-06: نفس كود TOTP لا يُقبل مرتين داخل نافذة ±1 خطوة (كان صالحًا ~90 ثانية)
+      if (matchedStep !== null) {
+        const stepFree = await claimOnce(`totp:${user.id}:${matchedStep}`, {
+          user_id: user.id,
+          expires_at: Date.now() + 5 * 60 * 1000,
+          created_at: Date.now(),
+        });
+        if (!stepFree) throw new HttpError(401, 'BAD_CODE', 'الرمز مستخدم بالفعل — استخدم الرمز التالي');
+      }
+      // SEC-06: خطوة دخول واحدة = جلسة واحدة، بحجز ذرّي بدل فحص ثم كتابة
+      if (payload.jti) {
+        const fresh = await claimOnce(payload.jti, { user_id: user.id, expires_at: payload.exp, created_at: Date.now() });
+        if (!fresh) throw new HttpError(401, 'UNAUTHORIZED', 'ابدأ تسجيل الدخول من جديد');
+      }
       const { token: accessToken } = await createSession(req, user);
       res.json({
         token: accessToken,
