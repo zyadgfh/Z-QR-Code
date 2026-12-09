@@ -5,8 +5,10 @@ import { useDashLang } from '../../stores/dashlang';
 import { Btn, Err, Input, Select } from '../../components/ui';
 import { money } from '../../lib/i18n';
 
-type Method = 'cash' | 'card' | 'instapay' | 'wallet';
-type Shift = { id: string; status: string; opening_cash: number; totals: Record<Method, number>; cash_expenses: number; expected_cash?: number; counted_cash?: number; difference?: number; user_name: string; opened_at: number; branch_id?: string | null };
+// طرق الدفع بقت بيانات من إعدادات المحل — مفيش قائمة ثابتة هنا
+type Method = string;
+type ShopMethod = { id: string; kind: string; label_ar: string; label_en?: string; enabled?: boolean };
+type Shift = { id: string; status: string; opening_cash: number; totals: Record<string, number>; cash_expenses: number; expected_cash?: number; counted_cash?: number; difference?: number; user_name: string; opened_at: number; branch_id?: string | null };
 type Event = { id: string; type: string; amount: number; method: string; description?: string; user_name: string; created_at: number; order_id?: string; shift_id?: string | null };
 type Report = { currency: string; totals: Record<string, number>; events: Event[]; shifts: Shift[]; branch_id: string | null };
 type Discount = { id: string; code: string; type: string; value: number; used_count: number };
@@ -32,6 +34,7 @@ export default function DashFinance() {
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [method, setMethod] = useState<Method>('cash');
+  const [methods, setMethods] = useState<ShopMethod[]>([]);
   const [lastClosed, setLastClosed] = useState<Shift | null>(null);
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
   const [branch, setBranch] = useState('');
@@ -50,15 +53,33 @@ export default function DashFinance() {
     if (mem?.role === 'owner') jobs.push(api<{id: string; name: string}[]>('/api/shop/branches').then(setBranches));
     await Promise.all(jobs);
   }, [canOrder, canManage, canRead, days, mem?.role, mem?.branch_id]);
+  useEffect(() => {
+    let alive = true;
+    api<{ methods: ShopMethod[] }>('/api/shop/payment-methods')
+      .then((d) => {
+        if (!alive) return;
+        const list = (d.methods || []).filter((m) => m.enabled !== false);
+        setMethods(d.methods || []);
+        setMethod((cur) => (list.some((m) => m.id === cur) ? cur : list.find((m) => m.kind === 'cash')?.id || list[0]?.id || ''));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   useEffect(() => { load().catch(setError); }, [load]);
   const act = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null);
     try { await fn(); await load(); } catch (e) { setError(e); } finally { setBusy(false); }
   };
-  const options = [
-    { value: 'cash', label: ar ? 'نقدي' : 'Cash' }, { value: 'card', label: ar ? 'بطاقة' : 'Card' },
-    { value: 'instapay', label: 'InstaPay' }, { value: 'wallet', label: ar ? 'محفظة' : 'Wallet' },
-  ];
+  // قائمة طرق الدفع الفعلية للمحل: الاختيار بيروح بالـ id، والتقارير بتتجمع بالنوع (kind)
+  const label = (m: ShopMethod) => (ar ? m.label_ar : m.label_en || m.label_ar);
+  const payOptions = methods.filter((m) => m.enabled !== false).map((m) => ({ value: m.id, label: label(m) }));
+  const bucketOptions = Array.from(
+    new Map(methods.filter((m) => m.enabled !== false).map((m) => [m.kind, { value: m.kind, label: label(m) }])).values()
+  );
+  const noMethods = payOptions.length === 0;
   return <div className="space-y-4 pb-20">
     <h1 className="text-2xl font-black">{ar ? 'المالية والصندوق' : 'Finance & cash drawer'}</h1>
     {error != null && <Err error={error} />}
@@ -71,27 +92,27 @@ export default function DashFinance() {
         <Btn disabled={busy} onClick={() => act(async () => { await api('/api/shop/finance/shift/open', { method: 'POST', body: { opening_cash: opening, branch_id: branch || null } }); setLastClosed(null); })}>{ar ? 'فتح وردية' : 'Open shift'}</Btn>
       </div> : <>
         <p className="text-sm font-bold">{ar ? 'الافتتاح' : 'Opening'}: {fmt(shift.opening_cash)} | {ar ? 'النقدي الصافي' : 'Net cash'}: {fmt(shift.totals.cash)} | {ar ? 'مصروفات نقدية' : 'Cash expenses'}: {fmt(shift.cash_expenses)}</p>
-        <p className="text-sm">{options.filter(x => x.value !== 'cash').map(x => `${x.label}: ${fmt(shift.totals[x.value as Method])}`).join(' | ')}</p>
+        <p className="text-sm">{bucketOptions.filter(x => x.value !== 'cash').map(x => `${x.label}: ${fmt(shift.totals[x.value] || 0)}`).join(' | ')}</p>
         <div className="flex flex-wrap gap-2 items-end"><label className="text-sm">{ar ? 'المبلغ الفعلي في الدرج' : 'Counted cash'}<Input type="number" min="0" step="0.01" value={counted} onChange={e => setCounted(e.target.value)} /></label><Btn disabled={busy || counted === ''} onClick={() => act(async () => { if (!confirm(ar ? 'إغلاق الوردية نهائيًا؟' : 'Close this shift?')) return; setLastClosed(await api<Shift>('/api/shop/finance/shift/close', { method: 'POST', body: { counted_cash: counted } })); setCounted(''); })}>{ar ? 'إغلاق الوردية' : 'Close shift'}</Btn></div>
       </>}
-      {lastClosed && <div className="rounded-xl bg-teal-50 p-3 text-sm font-bold"><p>{ar ? 'تقرير الإغلاق' : 'Closing report'}: {ar ? 'المتوقع' : 'Expected'} {fmt(lastClosed.expected_cash || 0)}، {ar ? 'الفعلي' : 'Counted'} {fmt(lastClosed.counted_cash || 0)}، {ar ? 'الفرق' : 'Difference'} {fmt(lastClosed.difference || 0)}</p><p>{ar ? 'الافتتاح' : 'Opening'}: {fmt(lastClosed.opening_cash)} · {options.map(x => `${x.label}: ${fmt(lastClosed.totals[x.value as Method])}`).join(' | ')} · {ar ? 'مصروفات نقدية' : 'Cash expenses'}: {fmt(lastClosed.cash_expenses)}</p><button className="mt-2 underline" onClick={() => window.print()}>{ar ? 'طباعة الصفحة' : 'Print page'}</button></div>}
+      {lastClosed && <div className="rounded-xl bg-teal-50 p-3 text-sm font-bold"><p>{ar ? 'تقرير الإغلاق' : 'Closing report'}: {ar ? 'المتوقع' : 'Expected'} {fmt(lastClosed.expected_cash || 0)}، {ar ? 'الفعلي' : 'Counted'} {fmt(lastClosed.counted_cash || 0)}، {ar ? 'الفرق' : 'Difference'} {fmt(lastClosed.difference || 0)}</p><p>{ar ? 'الافتتاح' : 'Opening'}: {fmt(lastClosed.opening_cash)} · {bucketOptions.map(x => `${x.label}: ${fmt(lastClosed.totals[x.value] || 0)}`).join(' | ')} · {ar ? 'مصروفات نقدية' : 'Cash expenses'}: {fmt(lastClosed.cash_expenses)}</p><button className="mt-2 underline" onClick={() => window.print()}>{ar ? 'طباعة الصفحة' : 'Print page'}</button></div>}
     </section>}
     {(canManage || (canOrder && shift)) && <section className="group-card space-y-3 p-5">
       <h2 className="text-lg font-bold">{canManage ? (ar ? 'تسجيل مصروف' : 'Record expense') : (ar ? 'مصروف نثري من الدرج' : 'Petty cash expense')}</h2>
       <div className="flex flex-wrap gap-2 items-end">
         <label className="text-sm">{ar ? 'الوصف' : 'Description'}<Input value={description} maxLength={200} onChange={e => setDescription(e.target.value)} /></label>
         <label className="text-sm">{ar ? 'المبلغ' : 'Amount'}<Input type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></label>
-        {canManage && <label className="text-sm">{ar ? 'طريقة الدفع' : 'Method'}<Select value={method} onChange={e => setMethod(e.target.value as Method)}>{options.map(x => <option value={x.value} key={x.value}>{x.label}</option>)}</Select></label>}
+        {canManage && <label className="text-sm">{ar ? 'طريقة الدفع' : 'Method'}<Select value={method} onChange={e => setMethod(e.target.value)}>{payOptions.length === 0 && <option value="">{ar ? 'مفيش طرق دفع' : 'No methods'}</option>}{payOptions.map(x => <option value={x.value} key={x.value}>{x.label}</option>)}</Select></label>}
         {canManage && !shift && branches.length > 0 && !mem?.branch_id && <label className="text-sm">{ar ? 'الفرع' : 'Branch'}<Select value={branch} onChange={e => setBranch(e.target.value)}><option value="">{ar ? 'بدون فرع' : 'No branch'}</option>{branches.map(b => <option value={b.id} key={b.id}>{b.name}</option>)}</Select></label>}
-        <Btn disabled={busy || !description || !amount} onClick={() => act(async () => { await api(canManage ? '/api/shop/finance/expenses' : '/api/shop/finance/petty-expenses', { method: 'POST', body: { description, amount, method: canManage ? method : 'cash', branch_id: shift?.branch_id || branch || null } }); setAmount(''); setDescription(''); })}>{ar ? 'حفظ المصروف' : 'Save expense'}</Btn>
+        <Btn disabled={busy || !description || !amount || (canManage && noMethods)} onClick={() => act(async () => { await api(canManage ? '/api/shop/finance/expenses' : '/api/shop/finance/petty-expenses', { method: 'POST', body: { description, amount, method: canManage ? method : 'cash', branch_id: shift?.branch_id || branch || null } }); setAmount(''); setDescription(''); })}>{ar ? 'حفظ المصروف' : 'Save expense'}</Btn>
       </div>
     </section>}
     {(canOrder || canManage) && <section className="group-card space-y-3 p-5">
       <h2 className="text-lg font-bold">{ar ? 'تحصيل الطلبات' : 'Collect payments'}</h2>
       <p className="text-sm text-stone-500">{ar ? 'تسجيل يدوي للتحصيل بعد استلام المبلغ؛ لا ينفّذ النظام الدفع الإلكتروني.' : 'Manually record payment after collection; this does not process electronic payments.'}</p>
-      {canOrder && <label className="text-sm">{ar ? 'طريقة الدفع' : 'Method'}<Select value={method} onChange={e => setMethod(e.target.value as Method)}>{options.map(x => <option value={x.value} key={x.value}>{x.label}</option>)}</Select></label>}
+      {canOrder && <label className="text-sm">{ar ? 'طريقة الدفع' : 'Method'}<Select value={method} onChange={e => setMethod(e.target.value)}>{payOptions.length === 0 && <option value="">{ar ? 'مفيش طرق دفع' : 'No methods'}</option>}{payOptions.map(x => <option value={x.value} key={x.value}>{x.label}</option>)}</Select></label>}
       {canOrder && orders.filter(o => o.payment_status !== 'paid' && o.payment_status !== 'refunded').length === 0 && <p className="text-sm text-stone-500">{ar ? 'لا توجد طلبات غير مدفوعة في القائمة الحالية.' : 'No unpaid orders in the current list.'}</p>}
-      {canOrder && orders.filter(o => o.payment_status !== 'paid' && o.payment_status !== 'refunded').map(o => <div key={o.id} className="flex flex-wrap items-center gap-2 border-t border-stone-100 py-2 text-sm"><span className="flex-1">{o.table_number ? `${ar ? 'طاولة' : 'Table'} ${o.table_number}` : (o.branch_name || (ar ? 'طلب خارجي' : 'Counter order'))} · {fmt(o.total)} <span dir="ltr" className="text-xs text-stone-400">{o.id.slice(0, 8)}</span></span><Btn disabled={busy} onClick={() => act(async () => { if (!confirm(ar ? 'تأكيد استلام المبلغ؟' : 'Confirm payment received?')) return; await api(`/api/shop/finance/orders/${o.id}/pay`, { method: 'POST', body: { method } }); })}>{ar ? 'تسجيل التحصيل' : 'Record payment'}</Btn></div>)}
+      {canOrder && orders.filter(o => o.payment_status !== 'paid' && o.payment_status !== 'refunded').map(o => <div key={o.id} className="flex flex-wrap items-center gap-2 border-t border-stone-100 py-2 text-sm"><span className="flex-1">{o.table_number ? `${ar ? 'طاولة' : 'Table'} ${o.table_number}` : (o.branch_name || (ar ? 'طلب خارجي' : 'Counter order'))} · {fmt(o.total)} <span dir="ltr" className="text-xs text-stone-400">{o.id.slice(0, 8)}</span></span><Btn disabled={busy || noMethods} onClick={() => act(async () => { if (!confirm(ar ? 'تأكيد استلام المبلغ؟' : 'Confirm payment received?')) return; await api(`/api/shop/finance/orders/${o.id}/pay`, { method: 'POST', body: { method } }); })}>{ar ? 'تسجيل التحصيل' : 'Record payment'}</Btn></div>)}
       {canManage && orders.filter(o => o.payment_status === 'paid').map(o => <div key={o.id} className="flex flex-wrap items-center gap-2 border-t border-stone-100 py-2 text-sm"><span className="flex-1">{fmt(o.total)} · {o.payment_method} · <span dir="ltr">{o.id.slice(0, 8)}</span></span><Btn variant="soft" disabled={busy} onClick={() => act(async () => { const reason = prompt(ar ? 'سبب استرداد المبلغ بالكامل:' : 'Reason for full refund:'); if (!reason) return; await api(`/api/shop/finance/orders/${o.id}/refund`, { method: 'POST', body: { description: reason } }); })}>{ar ? 'تسجيل استرداد كامل' : 'Record full refund'}</Btn></div>)}
     </section>}
     {canManage && !mem?.branch_id && <section className="group-card space-y-3 p-5">
@@ -110,9 +131,9 @@ export default function DashFinance() {
       })}>{ar ? 'تصدير طلبات الفترة CSV' : 'Export period orders CSV'}</Btn>
       <p className="text-sm text-stone-500">{ar ? 'يشمل التحصيلات المسجلة بالنظام الجديد فقط، لا الطلبات غير المدفوعة أو البيانات التاريخية. النتيجة بعد المصروفات المسجلة فقط وليست ربحًا محاسبيًا معتمدًا.' : 'Includes only payments recorded in the new ledger, not unpaid orders or historical data. The result uses recorded expenses only and is not audited accounting profit.'}</p>
       {report && <><div className="grid grid-cols-2 gap-2 md:grid-cols-4">{[['payments', ar ? 'التحصيلات' : 'Payments'], ['refunds', ar ? 'المسترد' : 'Refunds'], ['net_sales', ar ? 'المبيعات دون الضريبة والإكرامية' : 'Net sales excluding tax and tips'], ['expenses', ar ? 'المصروفات' : 'Expenses'], ['operating_result', ar ? 'النتيجة بعد المصروفات المسجلة' : 'Result after recorded expenses'], ['tax', ar ? 'الضريبة' : 'Tax'], ['tips', ar ? 'الإكراميات' : 'Tips'], ['unassigned_payments', ar ? 'تحصيلات بلا وردية' : 'Payments without shift']].map(([key, label]) => <div className="rounded-xl bg-stone-50 p-3" key={key}><p className="text-xs text-stone-500">{label}</p><p className="font-bold">{fmt(report.totals[key] || 0)}</p></div>)}</div>
-        <p className="text-sm">{options.map(x => `${x.label}: ${fmt(report.totals[x.value] || 0)}`).join(' | ')}</p>
+        <p className="text-sm">{bucketOptions.map(x => `${x.label}: ${fmt(report.totals[x.value] || 0)}`).join(' | ')}</p>
         <h3 className="font-bold">{ar ? 'الحركات الأخيرة' : 'Recent transactions'}</h3><div className="space-y-2">{report.events.map(e => <div key={e.id} className="rounded-xl bg-stone-50 p-2 text-sm">{e.type === 'payment' ? (ar ? 'تحصيل' : 'Payment') : e.type === 'refund' ? (ar ? 'استرداد' : 'Refund') : (ar ? 'مصروف' : 'Expense')} · {fmt(e.amount)} · {e.method} · {e.user_name} · {new Date(e.created_at).toLocaleString()} {e.description && `· ${e.description}`}</div>)}</div>
-        <h3 className="font-bold">{ar ? 'الورديات' : 'Shifts'}</h3><div className="space-y-2">{report.shifts.map(s => <div key={s.id} className="rounded-xl bg-stone-50 p-2 text-sm">{s.user_name} · {new Date(s.opened_at).toLocaleString()} · {s.status === 'open' ? (ar ? 'مفتوحة' : 'Open') : `${ar ? 'فرق الإغلاق' : 'Closing difference'}: ${fmt(s.difference || 0)}`} · {ar ? 'الافتتاح' : 'Opening'} {fmt(s.opening_cash)} · {options.map(x => `${x.label}: ${fmt(s.totals[x.value as Method])}`).join(' | ')} · {ar ? 'مصروفات نقدية' : 'Cash expenses'} {fmt(s.cash_expenses)}</div>)}</div>
+        <h3 className="font-bold">{ar ? 'الورديات' : 'Shifts'}</h3><div className="space-y-2">{report.shifts.map(s => <div key={s.id} className="rounded-xl bg-stone-50 p-2 text-sm">{s.user_name} · {new Date(s.opened_at).toLocaleString()} · {s.status === 'open' ? (ar ? 'مفتوحة' : 'Open') : `${ar ? 'فرق الإغلاق' : 'Closing difference'}: ${fmt(s.difference || 0)}`} · {ar ? 'الافتتاح' : 'Opening'} {fmt(s.opening_cash)} · {bucketOptions.map(x => `${x.label}: ${fmt(s.totals[x.value] || 0)}`).join(' | ')} · {ar ? 'مصروفات نقدية' : 'Cash expenses'} {fmt(s.cash_expenses)}</div>)}</div>
       </>}
     </section>}
   </div>;

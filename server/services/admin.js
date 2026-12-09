@@ -339,7 +339,28 @@ async function getSettings(db) {
     await db.set('platform_settings', 'default', { ...out, updated_at: Date.now() });
     return out;
   }
-  const plans = Array.isArray(s.plans) ? s.plans : [];
+  // ترحيل تلقائي للإعدادات القديمة: كانت بتحفظ الأسعار كأرقام منفصلة (399/599/799).
+  // من غير الترحيل ده، أول نشر بعد تحويل الأسعار لباقات بيخلي السعر null ويقفل طلبات
+  // الدفع على كافيه شغال — فالقراءة بتبني الباقات من الأرقام القديمة لو مفيش باقات.
+  let plans = Array.isArray(s.plans) ? s.plans : [];
+  if (!plans.length) {
+    plans = [
+      [1, s.monthly_price],
+      [2, s.price_2_branches],
+      [3, s.price_3_branches],
+    ]
+      .map(([branches, price]) => ({ branches, price: Math.round(Number(price)) }))
+      .filter((p) => Number.isFinite(p.price) && p.price > 0);
+  }
+  // إعدادات قديمة مالهاش طرق دفع مسجلة، بس فيها تعليمات فيها أرقام التحويل.
+  // بنعرض طريقة واحدة «الطريقة المعتادة» من غير أي رقم مخترع، عشان صاحب الكافيه
+  // يفضل قادر يبعت إثبات دفع لحد ما السوبر أدمن يضيف الطرق الحقيقية.
+  let legacyMethods = Array.isArray(s.payment_methods) ? s.payment_methods : [];
+  if (!legacyMethods.length && String(s.payment_instructions || '').trim()) {
+    legacyMethods = [
+      { id: 'legacy', kind: 'other', label_ar: 'الطريقة المعتادة', label_en: 'Usual method', values: [], note_ar: '', note_en: '', enabled: true, sort: 1 },
+    ];
+  }
   const priceFor = (branches) => {
     const hit = plans.find((p) => Number(p.branches) === branches);
     const v = hit ? Number(hit.price) : null;
@@ -354,7 +375,7 @@ async function getSettings(db) {
       .map((p) => ({ branches: Math.floor(Number(p.branches)), price: Math.round(Number(p.price)) }))
       .filter((p) => Number.isInteger(p.branches) && p.branches >= 1 && Number.isFinite(p.price) && p.price > 0)
       .sort((a, b) => a.branches - b.branches),
-    payment_methods: Array.isArray(s.payment_methods) ? s.payment_methods : [],
+    payment_methods: legacyMethods,
     settings_rev: Number(s.settings_rev) || 0,
     support_whatsapp: s.support_whatsapp || '',
     payment_instructions: s.payment_instructions || DEFAULT_SETTINGS.payment_instructions,

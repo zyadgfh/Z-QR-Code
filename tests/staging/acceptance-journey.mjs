@@ -96,8 +96,13 @@ async function journey() {
   staff = { token: await login('staff@nile.app', 'staff123') };
   burger = { token: await login('owner@burger.app', 'owner123') };
 
+  // طرق الدفع بقت إلزامية في طلب الدفع (لقطة على كل طلب): بناخد أول طريقة مفعّلة
+  // من إعدادات المنصة بدل ما نفترض id ثابت.
+  const platformCfg = await api('/public/platform');
+  const METHOD_ID = platformCfg.json?.methods?.[0]?.id || 'instapay';
+
   // ---------- J3: رفع إثبات صحيح (صورة + PDF) ----------
-  const upA = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: {
+  const upA = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { method_id: METHOD_ID,
     proof: { base64: PNG_1PX.toString('base64'), mime: 'image/png', filename: 'acceptance.png' },
   } });
   eq('رفع صورة PNG صحيحة يُقبل', upA.status, 201, JSON.stringify(upA.json).slice(0, 140));
@@ -106,7 +111,7 @@ async function journey() {
   assertTrue('لا يوجد أي رابط في الاستجابة', !JSON.stringify(upA.json || {}).includes('http'), 'no urls');
   reqA = upA.json?.id;
 
-  const upB = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: {
+  const upB = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { method_id: METHOD_ID,
     proof: { base64: PDF_MIN.toString('base64'), mime: 'application/pdf', filename: 'acceptance.pdf' },
   } });
   eq('رفع PDF صحيح يُقبل', upB.status, 201, JSON.stringify(upB.json).slice(0, 140));
@@ -117,26 +122,26 @@ async function journey() {
 
   // ---------- J4: رحلة الرفض الأمني ----------
   const big = Buffer.concat([PNG_1PX, Buffer.alloc(700_000 + 200, 7)]);
-  const r1 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { proof: { base64: big.toString('base64'), mime: 'image/png', filename: 'big.png' } } });
+  const r1 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { method_id: METHOD_ID, proof: { base64: big.toString('base64'), mime: 'image/png', filename: 'big.png' } } });
   const strictSize = process.env.SIZE_TEST_STRICT === '1';
   if (r1.status === 413) record('ملف أكبر من سقف 700KB يُرفض 413', true, `code=${r1.json?.code}`);
   else if (!strictSize && r1.status === 201) record('حد الإثبات 700KB', true, 'باك-إند staging قديم (قبل نشر main) — يُتسامح على فروع arena فقط');
   else record('ملف أكبر من سقف 700KB يُرفض 413', false, `status=${r1.status} code=${r1.json?.code}`);
 
-  const r2 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { proof: { base64: Buffer.from('نص عادي ليس صورة').toString('base64'), mime: 'image/png', filename: 'fake.png' } } });
+  const r2 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { method_id: METHOD_ID, proof: { base64: Buffer.from('نص عادي ليس صورة').toString('base64'), mime: 'image/png', filename: 'fake.png' } } });
   eq('MIME مزيف مع magic bytes غير مطابقة يُرفض 400', r2.status, 400, `code=${r2.json?.code}`);
 
-  const r3 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { proof: { base64: Buffer.concat([Buffer.from('MZ', 'ascii'), Buffer.alloc(512, 0)]).toString('base64'), mime: 'application/pdf', filename: 'evil.pdf' } } });
+  const r3 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { method_id: METHOD_ID, proof: { base64: Buffer.concat([Buffer.from('MZ', 'ascii'), Buffer.alloc(512, 0)]).toString('base64'), mime: 'application/pdf', filename: 'evil.pdf' } } });
   eq('ملف تنفيذي يُرفض 400', r3.status, 400, `code=${r3.json?.code}`);
 
   const gifZip = Buffer.concat([Buffer.from('GIF89a', 'ascii'), Buffer.from('PK\x03\x04', 'ascii'), Buffer.alloc(64, 0)]);
-  const r4 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { proof: { base64: gifZip.toString('base64'), mime: 'image/gif', filename: 'poly.gif' } } });
+  const r4 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { method_id: METHOD_ID, proof: { base64: gifZip.toString('base64'), mime: 'image/gif', filename: 'poly.gif' } } });
   record('polyglot GIF+ZIP يُرفض (متوقع بالقائمة)', r4.status === 400 || r4.status === 413, `status=${r4.status} code=${r4.json?.code}`);
 
-  const r5 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { proof: { base64: '', mime: 'image/png', filename: 'empty.png' } } });
+  const r5 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { method_id: METHOD_ID, proof: { base64: '', mime: 'image/png', filename: 'empty.png' } } });
   assertTrue('ملف فارغ يُرفض (400/413)', r5.status === 400 || r5.status === 413, `status=${r5.status} code=${r5.json?.code}`);
 
-  const r6 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { note: 'بلا إثبات' } });
+  const r6 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { method_id: METHOD_ID, note: 'بلا إثبات' } });
   eq('إثبات مفقود يُرفض 400', r6.status, 400, `code=${r6.json?.code}`);
 
   const r7 = await api('/shop/payment-requests', { method: 'POST', token: owner.token, raw: '{"proof": {oops' });
@@ -184,7 +189,7 @@ async function journey() {
   const rejectedRow = (ownerList2.json?.items || []).find((i) => i.id === reqB);
   assertTrue('المالك يرى سبب الرفض', rejectedRow?.status === 'rejected' && !!rejectedRow?.rejection_reason, JSON.stringify(rejectedRow || {}).slice(0, 120));
 
-  const reqC = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { proof: { base64: PNG_1PX.toString('base64'), mime: 'image/png', filename: 'after-reject.png' } } });
+  const reqC = await api('/shop/payment-requests', { method: 'POST', token: owner.token, body: { method_id: METHOD_ID, proof: { base64: PNG_1PX.toString('base64'), mime: 'image/png', filename: 'after-reject.png' } } });
   eq('طلب جديد بعد الرفض يُقبل 201', reqC.status, 201, `id=${reqC.json?.id}`);
 
   // ---------- J7: الإشعارات وFCM ----------

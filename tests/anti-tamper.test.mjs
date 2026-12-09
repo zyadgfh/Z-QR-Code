@@ -197,3 +197,39 @@ test('mark-paid بدون سعر محدد بيرفض بدل ما يخترع رق�
   assert.equal(paid.status, 400);
   assert.equal(paid.json.error.code, 'PRICE_NOT_SET');
 });
+
+test('ترحيل الإعدادات القديمة: أسعار 399/599/799 وطريقة دفع واحدة تفضل شغالة بعد النشر', async () => {
+  const { base, db } = await startServer();
+  // وثيقة إنتاج قديمة: أسعار كأرقام منفصلة + تعليمات فيها الأرقام، من غير plans/methods
+  await db.set('platform_settings', 'default', {
+    monthly_price: 399,
+    price_2_branches: 599,
+    price_3_branches: 799,
+    payment_instructions: 'حوّل على 01001234567',
+    updated_at: Date.now(),
+  });
+  const owner = await login(base, NILE_OWNER.email, NILE_OWNER.password);
+  const plan = await api(base, '/api/shop/branch-plan', { token: owner });
+  assert.equal(plan.json.monthly_price, 399);
+  assert.deepEqual(plan.json.prices, { 1: 399, 2: 599, 3: 799 });
+
+  const pub = await api(base, '/api/public/platform');
+  assert.deepEqual(pub.json.plans, [
+    { branches: 1, price: 399 },
+    { branches: 2, price: 599 },
+    { branches: 3, price: 799 },
+  ]);
+  assert.equal(pub.json.methods.length, 1);
+  assert.equal(pub.json.methods[0].id, 'legacy');
+
+  // طريقة واحدة بس مفعّلة → الطلب بيمشي من غير اختيار، واللقطة بتتسجل
+  const req = await api(base, '/api/shop/payment-requests', { token: owner, method: 'POST', body: { proof: proof(7) } });
+  assert.equal(req.status, 201);
+  assert.equal(req.json.amount, 399);
+  assert.equal(req.json.method_snapshot.label_ar, 'الطريقة المعتادة');
+
+  // والأدمن يقدر يسجل الدفع بالسعر القديم
+  const admin = await login(base, ADMIN.email, ADMIN.password);
+  const paid = await api(base, '/api/admin/shops/shop_nile/mark-paid', { token: admin, method: 'POST', body: { months: 1 } });
+  assert.equal(paid.status, 200);
+});
