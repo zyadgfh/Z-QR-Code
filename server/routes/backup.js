@@ -134,7 +134,7 @@ module.exports = function backupRoutes(ctx) {
       const results = [];
       for (const conn of due) {
         try {
-          const out = await backup.runBackup(db, conn.shop_id, { env, fetchImpl, trigger: 'cron' });
+          const out = await backup.runBackup(db, conn.shop_id, { env: req.backupEnv, fetchImpl, trigger: 'cron' });
           results.push({ shop_id: conn.shop_id, ok: true, bytes: out.bytes });
         } catch (err) {
           const msg = String((err && err.message) || err).slice(0, 200);
@@ -211,7 +211,7 @@ module.exports = function backupRoutes(ctx) {
       requireOwner(req);
       if (!featureReady(req.backupEnv)) throw new HttpError(503, 'BACKUP_NOT_CONFIGURED', 'النسخ الاحتياطي مش مهيأ على السيرفر بعد');
       try {
-        const out = await backup.runBackup(db, req.member.shop_id, { env, fetchImpl, trigger: 'manual' });
+        const out = await backup.runBackup(db, req.member.shop_id, { env: req.backupEnv, fetchImpl, trigger: 'manual' });
         audit.log(db, { shop_id: req.member.shop_id, user_id: req.user.id, role: 'owner' }, 'backup.run', `${out.bytes} bytes`).catch(() => {});
         res.json(out);
       } catch (err) {
