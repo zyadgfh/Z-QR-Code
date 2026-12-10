@@ -184,6 +184,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Increase quantity'), findsWidgets);
     expect(find.bySemanticsLabel('Decrease quantity'), findsWidgets);
-    handle.dispose();
   });
 }
