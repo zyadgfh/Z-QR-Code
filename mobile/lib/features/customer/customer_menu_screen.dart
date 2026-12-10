@@ -330,9 +330,7 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                                           ),
                                           const SizedBox(width: 6),
                                           Text(
-                                            menu.open
-                                                ? (s.isAr ? 'مفتوح الآن' : 'Open now')
-                                                : (s.isAr ? 'خارج أوقات العمل' : 'Closed now'),
+                                            menu.open ? s.openNow : s.closedNow,
                                             style: const TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w800,
@@ -358,9 +356,7 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                             Text(
                               (menu.tagline != null && menu.tagline!.trim().isNotEmpty)
                                   ? menu.tagline!
-                                  : (s.isAr
-                                      ? 'أهلًا بك في واجهة الكافيه الرقمية — تصفح المنيو الكامل واطلب مباشرة.'
-                                      : 'Welcome to our digital café storefront — browse the menu and order directly.'),
+                                  : s.welcomeTagline,
                               style: TextStyle(
                                 fontSize: 13,
                                 height: 1.4,
@@ -374,9 +370,7 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                               children: [
                                 _LandingFactChip(
                                   icon: Icons.schedule_rounded,
-                                  label: s.isAr
-                                      ? 'التحضير ~${menu.defaultEtaMinutes} د'
-                                      : '~${menu.defaultEtaMinutes}m prep',
+                                  label: s.prepTime(menu.defaultEtaMinutes),
                                 ),
                                 _LandingFactChip(
                                   icon: widget.tableNumber != null
@@ -384,18 +378,16 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                                       : Icons.shopping_bag_outlined,
                                   label: widget.tableNumber != null
                                       ? '${s.tableLabel} ${widget.tableNumber}'
-                                      : (s.isAr ? 'تيك أواي · توصيل' : 'Takeaway · Delivery'),
+                                      : s.takeawayDelivery,
                                 ),
                                 _LandingFactChip(
                                   icon: Icons.restaurant_menu_rounded,
-                                  label: s.isAr
-                                      ? '${menu.items.length} صنف'
-                                      : '${menu.items.length} items',
+                                  label: s.itemsCount(menu.items.length),
                                 ),
                                 if (menu.loyaltyEnabled)
                                   _LandingFactChip(
                                     icon: Icons.card_giftcard_rounded,
-                                    label: s.isAr ? 'نقاط ولاء مفعّلة' : 'Loyalty points',
+                                    label: s.loyaltyPoints,
                                   ),
                               ],
                             ),

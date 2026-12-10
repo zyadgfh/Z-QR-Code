@@ -22,6 +22,18 @@ class AppStrings {
       ? 'أضف صنفًا من المنيو لتبدأ طلبك'
       : 'Add an item from the menu to start your order';
   String get browseMenu => isAr ? 'رجوع للمنيو' : 'Back to menu';
+  String get openNow => isAr ? 'مفتوح الآن' : 'Open now';
+  String get closedNow => isAr ? 'خارج أوقات العمل' : 'Closed now';
+  String get welcomeTagline => isAr
+      ? 'أهلًا بك في واجهة الكافيه الرقمية — تصفح المنيو الكامل واطلب مباشرة.'
+      : 'Welcome to our digital café storefront — browse the menu and order directly.';
+  String get takeawayDelivery => isAr ? 'تيك أواي · توصيل' : 'Takeaway · Delivery';
+  String get loyaltyPoints => isAr ? 'نقاط ولاء مفعّلة' : 'Loyalty points';
+  String prepTime(int minutes) => isAr ? 'التحضير ~$minutes د' : '~$minutesm prep';
+  String itemsCount(int count) => isAr ? '$count صنف' : '$count items';
+  String get simulateAccept => isAr ? 'محاكاة قبول الكاشير فورًا (معاينة)' : 'Simulate instant cashier accept';
+  List<String> get orderSteps =>
+      isAr ? const ['تم الإرسال', 'مقبول ويُحضّر', 'التقديم'] : const ['Sent', 'Preparing', 'Serving'];
   String get showPassword => isAr ? 'إظهار كلمة المرور' : 'Show password';
   String get hidePassword => isAr ? 'إخفاء كلمة المرور' : 'Hide password';
   String get close => isAr ? 'إغلاق' : 'Close';

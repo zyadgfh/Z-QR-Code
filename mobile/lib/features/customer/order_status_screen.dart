@@ -185,7 +185,7 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> with WidgetsBindi
                       });
                     },
                     child: Text(
-                      s.isAr ? 'محاكاة قبول الكاشير فورًا (معاينة)' : 'Simulate instant cashier accept',
+                      s.simulateAccept,
                     ),
                   ),
                 ],
@@ -198,9 +198,7 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> with WidgetsBindi
               padding: const EdgeInsets.all(16),
               child: StepTrackWidget(
                 activeStep: _isAccepted ? 1 : 0,
-                labels: s.isAr
-                    ? const ['تم الإرسال', 'مقبول ويُحضّر', 'التقديم']
-                    : const ['Sent', 'Preparing', 'Serving'],
+                labels: s.orderSteps,
               ),
             ),
           ),
