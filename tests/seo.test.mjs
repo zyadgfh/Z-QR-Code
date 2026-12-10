@@ -30,12 +30,14 @@ test('robots.txt يحجب اللوحات ويسمح ببيانات المنيو 
   for (const l of ['Disallow: /dash', 'Disallow: /admin', 'Disallow: /api/', 'Allow: /api/public/', 'Sitemap: https://menu.example/sitemap.xml']) assert.ok(r.text.includes(l), l);
 });
 
-test('sitemap.xml يضم المحلات النشطة فقط', async () => {
+test('sitemap.xml يضم المحلات النشطة فقط مع lastmod', async () => {
   seo._resetTemplateCache();
   const { base, db } = await startServer({ env });
   const shops = await db.query('shops', []);
   assert.ok(shops.length >= 1);
   await db.update('shops', shops[0].id, { archived: true });
+  const liveShop = shops.find((s) => s.id !== shops[0].id && s.archived !== true);
+  await db.update('shops', liveShop.id, { updated_at: Date.UTC(2026, 11, 9) });
   const r = await get(base, '/sitemap.xml');
   assert.equal(r.status, 200);
   assert.match(r.type, /xml/);
@@ -44,6 +46,8 @@ test('sitemap.xml يضم المحلات النشطة فقط', async () => {
   for (const s of shops.slice(1).filter((x) => x.archived !== true && x.status !== 'locked')) {
     if (require('../server/services/shops').statusOf(s) !== 'locked') assert.ok(r.text.includes(`https://menu.example/${s.slug}<`), s.slug);
   }
+  // lastmod من updated_at المحل (تاريخ فقط)
+  assert.match(r.text, new RegExp(`<loc>https://menu.example/${liveShop.slug}</loc><lastmod>2026-12-09</lastmod>`));
 });
 
 test('صفحة المحل: عنوان/وصف/OG/canonical/JSON-LD و lang بحسب لغة المنيو، والقالب سليم', async () => {
