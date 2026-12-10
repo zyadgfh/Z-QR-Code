@@ -74,11 +74,14 @@ module.exports = function seoRoutes(ctx) {
     let status = 200;
     let head = null;
     let lang = 'ar';
+    let menuForBody = null;
     if (isSlug(slug)) {
       try {
         const m = await memo(db, `seo:menu:${slug}`, 60 * 1000, () => menu.publicMenu(db, slug));
         if (m && m.shop && m.open !== false) {
           ({ head, lang } = seo.shopHead(m, base, { table }));
+          // صفحة الترابيزة نسخة من المنيو: نفس الجسم، وcanonical يشير للمنيو
+          menuForBody = m;
         } else if (m && m.shop) {
           // محل موقوف: يظهر للزائر لكنه لا يُفهرس
           head = seo.renderHead({ title: `${m.shop.name} | QR Menu`, description: m.shop.name, robots: 'noindex' });
@@ -97,7 +100,10 @@ module.exports = function seoRoutes(ctx) {
       // لا قالب متاح (نادر): وثيقة مختصرة بالرأس نفسه تكفي للزواحف ومعاينات الروابط
       return res.send(`<!doctype html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8" />${head || ''}</head><body><a href="/${seo.esc(slug)}">${seo.esc(slug)}</a></body></html>`);
     }
-    return res.send(head ? seo.inject(template, head, { lang }) : template);
+    if (!head) return res.send(template);
+    // نص المنيو نفسه للزاحف بلا JavaScript (h1 باسم المحل + قسم لكل تصنيف) بدل رأس بلا جسم
+    const body = menuForBody ? seo.shopBody(menuForBody, { base }) : null;
+    return res.send(seo.inject(template, head, { lang, bodyHtml: body }));
   }
 
   /**
@@ -120,11 +126,12 @@ module.exports = function seoRoutes(ctx) {
           price: one && Number.isFinite(Number(one.price)) ? Number(one.price) : null,
           demoSlug: live[0] ? live[0].slug : null,
           supportWhatsapp: String(settings.support_whatsapp || '').replace(/\D/g, '') || null,
+          shops: live.map((sh) => ({ slug: sh.slug, name: sh.name || sh.slug })),
         };
       });
       const template = await seo.loadTemplate(env, { fetchImpl, req });
       const head = seo.landingHead(base, { price: info.price });
-      const body = seo.landingBody({ base, demoSlug: info.demoSlug, price: info.price, supportWhatsapp: info.supportWhatsapp });
+      const body = seo.landingBody({ base, demoSlug: info.demoSlug, price: info.price, supportWhatsapp: info.supportWhatsapp, shops: info.shops });
       res.set('cache-control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
       res.type('html');
       if (!template) {

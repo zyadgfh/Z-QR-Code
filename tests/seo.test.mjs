@@ -69,7 +69,9 @@ test('صفحة المحل: عنوان/وصف/OG/canonical/JSON-LD و lang بحس
   assert.equal(ld.name, 'Nile </script><b>Cafe');
   assert.equal(ld.hasMenu['@type'], 'Menu');
   assert.ok(ld.hasMenu.hasMenuSection.some((s) => s.hasMenuItem.length > 0 && s.hasMenuItem[0].offers.priceCurrency));
-  assert.ok(r.text.includes('<div id="root"></div>') && r.text.includes('/assets/index-abc.js'), 'SPA still boots');
+  assert.ok(r.text.includes('id="root"') && r.text.includes('/assets/index-abc.js'), 'SPA still boots');
+  assert.ok(/<h1>Nile &lt;\/script&gt;&lt;b&gt;Cafe<\/h1>/.test(r.text), 'h1 باسم المحل داخل جسم الصفحة');
+  assert.ok(r.text.includes('href="https://menu.example/"'), 'رابط داخلي راجع للمنصة');
   assert.equal((r.text.match(/<title>/g) || []).length, 1, 'default title replaced, not duplicated');
 
   const t = await get(base, `/${shop.slug}/t/3`);
@@ -162,6 +164,17 @@ test('لا انحراف بين نص الهبوط المرئي والنص الذ�
   // العنوان الذي يضبطه العميل لازم يطابق عنوان الخادم حرفيًا (Googlebot يشغّل JS فيقرأ عنوان العميل)
   assert.ok(landing.includes("'برنامج منيو إلكتروني وطلبات للكافيهات | ' + BRAND"), 'عنوان العميل مطابق');
   assert.ok(content.TITLE === 'برنامج منيو إلكتروني وطلبات للكافيهات | QR Menu', 'عنوان الخادم بنفس الترتيب');
+});
+
+test('روابط داخلية: صفحة الهبوط تعرض الكافيهات الحية وتربط بمنيو كل واحد', async () => {
+  seo._resetTemplateCache();
+  const { base, db } = await startServer({ env });
+  const shop = (await db.query('shops', [])).find((s) => s.archived !== true);
+  const home = await get(base, '/', { 'user-agent': 'Googlebot/2.1' });
+  assert.ok(home.text.includes('كافيهات على المنصة'), 'قسم الكافيهات');
+  assert.ok(home.text.includes(`href="https://menu.example/${shop.slug}"`), 'رابط داخلي للمحل');
+  const sm = await get(base, '/sitemap.xml');
+  assert.ok(sm.text.includes(`https://menu.example/${shop.slug}<`), 'والمحل في الـsitemap');
 });
 
 test('vercel.json: الصفحات القانونية للزواحف قبل /:slug، وllms.txt وملف الصورة موجودان', () => {
