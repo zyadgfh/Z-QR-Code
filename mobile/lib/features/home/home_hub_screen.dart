@@ -509,6 +509,8 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
                               value: _demoQty,
                               min: 1,
                               max: 10,
+                              decreaseLabel: s.decreaseQty,
+                              increaseLabel: s.increaseQty,
                               onChanged: (v) => setState(() => _demoQty = v),
                             ),
                           ],

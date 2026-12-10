@@ -151,11 +151,7 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> with WidgetsBindi
             child: Column(
               children: [
                 if (!_isAccepted)
-                  const SizedBox(
-                    width: 36,
-                    height: 36,
-                    child: CircularProgressIndicator(strokeWidth: 3),
-                  )
+                  const QmSkeleton(width: 36, height: 36, radius: 18)
                 else
                   const AnimatedStrokeCheck(
                     style: CheckStyle.celebrate,

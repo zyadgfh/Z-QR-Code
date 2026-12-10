@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:shimmer/shimmer.dart';
 import '../../core/motion/ui_moments_physics.dart';
 import '../../core/theme/apple_tokens.dart';
 import 'kinetic_icons.dart';
@@ -59,6 +60,7 @@ class _StretchSwitchState extends State<StretchSwitch> {
     final sq = squash(strain);
 
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTapDown: (_) => widget.enabled ? setState(() => _pressed = true) : null,
       onTapUp: (_) => setState(() => _pressed = false),
       onTapCancel: () => setState(() => _pressed = false),
@@ -67,7 +69,12 @@ class _StretchSwitchState extends State<StretchSwitch> {
         toggled: widget.value,
         button: true,
         enabled: widget.enabled,
-        child: AnimatedContainer(
+        onTap: widget.enabled ? _toggle : null,
+        // مقاس بصري 28px، وهدف اللمس 44px كحد أدنى (Apple HIG / Material)
+        child: SizedBox(
+          height: 44,
+          child: Center(
+            child: AnimatedContainer(
           duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
           width: 48,
           height: 28,
@@ -106,6 +113,9 @@ class _StretchSwitchState extends State<StretchSwitch> {
           ),
         ),
       ),
+          ),
+        ),
+
     );
   }
 }
@@ -281,12 +291,18 @@ class OdometerStepper extends StatefulWidget {
     required this.onChanged,
     this.min = 0,
     this.max = 10,
+    this.decreaseLabel,
+    this.increaseLabel,
   });
 
   final int value;
   final ValueChanged<int> onChanged;
   final int min;
   final int max;
+
+  /// وصف لقارئ الشاشة؛ الافتراضي هو رمز الزر نفسه
+  final String? decreaseLabel;
+  final String? increaseLabel;
 
   @override
   State<OdometerStepper> createState() => _OdometerStepperState();
@@ -333,6 +349,7 @@ class _OdometerStepperState extends State<OdometerStepper> {
         children: [
           _StepBtn(
             symbol: '−',
+            semanticLabel: widget.decreaseLabel,
             filled: false,
             disabled: widget.value <= widget.min,
             onTap: () => _step(-1),
@@ -365,6 +382,7 @@ class _OdometerStepperState extends State<OdometerStepper> {
           ),
           _StepBtn(
             symbol: '+',
+            semanticLabel: widget.increaseLabel,
             filled: true,
             disabled: widget.value >= widget.max,
             onTap: () => _step(1),
@@ -381,34 +399,50 @@ class _StepBtn extends StatelessWidget {
     required this.filled,
     required this.disabled,
     required this.onTap,
+    this.semanticLabel,
   });
 
   final String symbol;
   final bool filled;
   final bool disabled;
   final VoidCallback onTap;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
-    return GestureDetector(
-      onTap: onTap,
-      child: Opacity(
-        opacity: disabled ? 0.4 : 1.0,
-        child: Container(
-          width: 32,
-          height: 32,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: filled ? accent.withValues(alpha: 0.14) : Colors.transparent,
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Text(
-            symbol,
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w900,
-              color: filled ? accent : null,
+    return Semantics(
+      button: true,
+      enabled: !disabled,
+      label: semanticLabel ?? symbol,
+      onTap: disabled ? null : onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: disabled ? null : onTap,
+        // الشكل 32px، وهدف اللمس 44px
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: Opacity(
+              opacity: disabled ? 0.4 : 1.0,
+              child: Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: filled ? accent.withValues(alpha: 0.14) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Text(
+                  symbol,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                    color: filled ? accent : null,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -756,10 +790,14 @@ class PebbleRating extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.semanticLabel,
   });
 
   final int value;
   final ValueChanged<int> onChanged;
+
+  /// وصف اختياري لقارئ الشاشة، مثل «تقييم»
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -773,41 +811,47 @@ class PebbleRating extends StatelessWidget {
         final lit = star <= value;
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: GestureDetector(
-            onTap: () {
-              HapticMoments.tick();
-              onChanged(star);
-            },
-            child: AnimatedScale(
-              scale: (lit && !reduce) ? 1.08 : 1.0,
-              duration: reduce
-                  ? Duration.zero
-                  : Duration(milliseconds: 240 + index * 25),
-              curve: AppleSprings.tautCurve,
-              child: AnimatedContainer(
-                duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: lit
-                      ? const Color(0xFFFFFBEB)
-                      : (isDark ? const Color(0xFF3A3A3C) : const Color(0xFFF5F5F7)),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: lit ? const Color(0xFFFCD34D) : const Color(0x22000000),
+          child: Semantics(
+            button: true,
+            selected: lit,
+            label: semanticLabel == null ? '$star / 5' : '$semanticLabel $star / 5',
+            onTap: () => onChanged(star),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                HapticMoments.tick();
+                onChanged(star);
+              },
+              child: AnimatedScale(
+                scale: (lit && !reduce) ? 1.08 : 1.0,
+                duration: reduce
+                    ? Duration.zero
+                    : Duration(milliseconds: 240 + index * 25),
+                curve: AppleSprings.tautCurve,
+                child: AnimatedContainer(
+                  duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: lit
+                        ? const Color(0xFFFFFBEB)
+                        : (isDark ? const Color(0xFF3A3A3C) : const Color(0xFFF5F5F7)),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: lit ? const Color(0xFFFCD34D) : const Color(0x22000000),
+                    ),
                   ),
-                ),
-                child: Icon(
-                  Icons.star_rounded,
-                  size: 26,
-                  color: lit ? const Color(0xFFF59E0B) : const Color(0xFFAEAEB2),
+                  child: Icon(
+                    Icons.star_rounded,
+                    size: 26,
+                    color: lit ? const Color(0xFFF59E0B) : const Color(0xFFAEAEB2),
+                  ),
                 ),
               ),
             ),
           ),
-        );
-      }),
+        );      }),
     );
   }
 }
@@ -889,62 +933,57 @@ class StepTrackWidget extends StatelessWidget {
   }
 }
 
-/// حالة فارغة/خطأ مشتركة: أيقونة + عنوان + وصف + زر إجراء اختياري.
-/// تُستخدم في المنيو، السلة، ونداء الويتر حتى تتكلم الشاشات بنفس اللغة.
-class QmEmptyState extends StatelessWidget {
-  const QmEmptyState({
-    super.key,
-    required this.icon,
-    required this.title,
-    this.description,
-    this.actionLabel,
-    this.onAction,
-  });
+/// هيكل تحميل موحّد (Skeleton) بدل الدوران في مساحات المحتوى.
+/// يستخدم Shimmer نفسه المستخدم في منيو الزبون، ويحترم الوضع الداكن وتقليل الحركة.
+class QmSkeleton extends StatelessWidget {
+  const QmSkeleton({super.key, this.width, this.height = 12, this.radius = 8});
 
-  final IconData icon;
-  final String title;
-  final String? description;
-  final String? actionLabel;
-  final VoidCallback? onAction;
+  final double? width;
+  final double height;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 44, color: cs.onSurfaceVariant),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-            ),
-            if (description != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                description!,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, height: 1.6, color: cs.onSurfaceVariant),
-              ),
-            ],
-            if (onAction != null && actionLabel != null) ...[
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: onAction,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(actionLabel!),
-              ),
-            ],
-          ],
-        ),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final base = isDark ? const Color(0xFF2C2C2E) : const Color(0xFFE9E9EE);
+    final highlight = isDark ? const Color(0xFF3A3A3C) : const Color(0xFFF7F7FA);
+    final box = Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: base,
+        borderRadius: BorderRadius.circular(radius),
       ),
+    );
+    if (reduce) return box;
+    return Shimmer.fromColors(baseColor: base, highlightColor: highlight, child: box);
+  }
+}
+
+/// هيكل قائمة موحّد لشاشات المحتوى (بطاقات متكررة).
+class QmSkeletonList extends StatelessWidget {
+  const QmSkeletonList({
+    super.key,
+    this.count = 3,
+    this.itemHeight = 84,
+    this.padding = const EdgeInsets.all(16),
+  });
+
+  final int count;
+  final double itemHeight;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < count; i++)
+          Padding(
+            padding: padding.copyWith(top: i == 0 ? padding.top : 0),
+            child: QmSkeleton(height: itemHeight, width: double.infinity, radius: 16),
+          ),
+      ],
     );
   }
 }

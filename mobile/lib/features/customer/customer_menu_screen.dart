@@ -745,6 +745,8 @@ class _ItemCustomizeSheetState extends State<_ItemCustomizeSheet> {
                 value: _qty,
                 min: 1,
                 max: 10,
+                decreaseLabel: s.decreaseQty,
+                increaseLabel: s.increaseQty,
                 onChanged: (v) => setState(() => _qty = v),
               ),
               const SizedBox(width: 12),

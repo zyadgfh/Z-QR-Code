@@ -34,6 +34,9 @@ class AppStrings {
   String get simulateAccept => isAr ? 'محاكاة قبول الكاشير فورًا (معاينة)' : 'Simulate instant cashier accept';
   List<String> get orderSteps =>
       isAr ? const ['تم الإرسال', 'مقبول ويُحضّر', 'التقديم'] : const ['Sent', 'Preparing', 'Serving'];
+  String get increaseQty => isAr ? 'زيادة الكمية' : 'Increase quantity';
+  String get decreaseQty => isAr ? 'تقليل الكمية' : 'Decrease quantity';
+  String get loading => isAr ? 'جارٍ التحميل' : 'Loading';
   String get showPassword => isAr ? 'إظهار كلمة المرور' : 'Show password';
   String get hidePassword => isAr ? 'إخفاء كلمة المرور' : 'Hide password';
   String get close => isAr ? 'إغلاق' : 'Close';

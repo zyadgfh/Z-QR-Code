@@ -61,12 +61,12 @@ class _CartCheckoutScreenState extends State<CartCheckoutScreen> {
         tip: _tip.toDouble(),
         discountCode: _discountCtrl.text.trim(),
       );
-    } on ApiOfflineException catch (e) {
+    } on ApiOfflineException {
       if (!mounted) return;
       setState(() => _sending = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.message),
+          content: Text(widget.strings.orderNotSent),
           action: SnackBarAction(
             label: widget.strings.retry,
             onPressed: _submitOrder,
@@ -162,6 +162,8 @@ class _CartCheckoutScreenState extends State<CartCheckoutScreen> {
                               value: line.qty,
                               min: 0,
                               max: 10,
+                              decreaseLabel: s.decreaseQty,
+                              increaseLabel: s.increaseQty,
                               onChanged: (next) {
                                 setState(() {
                                   if (next <= 0) {

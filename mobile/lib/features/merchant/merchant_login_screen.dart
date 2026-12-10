@@ -198,7 +198,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
     }
 
     if (!res.ok) {
-      setState(() => _error = res.error ?? 'فشل تسجيل الدخول');
+      setState(() => _error = res.error ?? (widget.strings.isAr ? 'فشل تسجيل الدخول' : 'Sign-in failed'));
       return;
     }
 
@@ -225,7 +225,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
     if (!mounted) return;
     setState(() => _loading = false);
     if (!res.ok) {
-      setState(() => _error = res.error ?? 'رمز التحقق غير صحيح');
+      setState(() => _error = res.error ?? (widget.strings.isAr ? 'رمز التحقق غير صحيح' : 'Invalid verification code'));
       return;
     }
     await _navigateForRole(res.role);
@@ -240,7 +240,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
     if (!mounted) return;
     setState(() => _loading = false);
     if (!res.ok) {
-      setState(() => _error = res.error ?? 'رمز التأكيد غير صحيح');
+      setState(() => _error = res.error ?? (widget.strings.isAr ? 'رمز التأكيد غير صحيح' : 'Invalid confirmation code'));
       return;
     }
     if (res.recoveryCodes.isNotEmpty && mounted) {
