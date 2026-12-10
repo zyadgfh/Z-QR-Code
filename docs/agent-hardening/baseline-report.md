@@ -50,12 +50,14 @@
 
 ## 4) CI الموجود في المستودع
 
-| Workflow | المحتوى | الحالة |
+| Workflow | المحتوى | الحالة على `75c6eb4` (مقروءة من GitHub API) |
 |---|---|---|
-| `.github/workflows/ci.yml` | matrix Node 22 و26: `npm ci` ثم `npm test` ثم `npm run build` ثم `check:bundle`؛ ومهمة `npm audit --audit-level=high` | التكوين موجود. **حالة آخر تشغيل غير متحققة**: صفحة Actions تحتاج متصفحًا، ولا أداة API للتشغيلات في هذا السطح |
-| `flutter-ci.yml` | بناء/تحليل Flutter وتوقيع APK بأسرار GitHub | غير قابل للتحقق هنا (لا Flutter SDK) |
-| `security-fingerprint.yml` | بوابة `scripts/security-fingerprint.mjs` | التكوين موجود، غير مشغَّل هنا |
-| `staging-acceptance.yml` | رحلات القبول الآلية على staging | التكوين موجود، غير مشغَّل هنا |
+| `ci.yml` | matrix Node 22 و26: `npm ci` ثم `npm test` ثم `npm run build` ثم `check:bundle`؛ ومهمة `npm audit --audit-level=high` | **PASS** — `test (22)` و`test (26)` و`audit` كلها `success` |
+| `security-fingerprint.yml` | بوابة `scripts/security-fingerprint.mjs` | **PASS** — `fingerprint: success` (آخر تشغيل مجدول) |
+| `staging-acceptance.yml` | رحلات الدفع والخصوصية والمراجعة على staging | **FAIL** — الوظيفة «Payment, Privacy & Review journeys vs staging» فشلت؛ الخطوة الفاشلة: «انتظار نشر staging وجاهزية الفهارس (main) / تحمل قديم على الفروع». التشغيل `48330037971` بتاريخ 2026-12-09 14:56Z |
+| `flutter-ci.yml` | بناء/تحليل Flutter وتوقيع APK بأسرار GitHub | لم يُقرأ تشغيله؛ لا Flutter SDK هنا |
+
+**الخلاصة**: بوابات الكود خضراء، وبوابة القبول على staging حمراء عند رأس `main`. سببها على الأرجح أن staging لم يصل إلى الجاهزية التي ينتظرها الـworkflow (بيئة staging الحالية على محوّل الذاكرة وبلا فهارس) — وهذا مرتبط مباشرة بالتعارض C-07. أي «CI أخضر» في معايير القبول يجب أن يشمل هذه البوابة، فهي ليست خضراء الآن.
 
 ## 5) حالة البيئات كما هي موثّقة (لم تُفحص حيًّا)
 
@@ -72,6 +74,7 @@
 | `npm audit --omit=dev` أخضر | **PASS** | 0 ثغرات |
 | حزمة الزبون < 200KB gzip | **PASS** | 158.5 KB |
 | اختبارات Flutter/Android خضراء | **NOT MEASURED** | لا SDK في البيئة؛ يبقى CI هو المرجع |
+| CI أخضر على رأس `main` | **PARTIAL** | `ci.yml` و`fingerprint` أخضران، لكن `staging-acceptance` **أحمر** (`75c6eb4`, run `48330037971`) |
 | صفر ثغرات حرجة/عالية | **PARTIAL** | التبعيات: صفر. الكود: بنود مفتوحة موثّقة في `security-baseline.md` (أعلاها P2) |
 | صفر تسريب cross-tenant | **NOT MEASURED حيًّا** | توجد اختبارات عزل ناجحة (`isolation`, `public-session-security`, `branch-isolation`) لكن على محوّل الذاكرة فقط |
 | Lighthouse accessibility ≥ 95 | **NOT MEASURED** | يحتاج متصفح؛ دفعة 05 |
@@ -88,5 +91,6 @@
 ## 8) المخاطر المعروفة عند نقطة البداية
 
 1. staging بلا قاعدة بيانات حقيقية → رحلات القبول الكاملة (تأخير 24 ساعة، تاريخ الطلبات) غير قابلة للتنفيذ بصدق حتى تُحل (C-07).
+1ب. **بوابة القبول على staging حمراء على رأس `main`**: الـworkflow يفشل عند خطوة انتظار نشر staging وجاهزية الفهارس. لا يمكن اعتبار CI «أخضر» قبل إغلاقها.
 2. Node 22 مقابل متطلب `>=24.12` في `@firebase/auth` — تحذير فقط اليوم، لكنه قد يصبح فشلًا صلبًا عند تحديث الحزمة.
 3. الوثائق الرئيسية متأخرة عن الكود (عدد الاختبارات، نسخة React، سقف إثبات الدفع، قنوات الإشعار) — مسجّل في `conflict-matrix.md`.
