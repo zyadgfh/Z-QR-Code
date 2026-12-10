@@ -96,7 +96,7 @@ class _ForceChangePasswordScreenState extends State<ForceChangePasswordScreen> {
         labelText: label,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
         suffixIcon: IconButton(
-          tooltip: _obscure ? strings.showPassword : strings.hidePassword,
+          tooltip: _obscure ? widget.strings.showPassword : widget.strings.hidePassword,
           icon: Icon(_obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded),
           onPressed: () => setState(() => _obscure = !_obscure),
         ),
