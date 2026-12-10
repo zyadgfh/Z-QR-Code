@@ -252,7 +252,7 @@ export default function LoyaltyVerifyCard({
   return (
     <div className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <label className="inline-flex items-center gap-1.5 text-xs font-extrabold text-stone-700">
+        <label htmlFor="loyalty-phone" className="inline-flex items-center gap-1.5 text-xs font-extrabold text-stone-700">
           <AnimatedStar size={14} className="text-amber-500" />
           <span>
             {phoneRequired
@@ -273,6 +273,7 @@ export default function LoyaltyVerifyCard({
       </div>
 
       <input
+        id="loyalty-phone"
         value={phone}
         onChange={(e) => onPhoneChange(e.target.value.slice(0, 20))}
         placeholder={ar ? '01xxxxxxxxx' : 'Phone number'}
@@ -293,6 +294,7 @@ export default function LoyaltyVerifyCard({
           {info.points > 0 && (
             <div>
               <input
+                aria-label={ar ? 'عدد النقاط المراد استردادها في هذا الطلب' : 'Points to redeem on this order'}
                 value={redeem}
                 onChange={(e) => onRedeemChange(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
                 placeholder={ar ? 'عدد النقاط المراد استردادها في هذا الطلب' : 'Points to redeem on this order'}
@@ -413,6 +415,7 @@ export default function LoyaltyVerifyCard({
                   {(info.auth.totp_enabled || totpSetupData) && (
                     <div className="flex items-center gap-2">
                       <input
+                        aria-label={ar ? 'كود Google Authenticator المكوّن من ٦ أرقام' : '6-digit Google Authenticator code'}
                         value={code}
                         onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
                         placeholder="000000"
@@ -480,6 +483,7 @@ export default function LoyaltyVerifyCard({
 
                   <div className="flex items-center gap-2">
                     <input
+                      aria-label={ar ? 'كود التحقق المُرسل إلى تيليجرام' : 'Verification code sent to Telegram'}
                       value={code}
                       onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
                       placeholder="000000"

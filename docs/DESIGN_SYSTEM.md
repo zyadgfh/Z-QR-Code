@@ -21,9 +21,23 @@
 - **قلب المظهر**: تجاوزات utilities (`dark .bg-white …`) كـCSS غير طبقي يتغلب على طبقات Tailwind v4 — كل الصفحات القائمة تتحول داكنة دون تعديل ملف-بملف، بلا مصدر حقيقة ثانٍ.
 - مبدّل Segmented (فاتح / داكن / النظام) في ترويسة اللوحة + Toast تأكيد.
 
-## الحركة (GSAP)
-- النظام القائم `lib/anim.ts`: revealSections/staggerCards/sheetIn/popIn/haloPulse/fadeInUp/shake — قواعد gsap-skills مطبقة: أهداف عبر عناصر/نطاق، حركات من-إلى قصيرة (0.5s±)، eases built-in، بلا مستمعات عائمة، وتوقف كامل تحت reduced-motion.
-- مقترح الترقية: `gsap.matchMedia()` بدل الفحص اليدوي (gsap-core).
+## الحركة (GSAP + motion/react)
+- النظام القائم `lib/anim.ts`: revealSections/staggerCards/sheetIn/popIn/haloPulse/fadeInUp/shake — قواعد gsap-skills مطبقة: أهداف عبر عناصر/نطاق، حركات من-إلى قصيرة (0.5s±)، eases built-in، بلا مستمعات عائمة، وتوقف كامل تحت reduced-motion عبر `gsap.matchMedia()`.
+
+### حدّ المسؤولية بين النظامين (مُلزِم منذ 2026-12-10)
+يوجد نظامان للحركة في المشروع، وكلاهما يحترم تقليل الحركة:
+
+| النظام | أين يُستخدم | أمثلة |
+|---|---|---|
+| `gsap` (+ `@gsap/react`) | حركة **المشهد**: الظهور عند التمرير، التسلسل، الحالات المرتبطة بالـ scroll | `data-reveal`, staggerCards, ScrollTrigger, animateMeterBars |
+| `motion/react` | حركة **المكوّن**: الحضور والغياب، تغيّر الحجم، السحب، الأرقام المتحركة | `AnimatePresence`, OdometerStepper, SwipeConfirmTrack, BottomSheet |
+
+القواعد:
+1. لا نضيف مكتبة ثالثة. أي حركة جديدة تختار أحد النظامين حسب الجدول أعلاه.
+2. لا نُحرّك نفس العنصر بالنظامين معًا (تعارض transforms وملكية الـ cleanup).
+3. كل حركة تحتاج مسار تقليل: `gsap.matchMedia('(prefers-reduced-motion: no-preference)')` أو `useReducedMotion()`.
+4. `index.css:405` يوقف كل الحركات تحت `prefers-reduced-motion` كشبكة أمان أخيرة، لا كبديل عن القاعدة 3.
+5. المدة: 150–300ms للتفاعلات الدقيقة، وحتى 600ms للمشاهد. لا حركة لانهائية إلا مؤشرات حالة حيّة موثّقة (نبضة التتبع).
 
 ## المكوّنات المعيارية (ui.tsx + ui-moments.tsx)
 Btn · Input · Select · Textarea · Field/Label · Card/CardHead · Modal (sheetIn) · Chip · StatusChip · Spinner · Switch (iOS-style, aria switch) · Segmented · EmptyState · Skeleton · Toaster (toast store — ردود عالمية فوق الطبقات).

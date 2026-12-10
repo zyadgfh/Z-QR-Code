@@ -103,15 +103,32 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
   );
 }
 
-export function Label({ children }: { children: React.ReactNode }) {
-  return <label className="mb-1.5 block px-1 text-[13px] font-semibold text-label-3">{children}</label>;
+export function Label({ children, htmlFor }: { children: React.ReactNode; htmlFor?: string }) {
+  return <label htmlFor={htmlFor} className="mb-1.5 block px-1 text-[13px] font-semibold text-label-3">{children}</label>;
 }
 
 export function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
+  const autoId = React.useId();
+  // Only wire htmlFor/id when the child is a form control (or a component
+  // forwarding props like Input/Select/Textarea). Div-wrapped children keep
+  // the plain label, as before — no id on a non-labelable element.
+  const isControl =
+    React.isValidElement(children) &&
+    (typeof children.type !== 'string' || ['input', 'textarea', 'select'].includes(children.type));
+  const existingId = isControl ? (children.props as { id?: string }).id : undefined;
+  const fieldId = existingId ?? autoId;
+  const labelText = typeof label === 'string' ? label : undefined;
+  const existingAria = isControl ? (children.props as { 'aria-label'?: string })['aria-label'] : undefined;
+  const child = isControl
+    ? React.cloneElement(children as React.ReactElement<{ id?: string; 'aria-label'?: string }>, {
+        id: fieldId,
+        ...(labelText && !existingAria ? { 'aria-label': labelText } : {}),
+      })
+    : children;
   return (
     <div>
-      <Label>{label}</Label>
-      {children}
+      <Label htmlFor={isControl ? fieldId : undefined}>{label}</Label>
+      {child}
     </div>
   );
 }

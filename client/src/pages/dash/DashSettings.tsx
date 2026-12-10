@@ -836,9 +836,19 @@ export default function DashSettings() {
                             <span
                               key={v}
                               dir="ltr"
+                              role="button"
+                              tabIndex={0}
+                              aria-label={lang === 'ar' ? `نسخ ${v}` : `Copy ${v}`}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 navigator.clipboard?.writeText(v);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  navigator.clipboard?.writeText(v);
+                                }
                               }}
                               className="inline-flex cursor-copy items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-stone-700 ring-1 ring-stone-200"
                             >

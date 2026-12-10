@@ -379,6 +379,7 @@ export default function OrderStatus() {
                 value={regPhone}
                 onChange={(e) => setRegPhone(e.target.value.slice(0, 20))}
                 placeholder={t('customerPhone')}
+                aria-label={t('customerPhone')}
                 inputMode="tel"
                 dir="ltr"
                 className="flex-1 rounded-2xl border border-stone-200 p-2.5 text-sm outline-none focus:border-teal-600"
@@ -417,6 +418,7 @@ export default function OrderStatus() {
               value={comment}
               onChange={(e) => setComment(e.target.value.slice(0, 300))}
               placeholder={t('rateComment')}
+              aria-label={t('rateComment')}
               className="mt-2.5 w-full rounded-2xl border border-stone-200 p-2.5 text-sm outline-none focus:border-teal-600"
             />
             <div className="mt-2.5 flex items-center gap-2">

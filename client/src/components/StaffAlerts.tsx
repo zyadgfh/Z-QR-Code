@@ -345,6 +345,7 @@ export function BaristaReportButton({ dark = false }: { dark?: boolean }) {
               {ar ? 'نص التنبيه' : 'Alert message'}
             </label>
             <Textarea
+              aria-label={ar ? 'نص التنبيه' : 'Alert message'}
               rows={3}
               value={message}
               onChange={(e) => setMessage(e.target.value.slice(0, 400))}

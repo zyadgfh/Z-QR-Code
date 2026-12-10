@@ -4,7 +4,7 @@ import { api } from '../../lib/api';
 import { money } from '../../lib/i18n';
 import { useAuth } from '../../stores/auth';
 import { useDashLang } from '../../stores/dashlang';
-import { AnimIcon, Btn, Card, CardHead, Err, Field, Input, Select } from '../../components/ui';
+import { AnimIcon, Btn, Card, CardHead, Err, Field, Input, Select, Skeleton } from '../../components/ui';
 
 type Discount = {
   id: string;
@@ -282,7 +282,13 @@ export default function DashDiscounts() {
       <Card data-card>
         <CardHead icon="tag" title={ar ? 'الأكواد الحالية' : 'Current codes'} desc={ar ? 'عدد مرات الاستخدام والصلاحية لكل كود.' : 'Usage count and expiry for each code.'} />
         {list === null ? (
-          <p className="text-sm text-stone-400">…</p>
+          <ul className="space-y-2" aria-busy="true" aria-label={ar ? 'جارٍ تحميل الأكواد' : 'Loading codes'}>
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="rounded-2xl bg-[#f5f5f7] p-3">
+                <Skeleton className="h-6 w-24" />
+              </li>
+            ))}
+          </ul>
         ) : list.length === 0 ? (
           <p className="text-sm text-stone-400">{ar ? 'مفيش أكواد لسه — اعمل أول كود من فوق.' : 'No codes yet. Create the first one above.'}</p>
         ) : (

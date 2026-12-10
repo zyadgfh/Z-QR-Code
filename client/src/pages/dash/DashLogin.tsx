@@ -41,6 +41,7 @@ function PassField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           autoComplete={autoComplete}
+          aria-label={label}
           className="pe-20"
         />
         <button

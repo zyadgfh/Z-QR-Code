@@ -630,6 +630,7 @@ function SignupRequestModal({ onClose }: { onClose: () => void }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="new-password"
+                aria-label="كلمة المرور (8 أحرف على الأقل)"
                 className="pe-16"
               />
               <button
