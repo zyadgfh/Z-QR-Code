@@ -148,7 +148,9 @@ function createApp(opts = {}) {
       res.set('x-frame-options', 'SAMEORIGIN');
     }
     res.set('referrer-policy', 'strict-origin-when-cross-origin');
-    res.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+    // geolocation=(self): عرض «قريب منك» محتاج موقع الزبون بإذنه من نفس أصل الموقع.
+    // الكاميرا والميكروفون لسه مقفولين، ومفيش أي أصل خارجي بياخد الموقع.
+    res.set('permissions-policy', 'camera=(), microphone=(), geolocation=(self)');
     if (req.headers['x-forwarded-proto'] === 'https' || req.secure) {
       res.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
     }

@@ -179,6 +179,7 @@ module.exports = function shopRoutes(ctx) {
           logo_url: shop.logo_url,
           currency: shop.currency || 'EGP',
           social: shop.social || null,
+          proximity: shop.proximity || null,
           trial_ends_at: shop.trial_ends_at,
           paid_until: shop.paid_until,
           status,

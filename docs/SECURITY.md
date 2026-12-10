@@ -48,7 +48,7 @@
 - XSS: React يهرّب المخرجات افتراضيًا + لا `dangerouslySetInnerHTML` في المشروع كله
 
 ### تكوين المنصة والترويسات (إصلاحات هذا التدقيق)
-- `x-content-type-options: nosniff` · `x-frame-options: SAMEORIGIN` · `referrer-policy: strict-origin-when-cross-origin` · `permissions-policy` (إيقاف الكاميرا/الميك/الموقع) · `strict-transport-security` عند HTTPS — على كل الردود (`server/app.js`)
+- `x-content-type-options: nosniff` · `x-frame-options: SAMEORIGIN` · `referrer-policy: strict-origin-when-cross-origin` · `permissions-policy` (الكاميرا والميكروفون مقفولين، والموقع مسموح لأصل الموقع نفسه `geolocation=(self)` — لازم لعرض «قريب منك»؛ لا أصل خارجي بياخد الموقع) · `strict-transport-security` عند HTTPS — على كل الردود (`server/app.js`)
 - `trust proxy 1` — تحديد المعدل يعمل بالـ IP الحقيقي خلف Render/Vercel
 - CORS مفتوح افتراضيًا لنطاق الواجهة نفسها فقط؛ `CORS_ORIGIN` لفصل النطاقين
 - `x-powered-by` معطّل

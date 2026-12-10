@@ -272,6 +272,13 @@ async function updateSettings(db, shopId, patch) {
       throw new HttpError(400, 'INVALID_COLOR', 'لون الهوية يجب أن يكون بصيغة #RRGGBB');
     else out.brand_color = patch.brand_color.toLowerCase();
   }
+  // عرض «قريب منك» (القرب الجغرافي): إعداد المحل — موقع الزبون لا يوصل للسيرفر أبدًا
+  if (patch.proximity !== undefined) {
+    if (patch.proximity === null) out.proximity = null;
+    else if (typeof patch.proximity !== 'object' || Array.isArray(patch.proximity))
+      throw new HttpError(400, 'INVALID_PROXIMITY', 'إعدادات القرب غير صالحة');
+    else out.proximity = await require('./proximity').normalizeConfig(db, shopId, patch.proximity, shop.proximity);
+  }
   // برنامج الولاء (F-17): إعداد المحل — التحقق والاحتساب خادمي حصريًا
   if (patch.loyalty !== undefined) {
     const loyalty = require('./loyalty');

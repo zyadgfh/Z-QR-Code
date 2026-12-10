@@ -26,6 +26,8 @@ import { readCustomerPhone, readWelcomeState, shouldShowWelcome } from '../../li
 import WaiterCall from '../../components/WaiterCall';
 import { revealSections, popIn } from '../../lib/anim';
 import SessionCodeCard from '../../components/SessionCodeCard';
+import NearbyOffer from '../../components/NearbyOffer';
+import type { PublicProximity } from '../../lib/proximity.mjs';
 
 type Opt = { id: string; name: string; name_en: string | null; price_delta: number };
 type Group = { id: string; name: string; name_en: string | null; selection: 'single' | 'multi'; required: boolean; options: Opt[] };
@@ -74,6 +76,7 @@ type MenuData = {
     social?: Record<string, string> | null;
     hours?: DayWindow[] | null;
     loyalty?: LoyaltyPublic | null;
+    proximity?: PublicProximity | null;
   };
   branches?: Branch[];
   categories?: { id: string; name: string; name_en: string | null }[];
@@ -675,6 +678,9 @@ export default function CustomerMenu() {
                 </div>
               </button>
             </div>
+
+            {/* عرض «قريب منك»: بيظهر بس لو المحل فعّله، وبيبدأ من دوسة الزبون على «شارك موقعي» */}
+            <NearbyOffer proximity={shop?.proximity ?? null} lang={lang} />
 
             {/* شريط الحضور الرقمي السريع داخل البطل (اتصال، خرائط جوجل، منصات التواصل) */}
             {(shop?.phone || mapsUrl || socialLinks.length > 0) && (
