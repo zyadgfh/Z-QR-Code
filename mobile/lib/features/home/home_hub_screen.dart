@@ -215,6 +215,7 @@ class _HomeHubScreenState extends State<HomeHubScreen> {
                           labelText: s.isAr ? 'كلمة المرور (8 أحرف على الأقل)' : 'Password (min 8 chars)',
                           prefixIcon: const Icon(Icons.lock_outline_rounded),
                           suffixIcon: IconButton(
+                            tooltip: obscure ? s.showPassword : s.hidePassword,
                             onPressed: () => setSheet(() => obscure = !obscure),
                             icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                           ),

@@ -169,6 +169,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
         suffixIcon: toggle
             ? IconButton(
+                tooltip: _obscure ? widget.strings.showPassword : widget.strings.hidePassword,
                 icon: Icon(_obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded),
                 onPressed: () => setState(() => _obscure = !_obscure),
               )

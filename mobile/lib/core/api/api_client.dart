@@ -20,6 +20,15 @@ typedef LoginResult = ({
 /// - يفرض تشفير HTTPS في نسخ الإنتاج (kReleaseMode) لمنع أي اتصال غير مشفر.
 /// - يدعم الأدوار الثلاثة الكاملة: مالك المنصة (platform_admin)، مالك المحل (owner)، والموظف (staff) مع 2FA الكامل.
 /// - يتضمن بيانات محلية تجريبية غنية (Offline Demo Fallback) ليعمل التطبيق بسلاسة حتى بلا اتصال خادم.
+/// يُرمى عندما يفشل الاتصال ولا يُسمح ببيانات الديمو.
+/// وجوده مقصود: الفشل يجب أن يظهر للزبون، لا أن يتحول إلى طلب وهمي.
+class ApiOfflineException implements Exception {
+  final String message;
+  const ApiOfflineException([this.message = 'تعذّر الاتصال بالخادم']);
+  @override
+  String toString() => message;
+}
+
 class ZQrApiClient {
   ZQrApiClient({
     String? baseUrl,
@@ -77,6 +86,20 @@ class ZQrApiClient {
 
   bool get isDemoSession =>
       _memoryToken == _demoAdminToken || _memoryToken == _demoMerchantToken;
+
+  /// كود المتجر التجريبي المدمج — الطلب منه يبقى على بيانات الديمو.
+  static const demoShopSlug = 'nile-cafe';
+
+  /// هل يُسمح بالسقوط إلى بيانات الديمو عند فشل الشبكة؟
+  /// نعم فقط في جلسة ديمو أو متجر الديمو أو عند بناء صريح بـ
+  /// `--dart-define=ZQR_ALLOW_OFFLINE_DEMO=true`.
+  static const _allowOfflineDemoFlag = bool.fromEnvironment(
+    'ZQR_ALLOW_OFFLINE_DEMO',
+    defaultValue: false,
+  );
+
+  bool _demoFallbackAllowed(String? slug) =>
+      isDemoSession || _allowOfflineDemoFlag || slug == demoShopSlug;
 
   Future<String?> _readClientSession(String scope, String id) async {
     try {
@@ -1204,9 +1227,10 @@ class ZQrApiClient {
         return ShopMenuPayload.fromJson(slug, decoded);
       }
     } catch (_) {
-      // السقوط الآمن لبيانات الديمو المدمجة عند عدم توفر الخادم
+      // لا سقوط صامت: الفشل يظهر للزبون بدل منيو وهمي
     }
-    return _demoMenu(slug);
+    if (_demoFallbackAllowed(slug)) return _demoMenu(slug);
+    throw const ApiOfflineException('تعذّر تحميل المنيو — تحقّق من الاتصال وأعد المحاولة');
   }
 
   Future<OrderTicket> submitPublicOrder({
@@ -1258,13 +1282,17 @@ class ZQrApiClient {
         );
       }
     } catch (_) {
-      // إنشاء تذكرة محلية تفاعلية في وضع العرض غير المتصل
+      // لا نجاح وهمي: الفشل يُرمى ويُعرض للزبون
+    }
+    if (!_demoFallbackAllowed(slug)) {
+      throw const ApiOfflineException('لم يصل طلبك — تحقّق من الاتصال وأعد المحاولة');
     }
     final sum = lines.fold<double>(0, (s, l) => s + l.lineTotal) + tip;
     final ticket = OrderTicket(
       id: 'ord_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
       status: 'pending',
-      tableNumber: tableNumber ?? 3,
+      // لا نخترع رقم ترابيزة: صفر عند عدم تحديده
+      tableNumber: tableNumber ?? 0,
       total: sum,
       createdAtMs: DateTime.now().millisecondsSinceEpoch,
       note: note,
@@ -1282,7 +1310,9 @@ class ZQrApiClient {
         final decoded = jsonDecode(res.body) as Map<String, dynamic>;
         return OrderTicket.fromJson(decoded);
       }
-    } catch (_) {}
+    } catch (_) {
+      if (!_demoFallbackAllowed(null)) rethrow;
+    }
     final match = _demoOrders.where((o) => o.id == orderId).firstOrNull;
     return match ?? fallback;
   }

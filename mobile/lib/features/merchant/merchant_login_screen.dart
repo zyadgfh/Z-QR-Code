@@ -513,6 +513,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
                           labelText: s.password,
                           prefixIcon: const Icon(Icons.lock_outline_rounded),
                           suffixIcon: IconButton(
+                            tooltip: _obscurePass ? s.showPassword : s.hidePassword,
                             onPressed: () => setState(() => _obscurePass = !_obscurePass),
                             icon: Icon(
                               _obscurePass
@@ -626,6 +627,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
                               ),
                             ),
                             IconButton(
+                              tooltip: s.copy,
                               onPressed: () {
                                 Clipboard.setData(ClipboardData(text: _setupSecret ?? ''));
                               },

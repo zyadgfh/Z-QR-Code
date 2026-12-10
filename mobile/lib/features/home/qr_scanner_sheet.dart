@@ -76,6 +76,7 @@ class _QrScannerSheetState extends State<QrScannerSheet> {
                 ),
               ),
               IconButton(
+                tooltip: widget.strings.close,
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.close_rounded),
               ),
