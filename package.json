@@ -8,7 +8,7 @@
     "client"
   ],
   "scripts": {
-    "build": "npm run build --workspace client && npm run check:bundle",
+    "build": "npm run build --workspace client && node scripts/seo-html.mjs && npm run check:bundle",
     "start": "node server/index.js",
     "dev": "node server/index.js",
     "dev:client": "npm run dev --workspace client",

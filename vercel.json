@@ -74,6 +74,28 @@
       "destination": "/api/index"
     },
     {
+      "source": "/privacy",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawl|Crawl|spider|Spider|Slurp|facebookexternalhit|facebookcatalog|WhatsApp|Pinterest|Embedly|vkShare|SkypeUriPreview|Google-InspectionTool).*"
+        }
+      ],
+      "destination": "/api/index"
+    },
+    {
+      "source": "/terms",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawl|Crawl|spider|Spider|Slurp|facebookexternalhit|facebookcatalog|WhatsApp|Pinterest|Embedly|vkShare|SkypeUriPreview|Google-InspectionTool).*"
+        }
+      ],
+      "destination": "/api/index"
+    },
+    {
       "source": "/:slug",
       "has": [
         {
