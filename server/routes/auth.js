@@ -12,6 +12,8 @@ const { loginDelay, resetLogin } = require('../lib/loginThrottle');
 const rateLimit = (opts) => baseRateLimit({ ...opts, shared: true });
 const { authenticate, revokeSession } = require('../lib/session');
 const totp = require('../lib/totp');
+const { jwtSecret, mfaPepper } = require('../lib/secrets');
+const { isRecentAuth, DEFAULT_REAUTH_WINDOW_MS } = require('../lib/reauth');
 const shops = require('../services/shops');
 
 const ACCESS_TTL = 12 * 60 * 60 * 1000; // جلسة لوحة: 12 ساعة مطلقة
@@ -24,10 +26,10 @@ module.exports = function authRoutes(ctx) {
   const { db, env } = ctx;
   const r = express.Router();
 
-  const secret = () => env.JWT_SECRET || 'dev-secret-change-me';
+  const secret = () => jwtSecret(env);
   // MFA_PEPPER lets JWT_SECRET be rotated without breaking recovery codes.
   // Without it we keep using JWT_SECRET, so codes issued before this change still work.
-  const pepper = () => env.MFA_PEPPER || env.JWT_SECRET || 'qm-pepper';
+  const pepper = () => mfaPepper(env);
   const mfaEnforcedEnv = () => (env.MFA_ENFORCED || '1') !== '0';
 
   async function authUser(req) {
@@ -306,6 +308,16 @@ module.exports = function authRoutes(ctx) {
     h(async (req, res) => {
       const user = await authUser(req);
       if (user.mfa_enabled) throw new HttpError(400, 'ALREADY_ENABLED', 'التحقق بخطوتين مفعّل بالفعل');
+      // SEC-07: بدء إعداد 2FA تغيير أمني — كلمة المرور إن أُرسلت تُتحقق، وإلا نطلب جلسة حديثة
+      const currentPassword = typeof (req.body && req.body.password) === 'string' ? req.body.password : '';
+      if (currentPassword) {
+        if (!(await verifyPasswordAsync(currentPassword, user.password_hash)))
+          throw new HttpError(400, 'WRONG_PASSWORD', 'كلمة المرور الحالية غير صحيحة');
+      } else {
+        const payload = verifyToken(bearerToken(req) || '', secret()) || {};
+        if (!isRecentAuth(payload, { windowMs: Number(env.REAUTH_WINDOW_MS) || DEFAULT_REAUTH_WINDOW_MS }))
+          throw new HttpError(401, 'REAUTH_REQUIRED', 'أعد تسجيل الدخول أو أدخل كلمة المرور قبل إعداد التحقق بخطوتين');
+      }
       const secret32 = totp.generateSecret();
       await db.update('users', user.id, { mfa_pending_secret: secret32 });
       res.json({ secret: secret32, otpauth: totp.otpauthUri(user.email, secret32) });
