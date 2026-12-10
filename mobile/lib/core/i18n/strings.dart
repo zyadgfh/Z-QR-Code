@@ -29,7 +29,7 @@ class AppStrings {
       : 'Welcome to our digital café storefront — browse the menu and order directly.';
   String get takeawayDelivery => isAr ? 'تيك أواي · توصيل' : 'Takeaway · Delivery';
   String get loyaltyPoints => isAr ? 'نقاط ولاء مفعّلة' : 'Loyalty points';
-  String prepTime(int minutes) => isAr ? 'التحضير ~$minutes د' : '~$minutesm prep';
+  String prepTime(int minutes) => isAr ? 'التحضير ~$minutes د' : '~${minutes}m prep';
   String itemsCount(int count) => isAr ? '$count صنف' : '$count items';
   String get simulateAccept => isAr ? 'محاكاة قبول الكاشير فورًا (معاينة)' : 'Simulate instant cashier accept';
   List<String> get orderSteps =>
