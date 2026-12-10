@@ -166,7 +166,6 @@ void main() {
 
   testWidgets('OdometerStepper exposes 44px touch targets and semantic labels', (tester) async {
     final handle = tester.ensureSemantics();
-    addTearDown(handle.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -184,5 +183,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Increase quantity'), findsWidgets);
     expect(find.bySemanticsLabel('Decrease quantity'), findsWidgets);
+    handle.dispose();
   });
 }
