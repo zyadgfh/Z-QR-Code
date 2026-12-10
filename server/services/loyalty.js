@@ -5,6 +5,7 @@ const { HttpError } = require('../lib/errors');
 const { asMoney } = require('../lib/validate');
 const { normalizePhone, toE164 } = require('../lib/sms');
 const totp = require('../lib/totp');
+const { mfaPepper } = require('../lib/secrets');
 
 // ---------- الولاء بالنقاط (F-17) — كل الحسابات خادمية ودورة كاملة مضادة للتلاعب ----------
 // هوية الزبون برقم الموبايل الموحد (E.164)؛ الحساب لكل (shop_id, phone).
@@ -19,7 +20,7 @@ const LOCKOUT_MS = 5 * 60 * 1000; // قفل مؤقت بعد 5 محاولات خ�
 const MAX_FAILED_ATTEMPTS = 5;
 
 function pepperOf(env) {
-  return (env && (env.MFA_PEPPER || env.JWT_SECRET)) || process.env.MFA_PEPPER || process.env.JWT_SECRET || 'qm-pepper';
+  return mfaPepper(env || process.env);
 }
 
 function validPhoneOrThrow(raw) {
