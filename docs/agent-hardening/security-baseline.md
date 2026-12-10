@@ -12,17 +12,17 @@
 | SEC-02 | حارس اللوحة يتجاهل حالة العضوية/المحل؛ البث بلا MFA | **جزئي** | البث الحي أصبح `enforceMfa: true` (`shop.js:44`). فحص `membership.active` و`shop.archived` لم يُتحقق منه بعد |
 | SEC-03 | الاستيلاء المسبق على الدومين | **مُغلق** | `server/services/domains.js`: `setDomain` لا يمنع إلا إذا كان الدومين لدى محل آخر بحالة `verified`؛ المطالبة `pending` لا تحجز |
 | SEC-04 | تجاوز حد الدخول بصيغ الهاتف + قفل DoS | **مُغلق** | `server/routes/auth.js`: الدخول يمرّ بـ`loginDelay` على مفتاح موحّد بعد `parseUserIdentifier`، وتأخير متزايد بدل قفل صلب |
-| SEC-05 | `X-Forwarded-For` يلغي حدود IP بدون بروكسي | **مفتوح** | `server/app.js:129`: `app.set('trust proxy', 1)` ثابت، بلا `TRUST_PROXY` من البيئة |
+| SEC-05 | `X-Forwarded-For` يلغي حدود IP بدون بروكسي | **مُغلق (step 02)** | `server/lib/trustProxy.js` + `app.set('trust proxy', resolveTrustProxy(env))`؛ افتراضي `false` إلا على منصات بروكسي معروفة (Vercel/Render/Fly) |
 | SEC-06 | إعادة استخدام كود TOTP وسباقات MFA | **جزئي** | `used_mfa_tokens` يُفحص (`auth.js:361`) ثم يُكتب (`:378`) — ما زال فحصًا ثم كتابة غير ذرية. تتبّع خطوة TOTP موجود للولاء (`loyalty.js:540,555`) وغير موجود لدخول المالك |
-| SEC-07 | إعداد 2FA وتغيير كلمة المرور بلا إعادة مصادقة | **مفتوح** | `POST /api/auth/2fa/setup` (`auth.js:304-313`) يحتاج جلسة صحيحة فقط، بلا كلمة مرور ولا كود حالي |
+| SEC-07 | إعداد 2FA وتغيير كلمة المرور بلا إعادة مصادقة | **مُغلق جزئيًا (step 02)** | `/2fa/setup` يتحقق من كلمة المرور إن أُرسلت، وإلا يطلب جلسة عمرها ≤ 10 دقائق (`server/lib/reauth.js`) وإلا `REAUTH_REQUIRED`. تغيير كلمة المرور نفسه يبقى بكلمة المرور الحالية فقط |
 | SEC-08 | إعادة تعيين كلمة مالك: عشوائية ضعيفة وبلا تدقيق | **مُغلق** | `admin.js:304` يستخدم `crypto.randomInt`؛ يرفع `token_version` ويضبط `must_change_password`؛ ويُسجَّل `admin.reset_owner_password` في `routes/admin.js:200`. يبقى أن كلمة المرور تُعاد نصًا في الرد (بالقصد، مرة واحدة) |
 | SEC-09 | الاستيلاء على حساب ولاء برقم غير محمي | **غير متحقق** | يحتاج قراءة مسار إعداد TOTP للولاء (`loyalty.js`) واختبارًا |
 | SEC-10 | رقم الهاتف وتوكن الولاء في query string | **جزئي** | `public.js:397` ما زال يقرأ `req.query.phone`؛ التوكن أصبح يُفضّل ترويسة `x-loyalty-token` مع fallback للـquery (`:399`) |
 | SEC-11 | اختطاف اشتراك Push | **جزئي** | `push_subscriptions` أصبح يخزّن `shop_id` و`user_id` مع مفتاح من hash الـendpoint (`shop.js` `/push/subscribe`)، لكن المسار بلا `rateLimit` |
-| SEC-12 | `/api/health` يكشف تفاصيل داخلية، ولا CSP | **مفتوح** | `app.js:172+` يعيد `adapter`, `seed_error`, `index_error`, `indexes_ready`, `build`, وحالة تيليجرام (configured/bot/webhook). لا ترويسة `Content-Security-Policy` في `server/` ولا في `vercel.json` |
-| SEC-13 | أسرار احتياطية مكتوبة في الكود | **مفتوح** | `session.js:35`, `auth.js:27` (`dev-secret-change-me`)؛ `auth.js:30`, `totp.js:98`, `passwordRecovery.js:34`, `loyalty.js:22` (`qm-pepper`) |
+| SEC-12 | `/api/health` يكشف تفاصيل داخلية، ولا CSP | **مُغلق جزئيًا (step 02)** | نصوص الأخطاء الداخلية استُبدلت بأعلام/أكواد (`seed_error: true`, `error: 'DB_UNAVAILABLE'`, `error: 'WEBHOOK_ERROR'`)؛ وأُضيفت `Content-Security-Policy` على ردود الخادم. سياسة صفحة الـSPA (Vercel) تحتاج جولة تحقق في متصفح قبل الفرض |
+| SEC-13 | أسرار احتياطية مكتوبة في الكود | **مُغلق (step 02)** | مصدر واحد `server/lib/secrets.js`: البيئة، وإلا خطأ صريح في الإنتاج، وإلا سر عشوائي لكل عملية. لم يبقَ أي ثابت `dev-secret-change-me` أو `qm-pepper` في الخادم |
 | SEC-14 | توكن اللوحة في `localStorage` | **مفتوح** | `client/src/stores/auth.ts:64,68,93` |
-| SEC-15 | `signup_requests` تحتفظ بـ`password_hash` بعد المراجعة | **مفتوح** | `signupRequests.js:87` يخزّنه، `:196` ينسخه للمحل، ولا يُفرَّغ بعد القبول/الرفض (يُخفى فقط من الرد عبر `:38`) |
+| SEC-15 | `signup_requests` تحتفظ بـ`password_hash` بعد المراجعة | **مُغلق (step 02)** | القبول والرفض يضبطان `password_hash: null` بعد نسخه للمحل (أو بعد الرفض) |
 | SEC-16 | أسرار Vercel قابلة للقراءة ومشتركة مع Preview | **غير متحقق** | لا توجد أداة Vercel في سطح هذه المهمة. يحتاج فحصًا من المالك أو من وكيل يملك الصلاحية |
 | SEC-17 | ثقة شهادات في debug + جلب خطوط وقت التشغيل (موبايل) | **غير متحقق** | لا Flutter SDK هنا |
 
@@ -62,3 +62,17 @@
 6. **NEW-01** بعد قرار المالك.
 
 كل بند يُنفَّذ باختبار انحدار يثبت الإغلاق، في commits منفصلة، ولا يُدمج شيء بلا موافقة.
+
+## 5) تحديث step 02 — ما أُغلق فعليًا
+
+| البند | التغيير | الاختبار |
+|---|---|---|
+| SEC-13 | `server/lib/secrets.js` (جديد): `jwtSecret()` و`mfaPepper()` — البيئة، وإلا خطأ في الإنتاج، وإلا سر عشوائي لكل عملية. استُخدم في `session.js` و`routes/auth.js` و`lib/totp.js` و`services/passwordRecovery.js` و`services/loyalty.js` | 3 اختبارات وحدة |
+| SEC-05 | `server/lib/trustProxy.js` (جديد): `TRUST_PROXY` صريح، والافتراضي `false` إلا على منصة بروكسي معروفة | 2 اختبار وحدة |
+| SEC-07 | `server/lib/reauth.js` (جديد) + `/2fa/setup` يطلب كلمة المرور أو جلسة حديثة | 4 اختبارات (منها مسار التطبيق القديم) |
+| SEC-15 | تفريغ `password_hash` بعد القبول/الرفض | اختبار خدمة واحد |
+| SEC-12 | أعلام بدل نصوص الأخطاء في `/api/health` + CSP على ردود الخادم | اختبار واحد |
+
+الملف: `tests/agent-hardening-sec.test.mjs` (12 اختبارًا، كلها ناجحة). الاختبارات الكاملة بعد التغيير: **379 ناجح / 0 فاشل**، والبناء و`check:bundle` و`npm audit` خضراء.
+
+**ما تبقّى مفتوحًا بعد step 02**: SEC-02 (فحص العضوية/الأرشفة)، SEC-06 (ذرّية رموز MFA)، SEC-09، SEC-10 (الهاتف في query)، SEC-11 (حد معدل على تسجيل Push)، SEC-14 (التوكن في localStorage)، SEC-16، SEC-17، NEW-01.
