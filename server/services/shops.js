@@ -287,6 +287,7 @@ async function updateSettings(db, shopId, patch) {
   const updated = await db.update('shops', shopId, out);
   // الإعدادات بتظهر في المنيو العام (الاسم، اللوجو، المواعيد، العملة، الولاء): الكاش يتلغي
   require('../lib/menuCache').invalidate(db, shopId);
+  require('../lib/shopStatus').invalidate(shopId);
   return updated;
 }
 
