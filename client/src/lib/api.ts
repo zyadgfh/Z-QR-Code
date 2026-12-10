@@ -14,7 +14,12 @@ export class ApiError extends Error {
 
 export async function api<T = unknown>(
   path: string,
-  { method = 'GET', body, clientToken }: { method?: string; body?: unknown; clientToken?: string | null } = {}
+  {
+    method = 'GET',
+    body,
+    clientToken,
+    headers: extraHeaders,
+  }: { method?: string; body?: unknown; clientToken?: string | null; headers?: Record<string, string> } = {}
 ): Promise<T> {
   const token = useAuth.getState().token;
   let res: Response;
@@ -25,6 +30,7 @@ export async function api<T = unknown>(
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(clientToken ? { 'x-client-session': clientToken } : {}),
+        ...(extraHeaders || {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
