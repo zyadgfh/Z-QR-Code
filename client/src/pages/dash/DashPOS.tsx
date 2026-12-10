@@ -170,8 +170,8 @@ export default function DashPOS() {
               ))}
               <option value="unpaid">{ar ? 'آجل / غير مدفوع' : 'Unpaid'}</option>
             </Select>
-            <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={ar ? 'هاتف العميل (اختياري)' : 'Customer phone (optional)'} dir="ltr" />
-            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={ar ? 'ملاحظة الطلب (اختياري)' : 'Order note (optional)'} />
+            <Input aria-label={ar ? 'هاتف العميل (اختياري)' : 'Customer phone (optional)'} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={ar ? 'هاتف العميل (اختياري)' : 'Customer phone (optional)'} dir="ltr" />
+            <Input aria-label={ar ? 'ملاحظة الطلب (اختياري)' : 'Order note (optional)'} value={note} onChange={(e) => setNote(e.target.value)} placeholder={ar ? 'ملاحظة الطلب (اختياري)' : 'Order note (optional)'} />
           </div>
           <div className="mt-4 flex items-center justify-between border-t border-black/5 pt-3"><span className="text-sm font-bold text-stone-500">{ar ? 'الإجمالي' : 'Total'}</span><strong className="text-xl font-black tabular-nums text-teal-800">{money(lang, total, currency)}</strong></div>
           <MorphActionBtn

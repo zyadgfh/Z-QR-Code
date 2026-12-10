@@ -42,6 +42,8 @@ const VENDOR_SKILL_DIRS = new Set([
   'skills/apple-design',
   'skills/appledesign1',
   'skills/clean-code',
+  'skills/unslop-anything',
+  'skills/safe-anything',
 ]);
 
 const TEXT_EXTS = new Set([

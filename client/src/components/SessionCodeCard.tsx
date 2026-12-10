@@ -190,6 +190,7 @@ export default function SessionCodeCard({
           </p>
           <div className="mt-3 flex items-center gap-2">
             <input
+              aria-label={ar ? 'كود الجلسة المكوّن من ٦ أرقام' : 'Six-digit session code'}
               inputMode="numeric"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}

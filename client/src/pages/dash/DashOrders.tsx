@@ -18,8 +18,8 @@ import {
   LivePulseDot,
   Modal,
   RollingNumber,
+  Skeleton,
   SocialBrandIcon,
-  Spinner,
 } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 import { useOrdersLive, type Order, type CustomerNotice, type TelegramNoticeStatus } from '../../hooks/useOrdersLive';
@@ -198,7 +198,14 @@ export default function DashOrders() {
   };
 
   if (error) return <div className="p-4"><Err error={error} /></div>;
-  if (!orders) return <Spinner label={t('loading')} />;
+  if (!orders)
+    return (
+      <div className="space-y-3 p-4" aria-label={t('loading')}>
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-24 w-full" />
+      </div>
+    );
 
   const pending = orders.filter((o) => o.status === 'pending');
   const preparing = orders.filter((o) => o.status === 'preparing');
@@ -214,7 +221,7 @@ export default function DashOrders() {
       <div className="flex flex-wrap items-center gap-2">
         <span className={`flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-stone-600 shadow-sm ${live ? '' : 'opacity-60'}`}>
           <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75 motion-reduce:animate-none" />
             <span className={`relative inline-flex h-2 w-2 rounded-full ${live ? 'bg-green-500' : 'bg-stone-400'}`} />
           </span>
           {t('live')}
@@ -426,7 +433,7 @@ export default function DashOrders() {
                 </button>
               ))}
             </div>
-            <Input value={cancelReason} maxLength={200} onChange={(e) => setCancelReason(e.target.value)} placeholder={ar ? 'أو اكتب السبب' : 'Or type a reason'} />
+            <Input value={cancelReason} maxLength={200} onChange={(e) => setCancelReason(e.target.value)} placeholder={ar ? 'أو اكتب السبب' : 'Or type a reason'} aria-label={ar ? 'سبب الإلغاء (يظهر للزبون)' : 'Reason (shown to the customer)'} />
             {cancelError && <p className="text-sm font-bold text-red-600">{cancelError}</p>}
             <Btn variant="danger" className="w-full py-2.5" disabled={cancelBusy || cancelReason.trim().length < 2} onClick={confirmCancel}>
               <AnimIcon name="ban" size={15} />
@@ -462,8 +469,8 @@ export default function DashOrders() {
             <p className="text-sm text-stone-500">
               {t('table')} {accepting.table_number} · {accepting.items.reduce((s, i) => s + i.qty, 0)} items
             </p>
-            <Label>{t('etaLabel')}</Label>
-            <Input type="number" min={1} max={300} value={eta} onChange={(e) => setEta(Number(e.target.value))} />
+            <Label htmlFor="eta-minutes">{t('etaLabel')}</Label>
+            <Input id="eta-minutes" type="number" min={1} max={300} value={eta} onChange={(e) => setEta(Number(e.target.value))} />
             <Btn
               className="w-full py-2.5"
               onClick={() => {

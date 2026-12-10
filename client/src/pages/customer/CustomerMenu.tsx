@@ -12,11 +12,12 @@ import {
   CATEGORY_ICON_CYCLE,
   FluidSheet,
   LivePulseDot,
+  EmptyState,
   MorphActionBtn,
   OdometerStepper,
   RollingNumber,
+  Skeleton,
   SocialBrandIcon,
-  Spinner,
   type SocialPlatform,
 } from '../../components/ui';
 import ChatWidget from '../../components/ChatWidget';
@@ -270,7 +271,15 @@ export default function CustomerMenu() {
         <p className="text-lg font-bold text-stone-500">{t('notFound')}</p>
       </Center>
     );
-  if (!data) return <Spinner />;
+  if (!data)
+    return (
+      <div className="mx-auto max-w-3xl space-y-3 px-4 py-6" aria-label="loading">
+        <Skeleton className="h-10 w-48" />
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-28 w-full" />
+      </div>
+    );
   // القفل الكامل يظهر فقط عند انتهاء/إيقاف الاشتراك؛ أما خارج أوقات الدوام فتظل صفحة الهبوط والمنيو متاحة للتصفح
   if (!data.open && data.reason === 'locked')
     return (
@@ -781,7 +790,6 @@ export default function CustomerMenu() {
           <section data-reveal className="pt-1">
             <div className="mb-2.5 flex items-center justify-between px-1">
               <h2 className="flex items-center gap-2 text-lg font-black text-label sm:text-xl">
-                <AnimIcon name="sparkles" size={18} className="text-tint" />
                 <span>{lang === 'ar' ? 'مختارات مميزة من الكافيه' : 'Signature Highlights'}</span>
               </h2>
               <button
@@ -810,7 +818,7 @@ export default function CustomerMenu() {
                           src={it.photo_url}
                           alt={title}
                           loading="lazy"
-                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                          className="h-full w-full object-cover transition duration-300"
                         />
                       ) : (
                         <div
@@ -889,6 +897,7 @@ export default function CustomerMenu() {
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder={t('search')}
+                  aria-label={t('search')}
                   className="w-full rounded-full bg-fill py-2 ps-4 pe-9 text-sm font-medium text-label outline-none placeholder:font-normal placeholder:text-label-3 focus:ring-4 focus:ring-[var(--accent-soft)]"
                 />
                 {q && (
@@ -896,7 +905,7 @@ export default function CustomerMenu() {
                     type="button"
                     onClick={() => setQ('')}
                     aria-label="clear search"
-                    className="absolute inset-y-0 end-2 my-auto inline-flex h-6 w-6 items-center justify-center rounded-full bg-cell text-label-3"
+                    className="absolute inset-y-0 end-2 my-auto inline-flex h-6 w-6 items-center justify-center rounded-full bg-cell text-label-3 after:absolute after:-inset-2.5 after:content-['']"
                   >
                     <AnimatedCross size={12} />
                   </button>
@@ -993,7 +1002,7 @@ export default function CustomerMenu() {
                                   e.stopPropagation();
                                   quickDec(it);
                                 }}
-                                className="flex h-8 w-8 items-center justify-center rounded-full text-base font-black text-[var(--text)] transition active:scale-90"
+                                className="relative flex h-8 w-8 items-center justify-center rounded-full text-base font-black text-[var(--text)] transition after:absolute after:-inset-1.5 after:content-[''] active:scale-90"
                               >
                                 −
                               </button>
@@ -1005,7 +1014,7 @@ export default function CustomerMenu() {
                                   e.stopPropagation();
                                   quickAdd(it, e.currentTarget);
                                 }}
-                                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--tint)] text-base font-black text-[var(--on-tint)] transition active:scale-90"
+                                className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[var(--tint)] text-base font-black text-[var(--on-tint)] transition after:absolute after:-inset-1.5 after:content-[''] active:scale-90"
                               >
                                 +
                               </button>
@@ -1022,7 +1031,7 @@ export default function CustomerMenu() {
                               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-black transition ${
                                 sold
                                   ? 'bg-[var(--surface-2)] text-label-3'
-                                  : 'bg-[var(--surface-3)] text-[var(--text)] hover:scale-105 active:scale-95'
+                                  : 'bg-[var(--surface-3)] text-[var(--text)] active:scale-95'
                               }`}
                             >
                               +
@@ -1035,6 +1044,14 @@ export default function CustomerMenu() {
                 </section>
               );
             })}
+
+          {!query && categories.length === 0 && (
+            <EmptyState
+              icon="coffee"
+              title={lang === 'ar' ? 'لا توجد أصناف بعد' : 'No items yet'}
+              desc={lang === 'ar' ? 'سيضيف الكافيه الأصناف قريبًا' : 'The café will add items soon'}
+            />
+          )}
 
           {query && !categories.some(catHasMatch) && (
             <div className="rounded-[22px] bg-cell py-12 text-center shadow-apple">
@@ -1112,7 +1129,7 @@ export default function CustomerMenu() {
             type="button"
             onClick={() => setTableSheetOpen(false)}
             aria-label="close"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-stone-500"
+            className="relative inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-stone-500 after:absolute after:-inset-2 after:content-['']"
           >
             <AnimatedCross size={14} />
           </button>
@@ -1170,7 +1187,7 @@ export default function CustomerMenu() {
               type="button"
               onClick={() => setHoursOpen(false)}
               aria-label="close"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-stone-500"
+              className="relative inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-stone-500 after:absolute after:-inset-2 after:content-['']"
             >
               <AnimatedCross size={14} />
             </button>
@@ -1632,7 +1649,7 @@ function AskMenu({
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-xs font-black text-stone-500"
+            className="relative inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-xs font-black text-stone-500 after:absolute after:-inset-2 after:content-['']"
             aria-label="close"
           >
             <AnimatedCross size={14} />
@@ -1643,6 +1660,7 @@ function AskMenu({
           value={q}
           onChange={(e) => setQ(e.target.value.slice(0, 300))}
           placeholder={t('askPh')}
+          aria-label={t('askMenu')}
           rows={2}
           className="w-full resize-none rounded-2xl border border-stone-200 p-3 text-sm outline-none focus:border-teal-600"
         />

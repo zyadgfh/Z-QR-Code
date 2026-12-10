@@ -13,8 +13,12 @@
 | `appledesign1` | https://github.com/emilkowalski/skills/tree/cdc447ac47ade70daa931b5134a56f9ba0b26e95/skills | `cdc447ac47ade70daa931b5134a56f9ba0b26e95` |
 | `clean-code` | https://github.com/wondelai/skills/tree/c37678106e63ef1c5472d848fb3d8b8c5b33fafe/plugins/wondelai-skills/skills/clean-code | `c37678106e63ef1c5472d848fb3d8b8c5b33fafe` |
 | `ancs` | [صفحة Notion المخصصة للمشروع](https://app.notion.com/p/ancs-4277620c10ee8186b9c1e0d6ae287694) | نُسخت من الصفحة |
+| `unslop-anything` (`/unslop`) | https://github.com/erkamyaman/unslop-anything/tree/449e69e01538b3f97a76d7c08d7be74dffda41b8/skills/unslop-anything | `449e69e01538b3f97a76d7c08d7be74dffda41b8` |
+| `safe-anything` (`/safe`) | https://github.com/erkamyaman/safe-anything/tree/e4a1f0966b27401b63327bcb514fa8fb0c5be90a/skills/safe-anything | `e4a1f0966b27401b63327bcb514fa8fb0c5be90a` |
+| `fullskills` (`/fullskills`) | مهارة موحّدة خاصة بالمشروع (منسّق المكتبة كاملة) | أُنشئت في 2026-12-10 |
+| `notion-library` (طبقة مرجعية) | `CATALOG.md` (73 صفحة) + `ROUTES.md` (توجيه بالموضوع) + `ON-DEMAND.md` (استدعاء حي بلا تنزيل) + 7 مرايا مخزّنة | بدأت في 2026-12-10 |
 
-كل مجموعة من المصادر العامة تحتفظ بملف الترخيص الخاص بها، ومع Caveman ملف NOTICE أيضًا. نُظّفت بعض المسافات الزائدة في الملفات المنسوخة لتوافق فحص Git. المجلدات تضم 68 ملف `SKILL.md` فريدًا؛ أصل Caveman يحتوي أيضًا على ست نسخ مكررة ضمن مجلد الإضافة، ولهذا قد يختلف الإجمالي عن رقم 74 في صفحة Notion.
+كل مجموعة من المصادر العامة تحتفظ بملف الترخيص الخاص بها، ومع Caveman ملف NOTICE أيضًا. نُظّفت بعض المسافات الزائدة في الملفات المنسوخة لتوافق فحص Git. المجلدات تضم 79 ملف `SKILL.md` فريدًا (68 + `unslop-anything` + `safe-anything` + `fullskills` + 7 مرايا في `notion-library`)؛ أصل Caveman يحتوي أيضًا على ست نسخ مكررة ضمن مجلد الإضافة، ولهذا قد يختلف الإجمالي عن رقم 74 في صفحة Notion.
 
 ## الاستخدام والحدود
 

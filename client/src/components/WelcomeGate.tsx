@@ -199,8 +199,8 @@ export default function WelcomeGate({
             {ar ? `أهلًا بك في ${shopName}` : `Welcome to ${shopName}`}
           </h1>
           <div className="mt-3 flex items-center gap-1.5" aria-hidden="true">
-            <span className={`h-1.5 rounded-full transition-all ${step === 'phone' ? 'w-6 bg-[var(--tint)]' : 'w-1.5 bg-stone-300'}`} />
-            <span className={`h-1.5 rounded-full transition-all ${step === 'secure' ? 'w-6 bg-[var(--tint)]' : 'w-1.5 bg-stone-300'}`} />
+            <span className={`h-1.5 rounded-full transition-[width,background-color] ${step === 'phone' ? 'w-6 bg-[var(--tint)]' : 'w-1.5 bg-stone-300'}`} />
+            <span className={`h-1.5 rounded-full transition-[width,background-color] ${step === 'secure' ? 'w-6 bg-[var(--tint)]' : 'w-1.5 bg-stone-300'}`} />
           </div>
         </div>
 
@@ -264,6 +264,9 @@ export default function WelcomeGate({
                 ? 'رقمك يُستخدم للنقاط ورسائل الطلب فقط — لا إعلانات ولا مشاركة مع أي طرف.'
                 : 'Your number is used only for points and order updates — no ads, never shared.'}
             </p>
+            <button type="button" onClick={() => finish('later')} className="w-full py-1 text-xs font-bold text-stone-400 underline">
+              {ar ? 'تصفح المنيو أولًا — سأدخل رقمي عند الطلب' : 'Browse the menu first — I will enter my number at checkout'}
+            </button>
           </div>
         ) : (
           <div className="mt-6 space-y-4">

@@ -727,10 +727,6 @@ html.dark, html.dark .tint-scope {
   letter-spacing: 0;
 }
 
-html.dark .qm-price {
-  text-shadow: 0 0 22px rgba(199, 162, 101, 0.16);
-}
-
 .qm-rows > * + * {
   border-top: 0.5px solid var(--separator);
 }

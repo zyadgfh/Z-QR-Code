@@ -6,7 +6,7 @@ import { shopAnalytics, platformAnalytics } from '../server/services/analytics.j
 const DAY = 24 * 60 * 60 * 1000;
 
 /** يزرع طلبات مؤرخة في الماضي مباشرة عبر db لتأسيس سلاسل ومقارنات موثوقة */
-async function seedOrder(db, { shopId, total, daysAgo, status = 'done', items }) {
+async function seedOrder(db, { shopId, total, daysAgo, status = 'done', items, at }) {
   const id = `ord_${Math.random().toString(36).slice(2, 10)}`;
   await db.set('orders', id, {
     id,
@@ -18,7 +18,7 @@ async function seedOrder(db, { shopId, total, daysAgo, status = 'done', items })
     tax_total: 0,
     loyalty_discount: 0,
     points_earned: 0,
-    created_at: Date.now() - daysAgo * DAY,
+    created_at: at ?? Date.now() - daysAgo * DAY,
     items: items || [],
   });
   return id;
@@ -29,8 +29,11 @@ test('تحليلات المحل: سلسلة يومية بمجاميع صحيحة
   const now = Date.now();
   const shopId = 'shop_analytics_only';
   await db.set('shops', shopId, { id: shopId, slug: 'analytics-only', name: 'محل التحليلات', archived: false, created_at: now - 90 * DAY });
-  await seedOrder(db, { shopId, total: 120, daysAgo: 0.1 });
-  await seedOrder(db, { shopId, total: 80, daysAgo: 0.2 });
+  // طلبات "اليوم" مثبتة على أول اليوم حتى لا يتقطع الاختبار عند حدود منتصف الليل
+  const todayStart = new Date(now);
+  todayStart.setHours(0, 0, 1, 0);
+  await seedOrder(db, { shopId, total: 120, at: todayStart.getTime() });
+  await seedOrder(db, { shopId, total: 80, at: todayStart.getTime() + 60 * 1000 });
   await seedOrder(db, { shopId, total: 200, daysAgo: 2 });
   await seedOrder(db, { shopId, total: 500, daysAgo: 10 }); // خارج نافذة 7 أيام
   await seedOrder(db, { shopId, total: 999, daysAgo: 8 }); // نافذة 7 أيام السابقة

@@ -198,8 +198,9 @@ export default function CartPage() {
         {lines.length > 0 && (
           <>
             <div className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple">
-              <label className="mb-1 block text-xs font-bold text-stone-500">{t('note')}</label>
+              <label htmlFor="cart-note" className="mb-1 block text-xs font-bold text-stone-500">{t('note')}</label>
               <textarea
+                id="cart-note"
                 value={note}
                 onChange={(e) => setNote(e.target.value.slice(0, 300))}
                 placeholder={t('notePh')}
@@ -252,11 +253,12 @@ export default function CartPage() {
 
             {/* اسم الزبون — يظهر للكافيه في رسالة الطلب على واتساب */}
             <div className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple">
-              <label className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold text-stone-500">
+              <label htmlFor="cart-name" className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold text-stone-500">
                 <AnimIcon name="pencil" size={14} className="text-teal-600" />
                 <span>{lang === 'ar' ? 'اسمك (يظهر للكافيه في الطلب)' : 'Your name (shown to the café)'}</span>
               </label>
               <input
+                id="cart-name"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 maxLength={40}
@@ -300,8 +302,9 @@ export default function CartPage() {
 
             {/* كود الخصم (F-06) — التحقق والحساب في الخادم */}
             <div className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple">
-              <label className="mb-1 block text-xs font-bold text-stone-500">{t('discountCode')}</label>
+              <label htmlFor="cart-discount" className="mb-1 block text-xs font-bold text-stone-500">{t('discountCode')}</label>
               <input
+                id="cart-discount"
                 value={discountCode}
                 onChange={(e) => setDiscountCode(e.target.value.toUpperCase().slice(0, 40))}
                 placeholder="SAVE10"

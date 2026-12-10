@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, API_BASE } from '../../lib/api';
 import { useAuth } from '../../stores/auth';
 import { useDashLang } from '../../stores/dashlang';
-import { Btn, Err, Input, Select } from '../../components/ui';
+import { Btn, Err, Input, Select, Skeleton } from '../../components/ui';
 import { money } from '../../lib/i18n';
 
 // طرق الدفع بقت بيانات من إعدادات المحل — مفيش قائمة ثابتة هنا
@@ -40,6 +40,7 @@ export default function DashFinance() {
   const [branch, setBranch] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const cur = report?.currency || mem?.shop.currency || 'EGP';
   const fmt = (v: number) => money(lang, v, cur);
   const load = useCallback(async () => {
@@ -52,6 +53,7 @@ export default function DashFinance() {
     if (canRead) jobs.push(api<Report>(`/api/shop/finance/report?days=${days}`).then(setReport));
     if (mem?.role === 'owner') jobs.push(api<{id: string; name: string}[]>('/api/shop/branches').then(setBranches));
     await Promise.all(jobs);
+    setLoaded(true);
   }, [canOrder, canManage, canRead, days, mem?.role, mem?.branch_id]);
   useEffect(() => {
     let alive = true;
@@ -86,7 +88,12 @@ export default function DashFinance() {
     {canOrder && <section className="group-card space-y-3 p-5">
       <h2 className="text-lg font-bold">{ar ? 'ورديتي' : 'My shift'}</h2>
       <p className="text-sm text-stone-500">{ar ? 'تُربط العمليات بورديتك المفتوحة فقط. العمليات بدون وردية تُسجل خارج الصندوق.' : 'Transactions are linked only to your open shift. Transactions without one are recorded outside the drawer.'}</p>
-      {!shift ? <div className="flex flex-wrap gap-2 items-end">
+      {!loaded ? (
+        <div className="space-y-2" aria-busy="true">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-10 w-full max-w-xs" />
+        </div>
+      ) : !shift ? <div className="flex flex-wrap gap-2 items-end">
         <label className="text-sm">{ar ? 'العهدة الافتتاحية' : 'Opening cash'}<Input type="number" min="0" step="0.01" value={opening} onChange={e => setOpening(e.target.value)} /></label>
         {branches.length > 0 && !mem?.branch_id && <label className="text-sm">{ar ? 'الفرع' : 'Branch'}<Select value={branch} onChange={e => setBranch(e.target.value)}><option value="">{ar ? 'بدون فرع' : 'No branch'}</option>{branches.map(b => <option value={b.id} key={b.id}>{b.name}</option>)}</Select></label>}
         <Btn disabled={busy} onClick={() => act(async () => { await api('/api/shop/finance/shift/open', { method: 'POST', body: { opening_cash: opening, branch_id: branch || null } }); setLastClosed(null); })}>{ar ? 'فتح وردية' : 'Open shift'}</Btn>

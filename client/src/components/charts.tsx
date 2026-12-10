@@ -125,7 +125,7 @@ export function AreaLineChart({
           <button
             key={`${d.label}-${i}`}
             type="button"
-            className="h-full flex-1 cursor-default border-0 bg-transparent p-0 outline-none"
+            className="h-full flex-1 cursor-default rounded-lg border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-[var(--tint)] focus-visible:ring-offset-2"
             aria-label={`${d.label}: ${formatValue(d.value)}`}
             onMouseEnter={() => setHover(i)}
             onMouseLeave={() => setHover(null)}
@@ -259,7 +259,7 @@ export function BarChart({
           <button
             key={`${d.label}-${i}`}
             type="button"
-            className="h-full flex-1 cursor-default border-0 bg-transparent p-0 outline-none"
+            className="h-full flex-1 cursor-default rounded-lg border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-[var(--tint)] focus-visible:ring-offset-2"
             aria-label={`${d.label}: ${formatValue(d.value)}`}
             onMouseEnter={() => setHover(i)}
             onMouseLeave={() => setHover(null)}

@@ -186,6 +186,7 @@ export function OdometerStepper({
   onChange,
   size = 'md',
   className = '',
+  ar,
 }: {
   value: number;
   min?: number;
@@ -193,7 +194,10 @@ export function OdometerStepper({
   onChange: (next: number) => void;
   size?: 'sm' | 'md';
   className?: string;
+  /** لغة تسميات قارئ الشاشة — تُقرأ من اتجاه الصفحة إن لم تُمرَّر */
+  ar?: boolean;
 }) {
+  const isAr = ar ?? (typeof document === 'undefined' || document.documentElement.lang !== 'en');
   const reduced = useReducedMotion();
   const [dir, setDir] = useState<1 | -1>(1);
   const [edgeNudge, setEdgeNudge] = useState<number>(0);
@@ -231,9 +235,11 @@ export function OdometerStepper({
       <button
         type="button"
         onClick={() => step(-1)}
-        aria-label="decrease quantity"
+        aria-label={isAr ? 'إنقاص الكمية' : 'Decrease quantity'}
         className={clsx(
-          'inline-flex items-center justify-center rounded-xl font-black text-stone-600 transition-[transform,background-color,color] duration-150 hover:bg-stone-100 active:scale-90 dark:text-stone-300 dark:hover:bg-white/10',
+          'relative inline-flex items-center justify-center rounded-xl font-black text-stone-600 transition-[transform,background-color,color] duration-150 hover:bg-stone-100 active:scale-90 focus-visible:ring-2 focus-visible:ring-[var(--tint)] focus-visible:ring-offset-1 dark:text-stone-300 dark:hover:bg-white/10',
+          // بعد اللمس 44px: الحجم البصري صغير، والهدف الملموس يمتد رأسيًا عبر after
+          'after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[""]',
           size === 'sm' ? 'h-7 w-7 text-sm' : 'h-8 w-8 text-base',
           value <= min && 'opacity-45'
         )}
@@ -243,6 +249,8 @@ export function OdometerStepper({
 
       <div
         dir="ltr"
+        aria-live="polite"
+        aria-atomic="true"
         className={clsx(
           'relative overflow-hidden text-center font-extrabold tabular-nums text-stone-900 dark:text-stone-100',
           size === 'sm' ? 'h-6 w-6 leading-6 text-xs' : 'h-7 w-7 leading-7 text-sm'
@@ -266,9 +274,10 @@ export function OdometerStepper({
       <button
         type="button"
         onClick={() => step(1)}
-        aria-label="increase quantity"
+        aria-label={isAr ? 'زيادة الكمية' : 'Increase quantity'}
         className={clsx(
-          'inline-flex items-center justify-center rounded-xl font-black transition-[transform,background-color,color] duration-150 active:scale-90',
+          'relative inline-flex items-center justify-center rounded-xl font-black transition-[transform,background-color,color] duration-150 active:scale-90 focus-visible:ring-2 focus-visible:ring-[var(--tint)] focus-visible:ring-offset-1',
+          'after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[""]',
           size === 'sm'
             ? 'h-7 w-7 bg-teal-700 text-sm text-white hover:bg-teal-800'
             : 'h-8 w-8 bg-teal-50 text-base text-teal-800 hover:bg-teal-100 dark:bg-teal-500/20 dark:text-teal-300',

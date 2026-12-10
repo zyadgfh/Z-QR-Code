@@ -1,0 +1,1344 @@
+{
+  "version": 1,
+  "targets": [
+    "client/src/pages/customer/CustomerMenu.tsx",
+    "client/src/pages/customer/CartPage.tsx",
+    "client/src/pages/customer/OrderStatus.tsx",
+    "client/src/components/WelcomeGate.tsx",
+    "client/src/components/ui.tsx",
+    "client/src/index.css",
+    "client/src/pages/dash/DashOrders.tsx",
+    "client/src/pages/dash/DashSettings.tsx",
+    "client/src/pages/dash/DashLogin.tsx",
+    "client/src/pages/dash/DashLayout.tsx",
+    "client/src/pages/dash/DashHome.tsx"
+  ],
+  "items": [
+    {
+      "kind": "file",
+      "value": "client/src/pages/customer/CustomerMenu.tsx",
+      "file": "client/src/pages/customer/CustomerMenu.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/",
+      "line": 1320,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDone setWelcomeOpen",
+      "line": 305,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick window.scrollTo",
+      "line": 390,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setTableSheetOpen",
+      "line": 426,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick toggleLang",
+      "line": 447,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openCart",
+      "line": 458,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick scrollToMenu",
+      "line": 549,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setAskOpen",
+      "line": 557,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setHoursOpen",
+      "line": 581,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick hasHours",
+      "line": 594,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick tableCount",
+      "line": 636,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick scrollToMenu",
+      "line": 660,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick scrollToMenu",
+      "line": 780,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick scrollToMenu",
+      "line": 797,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSelected",
+      "line": 812,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick scrollToMenu",
+      "line": 879,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setQ",
+      "line": 898,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setQ",
+      "line": 906,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSelected",
+      "line": 949,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onKeyDown if",
+      "line": 950,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick e.stopPropagation",
+      "line": 1001,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick e.stopPropagation",
+      "line": 1013,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick e.stopPropagation",
+      "line": 1027,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpenHours setHoursOpen",
+      "line": 1073,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpen openCart",
+      "line": 1083,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpenChange setAskOpen",
+      "line": 1093,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setSelected",
+      "line": 1106,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onAdded setSelected",
+      "line": 1116,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setTableSheetOpen",
+      "line": 1122,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setTableSheetOpen",
+      "line": 1130,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setTableSheetOpen",
+      "line": 1144,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setTableSheetOpen",
+      "line": 1163,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setHoursOpen",
+      "line": 1180,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setHoursOpen",
+      "line": 1188,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpenHours",
+      "line": 1260,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpen",
+      "line": 1384,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick toggle",
+      "line": 1520,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setQty",
+      "line": 1538,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onAdd",
+      "line": 1540,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setBranch",
+      "line": 1579,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpenChange",
+      "line": 1634,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onOpenChange",
+      "line": 1643,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpenChange",
+      "line": 1651,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setQ",
+      "line": 1661,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick ask",
+      "line": 1668,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "qm-cart-pill",
+      "line": 456,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "qm-cart-badge",
+      "line": 463,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "menu-explore",
+      "line": 866,
+      "file": "client/src/pages/customer/CustomerMenu.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "client/src/pages/customer/CartPage.tsx",
+      "file": "client/src/pages/customer/CartPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setQty",
+      "line": 185,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick remove",
+      "line": 188,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setNote",
+      "line": 205,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setService",
+      "line": 220,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setBranch",
+      "line": 241,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setCustomerName",
+      "line": 263,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPhoneChange setPhone",
+      "line": 275,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRedeemChange setRedeem",
+      "line": 278,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onVerifiedChange setLoyaltyState",
+      "line": 279,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setTip",
+      "line": 292,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDiscountCode",
+      "line": 309,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onConfirm send",
+      "line": 353,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "cart-note",
+      "line": 203,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "cart-name",
+      "line": 261,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "cart-discount",
+      "line": 307,
+      "file": "client/src/pages/customer/CartPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "client/src/pages/customer/OrderStatus.tsx",
+      "file": "client/src/pages/customer/OrderStatus.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick printCustomerReceipt",
+      "line": 320,
+      "file": "client/src/pages/customer/OrderStatus.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setChatSignal",
+      "line": 350,
+      "file": "client/src/pages/customer/OrderStatus.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setRegPhone",
+      "line": 380,
+      "file": "client/src/pages/customer/OrderStatus.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick if",
+      "line": 388,
+      "file": "client/src/pages/customer/OrderStatus.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setStars",
+      "line": 416,
+      "file": "client/src/pages/customer/OrderStatus.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setComment",
+      "line": 419,
+      "file": "client/src/pages/customer/OrderStatus.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick if",
+      "line": 426,
+      "file": "client/src/pages/customer/OrderStatus.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "client/src/components/WelcomeGate.tsx",
+      "file": "client/src/components/WelcomeGate.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2",
+      "line": 293,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "https://apps.apple.com/app/google-authenticator/id388497605",
+      "line": 297,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit e.preventDefault",
+      "line": 234,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPhone",
+      "line": 244,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick startTotp",
+      "line": 304,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCode setTgCode",
+      "line": 317,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSend sendTelegramCode",
+      "line": 318,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onVerify verify",
+      "line": 319,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setTotpCode",
+      "line": 336,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit verify",
+      "line": 337,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick startTelegram",
+      "line": 365,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setTgCode",
+      "line": 380,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit verify",
+      "line": 381,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick finish",
+      "line": 402,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick finish",
+      "line": 415,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setConfirmLater",
+      "line": 420,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setStep",
+      "line": 424,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit e.preventDefault",
+      "line": 480,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange onChange",
+      "line": 490,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onSend",
+      "line": 530,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange onCode",
+      "line": 535,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit onVerify",
+      "line": 535,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "welcome-title",
+      "line": 198,
+      "file": "client/src/components/WelcomeGate.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "client/src/components/ui.tsx",
+      "file": "client/src/components/ui.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 178,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 185,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange onChange",
+      "line": 249,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange onChange",
+      "line": 254,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDragEnd if",
+      "line": 293,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onDismiss",
+      "line": 296,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDismiss dismiss",
+      "line": 328,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setColsOpen",
+      "line": 398,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setHidden",
+      "line": 412,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick toggleSort",
+      "line": 439,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setPage",
+      "line": 478,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setPage",
+      "line": 488,
+      "file": "client/src/components/ui.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "client/src/index.css",
+      "file": "client/src/index.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "client/src/pages/dash/DashOrders.tsx",
+      "file": "client/src/pages/dash/DashOrders.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick togglePush",
+      "line": 226,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick try",
+      "line": 236,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick toggleSound",
+      "line": 257,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setStatusFilter",
+      "line": 270,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onAccept canAccept",
+      "line": 326,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onStage canSetReady",
+      "line": 334,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancel cancelOrder",
+      "line": 335,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCallPickup canCallPickup",
+      "line": 352,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onStage canSetReady",
+      "line": 361,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancel cancelOrder",
+      "line": 362,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onStage canDeliver",
+      "line": 379,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancel cancelOrder",
+      "line": 380,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose closeCancel",
+      "line": 410,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setCancelReason",
+      "line": 422,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setCancelReason",
+      "line": 429,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick confirmCancel",
+      "line": 431,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick closeCancel",
+      "line": 453,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setAccepting",
+      "line": 459,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setEta",
+      "line": 466,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick const",
+      "line": 469,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onAccept onAccept",
+      "line": 608,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCallPickup onCallPickup",
+      "line": 608,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onStage onStage",
+      "line": 608,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancel onCancel",
+      "line": 608,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick printReceipt",
+      "line": 753,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onAccept",
+      "line": 757,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onCallPickup",
+      "line": 766,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onStage",
+      "line": 781,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onStage",
+      "line": 787,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onCancel",
+      "line": 811,
+      "file": "client/src/pages/dash/DashOrders.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "client/src/pages/dash/DashSettings.tsx",
+      "file": "client/src/pages/dash/DashSettings.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onChange patch",
+      "line": 135,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange patch",
+      "line": 138,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange patch",
+      "line": 141,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange patch",
+      "line": 154,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange patch",
+      "line": 159,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setMethods",
+      "line": 163,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setMethods",
+      "line": 173,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick save",
+      "line": 176,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setName",
+      "line": 395,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPhone",
+      "line": 396,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setCurrency",
+      "line": 398,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setMenuLang",
+      "line": 412,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange e.target.files",
+      "line": 430,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange e.target.files",
+      "line": 446,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setCoverUrl",
+      "line": 451,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setTagline",
+      "line": 467,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick saveSection",
+      "line": 475,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDefaultEta",
+      "line": 508,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick saveSection",
+      "line": 512,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setSocial",
+      "line": 542,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setSocial",
+      "line": 554,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick saveSection",
+      "line": 560,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setTheme",
+      "line": 581,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setBrandColor",
+      "line": 598,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick saveSection",
+      "line": 610,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setHoursOn",
+      "line": 628,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setHours",
+      "line": 639,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setHours",
+      "line": 656,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setHours",
+      "line": 664,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick saveSection",
+      "line": 676,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDeliveryFee",
+      "line": 693,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick saveSection",
+      "line": 701,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setTier",
+      "line": 774,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setPayMethod",
+      "line": 830,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick e.stopPropagation",
+      "line": 839,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPaymentFile",
+      "line": 864,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submitPaymentProof",
+      "line": 870,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "pay-card",
+      "line": 750,
+      "file": "client/src/pages/dash/DashSettings.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "client/src/pages/dash/DashLogin.tsx",
+      "file": "client/src/pages/dash/DashLogin.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/?signup=1",
+      "line": 335,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/admin",
+      "line": 104,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange onChange",
+      "line": 42,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setShow",
+      "line": 48,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit view",
+      "line": 213,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setCode",
+      "line": 245,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setRecoveryMode",
+      "line": 251,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setRecMethod",
+      "line": 266,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setEmail",
+      "line": 282,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setRecCode",
+      "line": 295,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setNewPw",
+      "line": 298,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setNewPw2",
+      "line": 299,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setRecStep",
+      "line": 303,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setView",
+      "line": 311,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setEmail",
+      "line": 327,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPassword",
+      "line": 332,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openForgot",
+      "line": 339,
+      "file": "client/src/pages/dash/DashLogin.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "client/src/pages/dash/DashLayout.tsx",
+      "file": "client/src/pages/dash/DashLayout.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/dash/login",
+      "line": 54,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/admin",
+      "line": 67,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/dash/login",
+      "line": 32,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/dash/login?idle=1",
+      "line": 42,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/dash/login",
+      "line": 145,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick logout",
+      "line": 71,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChanged loadMe",
+      "line": 86,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick logout",
+      "line": 87,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setLang",
+      "line": 134,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setAccountOpen",
+      "line": 141,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick logout",
+      "line": 145,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setAccountOpen",
+      "line": 152,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick e.stopPropagation",
+      "line": 153,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setAccountOpen",
+      "line": 155,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChanged loadMe",
+      "line": 157,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOrderUpdated window.dispatchEvent",
+      "line": 231,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setTheme",
+      "line": 285,
+      "file": "client/src/pages/dash/DashLayout.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "client/src/pages/dash/DashHome.tsx",
+      "file": "client/src/pages/dash/DashHome.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/dash/analytics",
+      "line": 124,
+      "file": "client/src/pages/dash/DashHome.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/dash/orders",
+      "line": 178,
+      "file": "client/src/pages/dash/DashHome.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/dash/menu",
+      "line": 210,
+      "file": "client/src/pages/dash/DashHome.tsx"
+    }
+  ]
+}
