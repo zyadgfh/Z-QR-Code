@@ -46,3 +46,5 @@ video/v2/assets/voice/lines/
 video/v2/assets/voice/mix*.wav
 video/v2/review/
 video/v2/deliverables/*.mp4
+# قالب SEO المؤقت الذي يكتبه tests/seo.test.mjs
+tests/.seo-template*.html
