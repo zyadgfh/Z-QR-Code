@@ -28,6 +28,7 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> with WidgetsBindi
   late OrderTicket _ticket;
   Timer? _pollTimer;
   bool _refreshing = false;
+  bool _offline = false;
   bool _refreshAfterResume = false;
   int _stars = 0;
   bool _ratingSent = false;
@@ -66,7 +67,15 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> with WidgetsBindi
     _refreshing = true;
     try {
       final next = await widget.api.fetchOrderStatus(_ticket.id, _ticket);
-      if (mounted) setState(() => _ticket = next);
+      if (mounted) {
+        setState(() {
+          _ticket = next;
+          _offline = false;
+        });
+      }
+    } on Object {
+      // الفشل لا يوقف الشاشة: نُبقي آخر حالة معروفة ونعلن انقطاع التتبع
+      if (mounted) setState(() => _offline = true);
     } finally {
       _refreshing = false;
       if (_refreshAfterResume && mounted) {
@@ -97,6 +106,38 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> with WidgetsBindi
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_offline)
+            Semantics(
+              liveRegion: true,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.cloud_off_rounded,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        widget.strings.offlineTracking,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Theme.of(context).colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
@@ -110,11 +151,7 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> with WidgetsBindi
             child: Column(
               children: [
                 if (!_isAccepted)
-                  const SizedBox(
-                    width: 36,
-                    height: 36,
-                    child: CircularProgressIndicator(strokeWidth: 3),
-                  )
+                  const QmSkeleton(width: 36, height: 36, radius: 18)
                 else
                   const AnimatedStrokeCheck(
                     style: CheckStyle.celebrate,
@@ -144,7 +181,7 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> with WidgetsBindi
                       });
                     },
                     child: Text(
-                      s.isAr ? 'محاكاة قبول الكاشير فورًا (معاينة)' : 'Simulate instant cashier accept',
+                      s.simulateAccept,
                     ),
                   ),
                 ],
@@ -157,9 +194,7 @@ class _OrderStatusScreenState extends State<OrderStatusScreen> with WidgetsBindi
               padding: const EdgeInsets.all(16),
               child: StepTrackWidget(
                 activeStep: _isAccepted ? 1 : 0,
-                labels: s.isAr
-                    ? const ['تم الإرسال', 'مقبول ويُحضّر', 'التقديم']
-                    : const ['Sent', 'Preparing', 'Serving'],
+                labels: s.orderSteps,
               ),
             ),
           ),

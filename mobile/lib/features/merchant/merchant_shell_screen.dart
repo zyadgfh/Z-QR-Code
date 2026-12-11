@@ -276,7 +276,7 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
                     const SizedBox(height: 12),
                     if (isPending && (_isOwner || _isCashier))
                       SwipeConfirmTrack(
-                        label: '${s.acceptOrder} ($_selectedEta د)',
+                        label: '${s.acceptOrder} ($_selectedEta ${s.isAr ? 'د' : 'min'})',
                         onConfirm: () {
                           setState(() {
                             ord.status = 'preparing';
@@ -458,6 +458,8 @@ class _MerchantShellScreenState extends State<MerchantShellScreen> {
                           value: qty,
                           min: 0,
                           max: 20,
+                          decreaseLabel: s.decreaseQty,
+                          increaseLabel: s.increaseQty,
                           onChanged: (v) => setState(() => _posCart[it.id] = v),
                         ),
                       ],

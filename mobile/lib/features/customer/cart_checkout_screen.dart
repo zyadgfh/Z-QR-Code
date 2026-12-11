@@ -50,15 +50,31 @@ class _CartCheckoutScreenState extends State<CartCheckoutScreen> {
   Future<void> _submitOrder() async {
     if (widget.lines.isEmpty || _sending) return;
     setState(() => _sending = true);
-    final ticket = await widget.api.submitPublicOrder(
-      slug: widget.slug,
-      tableNumber: widget.tableNumber,
-      service: widget.tableNumber == null ? _service : null,
-      lines: List<CartLineModel>.from(widget.lines),
-      note: _noteCtrl.text.trim(),
-      tip: _tip.toDouble(),
-      discountCode: _discountCtrl.text.trim(),
-    );
+    final OrderTicket ticket;
+    try {
+      ticket = await widget.api.submitPublicOrder(
+        slug: widget.slug,
+        tableNumber: widget.tableNumber,
+        service: widget.tableNumber == null ? _service : null,
+        lines: List<CartLineModel>.from(widget.lines),
+        note: _noteCtrl.text.trim(),
+        tip: _tip.toDouble(),
+        discountCode: _discountCtrl.text.trim(),
+      );
+    } on ApiOfflineException {
+      if (!mounted) return;
+      setState(() => _sending = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(widget.strings.orderNotSent),
+          action: SnackBarAction(
+            label: widget.strings.retry,
+            onPressed: _submitOrder,
+          ),
+        ),
+      );
+      return;
+    }
     widget.lines.clear();
     widget.onCartMutated();
     if (!mounted) return;
@@ -97,11 +113,12 @@ class _CartCheckoutScreenState extends State<CartCheckoutScreen> {
         backgroundColor: Colors.transparent,
       ),
       body: widget.lines.isEmpty
-          ? Center(
-              child: Text(
-                s.emptyCart,
-                style: const TextStyle(fontWeight: FontWeight.w800, color: AppleTokens.lightTextMuted),
-              ),
+          ? QmEmptyState(
+              icon: Icons.shopping_bag_outlined,
+              title: s.emptyCart,
+              description: s.emptyCartDesc,
+              actionLabel: s.browseMenu,
+              onAction: () => Navigator.of(context).maybePop(),
             )
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
@@ -145,6 +162,8 @@ class _CartCheckoutScreenState extends State<CartCheckoutScreen> {
                               value: line.qty,
                               min: 0,
                               max: 10,
+                              decreaseLabel: s.decreaseQty,
+                              increaseLabel: s.increaseQty,
                               onChanged: (next) {
                                 setState(() {
                                   if (next <= 0) {

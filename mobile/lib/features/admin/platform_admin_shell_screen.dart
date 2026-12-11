@@ -398,7 +398,7 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> wit
     final res = await widget.api.resetShopOwnerPassword(shop.id);
     if (!mounted) return;
     if (!res.ok || res.generatedPassword == null) {
-      _showToast(res.error ?? 'تعذر إعادة التعيين', success: false);
+      _showToast(res.error ?? (widget.strings.isAr ? 'تعذر إعادة التعيين' : 'Could not reset'), success: false);
       return;
     }
     final s = widget.strings;
@@ -488,7 +488,7 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> wit
       );
       await _reloadAll();
     } else {
-      _showToast(res.error ?? 'تعذر الحفظ', success: false);
+      _showToast(res.error ?? (widget.strings.isAr ? 'تعذر الحفظ' : 'Could not save'), success: false);
     }
   }
 
@@ -734,7 +734,7 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> wit
           ),
           Expanded(
             child: _loading && _overview == null
-                ? const Center(child: CircularProgressIndicator())
+                ? const QmSkeletonList()
                 : switch (_tab) {
                     'overview' => _buildOverviewTab(s),
                     'signups' => _buildSignupsTab(s),
@@ -1228,7 +1228,7 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> wit
                                             : 'Marked paid (+1 month)',
                                       );
                                     } else {
-                                      _showToast(res.error ?? 'خطأ', success: false);
+                                      _showToast(res.error ?? (widget.strings.isAr ? 'خطأ' : 'Something went wrong'), success: false);
                                     }
                                   },
                                   icon: const Icon(Icons.payments_rounded, size: 17),
@@ -1248,7 +1248,7 @@ class _PlatformAdminShellScreenState extends State<PlatformAdminShellScreen> wit
                                     }
                                   },
                                   icon: const Icon(Icons.swap_horiz_rounded, size: 17),
-                                  label: Text(isPro ? 'إلى FREE' : 'ترقية PRO'),
+                                  label: Text(isPro ? (widget.strings.isAr ? 'إلى FREE' : 'Downgrade to FREE') : (widget.strings.isAr ? 'ترقية PRO' : 'Upgrade to PRO')),
                                 ),
                                 OutlinedButton.icon(
                                   onPressed: () async {

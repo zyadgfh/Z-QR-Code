@@ -198,7 +198,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
     }
 
     if (!res.ok) {
-      setState(() => _error = res.error ?? 'فشل تسجيل الدخول');
+      setState(() => _error = res.error ?? (widget.strings.isAr ? 'فشل تسجيل الدخول' : 'Sign-in failed'));
       return;
     }
 
@@ -225,7 +225,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
     if (!mounted) return;
     setState(() => _loading = false);
     if (!res.ok) {
-      setState(() => _error = res.error ?? 'رمز التحقق غير صحيح');
+      setState(() => _error = res.error ?? (widget.strings.isAr ? 'رمز التحقق غير صحيح' : 'Invalid verification code'));
       return;
     }
     await _navigateForRole(res.role);
@@ -240,7 +240,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
     if (!mounted) return;
     setState(() => _loading = false);
     if (!res.ok) {
-      setState(() => _error = res.error ?? 'رمز التأكيد غير صحيح');
+      setState(() => _error = res.error ?? (widget.strings.isAr ? 'رمز التأكيد غير صحيح' : 'Invalid confirmation code'));
       return;
     }
     if (res.recoveryCodes.isNotEmpty && mounted) {
@@ -513,6 +513,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
                           labelText: s.password,
                           prefixIcon: const Icon(Icons.lock_outline_rounded),
                           suffixIcon: IconButton(
+                            tooltip: _obscurePass ? s.showPassword : s.hidePassword,
                             onPressed: () => setState(() => _obscurePass = !_obscurePass),
                             icon: Icon(
                               _obscurePass
@@ -626,6 +627,7 @@ class _MerchantLoginScreenState extends State<MerchantLoginScreen> {
                               ),
                             ),
                             IconButton(
+                              tooltip: s.copy,
                               onPressed: () {
                                 Clipboard.setData(ClipboardData(text: _setupSecret ?? ''));
                               },

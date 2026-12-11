@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import '../api/api_client.dart';
@@ -38,7 +39,9 @@ class PlatformPushService {
   StreamSubscription<RemoteMessage>? listenForegroundAlerts(void Function(String title, String body) onAlert) {
     try {
       return FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        final title = message.notification?.title ?? '${message.data['title'] ?? 'إشعار إدارة المنصة'}';
+        final isEnglish = PlatformDispatcher.instance.locale.languageCode == 'en';
+        final fallbackTitle = isEnglish ? 'Platform admin alert' : 'إشعار إدارة المنصة';
+        final title = message.notification?.title ?? '${message.data['title'] ?? fallbackTitle}';
         final body = message.notification?.body ?? '${message.data['body'] ?? ''}';
         onAlert(title, body);
       });

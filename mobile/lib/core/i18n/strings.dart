@@ -7,6 +7,40 @@ class AppStrings {
   final AppLang lang;
   bool get isAr => lang == AppLang.ar;
 
+  String get retry => isAr ? 'إعادة المحاولة' : 'Retry';
+  String get loadMenuFailed => isAr ? 'تعذّر تحميل المنيو' : 'Could not load the menu';
+  String get checkConnection =>
+      isAr ? 'تحقّق من اتصالك ثم أعد المحاولة' : 'Check your connection and try again';
+  String get orderNotSent => isAr ? 'لم يصل طلبك' : 'Your order was not sent';
+  String get offlineTracking =>
+      isAr ? 'التتبع متوقف مؤقتًا — تحقّق من الاتصال' : 'Tracking paused — check your connection';
+  String get noResults => isAr ? 'لا توجد نتائج' : 'No results';
+  String get noResultsDesc => isAr
+      ? 'جرّب كلمة أخرى أو اختر قسمًا مختلفًا'
+      : 'Try another word or pick a different category';
+  String get emptyCartDesc => isAr
+      ? 'أضف صنفًا من المنيو لتبدأ طلبك'
+      : 'Add an item from the menu to start your order';
+  String get browseMenu => isAr ? 'رجوع للمنيو' : 'Back to menu';
+  String get openNow => isAr ? 'مفتوح الآن' : 'Open now';
+  String get closedNow => isAr ? 'خارج أوقات العمل' : 'Closed now';
+  String get welcomeTagline => isAr
+      ? 'أهلًا بك في واجهة الكافيه الرقمية — تصفح المنيو الكامل واطلب مباشرة.'
+      : 'Welcome to our digital café storefront — browse the menu and order directly.';
+  String get takeawayDelivery => isAr ? 'تيك أواي · توصيل' : 'Takeaway · Delivery';
+  String get loyaltyPoints => isAr ? 'نقاط ولاء مفعّلة' : 'Loyalty points';
+  String prepTime(int minutes) => isAr ? 'التحضير ~$minutes د' : '~${minutes}m prep';
+  String itemsCount(int count) => isAr ? '$count صنف' : '$count items';
+  String get simulateAccept => isAr ? 'محاكاة قبول الكاشير فورًا (معاينة)' : 'Simulate instant cashier accept';
+  List<String> get orderSteps =>
+      isAr ? const ['تم الإرسال', 'مقبول ويُحضّر', 'التقديم'] : const ['Sent', 'Preparing', 'Serving'];
+  String get increaseQty => isAr ? 'زيادة الكمية' : 'Increase quantity';
+  String get decreaseQty => isAr ? 'تقليل الكمية' : 'Decrease quantity';
+  String get loading => isAr ? 'جارٍ التحميل' : 'Loading';
+  String get showPassword => isAr ? 'إظهار كلمة المرور' : 'Show password';
+  String get hidePassword => isAr ? 'إخفاء كلمة المرور' : 'Hide password';
+  String get close => isAr ? 'إغلاق' : 'Close';
+  String get copy => isAr ? 'نسخ' : 'Copy';
   String get appTitle => 'Z QR Code';
   String get trustedBadge =>
       isAr ? 'تطبيق موثّق ومحمي (HTTPS + App Links)' : 'Verified & Protected App (HTTPS + App Links)';

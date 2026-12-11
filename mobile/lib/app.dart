@@ -11,6 +11,7 @@ import 'features/home/home_hub_screen.dart';
 import 'features/home/qr_scanner_sheet.dart';
 import 'features/merchant/merchant_login_screen.dart';
 import 'features/merchant/force_change_password_screen.dart';
+import 'widgets/ui_moments/ui_moments_widgets.dart';
 
 /// إصدار التطبيق:
 /// - subscriber: تطبيق العملاء والزوار والكافيهات المشتركة (com.zqrmenu.app)
@@ -86,6 +87,7 @@ class _ZQrCodeAppState extends State<ZQrCodeApp> {
   void _toggleLang() {
     setState(() {
       _lang = _lang == AppLang.ar ? AppLang.en : AppLang.ar;
+      _api.lang = _lang == AppLang.ar ? 'ar' : 'en';
     });
   }
 
@@ -215,8 +217,25 @@ class _SuperAdminRootGateState extends State<SuperAdminRootGate> {
   @override
   Widget build(BuildContext context) {
     if (_checkingSession) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+      return Scaffold(
+        body: Center(
+          child: Semantics(
+            liveRegion: true,
+            label: widget.strings.loading,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.qr_code_2_rounded,
+                  size: 56,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(height: 18),
+                const QmSkeleton(width: 132, height: 10),
+              ],
+            ),
+          ),
+        ),
       );
     }
     if (_authenticatedAdmin) {

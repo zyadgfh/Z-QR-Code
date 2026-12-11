@@ -20,6 +20,15 @@ typedef LoginResult = ({
 /// - يفرض تشفير HTTPS في نسخ الإنتاج (kReleaseMode) لمنع أي اتصال غير مشفر.
 /// - يدعم الأدوار الثلاثة الكاملة: مالك المنصة (platform_admin)، مالك المحل (owner)، والموظف (staff) مع 2FA الكامل.
 /// - يتضمن بيانات محلية تجريبية غنية (Offline Demo Fallback) ليعمل التطبيق بسلاسة حتى بلا اتصال خادم.
+/// يُرمى عندما يفشل الاتصال ولا يُسمح ببيانات الديمو.
+/// وجوده مقصود: الفشل يجب أن يظهر للزبون، لا أن يتحول إلى طلب وهمي.
+class ApiOfflineException implements Exception {
+  final String message;
+  const ApiOfflineException([this.message = 'تعذّر الاتصال بالخادم']);
+  @override
+  String toString() => message;
+}
+
 class ZQrApiClient {
   ZQrApiClient({
     String? baseUrl,
@@ -68,7 +77,7 @@ class ZQrApiClient {
   static String _sanitizeBaseUrl(String raw) {
     final trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
     if (kReleaseMode && trimmed.startsWith('http://')) {
-      throw ArgumentError('يُمنع استخدام HTTP غير المشفر في نسخة الإنتاج؛ استخدم HTTPS حصريًا.');
+      throw ArgumentError('Plain HTTP is forbidden in production builds; use HTTPS only.');
     }
     return trimmed;
   }
@@ -77,6 +86,26 @@ class ZQrApiClient {
 
   bool get isDemoSession =>
       _memoryToken == _demoAdminToken || _memoryToken == _demoMerchantToken;
+
+  /// لغة رسائل الأخطاء التي تُعرض للمستخدم — يزامنها التطبيق مع لغة الواجهة.
+  String lang = 'ar';
+
+  /// يختار النص العربي أو الإنجليزي حسب لغة التطبيق الحالية.
+  String _t(String ar, String en) => lang == 'en' ? en : ar;
+
+  /// كود المتجر التجريبي المدمج — الطلب منه يبقى على بيانات الديمو.
+  static const demoShopSlug = 'nile-cafe';
+
+  /// هل يُسمح بالسقوط إلى بيانات الديمو عند فشل الشبكة؟
+  /// نعم فقط في جلسة ديمو أو متجر الديمو أو عند بناء صريح بـ
+  /// `--dart-define=ZQR_ALLOW_OFFLINE_DEMO=true`.
+  static const _allowOfflineDemoFlag = bool.fromEnvironment(
+    'ZQR_ALLOW_OFFLINE_DEMO',
+    defaultValue: false,
+  );
+
+  bool _demoFallbackAllowed(String? slug) =>
+      isDemoSession || _allowOfflineDemoFlag || slug == demoShopSlug;
 
   Future<String?> _readClientSession(String scope, String id) async {
     try {
@@ -308,7 +337,7 @@ class ZQrApiClient {
         requires2Fa: false,
         mfaToken: null,
         needsMfaSetup: false,
-        error: '${errObj?['message'] ?? 'بيانات الدخول غير صحيحة'}',
+        error: '${errObj?['message'] ?? _t('بيانات الدخول غير صحيحة', 'Invalid credentials')}',
       );
     } catch (_) {
       if (demoMatch != null) {
@@ -332,7 +361,7 @@ class ZQrApiClient {
         requires2Fa: false,
         mfaToken: null,
         needsMfaSetup: false,
-        error: 'تعذر الوصول للخادم — تأكد من الاتصال بالإنترنت أو استخدم زر المعاينة السريعة',
+        error: _t('تعذر الوصول للخادم — تأكد من الاتصال بالإنترنت أو استخدم زر المعاينة السريعة', 'Cannot reach the server — check your connection or use quick preview'),
       );
     }
   }
@@ -383,10 +412,10 @@ class ZQrApiClient {
       return (
         ok: false,
         role: 'owner',
-        error: '${errObj?['message'] ?? 'رمز التحقق غير صحيح'}',
+        error: '${errObj?['message'] ?? _t('رمز التحقق غير صحيح', 'Invalid verification code')}',
       );
     } catch (_) {
-      return (ok: false, role: 'owner', error: 'تعذر التحقق من الرمز — حاول مرة أخرى');
+      return (ok: false, role: 'owner', error: _t('تعذر التحقق من الرمز — حاول مرة أخرى', 'Could not verify the code — try again'));
     }
   }
 
@@ -415,10 +444,10 @@ class ZQrApiClient {
       return (
         secret: null,
         otpauth: null,
-        error: '${errObj?['message'] ?? 'تعذر بدء إعداد التحقق بخطوتين'}',
+        error: '${errObj?['message'] ?? _t('تعذر بدء إعداد التحقق بخطوتين', 'Could not start two-step verification setup')}',
       );
     } catch (_) {
-      return (secret: null, otpauth: null, error: 'تعذر الاتصال بالخادم لإعداد 2FA');
+      return (secret: null, otpauth: null, error: _t('تعذر الاتصال بالخادم لإعداد 2FA', 'Cannot reach the server to set up 2FA'));
     }
   }
 
@@ -428,7 +457,7 @@ class ZQrApiClient {
   ) async {
     final token = await readToken();
     if (token == null) {
-      return (ok: false, recoveryCodes: const <String>[], error: 'الجلسة منتهية');
+      return (ok: false, recoveryCodes: const <String>[], error: _t('الجلسة منتهية', 'Session expired'));
     }
     try {
       final res = await _http
@@ -456,10 +485,10 @@ class ZQrApiClient {
       return (
         ok: false,
         recoveryCodes: const <String>[],
-        error: '${errObj?['message'] ?? 'رمز التأكيد غير صحيح'}',
+        error: '${errObj?['message'] ?? _t('رمز التأكيد غير صحيح', 'Invalid confirmation code')}',
       );
     } catch (_) {
-      return (ok: false, recoveryCodes: const <String>[], error: 'تعذر تأكيد التفعيل');
+      return (ok: false, recoveryCodes: const <String>[], error: _t('تعذر تأكيد التفعيل', 'Could not confirm activation'));
     }
   }
 
@@ -502,9 +531,9 @@ class ZQrApiClient {
         return (ok: true, message: decoded['message'] as String?);
       }
       final errObj = decoded['error'] as Map<String, dynamic>?;
-      return (ok: false, message: '${errObj?['message'] ?? 'تعذر إرسال الرمز'}');
+      return (ok: false, message: '${errObj?['message'] ?? _t('تعذر إرسال الرمز', 'Could not send the code')}');
     } catch (_) {
-      return (ok: false, message: 'تعذر الاتصال بالخادم — حاول مرة أخرى');
+      return (ok: false, message: _t('تعذر الاتصال بالخادم — حاول مرة أخرى', 'Cannot reach the server — try again'));
     }
   }
 
@@ -534,9 +563,9 @@ class ZQrApiClient {
         return (ok: true, error: null, mfaRequired: decoded['mfa_required_on_login'] == true);
       }
       final errObj = decoded['error'] as Map<String, dynamic>?;
-      return (ok: false, error: '${errObj?['message'] ?? 'تعذر تغيير كلمة المرور'}', mfaRequired: false);
+      return (ok: false, error: '${errObj?['message'] ?? _t('تعذر تغيير كلمة المرور', 'Could not change the password')}', mfaRequired: false);
     } catch (_) {
-      return (ok: false, error: 'تعذر الاتصال بالخادم — حاول مرة أخرى', mfaRequired: false);
+      return (ok: false, error: _t('تعذر الاتصال بالخادم — حاول مرة أخرى', 'Cannot reach the server — try again'), mfaRequired: false);
     }
   }
 
@@ -547,7 +576,7 @@ class ZQrApiClient {
   }) async {
     final token = await readToken();
     if (token == null || token.isEmpty) {
-      return (ok: false, error: 'الجلسة منتهية — سجّل الدخول مرة أخرى');
+      return (ok: false, error: _t('الجلسة منتهية — سجّل الدخول مرة أخرى', 'Session expired — sign in again'));
     }
     try {
       final res = await _http
@@ -574,9 +603,9 @@ class ZQrApiClient {
         return (ok: true, error: null);
       }
       final errObj = decoded['error'] as Map<String, dynamic>?;
-      return (ok: false, error: '${errObj?['message'] ?? 'تعذر تغيير كلمة المرور'}');
+      return (ok: false, error: '${errObj?['message'] ?? _t('تعذر تغيير كلمة المرور', 'Could not change the password')}');
     } catch (_) {
-      return (ok: false, error: 'تعذر الاتصال بالخادم — حاول مرة أخرى');
+      return (ok: false, error: _t('تعذر الاتصال بالخادم — حاول مرة أخرى', 'Cannot reach the server — try again'));
     }
   }
 
@@ -645,7 +674,7 @@ class ZQrApiClient {
         requires2Fa: false,
         mfaToken: null,
         needsMfaSetup: false,
-        error: '${errObj?['message'] ?? 'تعذر إنشاء حساب مالك المنصة'}',
+        error: '${errObj?['message'] ?? _t('تعذر إنشاء حساب مالك المنصة', 'Could not create the platform owner account')}',
       );
     } catch (_) {
       return (
@@ -654,7 +683,7 @@ class ZQrApiClient {
         requires2Fa: false,
         mfaToken: null,
         needsMfaSetup: false,
-        error: 'تعذر الوصول للخادم لإتمام التهيئة',
+        error: _t('تعذر الوصول للخادم لإتمام التهيئة', 'Cannot reach the server to finish setup'),
       );
     }
   }
@@ -767,9 +796,9 @@ class ZQrApiClient {
         }
         final decoded = jsonDecode(res.body) as Map<String, dynamic>;
         final errObj = decoded['error'] as Map<String, dynamic>?;
-        return (ok: false, error: '${errObj?['message'] ?? 'تعذر إنشاء المتجر'}');
+        return (ok: false, error: '${errObj?['message'] ?? _t('تعذر إنشاء المتجر', 'Could not create the shop')}');
       } catch (_) {
-        return (ok: false, error: 'تعذر الاتصال بالخادم لإنشاء المتجر');
+        return (ok: false, error: _t('تعذر الاتصال بالخادم لإنشاء المتجر', 'Cannot reach the server to create the shop'));
       }
     }
     _demoPlatformShops.insert(
@@ -813,9 +842,9 @@ class ZQrApiClient {
           return (ok: true, invoiceNumber: inv?['number'] as String?, error: null);
         }
         final errObj = decoded['error'] as Map<String, dynamic>?;
-        return (ok: false, invoiceNumber: null, error: '${errObj?['message'] ?? 'تعذر التسجيل'}');
+        return (ok: false, invoiceNumber: null, error: '${errObj?['message'] ?? _t('تعذر التسجيل', 'Could not register')}');
       } catch (_) {
-        return (ok: false, invoiceNumber: null, error: 'تعذر الاتصال بالخادم');
+        return (ok: false, invoiceNumber: null, error: _t('تعذر الاتصال بالخادم', 'Cannot reach the server'));
       }
     }
     final target = _demoPlatformShops.where((s) => s.id == shopId).firstOrNull;
@@ -933,14 +962,14 @@ class ZQrApiClient {
           ok: false,
           generatedPassword: null,
           ownerEmail: null,
-          error: '${errObj?['message'] ?? 'تعذر إعادة التعيين'}',
+          error: '${errObj?['message'] ?? _t('تعذر إعادة التعيين', 'Could not reset')}',
         );
       } catch (_) {
         return (
           ok: false,
           generatedPassword: null,
           ownerEmail: null,
-          error: 'تعذر الاتصال بالخادم',
+          error: _t('تعذر الاتصال بالخادم', 'Cannot reach the server'),
         );
       }
     }
@@ -1003,13 +1032,13 @@ class ZQrApiClient {
 
   Future<({bool ok, String? error})> reviewPaymentRequest(String id, String decision, {String? reason}) async {
     final token = await readToken();
-    if (token == null || (await readRole()) != 'platform_admin') return (ok: false, error: 'غير مصرح');
+    if (token == null || (await readRole()) != 'platform_admin') return (ok: false, error: _t('غير مصرح', 'Not authorized'));
     try {
       final res = await _http.post(Uri.parse('$_baseUrl/api/admin/payment-requests/$id/review'), headers: {'content-type': 'application/json', 'authorization': 'Bearer $token'}, body: jsonEncode({'decision': decision, if (reason != null) 'reason': reason})).timeout(const Duration(seconds: 7));
       if (res.statusCode == 200) return (ok: true, error: null);
       final data = jsonDecode(res.body) as Map<String, dynamic>;
-      return (ok: false, error: '${(data['error'] as Map<String, dynamic>?)?['message'] ?? 'تعذر المراجعة'}');
-    } catch (_) { return (ok: false, error: 'تعذر الاتصال بالخادم'); }
+      return (ok: false, error: '${(data['error'] as Map<String, dynamic>?)?['message'] ?? _t('تعذر المراجعة', 'Could not review')}');
+    } catch (_) { return (ok: false, error: _t('تعذر الاتصال بالخادم', 'Cannot reach the server')); }
   }
 
   Future<List<PlatformNotificationModel>> fetchPlatformNotifications() async {
@@ -1068,13 +1097,13 @@ class ZQrApiClient {
       return (
         ok: false,
         normalizedUsername: null,
-        error: '${errObj?['message'] ?? 'تعذر إرسال طلب التسجيل'}',
+        error: '${errObj?['message'] ?? _t('تعذر إرسال طلب التسجيل', 'Could not submit the signup request')}',
       );
     } catch (_) {
       return (
         ok: false,
         normalizedUsername: null,
-        error: 'تعذر الاتصال بالخادم لإرسال طلب فتح الحساب',
+        error: _t('تعذر الاتصال بالخادم لإرسال طلب فتح الحساب', 'Cannot reach the server to submit the account request'),
       );
     }
   }
@@ -1110,7 +1139,7 @@ class ZQrApiClient {
   }) async {
     final token = await readToken();
     if (token == null || (await readRole()) != 'platform_admin') {
-      return (ok: false, error: 'غير مصرح');
+      return (ok: false, error: _t('غير مصرح', 'Not authorized'));
     }
     try {
       final res = await _http
@@ -1130,9 +1159,9 @@ class ZQrApiClient {
       if (res.statusCode == 200) return (ok: true, error: null);
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       final errObj = data['error'] as Map<String, dynamic>?;
-      return (ok: false, error: '${errObj?['message'] ?? 'تعذر مراجعة الطلب'}');
+      return (ok: false, error: '${errObj?['message'] ?? _t('تعذر مراجعة الطلب', 'Could not review the request')}');
     } catch (_) {
-      return (ok: false, error: 'تعذر الاتصال بالخادم');
+      return (ok: false, error: _t('تعذر الاتصال بالخادم', 'Cannot reach the server'));
     }
   }
 
@@ -1164,10 +1193,10 @@ class ZQrApiClient {
         return (
           ok: false,
           settings: null,
-          error: '${errObj?['message'] ?? 'تعذر حفظ الإعدادات'}',
+          error: '${errObj?['message'] ?? _t('تعذر حفظ الإعدادات', 'Could not save the settings')}',
         );
       } catch (_) {
-        return (ok: false, settings: null, error: 'تعذر الاتصال بالخادم لحفظ الإعدادات');
+        return (ok: false, settings: null, error: _t('تعذر الاتصال بالخادم لحفظ الإعدادات', 'Cannot reach the server to save the settings'));
       }
     }
     _demoPlatformSettings = PlatformSettingsModel(
@@ -1204,9 +1233,10 @@ class ZQrApiClient {
         return ShopMenuPayload.fromJson(slug, decoded);
       }
     } catch (_) {
-      // السقوط الآمن لبيانات الديمو المدمجة عند عدم توفر الخادم
+      // لا سقوط صامت: الفشل يظهر للزبون بدل منيو وهمي
     }
-    return _demoMenu(slug);
+    if (_demoFallbackAllowed(slug)) return _demoMenu(slug);
+    throw ApiOfflineException(_t('تعذّر تحميل المنيو — تحقّق من الاتصال وأعد المحاولة', 'Could not load the menu — check your connection and try again'));
   }
 
   Future<OrderTicket> submitPublicOrder({
@@ -1258,13 +1288,17 @@ class ZQrApiClient {
         );
       }
     } catch (_) {
-      // إنشاء تذكرة محلية تفاعلية في وضع العرض غير المتصل
+      // لا نجاح وهمي: الفشل يُرمى ويُعرض للزبون
+    }
+    if (!_demoFallbackAllowed(slug)) {
+      throw ApiOfflineException(_t('لم يصل طلبك — تحقّق من الاتصال وأعد المحاولة', 'Your order did not arrive — check your connection and try again'));
     }
     final sum = lines.fold<double>(0, (s, l) => s + l.lineTotal) + tip;
     final ticket = OrderTicket(
       id: 'ord_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
       status: 'pending',
-      tableNumber: tableNumber ?? 3,
+      // لا نخترع رقم ترابيزة: صفر عند عدم تحديده
+      tableNumber: tableNumber ?? 0,
       total: sum,
       createdAtMs: DateTime.now().millisecondsSinceEpoch,
       note: note,
@@ -1282,7 +1316,9 @@ class ZQrApiClient {
         final decoded = jsonDecode(res.body) as Map<String, dynamic>;
         return OrderTicket.fromJson(decoded);
       }
-    } catch (_) {}
+    } catch (_) {
+      if (!_demoFallbackAllowed(null)) rethrow;
+    }
     final match = _demoOrders.where((o) => o.id == orderId).firstOrNull;
     return match ?? fallback;
   }

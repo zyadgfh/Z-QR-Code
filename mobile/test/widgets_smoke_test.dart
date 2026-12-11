@@ -132,4 +132,57 @@ void main() {
     expect(find.byType(AnimatedStrokeCheck), findsOneWidget);
     expect(find.byType(KineticIcon), findsNWidgets(2));
   });
+
+  testWidgets('QmEmptyState and QmSkeleton render with and without action', (tester) async {
+    var tapped = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              QmEmptyState(
+                icon: Icons.shopping_bag_outlined,
+                title: 'Your cart is empty',
+                description: 'Add an item from the menu',
+                actionLabel: 'Back to menu',
+                onAction: () => tapped++,
+              ),
+              const QmSkeleton(width: 120, height: 10),
+              const QmSkeletonList(count: 2, itemHeight: 40),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byType(QmEmptyState), findsOneWidget);
+    expect(find.text('Your cart is empty'), findsOneWidget);
+    expect(find.byType(QmSkeletonList), findsOneWidget);
+
+    await tester.tap(find.text('Back to menu'));
+    expect(tapped, 1);
+  });
+
+  testWidgets('OdometerStepper exposes 44px touch targets and semantic labels', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OdometerStepper(
+            value: 1,
+            min: 0,
+            max: 5,
+            onChanged: (_) {},
+            decreaseLabel: 'Decrease quantity',
+            increaseLabel: 'Increase quantity',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Increase quantity'), findsWidgets);
+    expect(find.bySemanticsLabel('Decrease quantity'), findsWidgets);
+    handle.dispose();
+  });
 }

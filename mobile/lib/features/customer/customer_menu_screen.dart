@@ -33,6 +33,7 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
   String? _selectedCatId;
   String _query = '';
   bool _waiterNotified = false;
+  bool _loadFailed = false;
   final List<CartLineModel> _cart = [];
 
   @override
@@ -42,12 +43,18 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
   }
 
   Future<void> _load() async {
-    final data = await widget.api.fetchPublicMenu(widget.slug);
-    if (!mounted) return;
-    setState(() {
-      _menu = data;
-      _selectedCatId = data.categories.firstOrNull?.id;
-    });
+    setState(() => _loadFailed = false);
+    try {
+      final data = await widget.api.fetchPublicMenu(widget.slug);
+      if (!mounted) return;
+      setState(() {
+        _menu = data;
+        _selectedCatId = data.categories.firstOrNull?.id;
+      });
+    } on ApiOfflineException {
+      if (!mounted) return;
+      setState(() => _loadFailed = true);
+    }
   }
 
   int get _cartCount => _cart.fold<int>(0, (s, l) => s + l.qty);
@@ -206,7 +213,50 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                   ),
                 ),
               ),
-              if (menu == null)
+              if (menu == null && _loadFailed)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Semantics(
+                            label: widget.strings.loadMenuFailed,
+                            child: Icon(
+                              Icons.wifi_off_rounded,
+                              size: 48,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            widget.strings.loadMenuFailed,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            widget.strings.checkConnection,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: _load,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: Text(widget.strings.retry),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else if (menu == null)
                 SliverPadding(
                   padding: const EdgeInsets.all(16),
                   sliver: SliverList.list(
@@ -280,9 +330,7 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                                           ),
                                           const SizedBox(width: 6),
                                           Text(
-                                            menu.open
-                                                ? (s.isAr ? 'مفتوح الآن' : 'Open now')
-                                                : (s.isAr ? 'خارج أوقات العمل' : 'Closed now'),
+                                            menu.open ? s.openNow : s.closedNow,
                                             style: const TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w800,
@@ -308,9 +356,7 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                             Text(
                               (menu.tagline != null && menu.tagline!.trim().isNotEmpty)
                                   ? menu.tagline!
-                                  : (s.isAr
-                                      ? 'أهلًا بك في واجهة الكافيه الرقمية — تصفح المنيو الكامل واطلب مباشرة.'
-                                      : 'Welcome to our digital café storefront — browse the menu and order directly.'),
+                                  : s.welcomeTagline,
                               style: TextStyle(
                                 fontSize: 13,
                                 height: 1.4,
@@ -324,9 +370,7 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                               children: [
                                 _LandingFactChip(
                                   icon: Icons.schedule_rounded,
-                                  label: s.isAr
-                                      ? 'التحضير ~${menu.defaultEtaMinutes} د'
-                                      : '~${menu.defaultEtaMinutes}m prep',
+                                  label: s.prepTime(menu.defaultEtaMinutes),
                                 ),
                                 _LandingFactChip(
                                   icon: widget.tableNumber != null
@@ -334,18 +378,16 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                                       : Icons.shopping_bag_outlined,
                                   label: widget.tableNumber != null
                                       ? '${s.tableLabel} ${widget.tableNumber}'
-                                      : (s.isAr ? 'تيك أواي · توصيل' : 'Takeaway · Delivery'),
+                                      : s.takeawayDelivery,
                                 ),
                                 _LandingFactChip(
                                   icon: Icons.restaurant_menu_rounded,
-                                  label: s.isAr
-                                      ? '${menu.items.length} صنف'
-                                      : '${menu.items.length} items',
+                                  label: s.itemsCount(menu.items.length),
                                 ),
                                 if (menu.loyaltyEnabled)
                                   _LandingFactChip(
                                     icon: Icons.card_giftcard_rounded,
-                                    label: s.isAr ? 'نقاط ولاء مفعّلة' : 'Loyalty points',
+                                    label: s.loyaltyPoints,
                                   ),
                               ],
                             ),
@@ -383,6 +425,17 @@ class _CustomerMenuScreenState extends State<CustomerMenuScreen> {
                             (it.description?.toLowerCase().contains(q) ?? false);
                         return matchesCat && matchesQ;
                       }).toList();
+
+                      if (visible.isEmpty) {
+                        return SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: QmEmptyState(
+                            icon: Icons.search_off_rounded,
+                            title: widget.strings.noResults,
+                            description: widget.strings.noResultsDesc,
+                          ),
+                        );
+                      }
 
                       return SliverList.builder(
                         itemCount: visible.length,
@@ -692,6 +745,8 @@ class _ItemCustomizeSheetState extends State<_ItemCustomizeSheet> {
                 value: _qty,
                 min: 1,
                 max: 10,
+                decreaseLabel: s.decreaseQty,
+                increaseLabel: s.increaseQty,
                 onChanged: (v) => setState(() => _qty = v),
               ),
               const SizedBox(width: 12),
