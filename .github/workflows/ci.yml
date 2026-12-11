@@ -18,16 +18,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
-      - name: Run tests
-        run: |
-          set -o pipefail
-          npm test 2>&1 | tee /tmp/test.log
-      - name: Report failing tests (debug)
-        if: failure()
-        run: |
-          tail -n 60 /tmp/test.log | tr -d '\r' | cut -c1-240 | while IFS= read -r l; do
-            echo "::error::${l}"
-          done
+      - run: npm test
       - run: npm run build
       # حارس حجم حزمة الإقلاع (السقف في scripts/check-bundle.cjs)
       - run: npm run check:bundle
