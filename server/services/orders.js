@@ -14,6 +14,7 @@ const publicSession = require('../lib/publicSession');
 const finance = require('./finance');
 const reversal = require('./orderReversal');
 const pmMethods = require('./paymentMethods');
+const audit = require('./audit');
 
 /**
  * إنشاء طلب من العميل — التحقق الكامل يقع على الخادم:
@@ -215,6 +216,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     : (fn) => db.runTransaction(fn);
 
   // المعاملة الذرية: قراءة الكوبون ورصيد الولاء ← حساب وتحقق ← كتابة الطلب وتحديث الكوبون والرصيد معًا
+  let loyaltySpend = null;
   const created = await runner(async (tx) => {
     const now = Date.now();
     // 1) جميع القراءات أولًا (عقد معاملات Firestore)
@@ -242,6 +244,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       );
       grandTotal = roundMoney(Math.max(0, grandTotal - loyaltyUse.discount));
       if (grandTotal < 0) throw new HttpError(400, 'INVALID_TOTAL', 'إجمالي الطلب غير صحيح');
+      loyaltySpend = { points: loyaltyUse.points_used, discount: loyaltyUse.discount };
     }
 
     let taxTotal = 0;
@@ -367,6 +370,15 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
   });
 
   // تنبيه حد المكافأة (مالك + كاشير على تيليجرام) بعد تثبيت الطلب: تعثر الإشعار لا يُفشل الطلب
+  // SEC-09: كل استرداد نقاط يتسجل في سجل تدقيق المحل — يظهر لصاحب المحل في GET /api/shop/audit
+  if (!options.dryRun && loyaltySpend && loyaltySpend.points > 0) {
+    await audit.log(
+      db,
+      { shop_id: shop.id },
+      'loyalty.points_spent',
+      `${customerPhone} · -${loyaltySpend.points} pts · ${loyaltySpend.discount} · ${id}`
+    );
+  }
   if (!options.dryRun && customerPhone) {
     await loyaltyRewards.notifyThresholdSafely({
       db,

@@ -5,7 +5,9 @@ import { AnimIcon, AnimatedCheck, AnimatedStar } from './ui';
 
 export type LoyaltyInfo = {
   enabled: boolean;
-  points: number;
+  // SEC-09: الرصيد null لحد ما الرقم يتوثق — معرفة الرقم لوحدها ما بقتش تكشف النقاط
+  points: number | null;
+  points_visible?: boolean;
   points_per_unit: number;
   redeem_value: number;
   max_percent: number;
@@ -65,6 +67,7 @@ export default function LoyaltyVerifyCard({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [totpSetupData, setTotpSetupData] = useState<{ secret: string; qrDataUrl: string } | null>(null);
+  const [setupToken, setSetupToken] = useState<string | null>(null);
   const [tgDeepLink, setTgDeepLink] = useState<string | null>(null);
   const [tgCommand, setTgCommand] = useState<string | null>(null);
   const [showManageAuth, setShowManageAuth] = useState(false);
@@ -74,6 +77,7 @@ export default function LoyaltyVerifyCard({
     const saved = readLoyaltyToken(phone);
     setToken(saved);
     setTotpSetupData(null);
+    setSetupToken(null);
     setTgDeepLink(null);
     setCode('');
     setErr(null);
@@ -122,7 +126,7 @@ export default function LoyaltyVerifyCard({
     setErr(null);
     setMsg(null);
     try {
-      const r = await api<{ secret: string; otpauth_url: string }>(
+      const r = await api<{ secret: string; otpauth_url: string; setup_token?: string }>(
         `/api/public/shops/${encodeURIComponent(slug)}/loyalty/totp/setup`,
         {
           method: 'POST',
@@ -132,12 +136,23 @@ export default function LoyaltyVerifyCard({
       const QR = await import('qrcode');
       const qrDataUrl = await QR.toDataURL(r.otpauth_url, { margin: 1, width: 196 });
       setTotpSetupData({ secret: r.secret, qrDataUrl });
+      setSetupToken(r.setup_token || null);
       setMsg(
         ar
           ? 'امسح رمز QR بتطبيق Google Authenticator ثم أدخل الرمز المكون من 6 أرقام أدناه.'
           : 'Scan this QR code in Google Authenticator, then enter the 6-digit code below.'
       );
     } catch (e: any) {
+      // SEC-09: أول تفعيل لرقم لازم يثبت ملكيته أولًا (تيليجرام)، فبنوديه لمسار تيليجرام
+      if (e && e.code === 'LOYALTY_AUTH_REQUIRED') {
+        setMethod('telegram');
+        setMsg(
+          ar
+            ? 'قبل تفعيل Google Authenticator لازم تثبت إن الرقم رقمك: اربط رقمك ببوت تيليجرام واضغط مشاركة رقم الهاتف، وبعدها تقدر تفعّل التطبيق.'
+            : 'Before turning on Google Authenticator you must prove the number is yours: link it to our Telegram bot and share your phone number, then set up the app.'
+        );
+        return;
+      }
       setErr(e.message);
     }
     setBusy(false);
@@ -219,13 +234,19 @@ export default function LoyaltyVerifyCard({
         `/api/public/shops/${encodeURIComponent(slug)}/loyalty/verify`,
         {
           method: 'POST',
-          body: { phone: phone.trim(), method, code: cleanCode },
+          body: {
+            phone: phone.trim(),
+            method,
+            code: cleanCode,
+            ...(method === 'totp' && setupToken ? { setup_token: setupToken } : {}),
+          },
         }
       );
       saveLoyaltyToken(phone.trim(), r.loyalty_token);
       setToken(r.loyalty_token);
       setCode('');
       setTotpSetupData(null);
+      setSetupToken(null);
       setShowManageAuth(false);
       const updated: LoyaltyInfo | null = info
         ? {
@@ -288,11 +309,19 @@ export default function LoyaltyVerifyCard({
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-stone-50 px-3 py-2">
             <span className="text-xs font-bold text-stone-600">{ar ? 'رصيد نقاطك الحالي' : 'Available points'}</span>
             <span className="text-sm font-black text-teal-700" dir="ltr">
-              {info.points} pts · ≈ {Math.round(info.points * info.redeem_value * 100) / 100}
+              {info.points == null
+                ? '•••'
+                : `${info.points} pts · ≈ ${Math.round(info.points * info.redeem_value * 100) / 100}`}
             </span>
           </div>
 
-          {info.points > 0 && (
+          {info.points == null && (
+            <p className="text-[11px] font-bold text-stone-500">
+              {ar ? 'أكد ملكية الرقم لعرض رصيد نقاطك.' : 'Verify your number to see your points balance.'}
+            </p>
+          )}
+
+          {info.points != null && info.points > 0 && (
             <div>
               <input
                 aria-label={ar ? 'عدد النقاط المراد استردادها في هذا الطلب' : 'Points to redeem on this order'}

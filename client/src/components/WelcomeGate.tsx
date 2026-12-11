@@ -49,6 +49,7 @@ export default function WelcomeGate({
   // Google Authenticator
   const [totp, setTotp] = useState<{ secret: string; qr: string } | null>(null);
   const [totpCode, setTotpCode] = useState('');
+  const [setupToken, setSetupToken] = useState<string | null>(null);
   const [needsTelegramProof, setNeedsTelegramProof] = useState(false);
   // Telegram
   const [tgLink, setTgLink] = useState<string | null>(null);
@@ -118,18 +119,27 @@ export default function WelcomeGate({
   const startTotp = () =>
     run(async () => {
       try {
-        const r = await api<{ secret: string; otpauth_url: string }>(`${base}/totp/setup`, {
+        const r = await api<{ secret: string; otpauth_url: string; setup_token?: string }>(`${base}/totp/setup`, {
           method: 'POST',
           body: { phone: cleanPhone, loyalty_token: token || undefined },
         });
         const QR = await import('qrcode');
         setTotp({ secret: r.secret, qr: await QR.toDataURL(r.otpauth_url, { margin: 1, width: 196 }) });
+        setSetupToken(r.setup_token || null);
         setNeedsTelegramProof(false);
       } catch (e: any) {
-        // الرقم محمي مسبقًا بتيليجرام: نثبت الملكية بكود تيليجرام أولًا ثم نكمل
+        // SEC-09: إعداد Authenticator لرقم غير موثق مرفوض — لازم إثبات ملكية الرقم عبر Telegram أولًا
         if (e?.code === 'LOYALTY_AUTH_REQUIRED') {
           setNeedsTelegramProof(true);
-          setMsg(ar ? 'رقمك مربوط بـ Telegram بالفعل — أرسل كود التحقق لنفسك أولًا لإثبات أنه رقمك.' : 'Your number is already linked to Telegram — verify with a Telegram code first.');
+          setMsg(
+            tgOn
+              ? ar
+                ? 'رقمك مربوط بـ Telegram بالفعل — أرسل كود التحقق لنفسك أولًا لإثبات أنه رقمك.'
+                : 'Your number is already linked to Telegram — verify with a Telegram code first.'
+              : ar
+                ? 'قبل تفعيل Google Authenticator لازم تثبت إن الرقم رقمك: اربط رقمك ببوت Telegram وشارك رقم هاتفك، وبعدها تفعّل التطبيق.'
+                : 'Before turning on Google Authenticator you must prove the number is yours: link it to our Telegram bot and share your phone number, then set up the app.'
+          );
           return;
         }
         throw e;
@@ -140,7 +150,12 @@ export default function WelcomeGate({
     run(async () => {
       const r = await api<{ loyalty_token: string }>(`${base}/verify`, {
         method: 'POST',
-        body: { phone: cleanPhone, method, code },
+        body: {
+          phone: cleanPhone,
+          method,
+          code,
+          ...(method === 'totp' && setupToken ? { setup_token: setupToken } : {}),
+        },
       });
       saveLoyaltyToken(cleanPhone, r.loyalty_token);
       setToken(r.loyalty_token);
@@ -148,6 +163,7 @@ export default function WelcomeGate({
       if (method === 'totp') {
         setTotp(null);
         setTotpCode('');
+        setSetupToken(null);
         setMsg(ar ? 'تم تفعيل التحقق بخطوتين — نقاطك الآن محمية' : 'Two-step verification is on — your points are protected');
       } else {
         setTgCode('');
@@ -227,8 +243,8 @@ export default function WelcomeGate({
               </Benefit>
               <Benefit icon="shield" tone="text-emerald-700 bg-emerald-50">
                 {ar
-                  ? 'في الخطوة التالية تفعّل التحقق بخطوتين عبر Google Authenticator حتى لا يستخدم أحد نقاطك بدون علمك.'
-                  : 'Next, you will turn on two-step verification with Google Authenticator so nobody can use your points without you knowing.'}
+                  ? 'في الخطوة التالية تثبت إن الرقم رقمك عبر بوت Telegram، وبعدها تفعّل التحقق بخطوتين بـ Google Authenticator حتى لا يستخدم أحد نقاطك بدون علمك.'
+                  : 'Next, you prove the number is yours through our Telegram bot, then turn on two-step verification with Google Authenticator so nobody can use your points without you knowing.'}
               </Benefit>
             </ul>
 
@@ -315,14 +331,26 @@ export default function WelcomeGate({
                   )}
 
                   {needsTelegramProof && (
-                    <TelegramCodeRow
-                      ar={ar}
-                      busy={busy}
-                      code={tgCode}
-                      onCode={(v) => setTgCode(digits(v))}
-                      onSend={sendTelegramCode}
-                      onVerify={() => verify('telegram', tgCode).then((ok) => ok && setNeedsTelegramProof(false))}
-                    />
+                    <div className="space-y-2">
+                      {!tgOn && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={startTelegram}
+                          className="w-full rounded-2xl bg-sky-600 px-4 py-2.5 text-xs font-black text-white transition active:scale-[0.98] disabled:opacity-50"
+                        >
+                          {ar ? '١. اربط رقمك ببوت Telegram وأثبت ملكيته' : '1. Link your number to our Telegram bot and prove it is yours'}
+                        </button>
+                      )}
+                      <TelegramCodeRow
+                        ar={ar}
+                        busy={busy}
+                        code={tgCode}
+                        onCode={(v) => setTgCode(digits(v))}
+                        onSend={sendTelegramCode}
+                        onVerify={() => verify('telegram', tgCode).then((ok) => ok && setNeedsTelegramProof(false))}
+                      />
+                    </div>
                   )}
 
                   {totp && (

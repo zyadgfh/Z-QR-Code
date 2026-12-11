@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
-import { startServer, api, login, NILE_OWNER } from './helpers.mjs';
+import { startServer, api, login, NILE_OWNER, startLoyaltyServer, verifyPhoneOwnership, loyaltyPoints } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const totp = require('../server/lib/totp');
@@ -228,9 +228,17 @@ test('2) ولاء العملاء (Telegram Bot + Google Authenticator): منع �
       body: { phone: '01099998888', loyalty_token: tgToken },
     });
     assert.equal(totpSetup.status, 200);
-    const totpVer = await api(base, '/api/public/shops/nile-cafe/loyalty/verify', {
+    assert.ok(totpSetup.json.setup_token, 'توكن إعداد قصير العمر لازم يرجع مع السر');
+    // SEC-09: الكود الصح بدون توكن الإعداد مرفوض
+    const noSetupToken = await api(base, '/api/public/shops/nile-cafe/loyalty/verify', {
       method: 'POST',
       body: { phone: '01099998888', method: 'totp', code: totp.generate(totpSetup.json.secret) },
+    });
+    assert.equal(noSetupToken.status, 401);
+    assert.equal(noSetupToken.json.error.code, 'LOYALTY_SETUP_TOKEN_REQUIRED');
+    const totpVer = await api(base, '/api/public/shops/nile-cafe/loyalty/verify', {
+      method: 'POST',
+      body: { phone: '01099998888', method: 'totp', code: totp.generate(totpSetup.json.secret), setup_token: totpSetup.json.setup_token },
     });
     assert.equal(totpVer.status, 200);
 
@@ -247,7 +255,7 @@ test('2) ولاء العملاء (Telegram Bot + Google Authenticator): منع �
 });
 
 test('3) الذرية الكاملة للطلبات المتزامنة: لا تجاوز لحد كود الخصم ولا سحب مزدوج لنقاط الولاء', async () => {
-  const srv = await startServer();
+  const srv = await startLoyaltyServer();
   const ownerTok = await login(srv.base, NILE_OWNER.email, NILE_OWNER.password);
   await api(srv.base, '/api/shop/settings', {
     token: ownerTok,
@@ -301,18 +309,12 @@ test('3) الذرية الكاملة للطلبات المتزامنة: لا ت�
   );
   assert.ok(earnRace.every((r) => r.status === 201));
   const balAfterEarn = (await api(srv.base, '/api/public/shops/nile-cafe/loyalty?phone=01077776666')).json;
-  assert.equal(balAfterEarn.points, 90); // 6 × 15 = 90 بالضبط
+  assert.equal(balAfterEarn.points, null, 'الرصيد مخفي بدون توثيق (SEC-09)');
+  assert.equal(await loyaltyPoints(srv.db, 'shop_nile', '01077776666'), 90); // 6 × 15 = 90 بالضبط
 
   // توثيق الرقم ثم إطلاق 5 طلبات متزامنة يحاول كل منها استرداد 60 نقطة من أصل 90 -> ينجح طلب واحد فقط!
-  const setup = await api(srv.base, '/api/public/shops/nile-cafe/loyalty/totp/setup', {
-    method: 'POST',
-    body: { phone: '01077776666' },
-  });
-  const ver = await api(srv.base, '/api/public/shops/nile-cafe/loyalty/verify', {
-    method: 'POST',
-    body: { phone: '01077776666', method: 'totp', code: totp.generate(setup.json.secret) },
-  });
-  const loyaltyToken = ver.json.loyalty_token;
+  // SEC-09: إثبات ملكية الرقم (تيليجرام) ثم جلسة موثقة للاسترداد المتزامن
+  const loyaltyToken = await verifyPhoneOwnership(srv.base, { phone: '01077776666', sent: srv.sent });
 
   const redeemRace = await Promise.all(
     Array.from({ length: 5 }, (_, idx) =>
@@ -335,7 +337,8 @@ test('3) الذرية الكاملة للطلبات المتزامنة: لا ت�
   assert.equal(failedRedeem.length, 4);
 
   const finalBal = (await api(srv.base, '/api/public/shops/nile-cafe/loyalty?phone=01077776666')).json;
-  assert.equal(finalBal.points, 30); // 90 − 60 + 0 = 30 (لا سحب مزدوج ولا رصيد سالب)
+  assert.equal(finalBal.points, null);
+  assert.equal(await loyaltyPoints(srv.db, 'shop_nile', '01077776666'), 30); // 90 − 60 + 0 = 30 (لا سحب مزدوج ولا رصيد سالب)
 });
 
 test('4) تنبيهات الباريستا المخصصة للمدير والكاشير + جرس الاستلام اللحظي وعزل الصلاحيات', async () => {

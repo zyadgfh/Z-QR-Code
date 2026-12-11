@@ -425,7 +425,7 @@ module.exports = function publicRoutes(ctx) {
       const body = req.body || {};
       const loyaltyToken = req.get('x-loyalty-token') || body.loyalty_token || null;
       res.set('cache-control', 'no-store');
-      res.json(await loyaltyService.setupTotp(db, env, body.phone, loyaltyToken));
+      res.json(await loyaltyService.setupTotp(db, env, body.phone, loyaltyToken, { shopId: shop.id, ip: req.ip }));
     })
   );
 
@@ -459,7 +459,7 @@ module.exports = function publicRoutes(ctx) {
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
       const body = req.body || {};
       res.set('cache-control', 'no-store');
-      res.json(await loyaltyService.verifyCode(db, env, body.phone, body));
+      res.json(await loyaltyService.verifyCode(db, env, body.phone, body, { shopId: shop.id, ip: req.ip }));
     })
   );
 

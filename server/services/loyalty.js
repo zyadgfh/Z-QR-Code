@@ -6,6 +6,7 @@ const { asMoney } = require('../lib/validate');
 const { normalizePhone, toE164 } = require('../lib/sms');
 const totp = require('../lib/totp');
 const { mfaPepper } = require('../lib/secrets');
+const audit = require('./audit');
 
 // ---------- الولاء بالنقاط (F-17) — كل الحسابات خادمية ودورة كاملة مضادة للتلاعب ----------
 // هوية الزبون برقم الموبايل الموحد (E.164)؛ الحساب لكل (shop_id, phone).
@@ -18,6 +19,8 @@ const OTP_TTL_MS = 5 * 60 * 1000; // رمز تيليجرام صالح 5 دقائ
 const TG_LINK_TTL_MS = 10 * 60 * 1000; // رمز ربط تيليجرام صالح 10 دقائق
 const LOCKOUT_MS = 5 * 60 * 1000; // قفل مؤقت بعد 5 محاولات خاطئة
 const MAX_FAILED_ATTEMPTS = 5;
+// SEC-09: توكن إعداد Google Authenticator قصير العمر ويُستعمل مرة واحدة فقط
+const TOTP_SETUP_TTL_MS = 5 * 60 * 1000;
 
 function pepperOf(env) {
   return mfaPepper(env || process.env);
@@ -42,6 +45,18 @@ function identityId(e164) {
 
 function sessionDocId(rawToken) {
   return `lss_${crypto.createHash('sha256').update(String(rawToken)).digest('hex').slice(0, 32)}`;
+}
+
+/** بصمة توكن الإعداد: يُخزَّن الهاش فقط، ولا يعود التوكن نفسه في أي رد غير رد الإعداد */
+function tokenHash(raw, env) {
+  return totp.hashWithPepper(String(raw), pepperOf(env));
+}
+
+/** مقارنة بزمن ثابت لبصمتين نصيتين */
+function sameHash(a, b) {
+  const x = Buffer.from(String(a || ''));
+  const y = Buffer.from(String(b || ''));
+  return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
 function tgLinkDocId(code) {
@@ -266,7 +281,10 @@ async function publicBalance(db, shop, phone, { env = process.env, loyaltyToken 
   const telegramConfigured = Boolean(env && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET);
   return {
     enabled: cfg.enabled,
-    points: acc.points,
+    // SEC-09: الرصيد لا يُعاد لطالب غير موثق. معرفة رقم الهاتف وحدها ما كانتش تكشف نقاط العميل
+    // قبل الإصلاح؛ دلوقتي الرصيد يظهر فقط مع جلسة موثقة (تيليجرام أو Google Authenticator).
+    points: verified ? acc.points : null,
+    points_visible: verified,
     points_per_unit: cfg.points_per_unit,
     redeem_value: cfg.redeem_value,
     max_percent: cfg.max_percent,
@@ -301,29 +319,48 @@ async function registerCustomer(db, shop, rawPhone, { env = process.env, loyalty
 }
 
 /**
- * بدء إعداد Google Authenticator (TOTP) لرقم هاتف:
- * - متاح مباشرة إن لم يكن للرقم أي وسيلة مفعلة بعد.
- * - إن كان للرقم وسيلة مفعلة مسبقًا (TOTP أو تيليجرام) يلزم loyalty_token صالح لمنع الاستيلاء.
+ * بدء إعداد Google Authenticator (TOTP) لرقم هاتف.
+ * SEC-09: إثبات ملكية الرقم إلزامي دائمًا قبل تسليم أي سرّ — جلسة ولاء موثقة
+ * (من تيليجرام أو من تطبيق Authenticator نفسه). رقم غير محمي ما بقاش يتفعّل
+ * بمجرد معرفة رقمه: لازم صاحبه يثبت ملكيته خادميًا الأول (تيليجرام أولًا).
+ * ويُصدر مع السرّ توكن إعداد قصير العمر لمرة واحدة يلزم لإتمام التفعيل.
  */
-async function setupTotp(db, env, rawPhone, loyaltyToken = null) {
+async function setupTotp(db, env, rawPhone, loyaltyToken = null, ctx = {}) {
   const phone = validPhoneOrThrow(rawPhone);
   const e164 = phoneKey(phone, env);
   const id = identityId(e164);
   const existing = await db.get('loyalty_identities', id);
-  const alreadyProtected = Boolean(existing && (existing.totp_enabled === true || existing.telegram_verified === true));
-  if (alreadyProtected) {
-    await requireVerifiedSession(db, phone, loyaltyToken, env);
+  const totpEnabled = Boolean(existing && existing.totp_enabled === true);
+  const hasSession = await isSessionValid(db, phone, loyaltyToken, env);
+  if (!hasSession) {
+    throw new HttpError(
+      401,
+      'LOYALTY_AUTH_REQUIRED',
+      totpEnabled
+        ? 'لإعادة إعداد Google Authenticator لازم جلسة موثقة: أكد الرقم عبر بوت تيليجرام أو أدخل كودًا من تطبيقك الحالي'
+        : 'قبل تفعيل Google Authenticator لازم تثبت إن الرقم رقمك: اربط رقمك ببوت تيليجرام واضغط مشاركة رقم الهاتف، وأدخل الكود اللي وصلك'
+    );
   }
   const secret = totp.generateSecret();
   const otpauth = totp.otpauthUri(e164, secret);
+  const setupToken = `lts_${crypto.randomBytes(24).toString('base64url')}`;
   const now = Date.now();
   await db.set('loyalty_identities', id, {
     ...(existing || { phone_e164: e164, totp_enabled: false, telegram_verified: false, failed_attempts: 0, created_at: now }),
     phone_e164: e164,
     totp_pending_secret: secret,
+    totp_setup_hash: tokenHash(setupToken, env),
+    totp_setup_expires_at: now + TOTP_SETUP_TTL_MS,
     updated_at: now,
   });
-  return { secret, otpauth, otpauth_url: otpauth, phone: e164 };
+  return {
+    secret,
+    otpauth,
+    otpauth_url: otpauth,
+    setup_token: setupToken,
+    setup_expires_at: now + TOTP_SETUP_TTL_MS,
+    phone: e164,
+  };
 }
 
 /**
@@ -498,7 +535,7 @@ async function handleTelegramWebhook(db, env, notifier, msg) {
  * التحقق من رمز الـ 6 أرقام (إما عبر Google Authenticator TOTP أو عبر بوت تيليجرام)
  * وإصدار توكن جلسة استرداد موثقة مرتبطة بالرقم.
  */
-async function verifyCode(db, env, rawPhone, body = {}) {
+async function verifyCode(db, env, rawPhone, body = {}, ctx = {}) {
   const phone = validPhoneOrThrow(rawPhone);
   const method = body.method === 'telegram' ? 'telegram' : body.method === 'totp' ? 'totp' : null;
   if (!method) throw new HttpError(400, 'INVALID_METHOD', 'اختر وسيلة التحقق: تيليجرام أو Google Authenticator');
@@ -521,7 +558,20 @@ async function verifyCode(db, env, rawPhone, body = {}) {
     }
 
     if (method === 'totp') {
-      const secret = identity.totp_enabled ? identity.totp_secret : identity.totp_pending_secret;
+      // SEC-09: أول تفعيل يحتاج توكن الإعداد اللي إصدره setupTotp بعد إثبات الملكية،
+      // قصير العمر ولمرة واحدة — عشان طرف تالت ما يقدرش يبدأ إعداد ويبطل تفعيل العميل.
+      const enrolling = identity.totp_enabled !== true;
+      if (enrolling) {
+        const setupToken = typeof body.setup_token === 'string' ? body.setup_token.trim() : '';
+        if (!identity.totp_setup_hash) return { status: 'SETUP_REQUIRED' };
+        if (!Number.isFinite(identity.totp_setup_expires_at) || identity.totp_setup_expires_at <= now) {
+          return { status: 'SETUP_EXPIRED' };
+        }
+        if (!setupToken || !sameHash(tokenHash(setupToken, env), identity.totp_setup_hash)) {
+          return { status: 'SETUP_REQUIRED' };
+        }
+      }
+      const secret = enrolling ? identity.totp_pending_secret : identity.totp_secret;
       if (!secret) return { status: 'NOT_SETUP' };
 
       const stepSize = 30000;
@@ -553,12 +603,14 @@ async function verifyCode(db, env, rawPhone, body = {}) {
         totp_enabled: true,
         totp_secret: secret,
         totp_pending_secret: null,
+        totp_setup_hash: null,
+        totp_setup_expires_at: null,
         last_totp_step: matchedStep,
         failed_attempts: 0,
         locked_until: null,
         updated_at: now,
       });
-      return { status: 'OK' };
+      return { status: 'OK', enrolled: enrolling };
     }
 
     // method === 'telegram'
@@ -594,6 +646,12 @@ async function verifyCode(db, env, rawPhone, body = {}) {
   if (checkResult.status === 'NOT_SETUP') {
     throw new HttpError(400, 'LOYALTY_AUTH_NOT_SETUP', 'فعّل وسيلة التحقق لهذا الرقم أولًا ثم أدخل الرمز');
   }
+  if (checkResult.status === 'SETUP_REQUIRED') {
+    throw new HttpError(401, 'LOYALTY_SETUP_TOKEN_REQUIRED', 'ابدأ إعداد Google Authenticator من الصفحة من جديد — توكن الإعداد غير صالح أو مستعمل');
+  }
+  if (checkResult.status === 'SETUP_EXPIRED') {
+    throw new HttpError(400, 'LOYALTY_SETUP_TOKEN_EXPIRED', 'انتهت صلاحية جلسة الإعداد (٥ دقائق) — ابدأ الإعداد من جديد');
+  }
   if (checkResult.status === 'EXPIRED_OR_MISSING_OTP') {
     throw new HttpError(400, 'OTP_EXPIRED', 'انتهت صلاحية رمز تيليجرام أو لم يُطلب بعد — اطلب رمزًا جديدًا');
   }
@@ -602,6 +660,15 @@ async function verifyCode(db, env, rawPhone, body = {}) {
   }
 
   const sess = await issueSession(db, phone, method, env);
+  // سجل تدقيق للمالك: تفعيل Authenticator لرقم جديد لازم يبان في GET /api/shop/audit
+  if (method === 'totp' && checkResult.enrolled === true) {
+    await audit.log(
+      db,
+      { shop_id: (ctx && ctx.shopId) || null },
+      'loyalty.totp_enrolled',
+      `${e164} · ip ${(ctx && ctx.ip) || '-'}`
+    );
+  }
   return { ok: true, ...sess };
 }
 
