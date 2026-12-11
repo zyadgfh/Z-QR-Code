@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 560" width="100%" role="img" aria-label="Dual Flutter APKs Comparison">
+  <defs>
+    <linearGradient id="canvasGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1160" height="560" rx="26" fill="url(#canvasGrad)"/>
+
+  <!-- Phone 1: Subscriber APK (com.zqrmenu.app) -->
+  <g transform="translate(80, 38)">
+    <rect width="440" height="484" rx="34" fill="#F8FAFC" stroke="#3B82F6" stroke-width="3"/>
+    <rect x="160" y="12" width="120" height="18" rx="9" fill="#0F172A"/>
+
+    <!-- App Header -->
+    <rect x="24" y="46" width="42" height="42" rx="12" fill="#2563EB"/>
+    <rect x="34" y="56" width="9" height="9" rx="2" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    <rect x="47" y="56" width="9" height="9" rx="2" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    <rect x="34" y="69" width="9" height="9" rx="2" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    <text x="80" y="66" fill="#0F172A" font-family="system-ui, Cairo, sans-serif" font-size="18" font-weight="900">Z-QR Menu (نسخة المشتركين)</text>
+    <text x="80" y="84" fill="#2563EB" font-family="monospace" font-size="12" font-weight="700">com.zqrmenu.app · Subscriber Edition</text>
+
+    <!-- QR Scanner Card -->
+    <rect x="24" y="106" width="392" height="114" rx="20" fill="#EFF6FF" stroke="#BFDBFE"/>
+    <text x="396" y="136" text-anchor="end" fill="#1E3A8A" font-family="system-ui, Cairo, sans-serif" font-size="15" font-weight="800">مسح رمز QR الطاولة للزبائن</text>
+    <text x="396" y="158" text-anchor="end" fill="#3B82F6" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="600">فتح المنيو الفوري + السلة + تتبع الطلب + نقاط الولاء</text>
+    <rect x="44" y="174" width="352" height="32" rx="10" fill="#2563EB"/>
+    <text x="220" y="195" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, Cairo, sans-serif" font-size="13" font-weight="800">امسح رمز QR الطاولة</text>
+
+    <!-- Subscribed Cafe Portal Card -->
+    <rect x="24" y="236" width="392" height="92" rx="20" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="396" y="268" text-anchor="end" fill="#0F172A" font-family="system-ui, Cairo, sans-serif" font-size="15" font-weight="800">إدارة المطعم والمطبخ (الكافيهات المشتركة)</text>
+    <text x="396" y="292" text-anchor="end" fill="#64748B" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="600">دخول بالبريد أو الهاتف · طلبات حية · باريستا KDS · كاشير POS</text>
+    <text x="396" y="314" text-anchor="end" fill="#16A34A" font-family="system-ui, Cairo, sans-serif" font-size="11" font-weight="800">معزول تمامًا عن لوحة السوبر أدمن</text>
+
+    <!-- New Account Request Card -->
+    <rect x="24" y="344" width="392" height="76" rx="20" fill="#FFFFFF" stroke="#BAE6FD"/>
+    <text x="396" y="376" text-anchor="end" fill="#0284C7" font-family="system-ui, Cairo, sans-serif" font-size="15" font-weight="800">تسجيل حساب كافيه جديد</text>
+    <text x="396" y="400" text-anchor="end" fill="#64748B" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="600">إرسال طلب فتح الحساب مباشرة من التطبيق للسوبر أدمن</text>
+
+    <text x="220" y="454" text-anchor="middle" fill="#475569" font-family="monospace" font-size="11" font-weight="700">Z-QR-Menu-Subscribers-v1.2.0-release.apk</text>
+  </g>
+
+  <!-- Phone 2: Dedicated Super Admin APK (com.zqrmenu.admin) -->
+  <g transform="translate(640, 38)">
+    <rect width="440" height="484" rx="34" fill="#F8FAFC" stroke="#14B8A6" stroke-width="3"/>
+    <rect x="160" y="12" width="120" height="18" rx="9" fill="#0F172A"/>
+
+    <!-- App Header -->
+    <rect x="24" y="46" width="42" height="42" rx="12" fill="#0F766E"/>
+    <path d="M45 55 L55 59 L55 67 C55 73 50 77 45 79 C40 77 35 73 35 67 L35 59 Z" fill="none" stroke="#FFFFFF" stroke-width="2.2"/>
+    <text x="80" y="66" fill="#0F172A" font-family="system-ui, Cairo, sans-serif" font-size="18" font-weight="900">Z-QR Admin (للسوبر أدمن فقط)</text>
+    <text x="80" y="84" fill="#0F766E" font-family="monospace" font-size="12" font-weight="700">com.zqrmenu.admin · Super Admin Only</text>
+
+    <!-- Live Notification Bar -->
+    <rect x="24" y="106" width="392" height="68" rx="18" fill="#CCFBF1" stroke="#5EEAD4"/>
+    <circle cx="392" cy="140" r="12" fill="#0F766E"/>
+    <text x="368" y="134" text-anchor="end" fill="#134E4A" font-family="system-ui, Cairo, sans-serif" font-size="13" font-weight="900">شريط إشعارات المنصة (FCM + تنبيه صوتي)</text>
+    <text x="368" y="154" text-anchor="end" fill="#0F766E" font-family="system-ui, Cairo, sans-serif" font-size="11" font-weight="700">طلب تسجيل جديد: كافيه ركن البن (+201098765432)</text>
+
+    <!-- Segmented Admin Tabs -->
+    <rect x="24" y="186" width="392" height="38" rx="12" fill="#E2E8F0"/>
+    <rect x="114" y="190" width="96" height="30" rx="9" fill="#FFFFFF"/>
+    <text x="68" y="210" text-anchor="middle" fill="#475569" font-family="system-ui, Cairo, sans-serif" font-size="11" font-weight="700">الإعدادات</text>
+    <text x="162" y="210" text-anchor="middle" fill="#0F766E" font-family="system-ui, Cairo, sans-serif" font-size="11" font-weight="900">الحسابات (2)</text>
+    <text x="256" y="210" text-anchor="middle" fill="#475569" font-family="system-ui, Cairo, sans-serif" font-size="11" font-weight="700">الدفع (1)</text>
+    <text x="356" y="210" text-anchor="middle" fill="#475569" font-family="system-ui, Cairo, sans-serif" font-size="11" font-weight="700">المتاجر</text>
+
+    <!-- Pending Account Approval Card -->
+    <rect x="24" y="238" width="392" height="106" rx="20" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <text x="396" y="266" text-anchor="end" fill="#0F172A" font-family="system-ui, Cairo, sans-serif" font-size="14" font-weight="900">كافيه ركن البن · هاتف: +201098765432</text>
+    <text x="396" y="286" text-anchor="end" fill="#64748B" font-family="system-ui, Cairo, sans-serif" font-size="11" font-weight="600">الرابط المقترح: /rokn-elbunn · بانتظار التفعيل</text>
+    <rect x="40" y="300" width="128" height="32" rx="10" fill="#0F766E"/>
+    <text x="104" y="321" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="800">قبول وتفعيل</text>
+    <rect x="178" y="300" width="76" height="32" rx="10" fill="#FEE2E2"/>
+    <text x="216" y="321" text-anchor="middle" fill="#DC2626" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="800">رفض</text>
+
+    <!-- Security Badge -->
+    <rect x="24" y="356" width="392" height="64" rx="18" fill="#F1F5F9"/>
+    <text x="396" y="384" text-anchor="end" fill="#0F172A" font-family="system-ui, Cairo, sans-serif" font-size="13" font-weight="800">حماية حصرية لمدير المنصة (platform_admin + 2FA)</text>
+    <text x="396" y="404" text-anchor="end" fill="#64748B" font-family="system-ui, Cairo, sans-serif" font-size="11" font-weight="600">تُثبّت جنبًا إلى جنب مع نسخة المشتركين بدون تعارض حزم</text>
+
+    <text x="220" y="454" text-anchor="middle" fill="#0F766E" font-family="monospace" font-size="11" font-weight="700">Z-QR-SuperAdmin-v1.2.0-release.apk</text>
+  </g>
+</svg>

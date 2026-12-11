@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 520" width="100%" role="img" aria-label="Landing Page and Self-Serve Signup Request Preview">
+  <defs>
+    <linearGradient id="pageBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F5F5F7"/>
+      <stop offset="100%" stop-color="#E8F0FE"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#0F172A" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <rect width="1160" height="520" rx="24" fill="url(#pageBg)" stroke="#CBD5E1"/>
+
+  <!-- Top Browser Bar -->
+  <rect x="20" y="18" width="1120" height="54" rx="16" fill="#FFFFFF" filter="url(#cardShadow)"/>
+  <circle cx="48" cy="45" r="6" fill="#EF4444"/>
+  <circle cx="68" cy="45" r="6" fill="#F59E0B"/>
+  <circle cx="88" cy="45" r="6" fill="#22C55E"/>
+  <rect x="118" y="31" width="240" height="28" rx="8" fill="#F1F5F9"/>
+  <text x="238" y="49" text-anchor="middle" fill="#475569" font-family="monospace" font-size="12" font-weight="700">https://z-qr-menu.vercel.app</text>
+
+  <!-- Navbar Highlighted CTAs (Right Side) -->
+  <rect x="752" y="28" width="174" height="34" rx="17" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8"/>
+  <text x="839" y="50" text-anchor="middle" fill="#2563EB" font-family="system-ui, Cairo, sans-serif" font-size="13" font-weight="800">+ تسجيل حساب جديد</text>
+
+  <rect x="938" y="28" width="178" height="34" rx="17" fill="#2563EB"/>
+  <text x="1027" y="50" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, Cairo, sans-serif" font-size="13" font-weight="800">دخول الكافيهات</text>
+
+  <!-- Left Panel: Self-Serve Signup Modal -->
+  <g transform="translate(36, 96)">
+    <rect width="510" height="392" rx="24" fill="#FFFFFF" filter="url(#cardShadow)" stroke="#E2E8F0"/>
+    <text x="480" y="42" text-anchor="end" fill="#0F172A" font-family="system-ui, Cairo, sans-serif" font-size="20" font-weight="900">تسجيل حساب كافيه جديد</text>
+    <text x="480" y="66" text-anchor="end" fill="#64748B" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="600">أنشئ اسم المستخدم ببريدك الإلكتروني أو رقم هاتفك وكلمة المرور</text>
+
+    <!-- Field 1 -->
+    <text x="480" y="102" text-anchor="end" fill="#334155" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="800">اسم الكافيه أو المطعم</text>
+    <rect x="30" y="112" width="450" height="42" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
+    <text x="464" y="138" text-anchor="end" fill="#0F172A" font-family="system-ui, Cairo, sans-serif" font-size="14" font-weight="700">كافيه ركن البن</text>
+
+    <!-- Field 2 -->
+    <text x="480" y="178" text-anchor="end" fill="#334155" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="800">اسم المستخدم (بريد إلكتروني أو رقم هاتف)</text>
+    <rect x="30" y="164" width="84" height="20" rx="10" fill="#CCFBF1"/>
+    <text x="72" y="178" text-anchor="middle" fill="#0F766E" font-family="system-ui, Cairo, sans-serif" font-size="11" font-weight="800">رقم هاتف</text>
+    <rect x="30" y="188" width="450" height="42" rx="12" fill="#F8FAFC" stroke="#2563EB" stroke-width="1.5"/>
+    <text x="48" y="214" fill="#0F172A" font-family="monospace" font-size="14" font-weight="700">01098765432  -&gt;  +201098765432</text>
+
+    <!-- Field 3 -->
+    <text x="480" y="254" text-anchor="end" fill="#334155" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="800">كلمة المرور المشفرة (8 أحرف على الأقل)</text>
+    <rect x="30" y="264" width="450" height="42" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
+    <text x="48" y="290" fill="#0F172A" font-family="monospace" font-size="16" font-weight="700">••••••••••••</text>
+
+    <!-- Submit CTA -->
+    <rect x="30" y="324" width="450" height="46" rx="14" fill="#0F766E"/>
+    <text x="255" y="352" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, Cairo, sans-serif" font-size="15" font-weight="800">إرسال طلب فتح الحساب للسوبر أدمن</text>
+  </g>
+
+  <!-- Right Panel: Instant Multi-Channel Super Admin Notification Flow -->
+  <g transform="translate(580, 96)">
+    <rect width="544" height="392" rx="24" fill="#FFFFFF" filter="url(#cardShadow)" stroke="#E2E8F0"/>
+    <text x="514" y="42" text-anchor="end" fill="#0F172A" font-family="system-ui, Cairo, sans-serif" font-size="19" font-weight="900">قنوات وصول الطلب الفوري إلى السوبر أدمن</text>
+    <text x="514" y="66" text-anchor="end" fill="#64748B" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="600">إشعار متزامن عبر 3 قنوات مع تفعيل بنقرة واحدة</text>
+
+    <!-- Channel 1: Telegram -->
+    <rect x="28" y="88" width="488" height="82" rx="16" fill="#F0F9FF" stroke="#BAE6FD"/>
+    <circle cx="480" cy="129" r="20" fill="#0284C7"/>
+    <path d="M472 129 L487 122 L483 137 L479 131 Z" fill="#FFFFFF"/>
+    <text x="446" y="122" text-anchor="end" fill="#0C4A6E" font-family="system-ui, Cairo, sans-serif" font-size="15" font-weight="800">1. رسالة تيليجرام فورية للسوبر أدمن</text>
+    <text x="446" y="146" text-anchor="end" fill="#0369A1" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="600">طلب تسجيل جديد لكافيه «ركن البن» — المستخدم (هاتف): +201098765432</text>
+
+    <!-- Channel 2: System Notification Bar (FCM + Web Push) -->
+    <rect x="28" y="184" width="488" height="82" rx="16" fill="#F0FDF4" stroke="#BBF7D0"/>
+    <circle cx="480" cy="225" r="20" fill="#16A34A"/>
+    <path d="M480 215 C475 215 473 219 473 224 L473 229 L470 232 L490 232 L487 229 L487 224 C487 219 485 215 480 215 Z" fill="#FFFFFF"/>
+    <text x="446" y="218" text-anchor="end" fill="#14532D" font-family="system-ui, Cairo, sans-serif" font-size="15" font-weight="800">2. شريط إشعارات الهاتف والمتصفح (FCM + Web Push)</text>
+    <text x="446" y="242" text-anchor="end" fill="#15803D" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="600">قناة zqr_admin_alerts عالية الأولوية بتنبيه صوتي حتى والتطبيق مغلق</text>
+
+    <!-- Channel 3: One-Click Approval inside Admin Panel / APK -->
+    <rect x="28" y="280" width="488" height="88" rx="16" fill="#F8FAFC" stroke="#CBD5E1"/>
+    <rect x="44" y="304" width="142" height="38" rx="12" fill="#0F766E"/>
+    <text x="115" y="328" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, Cairo, sans-serif" font-size="13" font-weight="800">قبول وتفعيل الحساب</text>
+    <text x="496" y="316" text-anchor="end" fill="#0F172A" font-family="system-ui, Cairo, sans-serif" font-size="15" font-weight="800">3. شريط الإشعارات داخل تطبيق ولوحة السوبر أدمن</text>
+    <text x="496" y="340" text-anchor="end" fill="#475569" font-family="system-ui, Cairo, sans-serif" font-size="12" font-weight="600">ينشئ المحل ويفعّل الدخول بنفس كلمة المرور المشفرة خلال ثوانٍ</text>
+  </g>
+</svg>

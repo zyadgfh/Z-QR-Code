@@ -6,8 +6,8 @@
 
 [![Live Web Platform](https://img.shields.io/badge/Live_Platform-z--qr--menu.vercel.app-2563EB?style=for-the-badge)](https://z-qr-menu.vercel.app)
 [![Android APKs](https://img.shields.io/badge/Android_APKs-Subscribers_%2B_Super_Admin-0F766E?style=for-the-badge)](https://github.com/zyadgfh/Z-QR-Code/releases)
-[![Automated Tests](https://img.shields.io/badge/Automated_Tests-201_Passing-16A34A?style=for-the-badge)](./tests)
-[![Stack](https://img.shields.io/badge/React_19_%7C_Express_%7C_Firestore_%7C_Flutter_3.27-0F172A?style=for-the-badge)](#المعمارية-وهيكل-المستودع)
+[![Automated Tests](https://img.shields.io/badge/Automated_Tests-402_Passing-16A34A?style=for-the-badge)](./tests)
+[![Stack](https://img.shields.io/badge/React_18_%7C_Express_%7C_Firestore_%7C_Flutter_3.27-0F172A?style=for-the-badge)](#المعمارية-وهيكل-المستودع)
 
 <p align="center">
   <a href="#نظرة-عامة">نظرة عامة</a> ·
@@ -26,11 +26,11 @@
 
 ## نظرة عامة
 
-**Z-QR-Code** هي منصة سحابية متكاملة متعددة المستأجرين (**Multi-Tenant SaaS**) مصممة للكافيهات والمطاعم متعددة الفروع، تجمع بين واجهة ويب فورية بتصميم **Apple Liquid Glass** وحركة فيزيائية **UI Moments + GSAP**، وتطبيقين أصليين مستقلين بإطار **Flutter (Impeller 120Hz)**:
+**Z-QR-Code** هي منصة سحابية متكاملة متعددة المستأجرين (**Multi-Tenant SaaS**) مصممة للكافيهات والمطاعم متعددة الفروع، تجمع بين واجهة ويب فورية بتصميم **Apple Liquid Glass** وحركة فيزيائية **UI Moments + GSAP**، وتطبيقين أصليين مستقلين بإطار **Flutter 3.27 (Impeller)**:
 
 1. **للزوار وأصحاب الكافيهات الجدد**: صفحة رئيسية ترحيبية تبرز زر **«دخول الكافيهات»** وبجانبه **«تسجيل حساب جديد»** لإنشاء اسم المستخدم بالبريد الإلكتروني أو برقم الهاتف مع كلمة مرور مشفرة، ويصل الطلب فورًا إلى السوبر أدمن عبر **تيليجرام** و**شريط إشعارات الهاتف/المتصفح** و**لوحة الإدارة** للتفعيل بنقرة واحدة.
 2. **لزبائن الكافيه**: مسح رمز QR من الطاولة لفتح المنيو المصوّر فورًا بالعربية أو الإنجليزية دون تنزيل أي تطبيق، مع تخصيص الأحجام والإضافات، نداء الويتر ومحادثة الطاولة، وتتبع حالة الطلب لحظيًا، ونقاط ولاء محمية بالتحقق الثنائي (**Google Authenticator** أو **Telegram Bot**).
-3. **لمالك الكافيه والفريق (`owner`, `cashier`, `barista`, `waiter`)**: استقبال الطلبات بتدفق لحظي (**SSE**) وتنبيه صوتي مفعّل افتراضيًا (**Web Audio**)، شاشة مطبخ وباريستا (**KDS**)، جرس استلام فوري (**Pickup Bell**)، نظام تنبيهات تشغيلية مخصصة من الباريستا للمدير والكاشير، نقطة بيع (**POS**) مع شاشة عرض للعميل، تحليلات مبيعات وفروع، واستيراد المنيو بالذكاء الاصطناعي (**Gemini AI**) أو عبر **CSV**.
+3. **لمالك الكافيه والفريق (`owner`, `cashier`, `barista`, `waiter`)**: استقبال الطلبات بتحديث لحظي (**Firestore realtime listeners + ETag polling**) وتنبيه صوتي مفعّل افتراضيًا (**Web Audio**)، شاشة مطبخ وباريستا (**KDS**)، جرس استلام فوري (**Pickup Bell**)، نظام تنبيهات تشغيلية مخصصة من الباريستا للمدير والكاشير، نقطة بيع (**POS**) مع شاشة عرض للعميل، تحليلات مبيعات وفروع، واستيراد المنيو بالذكاء الاصطناعي (**Gemini AI**) أو عبر **CSV**.
 4. **لمدير المنصة (`platform_admin` — السوبر أدمن)**: لوحة ويب مستقلة (`/admin`) + **نسخة APK مخصصة حصريًا للسوبر أدمن (`com.zqrmenu.admin`)** مع تحقق ثنائي إلزامي (**2FA**)، شريط إشعارات فوري، اعتماد طلبات الحسابات الجديدة وإثباتات الدفع اليدوي، وإدارة باقات الفروع والاشتراكات.
 
 ---
@@ -52,7 +52,7 @@
       <br />
       <strong>لوحة الطلبات اللحظية وجرس الاستلام</strong>
       <br />
-      <sub>استقبال فوري عبر SSE مع تنبيه صوتي وتحديد وقت التحضير وحالة الاستلام</sub>
+      <sub>استقبال فوري لحظي مع تنبيه صوتي وتحديد وقت التحضير وحالة الاستلام</sub>
     </td>
     <td width="50%" align="center">
       <img src="./client/public/media/screens/dash-pos.webp" alt="نقطة البيع POS" width="100%" />
@@ -126,7 +126,7 @@
 - **نداء الويتر ومحادثة الطاولة**: استدعاء النادل بضغطة زر أو محادثة نصية مرتبطة بالطاولة تُحذف تلقائيًا عند إغلاق الحساب.
 
 ### ج. عمليات الكافيه والباريستا والمعاملات المالية الذرية
-- **تدفق لحظي وصوت مفعّل افتراضيًا**: دفع فوري للطلبات عبر **Server-Sent Events (`SSE`)** مع محرك تنبيهات **Web Audio** مفعّل افتراضيًا لضمان عدم فوات أي طلب في أوقات الذروة.
+- **تحديث لحظي وصوت مفعّل افتراضيًا**: يسمع المتصفح إشارات المحل من **Firestore realtime listeners** (مستند إشارة بمعرّف HMAC مخصص للقراءة فقط)، وقائمة الطلبات تُقرأ بـ**استطلاع رخيص عبر `ETag`/`304`** فلا حاجة لبث مباشر ولا استطلاع ثقيل. محرك التنبيهات **Web Audio** مفعّل افتراضيًا لضمان عدم فوات أي طلب في أوقات الذروة.
 - **شاشة الباريستا (`KDS`) وجرس الاستلام (`Pickup Bell`)**: تحديث مراحل التحضير ورن جرس استلام لحظي يصل للكاشير والويتر مع تسجيل هوية مستلم الطلب.
 - **تنبيهات الباريستا للمدير والكاشير (`StaffAlerts`)**: إرسال تنبيهات تشغيلية فورية مصنفة (نقص بن أو حليب، عطل ماكينة، نقص أكواب أو تغليف، ضغط طلبات) من شاشة الباريستا إلى المدير والكاشير فقط مع تتبع حالة المعالجة.
 - **الذرية المالية الكاملة (`Firestore Transactions`)**: تنفيذ إنشاء الطلبات وخصم الكوبونات وصرف نقاط الولاء داخل معاملة ذرية موحدة (`db.runTransaction`) تمنع تمامًا السحب المزدوج للنقاط أو تجاوز سقف استخدام أكواد الخصم عند الطلبات المتزامنة.
@@ -134,7 +134,7 @@
 
 ### د. الأمان المؤسسي وحوكمة المنصة
 - **تحقق ثنائي إلزامي (`TOTP 2FA`) + `MFA_PEPPER`**: إلزامي لمالك الكافيه والسوبر أدمن مع أكواد استرداد احتياطية مملّحة بمفتاح `MFA_PEPPER` مستقل يسمح بتدوير `JWT_SECRET` دون إبطال أكواد الاسترداد.
-- **عزل قواعد البيانات والتخزين**: إغلاق كامل للوصول المباشر من المتصفح في `firestore.rules`، وحصر قراءة الصور العامة في `storage.rules` ببادئة `shops/` مع عزل تام لإثباتات الدفع الخاصة بالسوبر أدمن فقط.
+- **عزل قواعد البيانات والتخزين**: إغلاق كامل للوصول المباشر من المتصفح في `firestore.rules` (الاستثناء الوحيد المقصود: قراءة مستند إشارة لحظية واحد بمعرّف HMAC، بلا كتابة وبلا استعراض للمجموعة)، وحصر قراءة الصور العامة في `storage.rules` ببادئة `shops/` مع عزل تام لإثباتات الدفع الخاصة بالسوبر أدمن فقط.
 - **خلو كامل من رموز الإيموجي النصية**: يعتمد المشروع حصريًا على أيقونات متجهية حركية مخصصة (`AnimIcon` و`KineticIcon`) محكومة باختبار آلي (`tests/no-emoji-audit.test.mjs`).
 
 ---
@@ -149,42 +149,51 @@ Z-QR-Code/
 │   ├── db/                      # محولات البيانات (Cloud Firestore للإنتاج + Memory للتطوير والاختبار)
 │   ├── lib/                     # التشفير (scrypt/JWT)، TOTP، التحقق الهاتفي/البريدي، الإشعارات، ومحدد المعدل
 │   ├── routes/                  # مسارات API المعزولة: auth, public, shop, admin
-│   └── services/                # منطق الأعمال: orders, menu, loyalty, staffAlerts, signupRequests, platformNotifications
-├── client/                      # تطبيق الويب (React 19 + TypeScript + Vite 8 + Tailwind CSS)
+│   └── services/                # منطق الأعمال (29 خدمة): orders, menu, loyalty, staffAlerts, sessions, waiter, chat, finance,
+│   │                            #   proximity, backup, domains, retention, ai …
+├── client/                      # تطبيق الويب (React 18 + TypeScript + Vite 8 + Tailwind CSS)
 │   ├── public/media/screens/    # لقطات شاشات النظام الحقيقية والفيلم التعريفي
 │   └── src/
 │       ├── components/          # نظام تصميم Apple Liquid Glass، المخططات، التحقق من الولاء، وتنبيهات الفريق
-│       └── pages/               # Landing, CustomerMenu, OrderStatus, DashOrders/POS/KDS/Analytics, AdminPanel
-├── mobile/                      # تطبيقا الجوال الأصليان (Flutter 3.27+ · Android & iOS)
+│       └── pages/               # Landing, CustomerMenu, OrderStatus, dash/* (KDS, POS, Sessions, Finance, Staff, Settings), admin/AdminPanel
+├── mobile/                      # تطبيقا الجوال الأصليان (Flutter 3.27+ · Android)
 │   ├── lib/main.dart            # نقطة إقلاع نسخة العملاء والكافيهات المشتركة (com.zqrmenu.app)
 │   ├── lib/main_admin.dart      # نقطة إقلاع نسخة السوبر أدمن الحصرية (com.zqrmenu.admin)
 │   ├── android/app/             # إعدادات Product Flavors (subscriber / superadmin) وتوقيع RSA-4096
 │   └── scripts/build-apks.sh    # سكربت بناء النسختين الموقّعتين بأمر واحد
-├── docs/                        # التوثيق الهندسي والتصميمي والتشغيلي الشامل + المخططات البصرية
-└── tests/                       # 201 اختبار تكامل وأمان وعزل وواجهات آلي بالكامل
+├── docs/                        # النموذج الأمني (SECURITY.md) وأدلة التقوية (agent-hardening) ومخططات README
+├── scripts/                     # سكربتات البناء (حقن SEO، حارس حجم الحزمة)
+└── tests/                       # 402 اختبار تكامل وأمان وعزل وSEO وواجهات آلي بالكامل
 ```
 
 ---
 
 ## التشغيل السريع محليًا
 
-يتطلب التشغيل المحلي **Node.js 20+** فقط (يعمل افتراضيًا بمحوّل الذاكرة السريع مع بيانات كافيه تجريبي جاهزة دون الحاجة لأي مفاتيح سحابية):
+يتطلب التشغيل المحلي **Node.js 20+** فقط (خط CI يختبر 22 و26). يعمل افتراضيًا بمحوّل **الذاكرة** مع بيانات كافيه تجريبية تُزرع تلقائيًا عند الإقلاع، دون أي مفاتيح سحابية:
 
 ```bash
 # 1. تثبيت الحزم
 npm install
 
-# 2. تشغيل الخادم وواجهة الويب معًا في وضع التطوير
+# 2. تشغيل الخادم على 8080 (يخدم client/dist فقط إن كانت مبنية — نفّذ npm run build أولًا)
 npm run dev
+
+# 2ب. أو واجهة التطوير مع HMR على 5173 (تمرّر /api إلى 8080 تلقائيًا)
+npm run dev:client
 
 # 3. بناء حزمة الإنتاج والتحقق من سقف الحجم الأولي (<= 200 KB gzipped)
 npm run build
 
-# 4. تشغيل منظومة الاختبارات الآلية الكاملة (201 اختبار)
+# 4. تشغيل منظومة الاختبارات الآلية الكاملة (402 اختبار)
 npm test
 ```
 
 ### روابط المعاينة المحلية السريعة (وضع الذاكرة التجريبي)
+
+> هذه المسارات تُقدَّم من `client/dist`، لذا تتطلب `npm run build` مرة واحدة قبل `npm run dev`.
+> أثناء التطوير استخدم واجهة Vite على `http://localhost:5173` (نفس المسارات، مع HMR).
+
 - **الصفحة الرئيسية الترحيبية وتسجيل الحسابات**: `http://localhost:8080/`
 - **منيو زبون تجريبي (طاولة 3)**: `http://localhost:8080/nile-cafe/t/3`
 - **دخول الكافيهات (`/dash`)**: `owner@nile.app` / `owner123`
@@ -193,7 +202,7 @@ npm test
 ### بناء نسختي تطبيق الجوال (Flutter APK)
 
 ```bash
-# يتطلب Flutter 3.24+ ومفتاح التوقيع (انظر docs/MOBILE_TRUST_AND_SIGNING.md)
+# يتطلب Flutter 3.27 (ما يثبّته CI) ومفتاح التوقيع — ولّده بـ mobile/scripts/generate-signing-key.sh
 bash mobile/scripts/build-apks.sh
 ```
 
@@ -220,6 +229,10 @@ bash mobile/scripts/build-apks.sh
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | اختياري | مفاتيح إشعارات شريط المتصفح والنظام (**Web Push**) للكافيهات والسوبر أدمن |
 | `GEMINI_API_KEY` | اختياري | مفتاح Google Gemini لاستخراج المنيو من الصور والمساعد الذكي للزبون |
 | `UPSTASH_REDIS_REST_URL` / `TOKEN` | اختياري | مشاركة عدادات تحديد المعدل والجلسات عبر النسخ السحابية المتعددة |
+| `TRUST_PROXY` | اختياري (تلقائي على Vercel/Render/Fly) | عدد قفزات البروكسي الموثوقة لحساب IP الحقيقي في حدود المعدل؛ فارغ = لا ثقة في `X-Forwarded-For` |
+| `REAUTH_WINDOW_MS` | اختياري (افتراضي 10 دقائق) | نافذة «جلسة حديثة» التي تسمح ببدء إعداد 2FA بدون إعادة كتابة كلمة المرور |
+| `ALLOW_DEMO_IN_PRODUCTION` | اختياري (خطر) | `1` يسمح بتشغيل `DB_ADAPTER=memory` في الإنتاج — للعرض التجريبي فقط |
+| `SEED_DEMO_ON_BOOT` | اختياري | `1` يزرع بيانات الديمو على Firestore عند الإقلاع (المحوّل الذكي يزرع تلقائيًا) |
 
 ---
 
@@ -227,10 +240,11 @@ bash mobile/scripts/build-apks.sh
 
 | الوثيقة | الوصف |
 | :--- | :--- |
-| [`START_HERE_AR.md`](./START_HERE_AR.md) | دليل البدء السريع وخطوات إعداد الإنتاج خطوة بخطوة |
-| [`mobile/README.md`](./mobile/README.md) | توثيق تطبيقَي Flutter (نسخة المشتركين ونسخة السوبر أدمن) وإعدادات البناء والتوقيع |
-| [`docs/DESIGN_SYSTEM.md`](./docs/DESIGN_SYSTEM.md) | نظام التصميم الموحد (Apple HIG + Liquid Glass + فيزياء UI Moments + GSAP) |
-| [`docs/SECURITY.md`](./docs/SECURITY.md) | النموذج الأمني، العزل متعدد المستأجرين، التشفير، وسياسات الصلاحيات |
-| [`docs/MOBILE_TRUST_AND_SIGNING.md`](./docs/MOBILE_TRUST_AND_SIGNING.md) | دليل التوقيع الرسمي `v2/v3/v4` وتوثيق `assetlinks.json` والتوافق مع Play Protect |
-| [`docs/OPS_RUNBOOK.md`](./docs/OPS_RUNBOOK.md) | دليل التشغيل السحابي، الفهارس، الدومينات المخصصة، ومراقبة الجاهزية (`/api/health`) |
-| [`docs/PRODUCT_SPEC.md`](./docs/PRODUCT_SPEC.md) | مواصفة المنتج المرجعية وتفاصيل المتطلبات الوظيفية |
+| [`docs/SECURITY.md`](./docs/SECURITY.md) | النموذج الأمني، تفصيل الضوابط ومكان فرضها، وتكوين الترويسات وحدود المعدل |
+| [`docs/agent-hardening/`](./docs/agent-hardening) | سجلات أدلة التقوية (SEC-02 … SEC-15)، خط الأساس الأمني، ومصفوفة التعارض |
+| [`tests/`](./tests) | 402 اختبار آلي: تكامل، أمان، عزل مستأجرين، SEO، واجهات، ومحاكاة شبكة |
+| [`mobile/pubspec.yaml`](./mobile/pubspec.yaml) | إصدار تطبيق Flutter واعتمادياته (`1.2.0+3`) |
+| [`.github/workflows/flutter-ci.yml`](./.github/workflows/flutter-ci.yml) | بناء الـAPK الموقّع: RSA-4096 ومخطط `v2/v3/v4` واختبار الإقلاع على محاكي |
+| [`firestore.rules`](./firestore.rules) · [`storage.rules`](./storage.rules) | قواعد Firebase الفعلية: default-deny وقراءة `shops/` فقط |
+| [`scripts/check-bundle.cjs`](./scripts/check-bundle.cjs) | حارس سقف الحزمة الأولية (200 KB gzipped) |
+| [GitHub Releases](https://github.com/zyadgfh/Z-QR-Code/releases) | ملفات APK الموقّعة الجاهزة للتحميل |
