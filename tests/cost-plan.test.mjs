@@ -1,4 +1,4 @@
-// قرار grillme للتكلفة (docs/GRILLME_DECISIONS_COST.md): حصص الذكاء الاصطناعي، Redis للمسارات الحساسة بس، كاش المستخدم
+// قرار grillme للتكلفة: حصص الذكاء الاصطناعي، Redis للمسارات الحساسة بس، كاش المستخدم
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';

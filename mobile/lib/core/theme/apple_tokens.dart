@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// التوكنات المركزية لنظام التصميم — مطابقة 100% لملف docs/DESIGN_SYSTEM.md والويب:
+/// التوكنات المركزية لنظام التصميم — مطابقة 100% لتوكنات الويب (client/src/index.css):
 /// - أسطح هادئة: #F5F5F7 (فاتح) / #1C1C1E (داكن)
 /// - لون تمييز زجاجي واحد: Blue #2563EB (فاتح) / #60A5FA (داكن)
 /// - حواف ناعمة بأسلوب Apple HIG + خط Cairo المتجاوب مع العربية والإنجليزية

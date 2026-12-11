@@ -1,9 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { startServer, api, login, ADMIN, NILE_OWNER } from './helpers.mjs';
 import { shopAnalytics, platformAnalytics } from '../server/services/analytics.js';
 
+// التحليلات تجمّع الأيام بتوقيت المحل (Africa/Cairo للمحلات المصرية)، لا بتوقيت الخادم.
+// أي اختبار يبني «اليوم» من توقيت الخادم ينكسر ساعتين كل يوم (22:00–24:00 UTC) حين
+// يسبق تاريخ القاهرة تاريخ UTC، فنبني كل الطوابع الزمنية بتوقيت المحل هنا.
+const require = createRequire(import.meta.url);
+const tzLib = require('../server/lib/tz.js');
+
 const DAY = 24 * 60 * 60 * 1000;
+const TZ = 'Africa/Cairo';
 
 /** يزرع طلبات مؤرخة في الماضي مباشرة عبر db لتأسيس سلاسل ومقارنات موثوقة */
 async function seedOrder(db, { shopId, total, daysAgo, status = 'done', items, at }) {
@@ -28,24 +36,32 @@ test('تحليلات المحل: سلسلة يومية بمجاميع صحيحة
   const { db } = await startServer();
   const now = Date.now();
   const shopId = 'shop_analytics_only';
-  await db.set('shops', shopId, { id: shopId, slug: 'analytics-only', name: 'محل التحليلات', archived: false, created_at: now - 90 * DAY });
-  // طلبات "اليوم" مثبتة على أول اليوم حتى لا يتقطع الاختبار عند حدود منتصف الليل
-  const todayStart = new Date(now);
-  todayStart.setHours(0, 0, 1, 0);
-  await seedOrder(db, { shopId, total: 120, at: todayStart.getTime() });
-  await seedOrder(db, { shopId, total: 80, at: todayStart.getTime() + 60 * 1000 });
-  await seedOrder(db, { shopId, total: 200, daysAgo: 2 });
-  await seedOrder(db, { shopId, total: 500, daysAgo: 10 }); // خارج نافذة 7 أيام
-  await seedOrder(db, { shopId, total: 999, daysAgo: 8 }); // نافذة 7 أيام السابقة
+  await db.set('shops', shopId, {
+    id: shopId, slug: 'analytics-only', name: 'محل التحليلات', archived: false,
+    timezone: TZ, created_at: now - 90 * DAY,
+  });
+  // طوابع زمنية بتوقيت المحل: منتصف اليوم للطلبات «اليومية»، وظهيرة اليوم للطلبات القديمة
+  // حتى لا يقع أي طلب على حدّ يومين عند تغيّر التوقيت الصيفي.
+  const p = tzLib.zonedParts(now, TZ);
+  const atDaysAgo = (n, hour = 12) => {
+    const d = new Date(Date.UTC(p.year, p.month - 1, p.day - n));
+    return tzLib.zonedToUtc(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), hour, 0, TZ);
+  };
+  const todayStart = tzLib.zonedToUtc(p.year, p.month, p.day, 0, 1, TZ);
+  await seedOrder(db, { shopId, total: 120, at: todayStart });
+  await seedOrder(db, { shopId, total: 80, at: todayStart + 60 * 1000 });
+  await seedOrder(db, { shopId, total: 200, at: atDaysAgo(2) });
+  await seedOrder(db, { shopId, total: 500, at: atDaysAgo(10) }); // خارج نافذة 7 أيام
+  await seedOrder(db, { shopId, total: 999, at: atDaysAgo(8) }); // نافذة 7 أيام السابقة
 
   const out = await shopAnalytics(db, shopId, 7);
   assert.equal(out.days, 7);
   assert.equal(out.orders_count, 3);
   assert.equal(out.revenue, 400);
   assert.equal(out.series.length, 7);
-  const today = new Date(now).toDateString();
-  const todayRow = out.series.find((r) => new Date(r.ts).toDateString() === today);
-  assert.ok(todayRow);
+  const todayKey = tzLib.dayKey(now, TZ);
+  const todayRow = out.series.find((r) => r.date === todayKey);
+  assert.ok(todayRow, `لا يوجد صف ليوم ${todayKey} في السلسلة`);
   assert.equal(todayRow.orders, 2);
   assert.equal(todayRow.revenue, 200);
   const sumSeries = out.series.reduce((acc, r) => acc + r.revenue, 0);
