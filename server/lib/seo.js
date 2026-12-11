@@ -3,6 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 
+const content = require('./seoContent');
+
 /**
  * SEO من الخادم لصفحات المحلات (PROP-11..15 + ARCH-08):
  * الواجهة SPA، فالزواحف ومعاينات الروابط (واتساب/فيسبوك/تيليجرام) لا ترى اسم المحل ولا صورته.
@@ -98,9 +100,11 @@ function renderHead({ title, description, url, image, lang = 'ar', siteName = 'Q
   return tags.join('\n    ');
 }
 
-function inject(template, headHtml, { lang = 'ar' } = {}) {
+function inject(template, headHtml, { lang = 'ar', bodyHtml = null } = {}) {
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   let out = template.replace(/<html[^>]*>/i, `<html lang="${lang === 'en' ? 'en' : 'ar'}" dir="${dir}">`);
+  // نص داخل #root: الزاحف بلا JavaScript يقرأه، وReact بيستبدله أول ما التطبيق يقوم
+  if (bodyHtml) out = out.replace(/<div id="root">\s*<\/div>/i, () => `<div id="root">${bodyHtml}</div>`);
   if (/<!--seo-->[\s\S]*?<!--\/seo-->/.test(out)) {
     out = out.replace(/<!--seo-->[\s\S]*?<!--\/seo-->/, () => `<!--seo-->\n    ${headHtml}\n    <!--/seo-->`);
   } else {
@@ -174,6 +178,185 @@ function shopHead(menu, base, { table = null } = {}) {
   };
 }
 
+/** رابط صورة المشاركة الافتراضية (1200×630) — تُستخدم لكل صفحة ليس لها صورة خاصة */
+function defaultImage(base) {
+  return base ? `${base}/og/og-default.jpg` : null;
+}
+
+/**
+ * رأس صفحة الهبوط: عنوان ووصف بالعربي بلغة صاحب الكافيه، canonical، OG بالصورة،
+ * وبيانات منظمة (Organization + WebSite + SoftwareApplication + FAQPage).
+ */
+function landingHead(base, { price = null, priceCurrency = 'EGP' } = {}) {
+  const url = base ? `${base}/` : null;
+  const image = defaultImage(base);
+  const app = {
+    '@type': 'SoftwareApplication',
+    name: 'QR Menu',
+    applicationCategory: 'BusinessApplication',
+    applicationSubCategory: 'Restaurant menu and ordering',
+    operatingSystem: 'Web, Android',
+    inLanguage: 'ar',
+    description: content.DESCRIPTION,
+    ...(url ? { url } : {}),
+    ...(image ? { image } : {}),
+    offers: {
+      '@type': 'Offer',
+      priceCurrency,
+      ...(Number.isFinite(Number(price)) && Number(price) > 0 ? { price: Number(price) } : {}),
+      description: 'اشتراك شهري لكل فرع، من غير عمولة على الطلبات',
+    },
+  };
+  const jsonLd = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: 'QR Menu',
+      ...(url ? { url, logo: `${base}/branding/Z-QR-Menu-logo.png` } : {}),
+      description: 'منيو QR وطلبات للكافيهات والمطاعم في مصر',
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: 'QR Menu',
+      ...(url ? { url } : {}),
+      inLanguage: 'ar',
+    },
+    { '@context': 'https://schema.org', ...app },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: content.FAQS.map(([q, a]) => ({
+        '@type': 'Question',
+        name: q,
+        acceptedAnswer: { '@type': 'Answer', text: a },
+      })),
+    },
+  ];
+  return renderHead({
+    title: content.TITLE,
+    description: content.DESCRIPTION,
+    url,
+    image,
+    lang: 'ar',
+    jsonLd,
+  });
+}
+
+/**
+ * نص صفحة الهبوط كما يراه الزاحف بلا JavaScript: نفس كلام الصفحة المرئية
+ * (h1 واحد، ثم h2/h3 بالترتيب)، مع روابط داخلية حقيقية.
+ */
+function landingBody({ base = '', demoSlug = null, price = null, supportWhatsapp = null, shops = [] } = {}) {
+  const e = esc;
+  const link = (href, text) => `<a href="${e(href)}">${e(text)}</a>`;
+  const priceLine =
+    Number.isFinite(Number(price)) && Number(price) > 0
+      ? `الاشتراك ${Number(price)} ج.م في الشهر لكل فرع.`
+      : content.PRICE_FALLBACK;
+  const parts = [
+    '<main id="seo-main">',
+    `<h1>${e(content.H1)}</h1>`,
+    `<p>${e(content.INTRO)}</p>`,
+    '<h2>من الترابيزة للمطبخ في تلات خطوات</h2>',
+    ...content.STEPS.map(([t, d], i) => `<h3>${e(`${i + 1}. ${t}`)}</h3><p>${e(d)}</p>`),
+    '<h2>كل حاجة في الكافيه قدامك</h2>',
+    `<ul>${content.FEATURES.map((f) => `<li>${e(f)}</li>`).join('')}</ul>`,
+    '<h2>سعر واضح، من غير مفاجآت</h2>',
+    `<p>${e(content.PRICE_NOTE)} ${e(priceLine)}</p>`,
+    '<h2>أسئلة بتتسأل كتير</h2>',
+    `<dl>${content.FAQS.map(([q, a]) => `<dt>${e(q)}</dt><dd>${e(a)}</dd>`).join('')}</dl>`,
+    '<h2>ابدأ من هنا</h2>',
+    '<ul>',
+    `<li>${link('/?signup=1', 'تسجيل حساب جديد لكافيهك')}</li>`,
+    `<li>${link('/dash', 'دخول الكافيهات')}</li>`,
+    demoSlug ? `<li>${link(`/${demoSlug}`, 'افتح منيو تجريبي على موبايلك')}</li>` : '',
+    `<li>${link('/privacy', 'سياسة الخصوصية')}</li>`,
+    `<li>${link('/terms', 'الشروط والأحكام')}</li>`,
+    '</ul>',
+    cafesList(base, shops),
+    supportWhatsapp
+      ? `<p>للتواصل مع المبيعات على واتساب: <a href="https://wa.me/${e(supportWhatsapp)}">${e(supportWhatsapp)}</a></p>`
+      : '',
+    '</main>',
+  ].filter(Boolean);
+  return parts.join('\n');
+}
+
+/** رأس الصفحات القانونية: عنوان ووصف وcanonical بلا تكرار نصها في الخادم */
+function legalHead(base, kind) {
+  const c = content.LEGAL[kind];
+  if (!c) return null;
+  return renderHead({
+    title: c.title,
+    description: c.description,
+    url: base ? `${base}/${kind}` : null,
+    image: defaultImage(base),
+    lang: 'ar',
+  });
+}
+
+/**
+ * نص صفحة منيو المحل للزاحف: h1 باسم المحل، ثم h2 لكل قسم وأصنافه بأسعاره،
+ * ورابط رجوع للمنصة. نفس بيانات المنيو التي يراها الزبون، بلا أي كتابة.
+ */
+function shopBody(menu, { base = '' } = {}) {
+  const shop = menu.shop || {};
+  const e = esc;
+  const items = Array.isArray(menu.items) ? menu.items : [];
+  const cats = Array.isArray(menu.categories) ? menu.categories : [];
+  const currency = shop.currency || 'EGP';
+  const priceOf = (i) => (Number.isFinite(Number(i.price)) ? `${Number(i.price)} ${currency}` : '');
+  const sections = cats.map((c) => {
+    const rows = items.filter((i) => i.category_id === c.id);
+    if (!rows.length) return '';
+    return [
+      `<h2>${e(c.name)}</h2>`,
+      '<ul>',
+      ...rows.map((i) => `<li>${e(i.name)}${priceOf(i) ? ` — ${e(priceOf(i))}` : ''}${i.description ? `. ${e(i.description)}` : ''}</li>`),
+      '</ul>',
+    ].join('\n');
+  }).filter(Boolean);
+  return [
+    '<main id="seo-main">',
+    `<h1>${e(shop.name || '')}</h1>`,
+    shop.tagline ? `<p>${e(shop.tagline)}</p>` : '',
+    shop.phone ? `<p>هاتف: ${e(shop.phone)}</p>` : '',
+    ...sections,
+    '<h2>عن المنصة</h2>',
+    `<p>هذا المنيو يعمل بمنيو QR: ${base ? `<a href="${e(base)}/">` : ''}اعمل منيو لكافيهك ووصلك الطلبات على اللوحة${base ? '</a>' : ''}.</p>`,
+    '</main>',
+  ].filter(Boolean).join('\n');
+}
+
+/** روابط داخلية من صفحة الهبوط إلى الكافيهات الحية */
+function cafesList(base, shops = []) {
+  const rows = (Array.isArray(shops) ? shops : []).filter((sh) => sh && sh.slug);
+  if (!rows.length) return '';
+  return [
+    '<h2>كافيهات على المنصة</h2>',
+    '<ul>',
+    ...rows.slice(0, 40).map((sh) => `<li><a href="${esc(base)}/${esc(sh.slug)}">${esc(sh.name || sh.slug)}</a></li>`),
+    '</ul>',
+  ].join('\n');
+}
+
 const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|facebookcatalog|whatsapp|telegram|twitter|slack|linkedin|discord|pinterest|embedly|skypeuripreview|vkshare|redditbot|applebot|bingpreview|google-inspectiontool/i;
 
-module.exports = { esc, jsonForScript, baseUrl, loadTemplate, renderHead, inject, shopHead, BOT_UA, _resetTemplateCache };
+module.exports = {
+  esc,
+  jsonForScript,
+  baseUrl,
+  loadTemplate,
+  renderHead,
+  inject,
+  shopHead,
+  landingHead,
+  landingBody,
+  shopBody,
+  cafesList,
+  legalHead,
+  defaultImage,
+  BOT_UA,
+  _resetTemplateCache,
+};

@@ -6,6 +6,7 @@ const { HttpError } = require('../lib/errors');
 const { asStr, asMoney, asBool, asInt, asImageUrl } = require('../lib/validate');
 const adminService = require('./admin');
 const menuCache = require('../lib/menuCache');
+const proximity = require('./proximity');
 
 /** جلب مستند ينتمي للمحل — 404 إن لم يوجد أو لا يخص هذا المحل (لا نكشف الوجود) */
 async function mustOwn(db, col, id, shopId) {
@@ -365,6 +366,8 @@ async function buildPublicMenu(db, slug) {
       hours: shop.hours || null,
       // الولاء (F-17): الإعداد العام للعرض — الاحتساب خادمي حصريًا
       loyalty: (await require('./loyalty').getConfig(db, shop)) || null,
+      // عرض «قريب منك»: مكان المحل ونصف القطر بس — الزبون بيحسب المسافة على جهازه
+      proximity: proximity.publicProjection(shop),
     },
     // الفروع النشطة (F-04) — يختار الزبون فرعه قبل الطلب
     branches: branchList,

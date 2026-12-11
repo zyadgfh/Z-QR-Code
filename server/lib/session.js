@@ -13,6 +13,7 @@
 const { verifyToken, bearerToken } = require('./auth');
 const { HttpError } = require('./errors');
 const authCache = require('./authCache');
+const { jwtSecret } = require('./secrets');
 
 const OK_TTL = 60000; // كاش صلاحية الجلسة الإيجابي
 const okCache = new Map();
@@ -32,7 +33,7 @@ function invalidate(jti) {
 
 async function authenticate(ctx, req, { enforceMfa = false, kind = 'access' } = {}) {
   const { db, env } = ctx;
-  const secret = env.JWT_SECRET || 'dev-secret-change-me';
+  const secret = jwtSecret(env);
   const token = bearerToken(req);
   if (!token) throw new HttpError(401, 'UNAUTHORIZED', 'سجّل الدخول أولًا');
   const payload = verifyToken(token, secret);

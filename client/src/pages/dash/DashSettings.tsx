@@ -31,6 +31,7 @@ import DomainCard from '../../components/DomainCard';
 import AuditCard from '../../components/AuditCard';
 import BranchesCard from '../../components/BranchesCard';
 import LoyaltyCard from '../../components/LoyaltyCard';
+import ProximityCard from '../../components/ProximityCard';
 import TelegramLinkCard from '../../components/TelegramLinkCard';
 import RecoveryTelegramCard from '../../components/RecoveryTelegramCard';
 import DashboardThemeCard from '../../components/DashboardThemeCard';
@@ -911,6 +912,7 @@ export default function DashSettings() {
 
       <BranchesCard />
       <LoyaltyCard />
+      <ProximityCard />
       <TaxCard />
       <ReceiptCard />
       <DomainCard />

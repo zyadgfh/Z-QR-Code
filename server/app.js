@@ -14,6 +14,7 @@ const publicRoutes = require('./routes/public');
 const shopRoutes = require('./routes/shop');
 const adminRoutes = require('./routes/admin');
 const backupRoutes = require('./routes/backup');
+const { resolveTrustProxy } = require('./lib/trustProxy');
 
 function createApp(opts = {}) {
   const env = opts.env || process.env;
@@ -126,7 +127,8 @@ function createApp(opts = {}) {
     });
   }
   app.disable('x-powered-by');
-  app.set('trust proxy', 1); // خلف بروكسي Render/Vercel ليعمل req.ip
+  // SEC-05: مش ثابت 1 — مضبوط من TRUST_PROXY مع افتراضي آمن (منصات البروكسي المعروفة فقط)
+  app.set('trust proxy', resolveTrustProxy(env));
   app.set('qm_app_id', require('crypto').randomUUID()); // هوية النسخة لعزل عدّادات تحديد المعدل
   // الجسم الخام محفوظ على الطلب (كان للتحقق من توقيع بوابات الدفع — أُلغي بالتحويلات اليدوية)
   // إثبات الدفع محفوظ جوه Firestore بحد 700KB (حوالي 950KB بعد base64)، والمتصفح بيصغّر الصور قبل الرفع.
@@ -136,11 +138,19 @@ function createApp(opts = {}) {
   // ترويسات أمان أساسية على كل الردود
   app.use((req, res, next) => {
     res.set('x-content-type-options', 'nosniff');
+    // SEC-12: سياسة محتوى للردود اللي بيخدمها الخادم. صفحة الـSPA نفسها تُخدم من Vercel،
+    // وسياستها هناك تحتاج جولة تحقق في متصفح قبل الفرض (مسجّلة في security-baseline).
+    res.set(
+      'content-security-policy',
+      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self' https: wss:; form-action 'self'"
+    );
     if (env.ALLOW_PREVIEW_EMBED !== '1') {
       res.set('x-frame-options', 'SAMEORIGIN');
     }
     res.set('referrer-policy', 'strict-origin-when-cross-origin');
-    res.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+    // geolocation=(self): عرض «قريب منك» محتاج موقع الزبون بإذنه من نفس أصل الموقع.
+    // الكاميرا والميكروفون لسه مقفولين، ومفيش أي أصل خارجي بياخد الموقع.
+    res.set('permissions-policy', 'camera=(), microphone=(), geolocation=(self)');
     if (req.headers['x-forwarded-proto'] === 'https' || req.secure) {
       res.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
     }
@@ -176,10 +186,11 @@ function createApp(opts = {}) {
       const body = { ok: ping.ok, adapter: db.kind };
       const sha = String(env.VERCEL_GIT_COMMIT_SHA || '').trim();
       if (sha) body.build = sha.slice(0, 7);
-      if (db.seedError) body.seed_error = db.seedError;
-      if (db.indexError) body.index_error = db.indexError;
+      // SEC-12: أعلام فقط بلا نصوص أخطاء داخلية (كانت بتسرّب تفاصيل القاعدة/الفهارس لأي زائر)
+      if (db.seedError) body.seed_error = true;
+      if (db.indexError) body.index_error = true;
       if (db.indexReady) body.indexes_ready = db.indexesReady === true;
-      if (!ping.ok) body.error = ping.error;
+      if (!ping.ok) body.error = 'DB_UNAVAILABLE';
       // حالة بوت تيليجرام بلا أسرار: configured + webhook (set|unchanged|skipped|error|pending)
       // فشل سابق (مثل مهلة إقلاع بارد) ← إعادة محاولة واحدة على الأكثر كل دقيقة لكل نسخة
       // ونجاح سابق ← إعادة تحقق من تيليجرام كل 10 دقائق (يصلح الويب هوك تلقائيًا إن مسحته جهة أخرى تملك التوكن)
@@ -201,7 +212,7 @@ function createApp(opts = {}) {
         configured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET),
         bot: String(env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '') || null,
         webhook: telegramState.status,
-        ...(telegramState.error ? { error: telegramState.error } : {}),
+        ...(telegramState.error ? { error: 'WEBHOOK_ERROR' } : {}),
         ...(telegramState.stale ? { stale: true } : {}),
         ...(telegramState.delivery_error ? { delivery_error: telegramState.delivery_error } : {}),
       };

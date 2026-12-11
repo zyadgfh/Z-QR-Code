@@ -28,6 +28,7 @@ const sessionsService = require('../services/sessions');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
 const signals = require('../lib/signals');
+const shopStatus = require('../lib/shopStatus');
 const waiterService = require('../services/waiter');
 const staffAlertsService = require('../services/staffAlerts');
 const telegramLink = require('../services/telegramLink');
@@ -38,15 +39,29 @@ module.exports = function shopRoutes(ctx) {
   const { db, env } = ctx;
   const r = express.Router();
 
-  // ---------- الحماية: مستخدم مسجّل + عضوية محل (+ جلسات وMFA عبر lib/session) ----------
+  // حالة المحل (مؤرشف/مقفول) — كاش قصير بدل قراءة Firestore في كل طلب (SEC-02)
+  // الكاش في lib/shopStatus حتى يُبطَل من مسارات الإدارة لحظة القفل/الأرشفة/الدفع
+  const shopStatusTtl = () => shopStatus.ttlOf(env, 60000);
+  const shopBlocked = (shopId) => shopStatus.blockedReason(db, shopId, shopStatusTtl());
+
+  // ---------- الحماية: مستخدم مسجّل + عضوية نشطة + محل غير مؤرشف/مقفول (+ جلسات وMFA عبر lib/session) ----------
   r.use(
     h(async (req, res, next) => {
       const { user } = await authenticate(ctx, req, { enforceMfa: true });
       let { value: mems, cached } = await authCache.getMemberships(db, user.id);
       if (!mems.length && cached) mems = (await authCache.getMemberships(db, user.id, { fresh: true })).value;
       if (!mems.length) throw new HttpError(403, 'NO_SHOP', 'لا يوجد محل مرتبط بهذا الحساب');
+      // SEC-02: العضوية المعطلة لا تفتح اللوحة، والاختيار صريح لو المستخدم عنده أكثر من عضوية
+      const active = mems.filter((m) => m && m.active !== false);
+      if (!active.length) throw new HttpError(403, 'MEMBERSHIP_INACTIVE', 'العضوية موقوفة — تواصل مع مالك المحل');
+      const wanted = String(req.get('x-shop-id') || '').trim();
+      const chosen = (wanted && active.find((m) => m.shop_id === wanted)) || active[0];
+      if (wanted && chosen.shop_id !== wanted)
+        throw new HttpError(403, 'NO_ACCESS_TO_SHOP', 'لا تملك عضوية في هذا المحل');
+      const blocked = await shopBlocked(chosen.shop_id);
+      if (blocked) throw new HttpError(403, 'SHOP_UNAVAILABLE', 'المحل غير متاح حاليًا');
       req.user = user;
-      req.member = mems[0]; // v1: عضوية واحدة لكل مستخدم
+      req.member = chosen;
       next();
     })
   );
@@ -164,6 +179,7 @@ module.exports = function shopRoutes(ctx) {
           logo_url: shop.logo_url,
           currency: shop.currency || 'EGP',
           social: shop.social || null,
+          proximity: shop.proximity || null,
           trial_ends_at: shop.trial_ends_at,
           paid_until: shop.paid_until,
           status,
@@ -279,23 +295,37 @@ module.exports = function shopRoutes(ctx) {
     res.json({ enabled: !!ctx.notifier?.pushEnabled, key: ctx.notifier?.publicKey || null });
   }));
 
-  r.post('/push/subscribe', h(async (req, res) => {
-    const sub = req.body && req.body.subscription;
-    if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || !sub.keys.p256dh || !sub.keys.auth)
-      throw new HttpError(400, 'BAD_SUBSCRIPTION', 'اشتراك غير صالح');
-    const id = require('crypto').createHash('sha256').update(sub.endpoint).digest('hex').slice(0, 32);
-    await db.set('push_subscriptions', id, {
-      shop_id: req.member.shop_id,
-      user_id: req.user.id,
-      endpoint: sub.endpoint,
-      keys: sub.keys,
-      role: shopsService.normalizeStaffRole(req.member.role, req.member.perms),
-      branch_id: req.member.branch_id || null,
-      active: true,
-      created_at: Date.now(),
-    });
-    res.json({ ok: true });
-  }));
+  r.post(
+    '/push/subscribe',
+    // SEC-11: بلا حد معدل كان أي حساب يقدر يغرق التخزين بالاشتراكات
+    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'pushsub:' + (req.user ? req.user.id : req.ip || 'x') }),
+    h(async (req, res) => {
+      const sub = req.body && req.body.subscription;
+      if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || !sub.keys.p256dh || !sub.keys.auth)
+        throw new HttpError(400, 'BAD_SUBSCRIPTION', 'اشتراك غير صالح');
+      // سقف لكل مستخدم: نحتفظ بأحدث الاشتراكات ونحذف الأقدم
+      const mine = await db.query('push_subscriptions', [{ field: 'user_id', value: req.user.id }]);
+      const MAX_PUSH_SUBS = Math.max(1, Number(env.MAX_PUSH_SUBS_PER_USER) || 10);
+      if (mine.length >= MAX_PUSH_SUBS) {
+        const stale = mine
+          .sort((a, b) => Number(a.created_at || 0) - Number(b.created_at || 0))
+          .slice(0, mine.length - MAX_PUSH_SUBS + 1);
+        for (const row of stale) await db.delete('push_subscriptions', row.id).catch(() => {});
+      }
+      const id = require('crypto').createHash('sha256').update(sub.endpoint).digest('hex').slice(0, 32);
+      await db.set('push_subscriptions', id, {
+        shop_id: req.member.shop_id,
+        user_id: req.user.id,
+        endpoint: sub.endpoint,
+        keys: sub.keys,
+        role: shopsService.normalizeStaffRole(req.member.role, req.member.perms),
+        branch_id: req.member.branch_id || null,
+        active: true,
+        created_at: Date.now(),
+      });
+      res.json({ ok: true });
+    })
+  );
 
   r.post('/push/unsubscribe', h(async (req, res) => {
     const endpoint = req.body && req.body.endpoint;
