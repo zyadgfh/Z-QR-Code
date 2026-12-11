@@ -8,7 +8,8 @@ import { startServer } from './helpers.mjs';
 const require = createRequire(import.meta.url);
 const seo = require('../server/lib/seo');
 const TEMPLATE = fs.readFileSync(new URL('../client/index.html', import.meta.url), 'utf8');
-const tmp = new URL('./.seo-template.html', import.meta.url);
+// مسار فريد لكل عملية: مسار ثابت كان يجعل تشغيلين متوازيين لنفس المجموعة يتخانقان على الملف
+const tmp = new URL(`./.seo-template.${process.pid}.html`, import.meta.url);
 fs.writeFileSync(tmp, TEMPLATE.replace('/src/main.tsx', '/assets/index-abc.js'));
 const env = { PUBLIC_BASE_URL: 'https://menu.example', SEO_TEMPLATE_PATH: tmp.pathname };
 
