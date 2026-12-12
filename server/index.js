@@ -10,7 +10,11 @@ try { process.loadEnvFile(); } catch { /* لا يوجد ملف .env — طبيع
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
+const { assertEnv } = require('./lib/env');
 const { createApp } = require('./app');
+
+// مخطط البيئة: خطأ = توقف فوري برسالة عربية واضحة قبل فتح المنفذ
+assertEnv(process.env);
 
 const { app } = createApp();
 

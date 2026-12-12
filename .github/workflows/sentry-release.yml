@@ -1,0 +1,46 @@
+name: Sentry release
+
+# نشر خرائط المصدر إلى Sentry عند كل دفع إلى main.
+# لا يعمل إلا إذا كانت الأسرار مضبوطة — بدونه يُتخطّى الملف كله بلا فشل.
+on:
+  push:
+    branches: [main]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      # خرائط مصدر مخفية (لا مرجع لها في الملفات المنشورة)
+      - name: Build with hidden source maps
+        env:
+          SOURCEMAPS: '1'
+        run: npm run build
+      - name: Skip notice
+        if: ${{ secrets.SENTRY_AUTH_TOKEN == '' }}
+        run: echo "SENTRY_AUTH_TOKEN غير مضبوط — تخطّي رفع الخرائط (المراقبة تعمل عبر SENTRY_DSN وحده)"
+      - name: Create release
+        if: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        run: npx --yes @sentry/cli@2 releases new "$GITHUB_SHA" --org "$SENTRY_ORG" --project "$SENTRY_PROJECT"
+      - name: Upload source maps
+        if: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        run: npx --yes @sentry/cli@2 sourcemaps upload --release "$GITHUB_SHA" client/dist/assets
+      - name: Finalize release
+        if: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        run: npx --yes @sentry/cli@2 releases finalize "$GITHUB_SHA" --org "$SENTRY_ORG" --project "$SENTRY_PROJECT"

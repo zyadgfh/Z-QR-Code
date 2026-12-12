@@ -14,6 +14,7 @@ const publicRoutes = require('./routes/public');
 const shopRoutes = require('./routes/shop');
 const adminRoutes = require('./routes/admin');
 const backupRoutes = require('./routes/backup');
+const telemetryRoutes = require('./routes/telemetry');
 const { resolveTrustProxy } = require('./lib/trustProxy');
 
 function createApp(opts = {}) {
@@ -133,6 +134,8 @@ function createApp(opts = {}) {
   // الجسم الخام محفوظ على الطلب (كان للتحقق من توقيع بوابات الدفع — أُلغي بالتحويلات اليدوية)
   // إثبات الدفع محفوظ جوه Firestore بحد 700KB (حوالي 950KB بعد base64)، والمتصفح بيصغّر الصور قبل الرفع.
   app.use('/api/shop/payment-requests', express.json({ limit: '2mb' }));
+  // تلِمتري المتصفح جسمه صغير بطبيعته: حد 32KB قبل المحلّل العام (حماية لحصة Sentry)
+  app.use('/api/telemetry', express.json({ limit: '32kb' }));
   app.use(express.json({ limit: '4mb' }));
 
   // ترويسات أمان أساسية على كل الردود
@@ -323,6 +326,8 @@ function createApp(opts = {}) {
   app.use('/api/admin', adminRoutes(ctx));
   // النسخ الاحتياطي على درايف: /api/backup/drive/callback عام، والباقي تحت جلسة المالك، والكرون مقفول بـBACKUP_ENABLED
   app.use('/api/backup', backupRoutes(ctx));
+  // تلِمتري المتصفح (P1): أخطاء الواجهة → Sentry بلا DSN في العميل
+  app.use('/api/telemetry', telemetryRoutes(ctx));
   app.use('/api', (req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'الصفحة غير موجودة' } });
   });

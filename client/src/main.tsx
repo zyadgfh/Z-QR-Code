@@ -18,6 +18,14 @@ const Toaster = React.lazy(() =>
 // تهيئة المظهر (فاتح/داكن/نظام) قبل الرسم الأول — بلا وميض
 useTheme.getState().init();
 
+// مراسل الأخطاء (P1): ملف صغير يُحمَّل بعد الرسم فلا يمسّ حزمة الإقلاع.
+// في التطوير لا نرسل شيئًا — الضجيج المحلي لا قيمة له وSentry للإنتاج.
+if (import.meta.env.PROD) {
+  void import('./lib/errorReporter')
+    .then((m) => m.installErrorReporter())
+    .catch(() => undefined);
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>
