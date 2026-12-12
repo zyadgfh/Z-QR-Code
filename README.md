@@ -6,7 +6,7 @@
 
 [![Live Web Platform](https://img.shields.io/badge/Live_Platform-z--qr--menu.vercel.app-2563EB?style=for-the-badge)](https://z-qr-menu.vercel.app)
 [![Android APKs](https://img.shields.io/badge/Android_APKs-Subscribers_%2B_Super_Admin-0F766E?style=for-the-badge)](https://github.com/zyadgfh/Z-QR-Code/releases)
-[![Automated Tests](https://img.shields.io/badge/Automated_Tests-402_Passing-16A34A?style=for-the-badge)](./tests)
+[![Automated Tests](https://img.shields.io/badge/Automated_Tests-404_Passing-16A34A?style=for-the-badge)](./tests)
 [![Stack](https://img.shields.io/badge/React_18_%7C_Express_%7C_Firestore_%7C_Flutter_3.27-0F172A?style=for-the-badge)](#المعمارية-وهيكل-المستودع)
 
 <p align="center">
@@ -163,7 +163,7 @@ Z-QR-Code/
 │   └── scripts/build-apks.sh    # سكربت بناء النسختين الموقّعتين بأمر واحد
 ├── docs/                        # النموذج الأمني (SECURITY.md) وأدلة التقوية (agent-hardening) ومخططات README
 ├── scripts/                     # سكربتات البناء (حقن SEO، حارس حجم الحزمة)
-└── tests/                       # 402 اختبار تكامل وأمان وعزل وSEO وواجهات آلي بالكامل
+└── tests/                       # 404 اختبار تكامل وأمان وعزل وSEO وواجهات آلي بالكامل
 ```
 
 ---
@@ -185,8 +185,11 @@ npm run dev:client
 # 3. بناء حزمة الإنتاج والتحقق من سقف الحجم الأولي (<= 200 KB gzipped)
 npm run build
 
-# 4. تشغيل منظومة الاختبارات الآلية الكاملة (402 اختبار)
+# 4. تشغيل منظومة الاختبارات الآلية الكاملة (404 اختبار)
 npm test
+# 4.1) اختبار حيّ ضد خادم يعمل فعلًا (169 فحصًا عبر HTTP: زبون، موظف، مالك، أدمن، أمان)
+#      يشترط حالة ديمو نظيفة: أعِد تشغيل الخادم بـDB_ADAPTER=memory (الذاكرة تُصفَّر) ثم:
+node tests/live/e2e-live.mjs
 ```
 
 ### روابط المعاينة المحلية السريعة (وضع الذاكرة التجريبي)
@@ -242,7 +245,7 @@ bash mobile/scripts/build-apks.sh
 | :--- | :--- |
 | [`docs/SECURITY.md`](./docs/SECURITY.md) | النموذج الأمني، تفصيل الضوابط ومكان فرضها، وتكوين الترويسات وحدود المعدل |
 | [`docs/agent-hardening/`](./docs/agent-hardening) | سجلات أدلة التقوية (SEC-02 … SEC-15)، خط الأساس الأمني، ومصفوفة التعارض |
-| [`tests/`](./tests) | 402 اختبار آلي: تكامل، أمان، عزل مستأجرين، SEO، واجهات، ومحاكاة شبكة |
+| [`tests/`](./tests) | 404 اختبار آلي: تكامل، أمان، عزل مستأجرين، SEO، واجهات، ومحاكاة شبكة |
 | [`mobile/pubspec.yaml`](./mobile/pubspec.yaml) | إصدار تطبيق Flutter واعتمادياته (`1.2.0+3`) |
 | [`.github/workflows/flutter-ci.yml`](./.github/workflows/flutter-ci.yml) | بناء الـAPK الموقّع: RSA-4096 ومخطط `v2/v3/v4` واختبار الإقلاع على محاكي |
 | [`firestore.rules`](./firestore.rules) · [`storage.rules`](./storage.rules) | قواعد Firebase الفعلية: default-deny وقراءة `shops/` فقط |

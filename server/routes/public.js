@@ -159,15 +159,24 @@ module.exports = function publicRoutes(ctx) {
     h(async (req, res) => {
       res.set('cache-control', 'no-store');
       const shop = await shopBySlug(req.params.slug);
+      // نفس تحقق الترابيزة المستخدم في المنيو والشات: جلسة لترابيزة غير موجودة
+      // كانت تُنشأ وتفضل يتيمة (بلا منيو ولا شات يقبلها).
+      const maxTables = shop.table_count || 1;
+      const rawTable = req.body?.table;
+      const table = rawTable === null || rawTable === undefined || rawTable === ''
+        ? null
+        : Math.floor(Number(rawTable));
+      if (table !== null && (!Number.isFinite(table) || table < 1 || table > maxTables))
+        throw new HttpError(400, 'INVALID_TABLE', `رقم الترابيزة لازم يكون من 1 لـ ${maxTables}`);
       // ترابيزة عليها جلسة مفتوحة: منفتحش جلسة تانية، نطلب من الزبون كود الجلسة القائمة
-      const openOnTable = await sessionsService.findOpenByTable(db, shop.id, req.body?.table);
+      const openOnTable = await sessionsService.findOpenByTable(db, shop.id, table);
       if (openOnTable) {
         return res.status(200).json({ requires_code: true, table_number: openOnTable.table_number || null });
       }
       const session = await sessionsService.createSession(db, shop.id, {
         name: req.body?.name,
         phone: req.body?.phone,
-        table: req.body?.table,
+        table,
       });
       res.status(201).json(sessionsService.publicShape(session));
     })
