@@ -1,13 +1,17 @@
 'use strict';
 
 const { HttpError } = require('../lib/errors');
+const geminiAdapter = require('../ai/adapters/gemini');
+const groqAdapter = require('../ai/adapters/groq');
+const aiProvider = require('../ai');
+const { DEFAULT_TEXT_MODEL, DEFAULT_IMAGE_MODEL, DEFAULT_GROQ_MODEL } = require('../ai/config');
 
 /**
  * استخراج المنيو من صورة عبر Google Gemini (نداء server-side فقط).
  * لا يُنشر أي شيء تلقائيًا — النتيجة مسودة تُراجع في لوحة التحكم.
  */
 
-const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_MODEL = DEFAULT_TEXT_MODEL;
 
 const PROMPT = `You are a menu digitization assistant for a QR-menu SaaS in Egypt.
 Look at the printed menu photo(s) and extract ALL categories and items.
@@ -123,8 +127,7 @@ function normalizeDraft(raw) {
   return { categories: out };
 }
 
-const GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
-const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-120b';
+const GROQ_BASE_URL = groqAdapter.API_BASE;
 
 /**
  * المزوّدين المجانيين شغالين بالتوازي:
@@ -136,83 +139,34 @@ const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-120b';
  */
 function providersFromEnv(env = {}, { random = Math.random } = {}) {
   const fallbacks = [];
-  if (env.GROQ_API_KEY) {
-    fallbacks.push({
-      name: 'groq',
-      apiKey: env.GROQ_API_KEY,
-      model: env.GROQ_MODEL || GROQ_DEFAULT_MODEL,
-      baseUrl: (env.GROQ_BASE_URL || GROQ_BASE_URL).replace(/\/+$/, ''),
-      vision: false,
-      // gpt-oss نموذج بيفكّر قبل ما يرد: تفكير قليل + سقف أعلى عشان التفكير مايكلش الإجابة
-      extra: { reasoning_effort: 'low' },
-      minTokens: 1500,
-    });
+  const providerKind = aiProvider.providerName(env);
+  if (env.GROQ_API_KEY && providerKind !== 'noop') {
+    fallbacks.push(groqAdapter.providerFromConfig(env));
   }
   const raw = parseInt(env.AI_GROQ_SHARE, 10);
   const share = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 50;
-  return { apiKey: env.GEMINI_API_KEY || '', model: env.GEMINI_MODEL || DEFAULT_MODEL, fallbacks, share, random };
+  // noop: مفيش مفاتيح أصلًا. groq: Gemini يبقى احتياطيًا فقط (apiKey فارغ = Groq يبدأ)
+  const geminiKey = providerKind === 'noop' || providerKind === 'groq' ? '' : env.GEMINI_API_KEY || '';
+  return { apiKey: geminiKey, model: env.GEMINI_MODEL || DEFAULT_MODEL, fallbacks, share, random };
 }
 
-/** vision: الاستخراج محتاج مزوّد بيقرا صور (Groq نصوص بس) */
+/** vision: الاستخراج محتاج مزوّد بيقرا صور (Groq نصوص بس) — القرار في server/ai */
 function isConfigured(env = {}, { vision = false } = {}) {
-  return Boolean(env.GEMINI_API_KEY || (!vision && env.GROQ_API_KEY));
+  return aiProvider.isConfigured(env, { vision });
 }
 
 function stripFences(text) {
   return String(text || '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '');
 }
 
-/** نداء Gemini generateContent → النص المُجمّع. الأخطاء رسائل عربية من msgs */
+/** نداء Gemini generateContent → النص المُجمّع. النقل الفعلي في ai/adapters/gemini.js */
 async function callGemini({ apiKey, model, parts, generationConfig, fetchImpl, msgs }) {
-  const doFetch = fetchImpl || globalThis.fetch;
-  // المصادقة عبر الترويسة x-goog-api-key (الطريقة المعتمدة حاليًا — تدعم مفاتيح
-  // التنسيق القديم AIza والجديد AQ.) بدلًا من وضع المفتاح في الرابط
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model || DEFAULT_MODEL}:generateContent`;
-  let res;
-  try {
-    res = await doFetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({ contents: [{ parts }], generationConfig }),
-    });
-  } catch {
-    throw new HttpError(502, 'AI_UNREACHABLE', msgs.unreachable);
-  }
-  if (!res.ok) throw new HttpError(502, 'AI_ERROR', msgs.error(res.status));
-  const json = await res.json();
-  try {
-    return json.candidates[0].content.parts.map((p) => p.text || '').join('');
-  } catch {
-    throw new HttpError(502, 'AI_BAD_RESPONSE', msgs.bad);
-  }
+  return geminiAdapter.generateContent({ apiKey, model, parts, generationConfig, fetchImpl, msgs });
 }
 
-/** نداء متوافق مع OpenAI chat/completions (Groq) → نص الرد */
-async function callOpenAICompat({ provider, content, schema, temperature, maxTokens, fetchImpl, msgs }) {
-  const doFetch = fetchImpl || globalThis.fetch;
-  const body = {
-    model: provider.model,
-    messages: [{ role: 'user', content }],
-    temperature,
-  };
-  if (maxTokens) body.max_tokens = Math.max(maxTokens, provider.minTokens || 0);
-  Object.assign(body, provider.extra || {});
-  if (schema) body.response_format = { type: 'json_schema', json_schema: { name: 'result', schema } };
-  let res;
-  try {
-    res = await doFetch(`${provider.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${provider.apiKey}` },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new HttpError(502, 'AI_UNREACHABLE', msgs.unreachable);
-  }
-  if (!res.ok) throw new HttpError(502, 'AI_ERROR', msgs.error(res.status));
-  const json = await res.json();
-  const text = json && json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content;
-  if (typeof text !== 'string') throw new HttpError(502, 'AI_BAD_RESPONSE', msgs.bad);
-  return text;
+/** نداء متوافق مع OpenAI (Groq) — النقل الفعلي في ai/adapters/groq.js */
+async function callOpenAICompat(args) {
+  return groqAdapter.chatCompletion(args);
 }
 
 /** مخطط Gemini (OBJECT/nullable) → JSON Schema عادي للمزوّد الاحتياطي */
@@ -436,7 +390,6 @@ async function askMenu({ question, menuContext, apiKey, model, fallbacks: allFal
  * نماذج الصور عند جوجل مالهاش نسخة مجانية، فالتوليد شغال بس على مفتاح مفعّل عليه فوترة.
  * الافتراضي (أرخص نموذج صور) قابل للتجاوز بمتغير البيئة GEMINI_IMAGE_MODEL.
  */
-const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-2.1';
 
 /** نص الطلب الموحّد لصورة الصنف — نفس النص لكل المزودين (Gemini و Cloudflare و BytePlus) */
 function itemImagePrompt({ name, name_en, description, category } = {}) {
@@ -461,48 +414,14 @@ async function generateItemImage({ name, name_en, description, category, apiKey,
     throw new HttpError(503, 'AI_NOT_CONFIGURED', 'توليد الصور مش متفعّل لسه. محتاج مفتاح Gemini مفعّل عليه فوترة (GEMINI_API_KEY)');
   }
   const prompt = itemImagePrompt({ name, name_en, description, category });
-
-  const doFetch = fetchImpl || globalThis.fetch;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model || DEFAULT_IMAGE_MODEL}:generateContent`;
-  const body = {
-    contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: {
-      responseModalities: ['IMAGE'],
-      imageConfig: { aspectRatio: '1:1', imageSize: '1K' },
-    },
-  };
-
-  let res;
-  try {
-    res = await doFetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new HttpError(502, 'AI_UNREACHABLE', 'ماقدرناش نوصل لخدمة الصور. جرّب كمان شوية');
-  }
-  if (!res.ok) {
-    // 403/429 على نماذج الصور معناها غالبًا إن المفتاح على النسخة المجانية (مفيش نسخة مجانية للصور)
-    const billing = res.status === 403 || res.status === 429;
-    throw new HttpError(
-      502,
-      'AI_ERROR',
-      billing
-        ? `الصورة ما اتعملتش (رمز ${res.status}). نماذج الصور مش على النسخة المجانية — لازم فوترة متفعّلة على مفتاح Gemini`
-        : `الصورة ما اتعملتش (رمز ${res.status}). جرّب تاني`
-    );
-  }
-  const json = await res.json();
-  let img = null;
-  try {
-    img = (json.candidates[0].content.parts || []).find((p) => p.inlineData && p.inlineData.data) || null;
-  } catch {
-    img = null;
-  }
-  if (!img) throw new HttpError(502, 'AI_NO_IMAGE', 'الخدمة ما رجّعتش صورة. جرّب كمان شوية');
-  const mime = /^image\/[\w.+-]+$/.test(String(img.inlineData.mimeType || '')) ? img.inlineData.mimeType : 'image/png';
-  return { mime, data: String(img.inlineData.data) };
+  return geminiAdapter.generateImage({
+    apiKey,
+    model: model || DEFAULT_IMAGE_MODEL,
+    prompt,
+    fetchImpl,
+    billing: (status) =>
+      `الصورة ما اتعملتش (رمز ${status}). نماذج الصور مش على النسخة المجانية — لازم فوترة متفعّلة على مفتاح Gemini`,
+  });
 }
 
 module.exports = {
@@ -518,5 +437,6 @@ module.exports = {
   toJsonSchema,
   DEFAULT_MODEL,
   DEFAULT_IMAGE_MODEL,
-  GROQ_DEFAULT_MODEL,
+  // اسم النموذج الافتراضي لـ Groq يُصدَّر للتوافق مع استيرادات قائمة
+  GROQ_DEFAULT_MODEL: DEFAULT_GROQ_MODEL,
 };

@@ -15,7 +15,8 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: false,
+    // خرائط مصدر مخفية عند النشر لـ Sentry فقط (SOURCEMAPS=1) — لا تُشار لعموم الزوار
+    sourcemap: process.env.SOURCEMAPS === '1' ? 'hidden' : false,
     // advancedChunks (rolldown native): فصل البائعين مع إبقاء مساعد الـpreload
     // خارج حزم البائع — وإلا ينحشر vendor-motion في حزمة الإقلاع الأولية كاملة.
     rolldownOptions: {

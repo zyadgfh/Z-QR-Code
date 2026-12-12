@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # للتشغيل اليدوي (تشخيص أو إعادة تشغيل بعد إصلاح سير عمل)
+  workflow_dispatch:
 
 jobs:
   test:
@@ -22,6 +24,35 @@ jobs:
       - run: npm run build
       # حارس حجم حزمة الإقلاع (السقف في scripts/check-bundle.cjs)
       - run: npm run check:bundle
+
+  # رفع خرائط المصدر إلى Sentry عند الدفع إلى main فقط.
+  # بلا SENTRY_AUTH_TOKEN يُتخطّى بلا فشل: المراقبة تعمل بـSENTRY_DSN وحده.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      # خرائط مصدر مخفية: تُولَّد ولا يُشار إليها من الملفات المنشورة
+      - run: npm run build
+        env:
+          SOURCEMAPS: '1'
+      - name: Upload source maps to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ]; then
+            echo "SENTRY_AUTH_TOKEN غير مضبوط — تخطّي رفع خرائط المصدر"
+            exit 0
+          fi
+          npx --yes @sentry/cli@2 releases new "$GITHUB_SHA" --org "$SENTRY_ORG" --project "$SENTRY_PROJECT"
+          npx --yes @sentry/cli@2 sourcemaps upload --release "$GITHUB_SHA" client/dist/assets
+          npx --yes @sentry/cli@2 releases finalize "$GITHUB_SHA" --org "$SENTRY_ORG" --project "$SENTRY_PROJECT"
 
   audit:
     runs-on: ubuntu-latest

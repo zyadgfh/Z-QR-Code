@@ -6,7 +6,7 @@
 
 [![Live Web Platform](https://img.shields.io/badge/Live_Platform-z--qr--menu.vercel.app-2563EB?style=for-the-badge)](https://z-qr-menu.vercel.app)
 [![Android Releases](https://img.shields.io/badge/Android_Releases-GitHub-0F766E?style=for-the-badge)](https://github.com/zyadgfh/Z-QR-Code/releases)
-[![Node tests](https://img.shields.io/badge/Node_tests-413_cases-16A34A?style=for-the-badge)](./tests)
+[![Node tests](https://img.shields.io/badge/Node_tests-435_cases-16A34A?style=for-the-badge)](./tests)
 [![Stack](https://img.shields.io/badge/React_%7C_Express_%7C_Firestore_%7C_Flutter-0F172A?style=for-the-badge)](#المعمارية)
 
 <p align="center">
@@ -206,7 +206,7 @@ bash mobile/scripts/build-apks.sh
 
 ## الاختبارات والتحقق
 
-يشغّل `npm test` اختبارات Node الموجودة في `tests/*.test.mjs`. تشمل المجموعة التكامل، المصادقة، عزل المستأجرين، الطلبات، المالية، الولاء، الأمان، SEO، التخزين، والإشعارات. يثبت المستودع حاليًا 413 حالة اختبار موزعة على ملفات الاختبار؛ عدد الحالات ليس وعدًا بنتيجة ناجحة لكل تشغيل.
+يشغّل `npm test` اختبارات Node الموجودة في `tests/*.test.mjs`. تشمل المجموعة التكامل، المصادقة، عزل المستأجرين، الطلبات، المالية، الولاء، الأمان، SEO، التخزين، والإشعارات. يثبت المستودع حاليًا 435 حالة اختبار موزعة على ملفات الاختبار؛ عدد الحالات ليس وعدًا بنتيجة ناجحة لكل تشغيل.
 
 تشمل workflows الرئيسية:
 
