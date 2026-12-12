@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # للتشغيل اليدوي (تشخيص أو إعادة تشغيل بعد إصلاح سير عمل)
+  workflow_dispatch:
 
 jobs:
   test:
