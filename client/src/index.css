@@ -218,7 +218,8 @@ h1, h2, h3 {
   --surface-3: #e9e0d1;
   --text: #221e19;
   --text-2: rgba(34, 30, 25, 0.8);
-  --text-muted: rgba(34, 30, 25, 0.54);
+  /* 4.8:1 تقريبًا على --bg بدل 3.52:1؛ يظل نصًا ثانويًا لكنه لا يسقط تحت AA */
+  --text-muted: rgba(34, 30, 25, 0.64);
   --border: #e7ded0;
   --separator: #e7ded0;
   --tint: #007aff;
@@ -311,7 +312,8 @@ html.dark .tint-scope {
   --accent-text: color-mix(in oklab, var(--tint) 88%, black);
   --accent-soft: color-mix(in srgb, var(--tint) 11%, transparent);
   --accent-softer: color-mix(in srgb, var(--tint) 6%, transparent);
-  --ring: color-mix(in srgb, var(--tint) 38%, transparent);
+  /* حلقة مركّزة معتمة بما يكفي لتظل مرئية فوق الأسطح الفاتحة */
+  --ring: color-mix(in oklab, var(--tint) 78%, black);
   --chart-grid: rgba(60, 60, 67, 0.1);
   --chart-axis: rgba(60, 60, 67, 0.35);
   --chart-1: var(--tint);
@@ -336,6 +338,7 @@ html.dark, html.dark .tint-scope {
   --accent-text: color-mix(in oklab, var(--tint) 72%, white);
   --accent-soft: color-mix(in srgb, var(--tint) 18%, transparent);
   --accent-softer: color-mix(in srgb, var(--tint) 10%, transparent);
+  --ring: color-mix(in oklab, var(--tint) 78%, white);
   --chart-grid: rgba(255, 255, 255, 0.1);
   --chart-axis: rgba(255, 255, 255, 0.4);
   --color-teal-50: color-mix(in oklab, var(--tint) 16%, var(--surface));

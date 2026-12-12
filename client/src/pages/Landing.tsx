@@ -159,7 +159,7 @@ export default function Landing() {
     <div ref={rootRef} dir="rtl" className="min-h-dvh bg-grouped text-label">
       {/* شريط علوي زجاجي */}
       <nav className="glass sticky top-0 z-30">
-        <div className="mx-auto flex max-w-6xl xl:max-w-7xl items-center justify-between gap-3 px-5 py-3">
+        <div className="mx-auto flex max-w-6xl xl:max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3">
           <a href="#top" className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--tint)] text-[var(--on-tint)]">
               <AnimIcon name="qr" size={18} />
