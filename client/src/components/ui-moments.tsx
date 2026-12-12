@@ -530,14 +530,9 @@ export function SwipeConfirmTrack({
   return (
     <div
       ref={trackRef}
-      onClick={(e) => {
-        // لمستخدمي الفأرة أو النقر المباشر على المسار: السماح بالنقر لتأكيد الطلب أيضًا دون حبس المستخدم
-        if (disabled || busy) return;
-        if (e.target === thumbRef.current) return;
-        onConfirm();
-      }}
       className={clsx(
-        'glass-float relative flex h-14 w-full cursor-pointer select-none items-center overflow-hidden rounded-[22px] border border-teal-700/15 p-1 shadow-apple',
+        // لا تأكيد بالنقر: الإجراء يُفعَّل بالسحب فقط (أو Enter/Space على المقبض لمستخدمي الكيبورد)
+        'glass-float relative flex h-14 w-full select-none items-center overflow-hidden rounded-[22px] border border-teal-700/15 p-1 shadow-apple',
         (disabled || busy) && 'pointer-events-none opacity-65'
       )}
     >
@@ -574,7 +569,7 @@ export function SwipeConfirmTrack({
 
       <span
         ref={hintRef}
-        className="pointer-events-none flex-1 pe-12 text-center text-sm font-extrabold text-teal-900 sm:text-base dark:text-teal-200"
+        className="pointer-events-none line-clamp-2 flex-1 px-1 text-center text-[13px] font-extrabold leading-tight text-teal-900 sm:text-base dark:text-teal-200"
       >
         {busy ? busyLabel || label : label}
       </span>
@@ -690,7 +685,7 @@ export function StepTrack({
                     current && !reduced && 'qm-dot-pulse',
                     done
                       ? 'bg-teal-700 text-white shadow-xs'
-                      : 'bg-stone-200 text-stone-500 dark:bg-stone-700 dark:text-stone-400'
+                      : 'bg-stone-200 text-stone-600 dark:bg-stone-700 dark:text-stone-300'
                   )}
                 >
                   {idx < activeStep ? <AnimatedCheck variant="stroke" size={14} /> : idx + 1}
@@ -698,7 +693,7 @@ export function StepTrack({
                 <span
                   className={clsx(
                     'text-[11px] font-extrabold',
-                    done ? 'text-teal-800 dark:text-teal-300' : 'text-stone-400'
+                    done ? 'text-teal-800 dark:text-teal-300' : 'text-stone-500 dark:text-stone-400'
                   )}
                 >
                   {lbl}
@@ -752,15 +747,70 @@ export function FluidSheet({
   const rafRef = useRef<number>(0);
   const dragRef = useRef<{ active: boolean; pointerId: number; startY: number } | null>(null);
 
+  // إدارة التركيز: ينتقل للشيت عند الفتح، ويُحتجز بداخله (Tab)، ثم يرجع لمكانه عند الإغلاق.
+  // بدونها كان الكيبورد يفضل على الزر اللي ورا الحجاب، فيفضل مستخدم الكيبورد خارج النافذة.
+  const restoreRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!open) return;
+    restoreRef.current = (document.activeElement as HTMLElement | null) || null;
+
+    const focusables = () => {
+      const panel = panelRef.current;
+      if (!panel) return [] as HTMLElement[];
+      return Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetWidth > 0 || el.offsetHeight > 0 || el === document.activeElement);
+    };
+
+    const raf = requestAnimationFrame(() => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const first = focusables()[0];
+      (first || panel).focus({ preventScroll: true });
+    });
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const list = focusables();
+      if (list.length === 0) {
+        e.preventDefault();
+        panel.focus({ preventScroll: true });
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      const inside = active ? panel.contains(active) : false;
+      if (!inside) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+        return;
+      }
+      if (e.shiftKey && (active === first || active === panel)) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey);
       cancelAnimationFrame(rafRef.current);
+      const back = restoreRef.current;
+      if (back && typeof back.focus === 'function' && document.contains(back)) {
+        back.focus({ preventScroll: true });
+      }
     };
   }, [open, onClose]);
 
@@ -846,6 +896,7 @@ export function FluidSheet({
             role="dialog"
             aria-modal="true"
             aria-labelledby={ariaLabelledBy}
+            tabIndex={-1}
             dir={dir}
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 34, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}

@@ -57,7 +57,6 @@ export default function OrderStatus() {
   const [st, setSt] = useState<Status | null>(null);
   const [gone, setGone] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const [chatSignal, setChatSignal] = useState(0);
   // تسجيل هاتف الزبون الجالس (F-17) لكسب النقاط
   const [regPhone, setRegPhone] = useState('');
   const [phoneSaved, setPhoneSaved] = useState(false);
@@ -154,7 +153,7 @@ export default function OrderStatus() {
         <Link to={`/${slug}${st.table_number ? `/t/${st.table_number}` : ''}`} className="rounded-full bg-white/80 px-3 py-1.5 text-sm font-bold text-stone-600 shadow-sm backdrop-blur">
           ‹ {t('back')}
         </Link>
-        <h1 className="flex-1 text-[17px] font-extrabold text-stone-900">{st.shop?.name}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-[16px] font-extrabold text-stone-900 sm:text-[17px]">{st.shop?.name}</h1>
         {st.branch_name && (
           <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-3 py-1 text-xs font-extrabold text-stone-600 shadow-sm backdrop-blur">
             <AnimIcon name="building" size={13} />
@@ -215,7 +214,7 @@ export default function OrderStatus() {
               {stageOf(st) === 'ready' ? (
                 <>
                   <p className="text-lg font-extrabold">{lang === 'ar' ? 'طلبك جاهز!' : 'Your order is ready!'}</p>
-                  <p className="mt-1 text-sm font-bold text-white/85">
+                  <p className="mt-1 text-sm font-bold text-white/90">
                     {st.service === 'delivery'
                       ? lang === 'ar' ? 'في الطريق إليك' : 'On its way to you'
                       : st.table_number
@@ -252,7 +251,7 @@ export default function OrderStatus() {
                     {it.qty} × {lang === 'en' && it.name_en ? it.name_en : it.name}
                   </span>
                   {it.options.length > 0 && (
-                    <span className="block text-xs text-stone-400">
+                    <span className="block text-xs text-stone-500">
                       {it.options.map((o) => o.option_name).join(' · ')}
                     </span>
                   )}
@@ -339,21 +338,12 @@ export default function OrderStatus() {
 
         {/* نداء الويتر — محادثة نصية حية مع الكاشير (جلسة لكل ترابيزة، طلبات متعددة) */}
         {st.table_number > 0 && (
-          <ChatWidget slug={slug} table={st.table_number} orderId={orderId} lang={lang} openSignal={chatSignal} />
+          <ChatWidget slug={slug} table={st.table_number} orderId={orderId} lang={lang} />
         )}
 
-        {/* أزرار التواصل مع المحل: محادثة الكاشير على الشاشة + واتساب للاستفسارات والشكاوى */}
+        {/* أزرار التواصل مع المحل: واتساب للاستفسارات والشكاوى.
+            المحادثة النصية لها مدخل واحد فقط (زر المحادثة العائم) — كان فيه زران لنفس الفعل. */}
         <div className="mt-4 space-y-2.5">
-          {st.table_number > 0 && (
-            <button
-              type="button"
-              onClick={() => setChatSignal((n) => n + 1)}
-              className="flex w-full items-center justify-center gap-2 rounded-[18px] border border-[var(--tint)] bg-[var(--tint)]/10 px-4 py-3 text-sm font-black text-[var(--tint)] shadow-apple transition active:scale-[0.99]"
-            >
-              <AnimIcon name="chat" size={18} />
-              <span>{lang === 'ar' ? 'اتكلم مع الكاشير على الشاشة' : 'Chat with the cashier'}</span>
-            </button>
-          )}
           {st.shop?.phone && (
             <a
               href={waLink(st, lang)}
@@ -399,7 +389,7 @@ export default function OrderStatus() {
                 {t('save')}
               </button>
             </div>
-            <p className="mt-1.5 text-[11px] font-bold text-stone-400">{t('phoneRegNote')}</p>
+            <p className="mt-1.5 text-[11px] font-bold text-stone-500">{t('phoneRegNote')}</p>
           </div>
         )}
         {phoneSaved && (
