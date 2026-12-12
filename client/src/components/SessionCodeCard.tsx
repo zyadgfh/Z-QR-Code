@@ -231,7 +231,7 @@ export default function SessionCodeCard({
             ×
           </button>
         </div>
-        <p className="mt-3 text-center text-3xl font-black tracking-[0.4em] text-teal-800">{session?.code}</p>
+        <p className="mt-3 break-all text-center text-[26px] font-black leading-none tracking-[0.28em] text-teal-800 sm:text-3xl sm:tracking-[0.4em]">{session?.code}</p>
         {bill && bill.count > 0 && (
           <div className="mt-3 flex items-center justify-between rounded-xl bg-stone-50 px-3 py-2">
             <span className="text-[11px] font-extrabold text-stone-600">

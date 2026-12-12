@@ -268,11 +268,40 @@ export default function CustomerMenu() {
     return scored.slice(0, 4);
   }, [data?.items]);
 
+  // كود QR غلط أو قديم: صفحة خروج واضحة بدل شاشة فاضية بلا طريق رجوع
   if (notFound)
     return (
-      <Center>
-        <p className="text-lg font-bold text-stone-500">{t('notFound')}</p>
-      </Center>
+      <div
+        dir={lang === 'ar' ? 'rtl' : 'ltr'}
+        className="tint-scope flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#f5f5f7] p-6 text-center"
+      >
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-stone-500 shadow-apple">
+          <AnimIcon name="qr" size={30} />
+        </div>
+        <h1 className="text-lg font-extrabold text-stone-800">{t('notFound')}</h1>
+        <p className="max-w-xs text-sm font-medium leading-relaxed text-stone-600">
+          {lang === 'ar'
+            ? 'الكود اللي مسحته قديم أو ناقص. امسح كود الترابيزة اللي على الطاولة تاني، أو اطلب من الكاشير يبعتلك رابط المنيو.'
+            : 'This code is old or incomplete. Scan the table card again, or ask the cashier for the menu link.'}
+        </p>
+        <div className="mt-1 flex w-full max-w-xs flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="btn-tint inline-flex min-h-11 items-center justify-center gap-2 px-4 py-2.5 text-sm font-extrabold"
+          >
+            <AnimIcon name="refresh" size={16} />
+            <span>{lang === 'ar' ? 'حاول تاني' : 'Try again'}</span>
+          </button>
+          <Link
+            to="/"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-extrabold text-stone-700 transition hover:border-stone-300 active:scale-95"
+          >
+            <AnimIcon name="home" size={16} />
+            <span>{lang === 'ar' ? 'الصفحة الرئيسية' : 'Home'}</span>
+          </Link>
+        </div>
+      </div>
     );
   if (!data)
     return (
@@ -391,7 +420,7 @@ export default function CustomerMenu() {
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="flex min-w-0 items-center gap-2.5 text-start transition active:scale-[0.98]"
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-start transition active:scale-[0.98]"
           >
             {shop?.logo_url ? (
               <img
@@ -405,7 +434,7 @@ export default function CustomerMenu() {
               </div>
             )}
             <div className="min-w-0">
-              <p className="truncate text-[15px] font-extrabold text-label sm:text-base">{shop?.name}</p>
+              <p className="truncate text-[14px] font-extrabold leading-tight text-label sm:text-base">{shop?.name}</p>
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-label-3">
                 <LivePulseDot tone={canOrderNow ? 'emerald' : 'amber'} size={7} />
                 <span>
@@ -421,22 +450,33 @@ export default function CustomerMenu() {
             </div>
           </button>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             {/* شارة الطاولة أو اختيار نوع الطلب */}
             {tableCount > 0 && (
               <button
                 type="button"
                 onClick={() => setTableSheetOpen(true)}
-                className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold transition active:scale-95 ${
+                aria-label={
+                  table
+                    ? lang === 'ar' ? `${t('table')} ${table} — تغيير` : `Table ${table} — change`
+                    : lang === 'ar' ? 'اختر ترابيزة أو تيك أواي' : 'Pick a table or takeaway'
+                }
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-extrabold transition active:scale-95 sm:px-3 ${
                   table
                     ? 'bg-[var(--tint)] text-[var(--on-tint)] shadow-sm'
                     : 'bg-fill text-label-2 hover:bg-[var(--accent-soft)] hover:text-tint'
                 }`}
               >
                 <AnimIcon name={table ? 'table' : 'takeaway'} size={14} />
-                <span>
+                {/* على 320px الاسم لازم ياخد مساحة: الرقم بس على الموبايل، والنص الكامل من sm */}
+                {table ? (
+                  <span dir="ltr" className="tabular-nums">
+                    {table}
+                  </span>
+                ) : null}
+                <span className="hidden whitespace-nowrap sm:inline">
                   {table
-                    ? `${t('table')} ${table}`
+                    ? `· ${t('table')} ${table}`
                     : lang === 'ar'
                       ? 'تيك أواي · اختر طاولة'
                       : 'Takeaway · Pick table'}
@@ -448,7 +488,7 @@ export default function CustomerMenu() {
               <button
                 type="button"
                 onClick={toggleLang}
-                className="min-h-9 shrink-0 rounded-full bg-fill px-3 py-1.5 text-xs font-extrabold text-label-2 transition active:scale-95"
+                className="min-h-9 shrink-0 rounded-full bg-fill px-2.5 py-1.5 text-xs font-extrabold text-label-2 transition active:scale-95 sm:px-3"
               >
                 {lang === 'ar' ? 'EN' : 'ع'}
               </button>
@@ -560,7 +600,7 @@ export default function CustomerMenu() {
                   onClick={() => setAskOpen(true)}
                   className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2.5 text-sm font-bold text-label transition hover:border-[var(--tint)] hover:text-tint active:scale-95"
                 >
-                  <AnimIcon name="sparkles" size={16} className="text-tint" />
+                  <AnimIcon name="chat" size={16} className="text-tint" />
                   <span>{t('askMenu')}</span>
                 </button>
               </div>
@@ -595,18 +635,18 @@ export default function CustomerMenu() {
               <button
                 type="button"
                 onClick={() => hasHours && setHoursOpen(true)}
-                className={`flex items-center gap-2.5 rounded-2xl bg-[var(--surface-2)] p-3 text-start transition ${
+                className={`flex items-center gap-2 rounded-2xl bg-[var(--surface-2)] p-2.5 text-start transition sm:gap-2.5 sm:p-3 ${
                   hasHours ? 'cursor-pointer hover:ring-2 hover:ring-[var(--accent-soft)] active:scale-[0.98]' : 'cursor-default'
                 }`}
               >
-                <span className="tint-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
+                <span className="tint-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9">
                   <AnimIcon name="clock" size={17} />
                 </span>
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-label-3">
                     {lang === 'ar' ? 'حالة الدوام' : 'Hours'}
                   </p>
-                  <p className="truncate text-xs font-extrabold text-label">
+                  <p className="text-xs font-extrabold leading-snug text-label break-words">
                     {todayWindow
                       ? `${todayWindow.open} – ${todayWindow.close}`
                       : canOrderNow
@@ -620,15 +660,15 @@ export default function CustomerMenu() {
                 </div>
               </button>
 
-              <div className="flex items-center gap-2.5 rounded-2xl bg-[var(--surface-2)] p-3">
-                <span className="tint-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
+              <div className="flex items-center gap-2 rounded-2xl bg-[var(--surface-2)] p-2.5 sm:gap-2.5 sm:p-3">
+                <span className="tint-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9">
                   <AnimIcon name="timer" size={17} />
                 </span>
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-label-3">
                     {lang === 'ar' ? 'التحضير المتوقع' : 'Prep time'}
                   </p>
-                  <p className="truncate text-xs font-extrabold text-label">
+                  <p className="text-xs font-extrabold leading-snug text-label break-words">
                     {lang === 'ar' ? `حوالي ${etaMinutes} دقيقة` : `~${etaMinutes} min`}
                   </p>
                 </div>
@@ -637,18 +677,18 @@ export default function CustomerMenu() {
               <button
                 type="button"
                 onClick={() => tableCount > 0 && setTableSheetOpen(true)}
-                className={`flex items-center gap-2.5 rounded-2xl bg-[var(--surface-2)] p-3 text-start transition ${
+                className={`flex items-center gap-2 rounded-2xl bg-[var(--surface-2)] p-2.5 text-start transition sm:gap-2.5 sm:p-3 ${
                   tableCount > 0 ? 'cursor-pointer hover:ring-2 hover:ring-[var(--accent-soft)] active:scale-[0.98]' : 'cursor-default'
                 }`}
               >
-                <span className="tint-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
+                <span className="tint-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9">
                   <AnimIcon name={table ? 'table' : 'takeaway'} size={17} />
                 </span>
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-label-3">
                     {lang === 'ar' ? 'طريقة الطلب' : 'Order mode'}
                   </p>
-                  <p className="truncate text-xs font-extrabold text-label">
+                  <p className="text-xs font-extrabold leading-snug text-label break-words">
                     {table
                       ? `${t('table')} ${table}`
                       : lang === 'ar'
@@ -661,16 +701,16 @@ export default function CustomerMenu() {
               <button
                 type="button"
                 onClick={() => scrollToMenu()}
-                className="flex items-center gap-2.5 rounded-2xl bg-[var(--surface-2)] p-3 text-start transition hover:ring-2 hover:ring-[var(--accent-soft)] active:scale-[0.98]"
+                className="flex items-center gap-2 rounded-2xl bg-[var(--surface-2)] p-2.5 text-start transition hover:ring-2 hover:ring-[var(--accent-soft)] active:scale-[0.98] sm:gap-2.5 sm:p-3"
               >
-                <span className="tint-soft flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
+                <span className="tint-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9">
                   <AnimIcon name="menu" size={17} />
                 </span>
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-label-3">
                     {lang === 'ar' ? 'تشكيلة المنيو' : 'Menu items'}
                   </p>
-                  <p className="truncate text-xs font-extrabold text-label">
+                  <p className="text-xs font-extrabold leading-snug text-label break-words">
                     {lang === 'ar'
                       ? `${items.length} صنف في ${categories.length} قسم`
                       : `${items.length} items · ${categories.length} sections`}
@@ -1344,10 +1384,22 @@ export function Unavailable({ lang, name, logo, reason }: { lang: Lang; name: st
           <AnimIcon name="utensils-crossed" size={30} />
         </div>
       )}
-      <h1 className="text-xl font-extrabold text-stone-700">{name}</h1>
+      <h1 className="text-xl font-extrabold text-stone-700">{name || t('notFound')}</h1>
       <p className="rounded-2xl bg-white px-5 py-4 text-lg font-bold text-stone-600 shadow-apple">
         {reason === 'closed_hours' ? t('closedNow') : t('locked')}
       </p>
+      <p className="max-w-xs text-sm font-medium leading-relaxed text-stone-600">
+        {lang === 'ar'
+          ? 'لو ده مش متوقع، اسأل الكاشير أو جرّب تمسح كود الترابيزة تاني.'
+          : 'If this is unexpected, ask the cashier or scan the table code again.'}
+      </p>
+      <Link
+        to="/"
+        className="mt-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-extrabold text-stone-700 shadow-apple transition hover:border-stone-300 active:scale-95"
+      >
+        <AnimIcon name="home" size={16} />
+        <span>{lang === 'ar' ? 'الصفحة الرئيسية' : 'Home'}</span>
+      </Link>
     </div>
   );
 }
@@ -1643,13 +1695,13 @@ function AskMenu({
         className={`no-print glass-float fixed ${bottomClass} z-40 inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/60 text-sm font-extrabold text-stone-900 shadow-apple transition active:scale-95`}
         style={{ insetInlineStart: '0.5rem' }}
       >
-        <AnimIcon name="sparkles" size={18} className="text-[var(--tint,#007aff)]" />
+        <AnimIcon name="chat" size={18} className="text-[var(--tint,#007aff)]" />
       </button>
 
       <FluidSheet open={open} onClose={() => onOpenChange(false)} dir={dir} maxWidthClass="sm:max-w-md">
         <div className="mb-1 flex items-center gap-2">
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
-            <AnimIcon name="sparkles" size={16} />
+            <AnimIcon name="bot" size={16} />
           </span>
           <h3 className="flex-1 text-base font-black text-stone-900">{t('askMenu')}</h3>
           <button

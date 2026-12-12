@@ -151,11 +151,11 @@ export default function CartPage() {
         <Link to={`/${slug}${table ? `/t/${table}` : ''}`} className="rounded-full bg-white/80 px-3 py-1.5 text-sm font-bold text-stone-600 shadow-sm backdrop-blur">
           ‹ {t('back')}
         </Link>
-        <h1 className="inline-flex flex-1 items-center gap-2 text-[17px] font-extrabold text-stone-900">
-          <AnimIcon name="cart" size={18} className="text-teal-700" />
-          <span>{t('cart')}</span>
+        <h1 className="inline-flex min-w-0 flex-1 items-center gap-2 text-[17px] font-extrabold text-stone-900">
+          <AnimIcon name="cart" size={18} className="shrink-0 text-teal-700" />
+          <span className="truncate">{t('cart')}</span>
         </h1>
-        {table && <span className="rounded-full bg-teal-700 px-3 py-1 text-xs font-extrabold text-white">{t('table')} {table}</span>}
+        {table && <span className="shrink-0 whitespace-nowrap rounded-full bg-teal-700 px-2.5 py-1 text-xs font-extrabold text-white sm:px-3">{t('table')} {table}</span>}
       </header>
 
       <div ref={listRef} className="space-y-3 p-4">
