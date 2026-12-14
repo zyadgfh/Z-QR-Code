@@ -18,21 +18,38 @@
 | `features/merchant/password_recovery_screen.dart` | `screens/PasswordRecoveryScreen.tsx` | identifier field, Telegram code request, 6-digit code + new password, success state, "link Telegram from the web dashboard" hint | Telegram deep link uses `https://t.me/...` if the API returns one, else stays on the instructions |
 | `features/merchant/merchant_shell_screen.dart` | `screens/MerchantShellScreen.tsx` | live orders tab with ETA segment (10/15/20/30, default 15) and swipe-to-accept, kitchen KDS (dark board, stage advance), counter POS (demo menu, max qty 20, order totals), analytics (sparkline + top items), settings (sound switch, auto-route, table orders, staff alert dialog), role-filtered tabs, 20 s polling, logout | KDS/POS/analytics figures come from the same API/demo payloads; the Flutter `demoMenu` constant is mirrored in `api/demo.ts` |
 | `features/admin/platform_admin_shell_screen.dart` | `screens/PlatformAdminShellScreen.tsx` | overview KPIs + MRR card + platform notes, signups tab (approve/reject with slug + reason), shops tab (create shop, pay, lock, archive, reset owner password), payments tab (review, mark paid), settings tab (currency, pricing, free-item limit, feature switches), notification bar, refresh, logout, 20 s polling | Non-`platform_admin` sessions are bounced, exactly like the Dart guard |
-| `widgets/ui_moments/*`, `core/motion/*` | `components/*` | `StretchSwitch`, `LiquidSegmented` → `Segmented`, `RollingNumberText` → `RollingNumber`, `OdometerStepper` → `Stepper`, `MorphActionPill` → `buttons.BtnTint/BtnPlain`, `SwipeConfirmTrack` → `SwipeConfirm`, `PebbleRating` → `Rating`, `StepTrackWidget` → `StepTrack`, `QmSkeleton*` → `feedback.SkeletonList`, `QmEmptyState` → `feedback.EmptyState`, `LiquidGlassSurface` → `GroupCard`/`Sheet` | Spring physics (`AppleSprings`) are approximated with RN `Animated` timings/springs; `KineticIcon` draw-on animations are static icons |
+| `widgets/ui_moments/*`, `core/theme/liquid_glass.dart`, `core/motion/*` | `components/*` | `StretchSwitch`, `LiquidSegmented` → `Segmented`, `RollingNumberText` → `RollingNumber`, `OdometerStepper` → `Stepper`, `MorphActionPill` → `BtnTint` (busy/done/idle morph + drawn check), `SwipeConfirmTrack` → `SwipeConfirm`, `PebbleRating` → `Rating`, `StepTrackWidget` → `StepTrack`, `QmSkeleton*` → `feedback.SkeletonList`, `QmEmptyState` → `feedback.EmptyState`, `LiquidGlassSurface` → `GroupCard`/`GlassSurface`, `AmbientGlassBackground` → itself, `KineticIcon` → itself, `AnimatedStrokeCheck` → `KineticCheck` | Spring physics (`AppleSprings`) are approximated with RN `Animated` timings/springs |
 | `core/i18n/strings.dart` | `i18n/strings.ts` | Arabic default, English toggle, RTL flip, `money()` with EGP/SAR/AED + unknown-code fallback, `orderSteps`, `itemsCount`, `prepTime`, `acceptedEta`, `westernDigits` | Covered by `src/i18n/__tests__/strings.test.ts` |
 | `core/models/*`, `core/api/api_client.dart` | `api/types.ts`, `api/client.ts`, `api/config.ts` | every endpoint the app calls, session/base-URL binding, demo tokens never touching the network, `http://` rejected in release builds, offline-demo gating for `nile-cafe` only, 2FA flow, order/rating/waiter-call client tokens | Covered by `src/api/__tests__/{types,client}.test.ts` |
 | `core/notifications/*` | `notifications/push.ts` | permission prompt, FCM/APNs token registration against the platform endpoint, foreground suppression, deep-link tap routing | Firebase credentials must be injected at build time (see README) |
 | `main_subscriber.dart` / `main_admin.dart` + `app.dart` | `app.config.ts` + `App.tsx` | two editions (`com.zqrmenu.app` / `com.zqrmenu.admin`), subscriber stack vs admin-only stack, deep links, App Links intent filters, splash, theme + language providers, status/navigation bar tint | Admin edition mounts only login/recovery/force-change/admin shell |
 
+## Visual layer (previously listed as gaps, now ported)
+
+- **`AmbientGlassBackground`** — `components/AmbientGlassBackground.tsx`: flat base
+  colour plus two static radial glow orbs drawn with `react-native-svg`
+  (`RadialGradient`), so nothing repaints while scrolling. Wraps the home hub,
+  login, menu and admin shell, matching the four Dart call sites.
+- **`LiquidGlassSurface`** — `GroupCard` is now translucent over that background
+  with a hairline border and no shadow (the Dart resting state); `floating` opts
+  into the lifted variant with a shadow. A real backdrop blur
+  (`expo-blur` + `dimezisBlurView`) is used only where the Dart code uses the
+  floating glass over scrolling content: the menu cart bar (`GlassSurface`).
+- **`KineticIcon`** — `components/KineticIcon.tsx`: the five presets from
+  `flutter_animate` (pop / bounce / glide / ring / celestial) reproduced with
+  `Animated` transforms, including the RTL mirror on `glide`. Used for the menu
+  item tile.
+- **`AnimatedStrokeCheck`** — `components/KineticCheck.tsx`: a vector tick whose
+  `strokeDashoffset` animates to zero, with `stroke` / `badge` / `celebrate`
+  styles. Wired into every `done` state of the action pill.
+
 ## Deliberately not ported (no Expo equivalent, or out of scope)
 
 1. **GSAP timelines** (`core/motion/gsap_timeline.dart`) — Flutter's JS-driven timeline is replaced by RN `Animated`; the stagger/spring feel is approximated, not identical.
-2. **`KineticIcon` / `AnimatedStrokeCheck` custom painters** — static Ionicons instead of drawn-on strokes.
-3. **`MorphActionPill`** morph animation — the same button exists, without the morph.
-4. **Ambient glass background / backdrop blur** (`AmbientGlassBackground`) — solid token surfaces; `expo-blur` was intentionally not added to keep the dependency surface small. Visual difference only.
-5. **`SelectableText`** on the home notice — RN `Text` is not selectable by default; long-press copy is unavailable there.
-6. **Flutter `MediaQuery.disableAnimationsOf`** — ported as `theme/useReducedMotion.ts`: it reads `AccessibilityInfo.isReduceMotionEnabled()` and subscribes to `reduceMotionChanged`, and every animated component (stepper, rolling price, switch, swipe-confirm, toast, skeleton, success check, number rolls) collapses to its end state when the setting is on.
-7. **Kitchen-sink gallery** — kept as a development-only screen (`src/KITCHEN_SINK_NOTE.md`), not part of the shipped flows.
+2. **`MorphActionPill` full width morph** — ported (`BtnTint` now takes `done`/`doneLabel`, cross-fades busy/done/idle and draws the check); the pill's *height* does not animate the way `AnimatedContainer` does, only its contents and colour.
+4. **`SelectableText`** on the home notice — RN `Text` is not selectable by default; long-press copy is unavailable there.
+5. **Flutter `MediaQuery.disableAnimationsOf`** — ported as `theme/useReducedMotion.ts`: it reads `AccessibilityInfo.isReduceMotionEnabled()` and subscribes to `reduceMotionChanged`, and every animated component (stepper, rolling price, switch, swipe-confirm, toast, skeleton, success check, number rolls) collapses to its end state when the setting is on.
+6. **Kitchen-sink gallery** — kept as a development-only screen (`src/KITCHEN_SINK_NOTE.md`), not part of the shipped flows.
 
 ## Verification evidence
 
@@ -59,8 +76,8 @@ $ npx tsc --noEmit
 exit 0 (strict, no output)
 
 $ npx jest
-Test Suites: 5 passed, 5 total
-Tests:       59 passed, 59 total
+Test Suites: 6 passed, 6 total
+Tests:       65 passed, 65 total
 
 $ npx expo-doctor
 18/20 checks passed — 2 failures are network-only in this sandbox
@@ -71,6 +88,37 @@ $ npx expo export --platform android --output-dir dist/android      → exit 0
 $ APP_EDITION=superadmin npx expo export --platform android ...     → exit 0
 $ npx expo export --platform web --output-dir dist/web              → exit 0
 ```
+
+## Native manifest audit (`expo prebuild`)
+
+`expo export` only bundles JavaScript, so configuration that only matters at
+build time was unverified. Running `npx expo prebuild --platform android --clean`
+exposed two real defects, both now fixed:
+
+1. **Every icon/splash path pointed at `./assets/images/...` while the files live
+   in `./assets/`.** Prebuild failed outright (`ENOENT ... assets/images/icon.png`).
+   Paths corrected; `assetBundlePatterns` updated to `assets/*`.
+2. **`POST_NOTIFICATIONS` was missing from the generated manifest.** The manifest
+   merger drops `expo-notifications`' own declaration of it, so push permission
+   would never have been requested on Android 13+. Fixed by declaring the
+   permission posture explicitly via `android.permissions` (INTERNET, VIBRATE,
+   CAMERA, POST_NOTIFICATIONS for the subscriber build; INTERNET + CAMERA for the
+   admin build).
+
+Also added `plugins/withCameraOptional.js`, a config plugin that restores
+`<uses-feature android:required="false">` for `android.hardware.camera` and
+`android.hardware.camera.autofocus` (without it, Play hides the app from
+camera-less devices). `android.usesCleartextTraffic="false"` and the
+`tools:node="remove"` blocklist for the dangerous permissions are both confirmed
+present in the generated manifest.
+
+`src/__tests__/appConfig.test.ts` now locks all of this down on every test run,
+because a wrong asset path passes `tsc` and `expo export` silently.
+
+Limitation: this sandbox has no JDK, Android SDK or Gradle, so `prebuild` is the
+furthest verifiable step here — **no APK/AAB was produced and nothing was
+installed on a device**. The generated `android/` directory is git-ignored and
+regenerated on demand.
 
 ## Screenshots
 

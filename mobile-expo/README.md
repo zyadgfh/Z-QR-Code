@@ -54,6 +54,10 @@ light/dark/system themes):
   owner password), payments, settings; rejected for any non-`platform_admin` session.
 - **Kitchen sink** — development-only component gallery (see `src/KITCHEN_SINK_NOTE.md`).
 
+Native build check: `npx expo prebuild --platform android` (the `android/` folder is
+git-ignored and regenerated). It is the only way to catch build-time config
+mistakes — asset paths and the permission merge — which `expo export` never sees.
+
 Cross-cutting: deep links (`https://<host>/<slug>/t/<table>`, `/<slug>/o/<order>`,
 `?t=` and `zqrmenu://`), Android App Links intent filters, push registration hooks
 (Firebase values injected at build time), haptics, reduced-motion-aware animations.
@@ -62,7 +66,7 @@ Cross-cutting: deep links (`https://<host>/<slug>/t/<table>`, `/<slug>/o/<order>
 
 | Command | Purpose |
 | --- | --- |
-| `npm test` | Jest (`jest-expo`) — 5 suites / 59 tests over money+strings, deep links, models/cart/role matrix, `ApiClient`, and reduce-motion timings |
+| `npm test` | Jest (`jest-expo`) — 6 suites / 65 tests over money+strings, deep links, models/cart/role matrix, `ApiClient`, reduce-motion timings, and the shipped app config |
 | `npm run typecheck` | `tsc --noEmit` (strict) |
 | `npm run doctor` | `expo-doctor` |
 | `npm run export:android` / `export:web` | Production exports into `dist/` |
