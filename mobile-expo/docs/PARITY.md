@@ -9,7 +9,7 @@
 
 | Flutter screen (`mobile/lib`) | Expo screen | Behaviour ported | Gaps / notes |
 | --- | --- | --- | --- |
-| `features/home/home_hub_screen.dart` | `screens/HomeScreen.tsx` | slug + table fields (defaults `nile-cafe` / `3`), QR scan card, demo menu shortcut, UI-moments lab (sound switch, odometer stepper 1–10, rolling price `qty × 65`, 5-star pebble rating), Light/Dark/Auto segment, language toggle, trusted badge, merchant portal row, new-cafe signup sheet, staff PIN entry point | Signup sheet validation mirrors the Dart one (email or phone, password ≥ 6); GsapReveal entrance animations replaced by RN `Animated` fades, `prefers-reduced-motion` respected |
+| `features/home/home_hub_screen.dart` | `screens/HomeScreen.tsx` | slug + table fields (defaults `nile-cafe` / `3`), QR scan card, demo menu shortcut, UI-moments lab (sound switch, odometer stepper 1–10, rolling price `qty × 65`, 5-star pebble rating), Light/Dark/Auto segment, language toggle, trusted badge, merchant portal row, new-cafe signup sheet | Signup sheet validation mirrors the Dart one (email or phone, password ≥ 6); GsapReveal entrance animations replaced by RN `Animated` fades, `prefers-reduced-motion` respected |
 | `features/customer/customer_menu_screen.dart` | `screens/MenuScreen.tsx` | shop header, open/closed + loyalty chips, table chip / takeaway chip, call waiter, tagline, search over the whole menu, category pills (hidden when only one category, first category preselected), sold-out items, item sheet with required single-choice groups, multi-choice groups, price deltas, qty 1–10, cart bar with total + count, toast on add | Flutter filters by category only while the query is empty — ported verbatim (search always spans the full menu). No "All" pill, matching Flutter. |
 | `features/customer/cart_checkout_screen.dart` | `screens/CheckoutScreen.tsx` | line list with stepper + delete, table chip, kitchen note, discount-code field, tip chips (0/5/10/15), subtotal + total, swipe-to-confirm with a tap fallback, failure keeps the cart | Discount codes are validated server-side only (same as Flutter, which sends `discount_code` and lets the server decide) |
 | `features/customer/order_status_screen.tsx` (`order_status_screen.dart`) | `screens/OrderStatusScreen.tsx` | 3-step tracker (`تم الإرسال`/`قيد التحضير`/`التقديم`), 5 s polling, ETA display, rating sheet, waiter call, reorder, terminal-state handling | Poll continues only while the screen is focused |
@@ -32,8 +32,7 @@
 4. **Ambient glass background / backdrop blur** (`AmbientGlassBackground`) — solid token surfaces; `expo-blur` was intentionally not added to keep the dependency surface small. Visual difference only.
 5. **`SelectableText`** on the home notice — RN `Text` is not selectable by default; long-press copy is unavailable there.
 6. **Flutter `MediaQuery.disableAnimationsOf`** — replaced by the same intent via `AccessibilityInfo`-free static timings; reduced motion is honoured on web via `prefers-reduced-motion` only.
-7. **Staff PIN quick-entry dialog** — present as a route/sheet entry point only; Flutter's local PIN check has no server contract to port.
-8. **Kitchen-sink gallery** — kept as a development-only screen (`src/KITCHEN_SINK_NOTE.md`), not part of the shipped flows.
+7. **Kitchen-sink gallery** — kept as a development-only screen (`src/KITCHEN_SINK_NOTE.md`), not part of the shipped flows.
 
 ## Verification evidence
 
