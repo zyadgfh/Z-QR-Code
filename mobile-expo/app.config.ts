@@ -31,9 +31,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: isAdmin ? 'zqrmenuadmin' : 'zqrmenu',
   version: '1.2.0',
   orientation: 'portrait',
-  icon: './assets/images/icon.png',
+  icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
-  assetBundlePatterns: ['assets/fonts/*', 'assets/images/*'],
+  assetBundlePatterns: ['assets/fonts/*', 'assets/*'],
   ios: {
     // No iOS project exists for this product yet; the bundle id is a placeholder
     // and nothing here has been built or tested on an iOS device.
@@ -43,6 +43,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: isAdmin ? 'com.zqrmenu.admin' : 'com.zqrmenu.app',
     versionCode: 3,
+    // The four permissions from the Flutter manifest, declared explicitly:
+    // expo-notifications' own POST_NOTIFICATIONS is dropped by the manifest
+    // merger against `blockedPermissions`, so it has to be listed here to
+    // survive into the shipped manifest.
+    permissions: isAdmin
+      ? ['android.permission.INTERNET', 'android.permission.CAMERA']
+      : [
+          'android.permission.INTERNET',
+          'android.permission.VIBRATE',
+          'android.permission.CAMERA',
+          'android.permission.POST_NOTIFICATIONS',
+        ],
     predictiveBackGestureEnabled: false,
     // Minimum posture copied from the Flutter manifest: INTERNET and VIBRATE
     // come from the libraries, CAMERA (optional) from expo-camera and
@@ -62,8 +74,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'com.google.android.gms.permission.AD_ID',
     ],
     adaptiveIcon: {
-      foregroundImage: './assets/images/android-icon-foreground.png',
-      monochromeImage: './assets/images/android-icon-monochrome.png',
+      foregroundImage: './assets/android-icon-foreground.png',
+      monochromeImage: './assets/android-icon-monochrome.png',
       backgroundColor: '#f7f2e9',
     },
     // Android App Links, mirroring the Flutter intent filters.
@@ -84,18 +96,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: {
     bundler: 'metro',
     output: 'single',
-    favicon: './assets/images/favicon.png',
+    favicon: './assets/favicon.png',
   },
   plugins: [
     [
       'expo-splash-screen',
       {
-        image: './assets/images/splash-icon.png',
+        image: './assets/splash-icon.png',
         resizeMode: 'contain',
         backgroundColor: '#f7f2e9',
       },
     ],
     'expo-secure-store',
+    './plugins/withCameraOptional',
     [
       'expo-camera',
       {
@@ -108,7 +121,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-notifications',
       {
-        icon: './assets/images/android-icon-monochrome.png',
+        icon: './assets/android-icon-monochrome.png',
         color: '#007aff',
         defaultChannel: 'zqr_admin_alerts',
       },

@@ -11,13 +11,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 
+import { GroupCard } from '../components/GroupCard';
+import { AmbientGlassBackground } from '../components/AmbientGlassBackground';
 import { useTheme } from '../theme/ThemeProvider';
 import { useLang } from '../i18n/LangProvider';
 import { useApi } from '../api/ApiProvider';
 import { IS_ADMIN_EDITION } from '../api/config';
 import type { RootScreen } from '../navigation/types';
 import { AppText, Muted, Title } from '../components/typography';
-import { GroupCard } from '../components/GroupCard';
 import { Segmented } from '../components/Segmented';
 import { Field, ErrorBanner, InfoBanner } from '../components/Field';
 import { BtnTint, IconButton } from '../components/buttons';
@@ -200,7 +201,8 @@ export default function MerchantLoginScreen({ navigation, route }: Props): React
   const bootstrapMode = isPlatformTab && adminExists === false;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+    <AmbientGlassBackground>
+      <View style={styles.flex}>
       <AppHeader
         title={isAdminEdition ? 'Z QR Admin' : strings.loginTitle}
         showBack={!isAdminEdition}
@@ -469,7 +471,8 @@ export default function MerchantLoginScreen({ navigation, route }: Props): React
           <BtnTint label={lang === 'ar' ? 'حفظ' : 'Save'} onPress={() => void saveEndpoint()} />
         </View>
       </Sheet>
-    </View>
+      </View>
+    </AmbientGlassBackground>
   );
 }
 

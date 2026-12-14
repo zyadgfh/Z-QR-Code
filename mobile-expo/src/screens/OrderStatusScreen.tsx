@@ -186,6 +186,8 @@ export default function OrderStatusScreen({ navigation, route }: Props): React.R
                 <BtnTint
                   label={strings.submitRating}
                   disabled={stars === 0}
+                  done={ratingSent}
+                  doneLabel={strings.thanksRating}
                   onPress={() => void submitRating()}
                 />
               </View>

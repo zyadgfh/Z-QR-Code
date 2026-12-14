@@ -44,6 +44,7 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
   const [autoPrint, setAutoPrint] = useState(true);
   const [posCart, setPosCart] = useState<Record<string, number>>({});
   const [calledIds, setCalledIds] = useState<string[]>([]);
+  const [posSent, setPosSent] = useState(false);
   const [alertOpen, setAlertOpen] = useState(false);
   const [alertTarget, setAlertTarget] = useState<'both' | 'owner' | 'cashier'>('both');
   const [alertMessage, setAlertMessage] = useState('');
@@ -339,9 +340,11 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
             ))}
           </ScrollView>
           {posTotal > 0 ? (
-            <View style={[styles.posBar, { paddingBottom: insets.bottom + 12, backgroundColor: tokens.bg }]}>
+            <View style={[styles.posBar, { paddingBottom: insets.bottom + 12 }]}>
               <BtnTint
                 label={`${ar ? 'تحصيل وإرسال للمطبخ' : 'Charge & Send'} · ${strings.money(posTotal, menu.currency)}`}
+                done={posSent}
+                doneLabel={ar ? 'تم الإرسال' : 'Sent'}
                 onPress={() => {
                   const summary = menu.items
                     .filter((item) => (posCart[item.id] ?? 0) > 0)
@@ -360,6 +363,8 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
                     ...current,
                   ]);
                   setPosCart({});
+                  setPosSent(true);
+                  setTimeout(() => setPosSent(false), 900);
                 }}
               />
             </View>

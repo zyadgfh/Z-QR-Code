@@ -29,6 +29,7 @@ export function ItemSheet({
   const { strings, lang } = useLang();
   const [chosen, setChosen] = useState<Record<string, string[]>>({});
   const [qty, setQty] = useState(1);
+  const [added, setAdded] = useState(false);
 
   useEffect(() => {
     if (!item) return;
@@ -42,6 +43,7 @@ export function ItemSheet({
     }
     setChosen(initial);
     setQty(1);
+    setAdded(false);
   }, [item]);
 
   const options = useMemo(() => (item ? selectedOptions(item, chosen) : []), [chosen, item]);
@@ -144,10 +146,23 @@ export function ItemSheet({
         ) : null}
 
         <BtnTint
-          label={missing.length > 0 ? (lang === 'ar' ? 'أكمل الاختيارات' : 'Complete the choices') : strings.addToCart}
+          label={
+            missing.length > 0
+              ? lang === 'ar'
+                ? 'أكمل الاختيارات'
+                : 'Complete the choices'
+              : `${strings.addToCart} · ${strings.money(unit * qty, currency)}`
+          }
           icon="bag-add-outline"
           disabled={missing.length > 0}
-          onPress={() => onAdd(options, qty)}
+          done={added}
+          doneLabel={strings.added}
+          onPress={() => {
+            onAdd(options, qty);
+            setAdded(true);
+            // The Dart sheet shows the drawn check for 360 ms, then closes.
+            setTimeout(() => setAdded(false), 360);
+          }}
         />
       </View>
     </Sheet>

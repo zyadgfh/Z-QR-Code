@@ -10,6 +10,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
+import { GroupCard, GlassSurface } from '../components/GroupCard';
+import { AmbientGlassBackground } from '../components/AmbientGlassBackground';
 import { useTheme } from '../theme/ThemeProvider';
 import { useLang } from '../i18n/LangProvider';
 import { useApi } from '../api/ApiProvider';
@@ -17,13 +19,14 @@ import type { RootScreen } from '../navigation/types';
 import type { CartLine, MenuItem, ShopMenu } from '../api/types';
 import { cartCount, cartTotal, cartLineKey } from '../api/types';
 import { AppText, Muted } from '../components/typography';
-import { GroupCard } from '../components/GroupCard';
 import { BtnPlain, BtnTint, IconButton } from '../components/buttons';
 import { Chip } from '../components/Chip';
 import { Field } from '../components/Field';
 import { EmptyState, SkeletonList, Toast } from '../components/feedback';
 import { ItemSheet } from '../components/ItemSheet';
 import { useCart } from '../state/CartContext';
+import { KineticIcon } from '../components/KineticIcon';
+import { alpha } from '../theme/tokens';
 
 type Props = RootScreen<'Menu'>;
 
@@ -103,7 +106,8 @@ export default function MenuScreen({ navigation, route }: Props): React.ReactEle
   const currency = menu?.currency ?? 'EGP';
 
   return (
-    <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+    <AmbientGlassBackground>
+      <View style={styles.flex}>
       <View
         style={[
           styles.header,
@@ -205,6 +209,10 @@ export default function MenuScreen({ navigation, route }: Props): React.ReactEle
             >
               <GroupCard padded style={entry.soldOut ? styles.soldOut : undefined}>
                 <View style={styles.itemRow}>
+                  {/* Flutter draws a 60x60 restaurant tile with a pop preset. */}
+                  <View style={[styles.itemAvatar, { backgroundColor: alpha(tokens.tint, 0.1) }]}>
+                    <KineticIcon name="restaurant" size={26} color={tokens.tint} preset="pop" />
+                  </View>
                   <View style={styles.flex}>
                     <AppText weight="bold" size={15}>
                       {lang === 'en' && entry.nameEn ? entry.nameEn : entry.name}
@@ -241,28 +249,31 @@ export default function MenuScreen({ navigation, route }: Props): React.ReactEle
         </ScrollView>
       )}
 
-      {count > 0 ? (
-        <View style={[styles.cartBar, { paddingBottom: insets.bottom + 12, backgroundColor: tokens.bg }]}>
-          <BtnTint
-            label={`${strings.viewCart} · ${strings.money(total, currency)} (${count})`}
-            icon="bag-handle-outline"
-            onPress={() =>
-              navigation.navigate('Checkout', { slug, table: table ?? null, currency })
-            }
-          />
-        </View>
-      ) : null}
+        {count > 0 ? (
+          <View style={[styles.cartBar, { paddingBottom: insets.bottom + 12 }]}>
+            <GlassSurface padded style={styles.cartBarGlass}>
+              <BtnTint
+                label={`${strings.viewCart} · ${strings.money(total, currency)} (${count})`}
+                icon="bag-handle-outline"
+                onPress={() =>
+                  navigation.navigate('Checkout', { slug, table: table ?? null, currency })
+                }
+              />
+            </GlassSurface>
+          </View>
+        ) : null}
 
-      <ItemSheet
-        item={item}
-        currency={currency}
-        onClose={() => setItem(null)}
-        onAdd={(options, qty) => {
-          if (item) addToCart(item, options, qty);
-        }}
-      />
-      <Toast message={toast} onHidden={() => setToast(null)} />
-    </View>
+        <ItemSheet
+          item={item}
+          currency={currency}
+          onClose={() => setItem(null)}
+          onAdd={(options, qty) => {
+            if (item) addToCart(item, options, qty);
+          }}
+        />
+        <Toast message={toast} onHidden={() => setToast(null)} />
+      </View>
+    </AmbientGlassBackground>
   );
 }
 
@@ -283,10 +294,12 @@ const styles = StyleSheet.create({
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   desc: { marginTop: 3, lineHeight: 18 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' },
+  itemAvatar: { width: 60, height: 60, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   addBubble: { width: 34, height: 34, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   soldOut: { opacity: 0.55 },
   center: { flex: 1, justifyContent: 'center' },
   footer: { textAlign: 'center', paddingVertical: 8 },
+  cartBarGlass: { paddingHorizontal: 10, paddingVertical: 10, borderRadius: 22 },
   cartBar: {
     position: 'absolute',
     start: 0,

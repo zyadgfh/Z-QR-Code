@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -10,7 +10,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
+import { useReducedMotion } from '../theme/useReducedMotion';
 import { AppText } from './typography';
+import { KineticCheck } from './KineticCheck';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -34,12 +36,22 @@ function usePressScale(scaleTo = 0.97): {
   };
 }
 
+/**
+ * `BtnTint` — the Flutter `MorphActionPill`.
+ *
+ * The pill morphs its contents instead of swapping screens of text: idle shows
+ * the icon + label, `loading` collapses to a spinner, and `done` morphs the
+ * spinner slot into a self-drawing check with the `doneLabel` copy. Colour and
+ * corner radius transition with the state, and a press scales the pill down.
+ */
 export function BtnTint({
   label,
   onPress,
   icon,
   disabled = false,
   loading = false,
+  done = false,
+  doneLabel,
   style,
   accessibilityLabel,
 }: {
@@ -48,37 +60,64 @@ export function BtnTint({
   icon?: IconName;
   disabled?: boolean;
   loading?: boolean;
+  /** show the completed state with the drawn check */
+  done?: boolean;
+  doneLabel?: string;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
 }): React.ReactElement {
   const { tokens } = useTheme();
+  const reduced = useReducedMotion();
   const { scale, onPressIn, onPressOut } = usePressScale();
   const inactive = disabled || loading;
+  const background = done ? tokens.success : inactive ? tokens.textMuted : tokens.tint;
+  const shownLabel = done ? doneLabel ?? label : label;
+
+  // A single cross-fade between the three content states (busy / done / idle).
+  const content = useRef(new Animated.Value(1)).current;
+  const key = loading ? 'busy' : done ? 'done' : 'idle';
+  const previousKey = useRef(key);
+  useEffect(() => {
+    if (previousKey.current === key) return;
+    previousKey.current = key;
+    if (reduced) {
+      content.setValue(1);
+      return;
+    }
+    content.setValue(0);
+    Animated.timing(content, { toValue: 1, duration: 180, useNativeDriver: true }).start();
+  }, [content, key, reduced]);
+
   return (
     <Animated.View style={[{ transform: [{ scale }] }, style]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityLabel={accessibilityLabel ?? shownLabel}
         accessibilityState={{ disabled: inactive, busy: loading }}
-        disabled={inactive}
+        disabled={inactive || done}
         onPress={onPress}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
-        style={[
-          styles.pill,
-          { backgroundColor: tokens.tint, opacity: inactive ? 0.55 : 1 },
-        ]}
+        style={[styles.pill, { backgroundColor: background, opacity: disabled && !done ? 0.55 : 1 }]}
       >
-        {loading ? (
-          <ActivityIndicator color={tokens.onTint} size="small" />
-        ) : (
-          <>
-            {icon ? <Ionicons name={icon} size={18} color={tokens.onTint} style={styles.icon} /> : null}
-            <AppText weight="semibold" size={15} color={tokens.onTint} numberOfLines={1}>
-              {label}
-            </AppText>
-          </>
-        )}
+        <Animated.View style={[styles.pillContent, { opacity: content }]}>
+          {loading ? (
+            <ActivityIndicator color={tokens.onTint} size="small" />
+          ) : (
+            <>
+              {done ? (
+                <View style={styles.icon}>
+                  <KineticCheck size={18} color={tokens.success} strokeColor="#ffffff" reduced={reduced} />
+                </View>
+              ) : icon ? (
+                <Ionicons name={icon} size={18} color={tokens.onTint} style={styles.icon} />
+              ) : null}
+              <AppText weight="semibold" size={15} color={tokens.onTint} numberOfLines={1}>
+                {shownLabel}
+              </AppText>
+            </>
+          )}
+        </Animated.View>
       </Pressable>
     </Animated.View>
   );
@@ -192,6 +231,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  pillContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   icon: { marginHorizontal: 6 },
   iconButton: { padding: 6 },
   rowIcon: { borderRadius: 9, alignItems: 'center', justifyContent: 'center' },

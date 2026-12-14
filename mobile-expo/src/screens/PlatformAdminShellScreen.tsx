@@ -3,6 +3,8 @@ import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, View } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+import { GroupCard, SectionLabel } from '../components/GroupCard';
+import { AmbientGlassBackground } from '../components/AmbientGlassBackground';
 import { useTheme } from '../theme/ThemeProvider';
 import { useLang } from '../i18n/LangProvider';
 import { useApi } from '../api/ApiProvider';
@@ -18,7 +20,6 @@ import type {
 } from '../api/types';
 import { unread } from '../api/types';
 import { AppText, Muted, Title } from '../components/typography';
-import { GroupCard, SectionLabel } from '../components/GroupCard';
 import { Segmented } from '../components/Segmented';
 import { BtnPlain, BtnTint, IconButton } from '../components/buttons';
 import { Chip } from '../components/Chip';
@@ -187,7 +188,8 @@ export default function PlatformAdminShellScreen({ navigation }: Props): React.R
   ];
 
   return (
-    <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+    <AmbientGlassBackground>
+      <View style={styles.flex}>
       <AppHeader
         title={IS_ADMIN_EDITION ? 'Z QR Admin' : strings.platformOwnerPortal}
         subtitle={`${ar ? 'إدارة المنصة' : 'Platform console'} · ${api.getBaseUrl().replace(/^https?:\/\//, '')}`}
@@ -546,7 +548,8 @@ export default function PlatformAdminShellScreen({ navigation }: Props): React.R
       </Sheet>
 
       <Toast message={toast} onHidden={() => setToast(null)} tone="success" />
-    </View>
+      </View>
+    </AmbientGlassBackground>
   );
 }
 

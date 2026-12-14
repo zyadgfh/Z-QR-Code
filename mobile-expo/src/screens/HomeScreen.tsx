@@ -11,12 +11,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
+import { GroupCard, SectionLabel } from '../components/GroupCard';
+import { AmbientGlassBackground } from '../components/AmbientGlassBackground';
 import { useTheme } from '../theme/ThemeProvider';
 import { useLang } from '../i18n/LangProvider';
 import { useApi } from '../api/ApiProvider';
 import type { RootScreen } from '../navigation/types';
 import { AppText, Muted } from '../components/typography';
-import { GroupCard, SectionLabel } from '../components/GroupCard';
 import { BtnPlain, BtnTint, RowIcon } from '../components/buttons';
 import { Field } from '../components/Field';
 import { Chip } from '../components/Chip';
@@ -76,7 +77,7 @@ export default function HomeScreen({ navigation }: Props): React.ReactElement {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+    <AmbientGlassBackground>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -261,18 +262,18 @@ export default function HomeScreen({ navigation }: Props): React.ReactElement {
             <Chip label={strings.loyaltyPoints} tone="tint" />
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
 
-      <QrScannerSheet
-        visible={scannerOpen}
-        onClose={() => setScannerOpen(false)}
-        onScanned={(result) => {
-          setScannerOpen(false);
-          navigation.navigate('Menu', { slug: result.slug, table: result.table });
-        }}
-      />
-      <SignupSheet visible={signupOpen} onClose={() => setSignupOpen(false)} />
-    </View>
+        <QrScannerSheet
+          visible={scannerOpen}
+          onClose={() => setScannerOpen(false)}
+          onScanned={(result) => {
+            setScannerOpen(false);
+            navigation.navigate('Menu', { slug: result.slug, table: result.table });
+          }}
+        />
+        <SignupSheet visible={signupOpen} onClose={() => setSignupOpen(false)} />
+      </KeyboardAvoidingView>
+    </AmbientGlassBackground>
   );
 }
 
