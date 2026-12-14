@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppText } from './typography';
+import { motionDuration, useReducedMotion } from '../theme/useReducedMotion';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -21,8 +22,14 @@ export function Skeleton({
 }): React.ReactElement {
   const { tokens } = useTheme();
   const pulse = useRef(new Animated.Value(0.45)).current;
+  const reduced = useReducedMotion();
 
   useEffect(() => {
+    // Reduce-motion: a static placeholder instead of a pulsing skeleton.
+    if (reduced) {
+      pulse.setValue(0.6);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, { toValue: 0.85, duration: 750, useNativeDriver: true }),
@@ -31,7 +38,7 @@ export function Skeleton({
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse]);
+  }, [pulse, reduced]);
 
   return (
     <Animated.View
@@ -123,17 +130,26 @@ export function Toast({
 }): React.ReactElement | null {
   const { tokens } = useTheme();
   const opacity = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     if (!message) return;
-    Animated.timing(opacity, { toValue: 1, duration: 160, useNativeDriver: true }).start();
+    Animated.timing(opacity, {
+      toValue: 1,
+      duration: motionDuration(reduced, 160),
+      useNativeDriver: true,
+    }).start();
     const timer = setTimeout(() => {
-      Animated.timing(opacity, { toValue: 0, duration: 180, useNativeDriver: true }).start(() => {
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: motionDuration(reduced, 180),
+        useNativeDriver: true,
+      }).start(() => {
         onHidden?.();
       });
     }, duration);
     return () => clearTimeout(timer);
-  }, [duration, message, onHidden, opacity]);
+  }, [duration, message, onHidden, opacity, reduced]);
 
   if (!message) return null;
   const bg = tone === 'danger' ? tokens.danger : tone === 'success' ? tokens.success : tokens.text;
@@ -160,13 +176,20 @@ export function KineticCheck({
   const { tokens } = useTheme();
   const fill = useRef(new Animated.Value(0)).current;
   const stroke = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
 
   useEffect(() => {
+    if (reduced) {
+      // The check appears complete instead of drawing itself on.
+      fill.setValue(1);
+      stroke.setValue(1);
+      return;
+    }
     Animated.sequence([
       Animated.timing(fill, { toValue: 1, duration: 200, useNativeDriver: true }),
       Animated.timing(stroke, { toValue: 1, duration: 260, useNativeDriver: true }),
     ]).start();
-  }, [fill, stroke]);
+  }, [fill, reduced, stroke]);
 
   return (
     <Animated.View

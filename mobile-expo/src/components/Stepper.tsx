@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { useLang } from '../i18n/LangProvider';
 import { AppText } from './typography';
+import { motionDuration, useReducedMotion } from '../theme/useReducedMotion';
 
 /**
  * `Stepper` — the Flutter `OdometerStepper`: a quantity control whose number
@@ -25,11 +26,16 @@ export function Stepper({
   const { tokens } = useTheme();
   const { strings } = useLang();
   const roll = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     roll.setValue(0);
-    Animated.timing(roll, { toValue: 1, duration: 180, useNativeDriver: true }).start();
-  }, [roll, value]);
+    Animated.timing(roll, {
+      toValue: 1,
+      duration: motionDuration(reduced, 180),
+      useNativeDriver: true,
+    }).start();
+  }, [reduced, roll, value]);
 
   const dim = size === 'sm' ? 30 : 34;
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet } from 'react-native';
 import { AppText } from './typography';
+import { motionDuration, useReducedMotion } from '../theme/useReducedMotion';
 
 /**
  * `RollingNumber` — an animated number for analytics. It rolls to the new value
@@ -23,15 +24,23 @@ export function RollingNumber({
   const [shown, setShown] = useState(value);
   const fade = useRef(new Animated.Value(1)).current;
   const previous = useRef(value);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     if (previous.current === value) return;
     previous.current = value;
-    Animated.timing(fade, { toValue: 0, duration: 90, useNativeDriver: true }).start(() => {
+    const out = motionDuration(reduced, 90);
+    if (out === 0) {
+      // Reduce-motion: swap the number with no fade at all.
+      setShown(value);
+      fade.setValue(1);
+      return;
+    }
+    Animated.timing(fade, { toValue: 0, duration: out, useNativeDriver: true }).start(() => {
       setShown(value);
       Animated.timing(fade, { toValue: 1, duration: 150, useNativeDriver: true }).start();
     });
-  }, [fade, value]);
+  }, [fade, reduced, value]);
 
   const rounded = Number.isInteger(shown) ? String(shown) : shown.toFixed(2);
 

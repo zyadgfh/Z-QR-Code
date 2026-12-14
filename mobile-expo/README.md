@@ -62,7 +62,7 @@ Cross-cutting: deep links (`https://<host>/<slug>/t/<table>`, `/<slug>/o/<order>
 
 | Command | Purpose |
 | --- | --- |
-| `npm test` | Jest (`jest-expo`) — 4 suites / 57 tests over money+strings, deep links, models/cart/role matrix, and `ApiClient` |
+| `npm test` | Jest (`jest-expo`) — 5 suites / 59 tests over money+strings, deep links, models/cart/role matrix, `ApiClient`, and reduce-motion timings |
 | `npm run typecheck` | `tsc --noEmit` (strict) |
 | `npm run doctor` | `expo-doctor` |
 | `npm run export:android` / `export:web` | Production exports into `dist/` |

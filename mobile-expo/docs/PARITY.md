@@ -31,7 +31,7 @@
 3. **`MorphActionPill`** morph animation — the same button exists, without the morph.
 4. **Ambient glass background / backdrop blur** (`AmbientGlassBackground`) — solid token surfaces; `expo-blur` was intentionally not added to keep the dependency surface small. Visual difference only.
 5. **`SelectableText`** on the home notice — RN `Text` is not selectable by default; long-press copy is unavailable there.
-6. **Flutter `MediaQuery.disableAnimationsOf`** — replaced by the same intent via `AccessibilityInfo`-free static timings; reduced motion is honoured on web via `prefers-reduced-motion` only.
+6. **Flutter `MediaQuery.disableAnimationsOf`** — ported as `theme/useReducedMotion.ts`: it reads `AccessibilityInfo.isReduceMotionEnabled()` and subscribes to `reduceMotionChanged`, and every animated component (stepper, rolling price, switch, swipe-confirm, toast, skeleton, success check, number rolls) collapses to its end state when the setting is on.
 7. **Kitchen-sink gallery** — kept as a development-only screen (`src/KITCHEN_SINK_NOTE.md`), not part of the shipped flows.
 
 ## Verification evidence
@@ -59,8 +59,8 @@ $ npx tsc --noEmit
 exit 0 (strict, no output)
 
 $ npx jest
-Test Suites: 4 passed, 4 total
-Tests:       57 passed, 57 total
+Test Suites: 5 passed, 5 total
+Tests:       59 passed, 59 total
 
 $ npx expo-doctor
 18/20 checks passed — 2 failures are network-only in this sandbox

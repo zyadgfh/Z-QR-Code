@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
+import { useReducedMotion } from '../theme/useReducedMotion';
 import { AppText } from './typography';
 
 /**
@@ -27,6 +28,7 @@ export function SwipeConfirm({
   const knob = useRef(new Animated.Value(0)).current;
   const knobRef = useRef(0);
   const confirmed = useRef(false);
+  const reduced = useReducedMotion();
 
   const knobSize = 48;
   const travel = Math.max(0, track - knobSize - 8);
@@ -38,8 +40,14 @@ export function SwipeConfirm({
     return () => knob.removeListener(id);
   }, [knob]);
 
-  const spring = (to: number) =>
+  const spring = (to: number) => {
+    // Reduce-motion: jump straight to the target instead of springing there.
+    if (reduced) {
+      knob.setValue(to);
+      return;
+    }
     Animated.spring(knob, { toValue: to, useNativeDriver: false, speed: 24, bounciness: 2 }).start();
+  };
 
   const pan = useRef(
     PanResponder.create({

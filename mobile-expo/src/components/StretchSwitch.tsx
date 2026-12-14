@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
+import { motionDuration, useReducedMotion } from '../theme/useReducedMotion';
 
 /**
  * `Switch` — the Flutter `StretchSwitch`: the track stretches on press before
@@ -20,17 +21,24 @@ export function StretchSwitch({
   const { tokens } = useTheme();
   const stretch = useRef(new Animated.Value(0)).current;
   const knob = useRef(new Animated.Value(value ? 1 : 0)).current;
+  const reduced = useReducedMotion();
 
   React.useEffect(() => {
     Animated.timing(knob, {
       toValue: value ? 1 : 0,
-      duration: 200,
+      duration: motionDuration(reduced, 200),
       useNativeDriver: true,
     }).start();
-  }, [knob, value]);
+  }, [knob, reduced, value]);
 
-  const animateStretch = (to: number) =>
+  const animateStretch = (to: number) => {
+    // Reduce-motion: the track does not stretch, it only toggles.
+    if (reduced) {
+      stretch.setValue(0);
+      return;
+    }
     Animated.spring(stretch, { toValue: to, useNativeDriver: false, speed: 30, bounciness: 4 }).start();
+  };
 
   const trackWidth = 52;
   const knobSize = 24;
