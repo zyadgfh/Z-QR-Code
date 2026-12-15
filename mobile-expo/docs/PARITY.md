@@ -76,8 +76,22 @@ $ npx tsc --noEmit
 exit 0 (strict, no output)
 
 $ npx jest
-Test Suites: 6 passed, 6 total
-Tests:       65 passed, 65 total
+Test Suites: 7 passed, 7 total
+Tests:       72 passed, 72 total
+
+$ node -e "EasJsonUtils.getBuildProfileAsync(accessor, Platform.ANDROID, profile)"
+preview           -> distribution=internal channel=preview        buildType=apk        APP_EDITION=subscriber
+production        -> distribution=store    channel=production     buildType=app-bundle APP_EDITION=subscriber
+preview-admin     -> distribution=internal channel=preview-admin  buildType=apk        APP_EDITION=superadmin
+production-admin  -> distribution=store    channel=production     buildType=app-bundle APP_EDITION=superadmin
+
+$ EAS_PROJECT_ID=... npx expo config --json --type prebuild
+extra.eas.projectId -> set; unset when EAS_PROJECT_ID is empty (no EAS account required)
+
+$ echo '{}' > google-services.json && npx expo prebuild --platform android --clean
+android/build.gradle      classpath 'com.google.gms:google-services:4.4.4'
+android/app/build.gradle  apply plugin: 'com.google.gms.google-services'
+android/app/google-services.json  copied
 
 $ npx expo-doctor
 18/20 checks passed — 2 failures are network-only in this sandbox
@@ -119,6 +133,25 @@ Limitation: this sandbox has no JDK, Android SDK or Gradle, so `prebuild` is the
 furthest verifiable step here — **no APK/AAB was produced and nothing was
 installed on a device**. The generated `android/` directory is git-ignored and
 regenerated on demand.
+
+## EAS build configuration
+
+`eas.json` defines four Android profiles (subscriber/admin x preview/production)
+validated against `@expo/eas-json` — the same module EAS CLI uses to read it:
+
+| Profile | Edition | Distribution | Artifact |
+| --- | --- | --- | --- |
+| `preview` | subscriber | internal | APK |
+| `production` | subscriber | store | AAB, `autoIncrement` |
+| `preview-admin` | superadmin | internal | APK |
+| `production-admin` | superadmin | store | AAB, `autoIncrement` |
+
+Because `app.config.ts` is dynamic, `eas init` cannot write the project id; the
+config takes `EAS_PROJECT_ID` and `EAS_OWNER` from the environment and emits
+`extra.eas.projectId` / `owner` only when set. `android.googleServicesFile` is
+attached only when the git-ignored `google-services.json` exists. First cloud
+build also needs `npx eas-cli login` and either EAS-managed `remote` credentials
+(default) or a local `credentials.json`.
 
 ## Screenshots
 

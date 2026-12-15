@@ -1,0 +1,61 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "android": {
+        "buildType": "apk",
+        "image": "default"
+      },
+      "env": {
+        "APP_EDITION": "subscriber"
+      }
+    },
+    "production": {
+      "distribution": "store",
+      "channel": "production",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle",
+        "image": "default"
+      },
+      "env": {
+        "APP_EDITION": "subscriber"
+      }
+    },
+    "preview-admin": {
+      "distribution": "internal",
+      "channel": "preview-admin",
+      "android": {
+        "buildType": "apk",
+        "image": "default"
+      },
+      "env": {
+        "APP_EDITION": "superadmin"
+      }
+    },
+    "production-admin": {
+      "distribution": "store",
+      "channel": "production-admin",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle",
+        "image": "default"
+      },
+      "env": {
+        "APP_EDITION": "superadmin"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "android": {
+        "track": "internal"
+      }
+    }
+  }
+}

@@ -66,11 +66,51 @@ Cross-cutting: deep links (`https://<host>/<slug>/t/<table>`, `/<slug>/o/<order>
 
 | Command | Purpose |
 | --- | --- |
-| `npm test` | Jest (`jest-expo`) — 6 suites / 65 tests over money+strings, deep links, models/cart/role matrix, `ApiClient`, reduce-motion timings, and the shipped app config |
+| `npm test` | Jest (`jest-expo`) — 7 suites / 72 tests over money+strings, deep links, models/cart/role matrix, `ApiClient`, reduce-motion timings, the shipped app config, and `eas.json` against Expo's own schema |
 | `npm run typecheck` | `tsc --noEmit` (strict) |
 | `npm run doctor` | `expo-doctor` |
 | `npm run export:android` / `export:web` | Production exports into `dist/` |
 | `APP_EDITION=superadmin npm run export:android` | Super-admin export |
+| `npx eas-cli build --profile <p>` | Cloud build using the profiles in `eas.json` (needs an Expo account) |
+
+## EAS builds
+
+`eas.json` carries four Android profiles over one codebase; `APP_EDITION` is what
+splits the two shipped editions. Every value was checked against
+`@expo/eas-json` (the schema validator EAS CLI itself uses) by
+`src/__tests__/easConfig.test.ts`.
+
+| Profile | Edition | Distribution | Artifact | Channel |
+| --- | --- | --- | --- | --- |
+| `preview` | subscriber | internal | APK | `preview` |
+| `production` | subscriber | store | AAB, `autoIncrement` | `production` |
+| `preview-admin` | superadmin | internal | APK | `preview-admin` |
+| `production-admin` | superadmin | store | AAB, `autoIncrement` | `production-admin` |
+
+Before the first cloud build a human must link the project:
+
+```bash
+npx eas-cli login
+npx eas-cli init          # creates/links an EAS project; prints a project id
+export EAS_PROJECT_ID=<the id it printed>
+export EAS_OWNER=<your Expo username>        # optional; sets expo.owner
+```
+
+Two things to know:
+
+- **`eas init` cannot write into a dynamic `app.config.ts`.** It prints the
+  project id and stops. `app.config.ts` reads `EAS_PROJECT_ID` and `EAS_OWNER`
+  from the environment (shell or EAS secret) and only then emits
+  `extra.eas.projectId` / `owner`. Unset, `expo export` and local prebuild
+  still work with no EAS account.
+- **`APP_EDITION` comes from the build profile, not the shell.** `eas.json` sets
+  it per profile, so `eas build --profile production-admin` builds
+  `com.zqrmenu.admin` without any extra flags; passing `APP_EDITION=` by hand
+  while picking a different profile is the one way to build the wrong binary.
+
+The first Android build with `credentialsSource: "remote"` (the default) asks
+EAS to generate and store the keystore. To sign locally instead, set
+`"credentialsSource": "local"` on the profile and supply `credentials.json`.
 
 ## Human follow-ups before shipping
 
@@ -79,6 +119,10 @@ Cross-cutting: deep links (`https://<host>/<slug>/t/<table>`, `/<slug>/o/<order>
 2. **Firebase** — `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`,
    `FIREBASE_APP_ID_ANDROID` plus `google-services.json` must be injected at build time.
    Without them push registration is skipped and the app logs a warning.
+   `google-services.json` is git-ignored; `GOOGLE_SERVICES_JSON` may point at another
+   path (e.g. an EAS file secret). When the file is present, `app.config.ts` sets
+   `android.googleServicesFile` and prebuild wires in the `com.google.gms:google-services`
+   Gradle plugin — verified with a stub file; an absent file leaves the build untouched.
 3. **App Links / assetlinks** — `APPLINKS_HOST` must match the host serving
    `/.well-known/assetlinks.json` with the release signing SHA-256; the Play Console
    fingerprint is needed before verification passes.

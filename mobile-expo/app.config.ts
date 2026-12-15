@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { ExpoConfig, ConfigContext } from 'expo/config';
 
 // Two shipped editions, mirroring the Flutter product flavors:
@@ -24,12 +26,29 @@ const apiBaseUrl =
 // Offline demo flag, equivalent to --dart-define=ZQR_ALLOW_OFFLINE_DEMO=true
 const allowOfflineDemo = (process.env.ZQR_ALLOW_OFFLINE_DEMO ?? 'false').toLowerCase() === 'true';
 
+// EAS project linkage. The config is dynamic, so `eas init` cannot write
+// `extra.eas.projectId` for us; it has to come from the environment (the build
+// profile in eas.json, an EAS secret, or the shell). Left unset, local builds
+// and `expo export` keep working without any EAS account.
+const easProjectId = (process.env.EAS_PROJECT_ID ?? '').trim() || undefined;
+const easOwner = (process.env.EAS_OWNER ?? '').trim() || undefined;
+
+// Firebase on Android needs `google-services.json` next to this file. It is
+// git-ignored and optional: without it push registration is skipped at runtime.
+// GOOGLE_SERVICES_JSON lets EAS file variables supply it from a secret.
+const googleServicesPath = path.resolve(
+  __dirname,
+  (process.env.GOOGLE_SERVICES_JSON ?? 'google-services.json').trim(),
+);
+const googleServicesFile = fs.existsSync(googleServicesPath) ? googleServicesPath : undefined;
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: isAdmin ? 'Z QR Admin' : 'Z QR Code',
   slug: isAdmin ? 'z-qr-menu-admin' : 'z-qr-menu',
   scheme: isAdmin ? 'zqrmenuadmin' : 'zqrmenu',
   version: '1.2.0',
+  ...(easOwner ? { owner: easOwner } : {}),
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
@@ -73,6 +92,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.RECORD_AUDIO',
       'com.google.android.gms.permission.AD_ID',
     ],
+    // Only attached when the file actually exists, so `expo prebuild` never
+    // fails on a missing google-services.json for people who do not build push.
+    ...(googleServicesFile ? { googleServicesFile } : {}),
     adaptiveIcon: {
       foregroundImage: './assets/android-icon-foreground.png',
       monochromeImage: './assets/android-icon-monochrome.png',
@@ -143,6 +165,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     apiBaseUrl,
     allowOfflineDemo,
     appLinksHost,
+    // Present only when EAS_PROJECT_ID is set; `expo export` and local
+    // prebuild do not need it.
+    ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
     // Firebase values are injected at build time from the environment and are
     // never committed. See mobile-expo/README.md for what a human must supply
     // before push notifications can be exercised.
