@@ -135,8 +135,13 @@ test('خطأ التسليم من تيليجرام (مثل 401 لسر مختلف)
   const tg = tgMock({ lastError: 'Wrong response from the webhook: 401 Unauthorized' });
   const { base } = await startServer({ env: { ...PROD, TELEGRAM_WEBHOOK_RECHECK_MS: '1' }, fetchImpl: tg.fetchImpl });
   assert.match((await api(base, '/api/health')).json.telegram.webhook, /^(set|unchanged)$/);
-  await new Promise((r) => setTimeout(r, 5));
-  const body = (await api(base, '/api/health')).json;
+  // إعادة الفحص بتشتغل في الخلفية: ننتظر حتى تكتمل بدل نومة ثابتة 5ms (كانت تسبقها على Node 26)
+  let body;
+  for (let i = 0; i < 200; i += 1) {
+    body = (await api(base, '/api/health')).json;
+    if (body.telegram.webhook === 'unchanged' && body.telegram.delivery_error) break;
+    await new Promise((r) => setTimeout(r, 10));
+  }
   assert.equal(body.telegram.webhook, 'unchanged');
   assert.match(body.telegram.delivery_error, /401/);
   assert.ok(!JSON.stringify(body).includes('123:abc') && !JSON.stringify(body).includes('Sec_ret'));

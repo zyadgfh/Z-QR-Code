@@ -1,0 +1,36 @@
+# dependencies
+node_modules/
+
+# Expo / Metro
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+.metro-health-check*
+
+# native projects are generated locally, never committed
+/android
+/ios
+
+# local build and push configuration (never committed)
+google-services.json
+GoogleService-Info.plist
+.env
+.env.*
+!.env.example
+
+# signing
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# misc
+*.orig.*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.DS_Store
+*.tsbuildinfo
