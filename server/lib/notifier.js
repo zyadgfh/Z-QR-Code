@@ -12,16 +12,30 @@ function createNotifier(env, db, _unused = null, fetchImpl = null) {
   const telegramToken = env.TELEGRAM_BOT_TOKEN || '';
   // مفاتيح VAPID: من env لو موجودة، وإلا مشتقة من JWT_SECRET (مفيش خطوة استضافة)
   const pushKeys = require('./pushKeys').resolve(env);
-  let vapid = null;
-  if (pushKeys) {
-    try {
-      const webpush = require('web-push');
-      webpush.setVapidDetails(pushKeys.subject, pushKeys.publicKey, pushKeys.privateKey);
-      vapid = webpush;
-    } catch (e) {
-      console.error('[notifier] web-push غير متاح:', e.message);
+  // web-push@4 حزمة ESM خالصة: require() منها بيفشل على رانتايم Vercel (ERR_REQUIRE_ESM)،
+  // وكان بيقتل قناة Web Push في الإنتاج بصمت. بنحمّلها بـ import() مرة واحدة ونكاش الناتج.
+  let vapidPromise = null;
+  let vapidState = pushKeys ? 'loading' : 'off';
+  const loadVapid = () => {
+    if (!pushKeys) return Promise.resolve(null);
+    if (!vapidPromise) {
+      vapidPromise = import('web-push')
+        .then((mod) => {
+          const webpush = (mod && mod.default) || mod;
+          webpush.setVapidDetails(pushKeys.subject, pushKeys.publicKey, pushKeys.privateKey);
+          vapidState = 'ready';
+          return webpush;
+        })
+        .catch((e) => {
+          vapidState = 'failed';
+          console.error('[notifier] web-push غير متاح:', (e && e.message) || e);
+          return null;
+        });
     }
-  }
+    return vapidPromise;
+  };
+  // نبدأ التحميل مع إنشاء الـ notifier بدل أول إشعار (الإقلاع البارد بيجهّز القناة بدري)
+  if (pushKeys) loadVapid();
 
   function orderText(shop, order) {
     return `[${shop.name}] طلب جديد #${String(order.id).slice(-4)} — طاولة ${order.table_number} — ${order.total} ج.م`;
@@ -61,6 +75,7 @@ function createNotifier(env, db, _unused = null, fetchImpl = null) {
   }
 
   async function sendPush(shopId, payload, { role, fallback = [], roles = null } = {}) {
+    const vapid = await loadVapid();
     if (!vapid) return;
     let subs = [];
     try {
@@ -168,7 +183,10 @@ function createNotifier(env, db, _unused = null, fetchImpl = null) {
     orderReady,
     orderDone,
     telegramEnabled: !!telegramToken,
-    pushEnabled: !!vapid,
+    // القناة مفعّلة لو المفاتيح موجودة، وتفضل مفعّلة وهي بتتحمّل؛ بتقفل بس لو التحميل فشل
+    get pushEnabled() {
+      return Boolean(pushKeys) && vapidState !== 'failed';
+    },
     publicKey: pushKeys ? pushKeys.publicKey : null,
   };
 }
