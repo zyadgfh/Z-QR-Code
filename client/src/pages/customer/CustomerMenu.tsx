@@ -56,6 +56,26 @@ type LoyaltyPublic = {
   redeem_value?: number;
   min_redeem?: number;
 };
+/** ترتيب التصنيفات: كل تصنيف فرعي بعد أبيه مباشرةً، والأب اللي مالوش أصل في الآخر */
+function orderCategories<T extends { id: string; parent_id?: string | null }>(cats: T[]): T[] {
+  const childrenOf = new Map<string, T[]>();
+  for (const c of cats) {
+    if (!c.parent_id) continue;
+    if (!childrenOf.has(c.parent_id)) childrenOf.set(c.parent_id, []);
+    childrenOf.get(c.parent_id)!.push(c);
+  }
+  const out: T[] = [];
+  for (const c of cats) {
+    if (c.parent_id) continue;
+    out.push(c);
+    for (const ch of childrenOf.get(c.id) || []) out.push(ch);
+  }
+  for (const c of cats) {
+    if (c.parent_id && !cats.some((p) => p.id === c.parent_id)) out.push(c);
+  }
+  return out;
+}
+
 type MenuData = {
   open: boolean;
   reason?: string;
@@ -345,18 +365,8 @@ export default function CustomerMenu() {
   const items = data.items || [];
   const rawCategories = data.categories || [];
   // التصنيفات الفرعية تظهر بعد أبيها مباشرةً (مستوى واحد). منيو مسطّح زي ما هو بدون تغيير.
-  const categories = useMemo(() => {
-    const childrenOf = new Map<string, typeof rawCategories>();
-    for (const c of rawCategories) {
-      if (!c.parent_id) continue;
-      if (!childrenOf.has(c.parent_id)) childrenOf.set(c.parent_id, []);
-      childrenOf.get(c.parent_id)!.push(c);
-    }
-    const out: typeof rawCategories = [];
-    for (const c of rawCategories) if (!c.parent_id) { out.push(c); for (const ch of childrenOf.get(c.id) || []) out.push(ch); }
-    for (const c of rawCategories) if (c.parent_id && !rawCategories.some((p) => p.id === c.parent_id)) out.push(c);
-    return out;
-  }, [rawCategories]);
+  // ملاحظة: دالة عادية مش useMemo — الكومبوننت بيرجع بدري (تحميل/ترحيب) فالهوكس هنا بتتكسر.
+  const categories = orderCategories(rawCategories);
   const parentName = (c: { parent_id?: string | null }) => {
     if (!c.parent_id) return null;
     const p = rawCategories.find((x) => x.id === c.parent_id);
