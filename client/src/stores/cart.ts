@@ -18,6 +18,8 @@ export type CartLine = {
   unit_price: number;
   qty: number;
   options: CartOption[];
+  /** ملاحظة على الصنف نفسه (بدون بصل، حار زيادة) */
+  note?: string;
 };
 
 type CartState = {
@@ -30,6 +32,7 @@ type CartState = {
   setBranch: (slug: string, branchId: string) => void;
   add: (slug: string, line: CartLine) => void;
   setQty: (slug: string, key: string, qty: number) => void;
+  setNote: (slug: string, key: string, note: string) => void;
   remove: (slug: string, key: string) => void;
   clear: (slug: string) => void;
 };
@@ -82,6 +85,7 @@ export const useCart = create<CartState>((set, get) => ({
     const existing = cur.find(
       (l) =>
         l.item_id === line.item_id &&
+        (l.note || '') === (line.note || '') &&
         JSON.stringify(l.options.map((o) => o.option_id).sort()) ===
           JSON.stringify(line.options.map((o) => o.option_id).sort())
     );
@@ -95,6 +99,12 @@ export const useCart = create<CartState>((set, get) => ({
     const next = (get().bySlug[slug] || [])
       .map((l) => (l.key === key ? { ...l, qty } : l))
       .filter((l) => l.qty > 0);
+    set({ bySlug: { ...get().bySlug, [slug]: next } });
+    save(get());
+  },
+  setNote: (slug, key, note) => {
+    const clean = String(note || '').slice(0, 120);
+    const next = (get().bySlug[slug] || []).map((l) => (l.key === key ? { ...l, note: clean } : l));
     set({ bySlug: { ...get().bySlug, [slug]: next } });
     save(get());
   },
