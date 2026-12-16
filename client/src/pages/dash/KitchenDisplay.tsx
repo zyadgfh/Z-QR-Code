@@ -278,6 +278,11 @@ export default function KitchenDisplay() {
                             {it.options.map((op) => op.option_name).join('، ')}
                           </div>
                         )}
+                        {it.note && (
+                          <div className="mt-1 inline-flex items-start gap-1 rounded-lg bg-amber-400/20 px-2 py-0.5 text-xs font-black text-amber-200">
+                            <span>{it.note}</span>
+                          </div>
+                        )}
                       </div>
                     </li>
                   ))}

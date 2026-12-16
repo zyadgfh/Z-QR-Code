@@ -728,6 +728,11 @@ function OrderCard({
                   {it.options.map((op) => `${lang === 'en' ? op.option_name : op.option_name}${op.price_delta ? ` (+${op.price_delta})` : ''}`).join(' · ')}
                 </span>
               )}
+              {it.note && (
+                <span className="mt-0.5 block rounded-lg bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                  {it.note}
+                </span>
+              )}
             </span>
             <span className="shrink-0 text-xs font-bold text-stone-500">{it.line_total}</span>
           </div>

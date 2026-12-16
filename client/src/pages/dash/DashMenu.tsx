@@ -27,7 +27,7 @@ type Item = {
   weight_g?: number | null;
   groups: Group[];
 };
-type MenuData = { categories: { id: string; name: string; name_en: string | null; sort_order: number }[]; items: Item[] };
+type MenuData = { categories: { id: string; name: string; name_en: string | null; parent_id?: string | null; sort_order: number }[]; items: Item[] };
 
 export default function DashMenu() {
   const { lang } = useDashLang();
@@ -83,13 +83,26 @@ export default function DashMenu() {
   if (error) return <div><Err error={error} /></div>;
   if (!data) return <Spinner label={t('loading')} />;
 
-  const items = data.items.filter((i) => i.category_id === selCat);
+  const childIds = data.categories.filter((c) => c.parent_id === selCat).map((c) => c.id);
+  const items = data.items.filter((i) => i.category_id === selCat || childIds.includes(i.category_id));
 
   const addCategory = async () => {
     const name = prompt(t('categoryName'));
     if (!name) return;
     try {
       const c = await api<{ id: string }>('/api/shop/categories', { method: 'POST', body: { name } });
+      await load();
+      setSelCat(c.id);
+    } catch (e: any) {
+      alert(e.message);
+    }
+  };
+
+  const addSubCategory = async (parentId: string) => {
+    const name = prompt(t('subCategoryName'));
+    if (!name) return;
+    try {
+      const c = await api<{ id: string }>('/api/shop/categories', { method: 'POST', body: { name, parent_id: parentId } });
       await load();
       setSelCat(c.id);
     } catch (e: any) {
@@ -176,21 +189,51 @@ export default function DashMenu() {
         <aside className="group-card p-3">
           <h3 className="mb-2 px-1 text-xs font-black text-stone-400">{t('categories')}</h3>
           <div className="flex flex-row flex-wrap gap-1.5 md:flex-col">
-            {data.categories.map((c) => (
-              <div key={c.id} className="flex items-center gap-1">
-                <button
-                  onClick={() => setSelCat(c.id)}
-                  className={`flex-1 rounded-xl px-3 py-2 text-sm font-bold transition ${
-                    selCat === c.id ? 'bg-teal-700 text-white' : 'text-stone-600 hover:bg-stone-100'
-                  }`}
-                >
-                  {c.name}
-                </button>
-                <button onClick={() => deleteCategory(c.id)} className="rounded-lg p-1.5 text-stone-300 hover:bg-red-50 hover:text-red-500" aria-label={t('delete')}>
-                  <AnimatedCross size={13} />
-                </button>
-              </div>
-            ))}
+            {data.categories
+              .filter((c) => !c.parent_id)
+              .map((c) => {
+                const kids = data.categories.filter((x) => x.parent_id === c.id);
+                return (
+                  <div key={c.id} className="space-y-1">
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => setSelCat(c.id)}
+                        className={`flex-1 rounded-xl px-3 py-2 text-start text-sm font-bold transition ${
+                          selCat === c.id ? 'bg-teal-700 text-white' : 'text-stone-600 hover:bg-stone-100'
+                        }`}
+                      >
+                        {c.name}
+                      </button>
+                      <button
+                        onClick={() => addSubCategory(c.id)}
+                        className="rounded-lg p-1.5 text-stone-400 hover:bg-teal-50 hover:text-teal-700"
+                        aria-label={t('addSubCategory')}
+                        title={t('addSubCategory')}
+                      >
+                        <AnimIcon name="plus" size={12} />
+                      </button>
+                      <button onClick={() => deleteCategory(c.id)} className="rounded-lg p-1.5 text-stone-300 hover:bg-red-50 hover:text-red-500" aria-label={t('delete')}>
+                        <AnimatedCross size={13} />
+                      </button>
+                    </div>
+                    {kids.map((k) => (
+                      <div key={k.id} className="flex items-center gap-1 ps-3">
+                        <button
+                          onClick={() => setSelCat(k.id)}
+                          className={`flex-1 rounded-xl px-3 py-1.5 text-start text-[13px] font-bold transition ${
+                            selCat === k.id ? 'bg-teal-700 text-white' : 'text-stone-500 hover:bg-stone-100'
+                          }`}
+                        >
+                          <span className={selCat === k.id ? 'opacity-70' : 'text-stone-300'}>↳</span> {k.name}
+                        </button>
+                        <button onClick={() => deleteCategory(k.id)} className="rounded-lg p-1.5 text-stone-300 hover:bg-red-50 hover:text-red-500" aria-label={t('delete')}>
+                          <AnimatedCross size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
             {!data.categories.length && <p className="px-1 py-2 text-xs text-stone-400">—</p>}
           </div>
         </aside>
