@@ -474,7 +474,7 @@ export function printCustomerReceipt(st: Status, lang: Lang) {
       (i) => `<tr>
         <td>${esc(i.qty)} × ${esc(ar ? i.name : i.name_en || i.name)}</td>
         <td style="text-align:left;white-space:nowrap">${m(i.line_total)}</td>
-      </tr>${i.options.length ? `<tr><td colspan="2" style="font-size:10px;color:#555">+ ${i.options.map((x) => esc(x.option_name)).join(' · ')}</td></tr>` : ''}${i.note ? `<tr><td colspan="2" style="font-size:10px;color:#8a5a00">✎ ${esc(i.note)}</td></tr>` : ''}`
+      </tr>${i.options.length ? `<tr><td colspan="2" style="font-size:10px;color:#555">+ ${i.options.map((x) => esc(x.option_name)).join(' · ')}</td></tr>` : ''}${i.note ? `<tr><td colspan="2" style="font-size:10px;color:#8a5a00">${ar ? 'ملاحظة: ' : 'Note: '}${esc(i.note)}</td></tr>` : ''}`
     )
     .join('');
   const rows = [
