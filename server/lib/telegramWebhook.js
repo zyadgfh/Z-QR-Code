@@ -31,6 +31,13 @@ const TG_TIMEOUT_MS = 9000;
 const timeoutSignal = () => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(TG_TIMEOUT_MS) : undefined);
 const scrub = (v, token) => String(v || '').split(token).join('***').slice(0, 160);
 
+/** قراءة إعداد محفوظ مايعلقش الفحص للأبد: لو Firestore اتأخر، نكمل بالافتراض «مفيش إعداد سابق» */
+const withTimeout = (promise, ms, fallback = null) =>
+  Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+
 /** أعطال الشبكة/المهلة عابرة وتستحق محاولة ثانية؛ رفض تيليجرام نفسه (توكن غلط) ليس عابرًا */
 const transientError = (e) => {
   if (!e) return true;
@@ -79,7 +86,7 @@ async function ensureTelegramWebhook({ db, env = {}, fetchImpl = null, force = f
 
   const f = fetchImpl || fetch;
   const fp = fingerprint(url, env);
-  const prev = db ? await db.get(STATE_COLLECTION, STATE_ID).catch(() => null) : null;
+  const prev = db ? await withTimeout(db.get(STATE_COLLECTION, STATE_ID), 4000, null) : null;
   const sameConfig = prev && prev.fingerprint === fp && prev.ok === true;
 
   try {
@@ -132,7 +139,9 @@ function recheckDelay(state, { retryMs = 60_000, recheckMs = 600_000 } = {}) {
   if (!state) return null;
   const status = state.status;
   if (status === 'skipped') return null;
-  const failed = status === 'error' || status === 'pending' || state.stale === true;
+  // pending: الحالة الأولية بعد إقلاع بارد — نعيد الفحص بسرعة (ثلث المهلة) بدل ما تعلق دقيقتين
+  if (status === 'pending') return Math.max(5_000, Math.floor(retryMs / 3));
+  const failed = status === 'error' || state.stale === true;
   if (failed) {
     const attempts = Math.max(0, Number(state.attempts) || 0);
     return Math.min(recheckMs, retryMs * 2 ** Math.min(attempts, 6));
