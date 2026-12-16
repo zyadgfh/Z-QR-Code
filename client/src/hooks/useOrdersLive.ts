@@ -10,6 +10,7 @@ export type OrderItem = {
   name_en: string | null;
   qty: number;
   unit_price: number;
+  note?: string | null;
   options: { group_name: string; option_name: string; price_delta: number }[];
   line_total: number;
 };
