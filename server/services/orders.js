@@ -436,6 +436,7 @@ async function publicStatus(db, orderId) {
       name_en: i.name_en,
       qty: i.qty,
       unit_price: i.unit_price,
+      note: i.note || null,
       options: (i.options || []).map((o) => ({ group_name: o.group_name, option_name: o.option_name, price_delta: o.price_delta })),
       line_total: i.line_total,
     })),
