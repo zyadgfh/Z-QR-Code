@@ -79,7 +79,7 @@ type MenuData = {
     proximity?: PublicProximity | null;
   };
   branches?: Branch[];
-  categories?: { id: string; name: string; name_en: string | null }[];
+  categories?: { id: string; name: string; name_en: string | null; parent_id?: string | null }[];
   items?: Item[];
 };
 
@@ -343,7 +343,25 @@ export default function CustomerMenu() {
   const shop = data.shop;
   const currency = shop?.currency || 'EGP';
   const items = data.items || [];
-  const categories = data.categories || [];
+  const rawCategories = data.categories || [];
+  // التصنيفات الفرعية تظهر بعد أبيها مباشرةً (مستوى واحد). منيو مسطّح زي ما هو بدون تغيير.
+  const categories = useMemo(() => {
+    const childrenOf = new Map<string, typeof rawCategories>();
+    for (const c of rawCategories) {
+      if (!c.parent_id) continue;
+      if (!childrenOf.has(c.parent_id)) childrenOf.set(c.parent_id, []);
+      childrenOf.get(c.parent_id)!.push(c);
+    }
+    const out: typeof rawCategories = [];
+    for (const c of rawCategories) if (!c.parent_id) { out.push(c); for (const ch of childrenOf.get(c.id) || []) out.push(ch); }
+    for (const c of rawCategories) if (c.parent_id && !rawCategories.some((p) => p.id === c.parent_id)) out.push(c);
+    return out;
+  }, [rawCategories]);
+  const parentName = (c: { parent_id?: string | null }) => {
+    if (!c.parent_id) return null;
+    const p = rawCategories.find((x) => x.id === c.parent_id);
+    return p ? (lang === 'en' && p.name_en ? p.name_en : p.name) : null;
+  };
 
   const itemsByCat = new Map<string, Item[]>();
   for (const it of items) {
@@ -975,7 +993,12 @@ export default function CustomerMenu() {
                       <span className="tint-soft inline-flex h-8 w-8 items-center justify-center rounded-xl">
                         <AnimIcon name={CATEGORY_ICON_CYCLE[catIdx % CATEGORY_ICON_CYCLE.length]} size={16} />
                       </span>
-                      <span>{lang === 'en' && c.name_en ? c.name_en : c.name}</span>
+                      <span className="flex flex-col">
+                        {parentName(c) && (
+                          <span className="text-[11px] font-bold text-label-3">{parentName(c)}</span>
+                        )}
+                        <span>{lang === 'en' && c.name_en ? c.name_en : c.name}</span>
+                      </span>
                     </h2>
                     <span className="text-xs font-bold text-label-3">
                       {lang === 'ar' ? `${catItems.length} صنف` : `${catItems.length} items`}

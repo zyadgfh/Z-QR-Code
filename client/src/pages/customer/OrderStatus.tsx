@@ -44,7 +44,7 @@ type Status = {
   rating: { stars: number; comment: string } | null;
   total: number;
   payment_status?: 'paid' | 'unpaid' | 'refunded';
-  items: { name: string; name_en: string | null; qty: number; unit_price: number; options: { group_name: string; option_name: string; price_delta: number }[]; line_total: number }[];
+  items: { name: string; name_en: string | null; qty: number; unit_price: number; note?: string | null; options: { group_name: string; option_name: string; price_delta: number }[]; line_total: number }[];
   note: string;
   shop: { name: string; phone: string; menu_language: Lang; currency?: string } | null;
 };
@@ -253,6 +253,11 @@ export default function OrderStatus() {
                   {it.options.length > 0 && (
                     <span className="block text-xs text-stone-500">
                       {it.options.map((o) => o.option_name).join(' · ')}
+                    </span>
+                  )}
+                  {it.note && (
+                    <span className="mt-0.5 block rounded-lg bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">
+                      {it.note}
                     </span>
                   )}
                 </span>
@@ -469,7 +474,7 @@ export function printCustomerReceipt(st: Status, lang: Lang) {
       (i) => `<tr>
         <td>${esc(i.qty)} × ${esc(ar ? i.name : i.name_en || i.name)}</td>
         <td style="text-align:left;white-space:nowrap">${m(i.line_total)}</td>
-      </tr>${i.options.length ? `<tr><td colspan="2" style="font-size:10px;color:#555">+ ${i.options.map((x) => esc(x.option_name)).join(' · ')}</td></tr>` : ''}`
+      </tr>${i.options.length ? `<tr><td colspan="2" style="font-size:10px;color:#555">+ ${i.options.map((x) => esc(x.option_name)).join(' · ')}</td></tr>` : ''}${i.note ? `<tr><td colspan="2" style="font-size:10px;color:#8a5a00">✎ ${esc(i.note)}</td></tr>` : ''}`
     )
     .join('');
   const rows = [
@@ -512,7 +517,7 @@ export function printCustomerReceipt(st: Status, lang: Lang) {
 
 function waLink(st: Status, lang: Lang): string {
   const ar = lang === 'ar';
-  const lines = st.items.map((i) => `• ${i.qty}× ${ar ? i.name : i.name_en || i.name}${i.options.length ? ' (' + i.options.map((o) => o.option_name).join('، ') + ')' : ''}`);
+  const lines = st.items.map((i) => `• ${i.qty}× ${ar ? i.name : i.name_en || i.name}${i.options.length ? ' (' + i.options.map((o) => o.option_name).join('، ') + ')' : ''}${i.note ? ' — ' + i.note : ''}`);
   const where = st.table_number > 0 ? (ar ? `ترابيزة ${st.table_number}` : `Table ${st.table_number}`) : st.service === 'delivery' ? (ar ? 'دليفري' : 'Delivery') : ar ? 'تيك أواي' : 'Takeaway';
   const name = readCustomerName();
   const phone = readCustomerPhone();

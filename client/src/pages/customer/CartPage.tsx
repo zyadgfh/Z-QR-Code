@@ -23,6 +23,7 @@ export default function CartPage() {
   const currency = useCart((s) => s.currencyBySlug[slug] || 'EGP');
   const setQty = useCart((s) => s.setQty);
   const remove = useCart((s) => s.remove);
+  const setLineNote = useCart((s) => s.setNote);
   const clear = useCart((s) => s.clear);
 
   const [note, setNote] = useState('');
@@ -64,7 +65,12 @@ export default function CartPage() {
     const rp = Math.floor(Number(redeem));
     const body: Record<string, unknown> = {
       note,
-      items: lines.map((l) => ({ item_id: l.item_id, qty: l.qty, option_ids: l.options.map((o) => o.option_id) })),
+      items: lines.map((l) => ({
+        item_id: l.item_id,
+        qty: l.qty,
+        option_ids: l.options.map((o) => o.option_id),
+        ...(l.note && l.note.trim() ? { note: l.note.trim() } : {}),
+      })),
     };
     if (table) body.table = table;
     else body.service = service;
@@ -183,6 +189,16 @@ export default function CartPage() {
                 <p className="qm-price mt-1 text-sm">{money(lang, l.unit_price, currency)}</p>
               </div>
               <OdometerStepper value={l.qty} min={0} max={10} size="sm" onChange={(next) => setQty(slug, l.key, next)} />
+            </div>
+            <div className="mt-2">
+              <input
+                value={l.note || ''}
+                onChange={(e) => setLineNote(slug, l.key, e.target.value)}
+                maxLength={120}
+                placeholder={lang === 'ar' ? 'ملاحظة على الصنف (اختياري) — مثلًا: بدون بصل' : 'Note for this item (optional) — e.g. no onions'}
+                aria-label={lang === 'ar' ? 'ملاحظة على الصنف' : 'Item note'}
+                className="w-full rounded-xl border border-black/[0.06] bg-stone-50 px-3 py-2 text-xs font-semibold text-stone-700 outline-none placeholder:font-normal placeholder:text-stone-400 focus:ring-2 focus:ring-teal-500/30"
+              />
             </div>
             <div className="mt-2 flex items-center justify-between">
               <button onClick={() => remove(slug, l.key)} className="inline-flex items-center gap-1 text-xs font-bold text-red-500 transition active:scale-95">
