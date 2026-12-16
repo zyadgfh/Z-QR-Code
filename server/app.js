@@ -201,10 +201,14 @@ function createApp(opts = {}) {
       // pending/error/stale تُعاد بتباعد متزايد (SEC/FLOW: الحالة كانت تعلق pending للأبد)،
       // وset/unchanged تُعاد التحقق منها كل 10 دقائق
       const { recheckDelay } = require('./lib/telegramWebhook');
-      const dueMs = recheckDelay(telegramState, {
+      const baseDueMs = recheckDelay(telegramState, {
         retryMs: Number(env.TELEGRAM_WEBHOOK_RETRY_MS) || 60_000,
         recheckMs: Number(env.TELEGRAM_WEBHOOK_RECHECK_MS) || 600_000,
       });
+      // pending = فحص الإقلاع ماخلصش (نسخة serverless قصيرة العمر). نعيده من /api/health كل 15 ثانية
+      // على الأكثر بدل ما يستنى الـ backoff الكامل (دقيقتين) اللي عمر النسخة مابيوصله.
+      const dueMs =
+        telegramState.status === 'pending' && baseDueMs !== null ? Math.min(baseDueMs, 15_000) : baseDueMs;
       if (dueMs !== null && tgAge > dueMs) {
         // إعادة الفحص بتشتغل في الخلفية: /api/health مسار طلب ومابيستناش تيليجرام.
         // قبل كده كان بيستنى لحد 8 ثواني، ودي كانت بتعمل ذيل 5–9 ثواني في اختبار الحمل.
