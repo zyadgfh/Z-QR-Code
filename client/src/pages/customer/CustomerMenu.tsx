@@ -408,16 +408,16 @@ export default function CustomerMenu() {
         ? `Welcome to Table ${table} — explore our handcrafted menu and order straight to your table.`
         : 'Welcome to our digital storefront — explore the full menu and order for dine-in, takeaway, or delivery.';
 
+  // التمرير للقسم لازم يسيب مساحة شريط التصنيفات اللاصق، وإلا عنوان القسم يستخبى تحته.
+  // بنقيس ارتفاع الشريط وقت الضغط بدل رقم ثابت (الشريط بيلفّ سطرين على الموبايل).
   const scrollToMenu = (catId?: string) => {
-    if (catId) {
-      setActiveCat(catId);
-      const el = document.getElementById(`cat-${catId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return;
-      }
-    }
-    document.getElementById('menu-explore')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (catId) setActiveCat(catId);
+    const el = document.getElementById(catId ? `cat-${catId}` : 'menu-explore');
+    if (!el) return;
+    const bar = document.querySelector('[data-menu-bar]') as HTMLElement | null;
+    const clear = bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 0;
+    const y = el.getBoundingClientRect().top + window.scrollY - clear - 12;
+    window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
   };
 
   const openCart = () => {
@@ -938,7 +938,7 @@ export default function CustomerMenu() {
 
       {/* ==================== مستكشف المنيو التفاعلي (شريط الأقسام والبحث + الشبكة) ==================== */}
       <div id="menu-explore" className="scroll-mt-14 pt-5">
-        <div className="glass sticky top-[60px] z-20 border-t border-[var(--glass-border)]">
+        <div data-menu-bar className="glass sticky top-[60px] z-20 border-t border-[var(--glass-border)]">
           <div className="mx-auto max-w-6xl xl:max-w-7xl ps-4 pe-4 py-2.5 sm:ps-6 sm:pe-6 md:ps-16">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               {/* شرائح التصنيفات */}
