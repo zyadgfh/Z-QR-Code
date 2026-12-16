@@ -139,9 +139,7 @@ function recheckDelay(state, { retryMs = 60_000, recheckMs = 600_000 } = {}) {
   if (!state) return null;
   const status = state.status;
   if (status === 'skipped') return null;
-  // pending: الحالة الأولية بعد إقلاع بارد — نعيد الفحص بسرعة (ثلث المهلة) بدل ما تعلق دقيقتين
-  if (status === 'pending') return Math.max(5_000, Math.floor(retryMs / 3));
-  const failed = status === 'error' || state.stale === true;
+  const failed = status === 'error' || status === 'pending' || state.stale === true;
   if (failed) {
     const attempts = Math.max(0, Number(state.attempts) || 0);
     return Math.min(recheckMs, retryMs * 2 ** Math.min(attempts, 6));
