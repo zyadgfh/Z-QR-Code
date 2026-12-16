@@ -30,14 +30,40 @@ function catFields(body) {
   return { name, name_en: name_en === undefined ? undefined : name_en || null };
 }
 
+/**
+ * تصنيف فرعي: مستوى واحد بس (تصنيف أب ← تصنيف فرعي ← أصناف).
+ * undefined = ما تلمسش الأب (تعديل جزئي)، null = خليه تصنيف رئيسي.
+ */
+async function resolveParent(db, shopId, rawParent, { selfId = null } = {}) {
+  if (rawParent === undefined) return undefined;
+  if (rawParent === null || rawParent === '') return null;
+  const parentId = asStr(rawParent, { max: 64 });
+  if (!parentId) throw new HttpError(400, 'INVALID_PARENT', 'التصنيف الأب غير صحيح');
+  if (selfId && parentId === selfId) throw new HttpError(400, 'INVALID_PARENT', 'التصنيف ما ينفعش يبقى أب لنفسه');
+  const parent = await mustOwn(db, 'categories', parentId, shopId);
+  if (parent.parent_id) throw new HttpError(400, 'INVALID_PARENT', 'مستوى واحد بس: التصنيف الأب لازم يكون تصنيفًا رئيسيًا');
+  if (selfId) {
+    const children = await db.query('categories', [
+      { field: 'shop_id', value: shopId },
+      { field: 'parent_id', value: selfId },
+    ]);
+    if (children.length) throw new HttpError(400, 'INVALID_PARENT', 'التصنيف ده تحته تصنيفات فرعية — انقلها الأول');
+  }
+  return parent.id;
+}
+
 async function createCategory(db, shopId, body) {
   const { name, name_en } = catFields(body);
-  const sort = await nextSort(db, 'categories', shopId);
+  const parent_id = await resolveParent(db, shopId, body.parent_id);
+  const sort = parent_id
+    ? await nextSort(db, 'categories', shopId, [{ field: 'parent_id', value: parent_id }])
+    : await nextSort(db, 'categories', shopId);
   const id = crypto.randomUUID();
   const doc = await db.set('categories', id, {
     shop_id: shopId,
     name,
     name_en: name_en ?? null,
+    parent_id: parent_id ?? null,
     sort_order: sort,
     created_at: Date.now(),
   });
@@ -48,14 +74,22 @@ async function createCategory(db, shopId, body) {
 async function updateCategory(db, shopId, catId, body) {
   await mustOwn(db, 'categories', catId, shopId);
   const { name, name_en } = catFields(body);
-  const out = await db.update('categories', catId, { name, name_en: name_en ?? null });
+  const parent_id = await resolveParent(db, shopId, body.parent_id, { selfId: catId });
+  const patch = { name, name_en: name_en ?? null };
+  if (parent_id !== undefined) patch.parent_id = parent_id;
+  const out = await db.update('categories', catId, patch);
   menuCache.invalidate(db, shopId);
   return out;
 }
 
-/** حذف متتالٍ: التصنيف → أصنافه → مجموعات الخيارات → الخيارات */
+/** حذف متتالٍ: التصنيف (وفرعياته) → أصنافها → مجموعات الخيارات → الخيارات */
 async function deleteCategory(db, shopId, catId) {
   await mustOwn(db, 'categories', catId, shopId);
+  const children = await db.query('categories', [
+    { field: 'shop_id', value: shopId },
+    { field: 'parent_id', value: catId },
+  ]);
+  for (const child of children) await deleteCategory(db, shopId, child.id);
   const items = await db.query('items', [
     { field: 'shop_id', value: shopId },
     { field: 'category_id', value: catId },
@@ -309,7 +343,7 @@ async function listFull(db, shopId) {
     });
   }
   return {
-    categories: categories.map((c) => ({ id: c.id, name: c.name, name_en: c.name_en, sort_order: c.sort_order })),
+    categories: categories.map((c) => ({ id: c.id, name: c.name, name_en: c.name_en, parent_id: c.parent_id || null, sort_order: c.sort_order })),
     items: items.map((i) => ({
       id: i.id,
       category_id: i.category_id,

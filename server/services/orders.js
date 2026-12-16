@@ -101,6 +101,9 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     if (item.available === false) throw new HttpError(400, 'ITEM_UNAVAILABLE', `«${item.name}» غير متاح حاليًا`);
     if (item.sold_out === true) throw new HttpError(400, 'ITEM_SOLD_OUT', `«${item.name}» نفد اليوم — جرّب صنفًا آخر`);
 
+    // ملاحظة على الصنف نفسه («بدون بصل»، «حار زيادة») — منفصلة عن ملاحظة الطلب كله
+    const lineNote = asStr(raw && raw.note, { max: 120 }) || '';
+
     // الخيارات المختارة
     let chosenIds = raw.option_ids === undefined ? [] : raw.option_ids;
     if (!Array.isArray(chosenIds) || chosenIds.length > 12 || new Set(chosenIds).size !== chosenIds.length)
@@ -137,6 +140,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       name: item.name,
       name_en: item.name_en || null,
       qty,
+      note: lineNote || null,
       unit_price: roundMoney(unit),
       options: chosen.map((c) => ({
         group_name: c.grp.name,
