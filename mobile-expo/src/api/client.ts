@@ -15,6 +15,7 @@ import { BUILD_BASE_URL, DEMO_SHOP_SLUG, ALLOW_OFFLINE_DEMO, sanitizeBaseUrl } f
 import {
   DEMO_ADMIN_TOKEN,
   DEMO_MERCHANT_TOKEN,
+  DEMO_INVENTORY_UNITS,
   demoFallbackAllowed,
   demoInventory,
   demoInventorySnapshot,
@@ -25,7 +26,10 @@ import {
   demoPlatformSettings,
   demoPlatformShops,
   demoReservationDay,
+  demoRecipes,
   demoReservations,
+  demoStockItem,
+  demoStockMoves,
   demoWaitTicket,
   isDemoToken,
   matchBuiltInDemoAccount,
@@ -33,6 +37,7 @@ import {
 import type {
   CartLine,
   InventoryItem,
+  InventoryItemInput,
   InventorySnapshot,
   OrderTicket,
   PaymentRequest,
@@ -41,6 +46,7 @@ import type {
   PlatformSettings,
   PlatformShop,
   PosMenu,
+  Recipe,
   Reservation,
   ReservationDay,
   ReservationStatus,
@@ -49,12 +55,14 @@ import type {
   ShiftState,
   ShopAnalytics,
   SignupRequest,
+  StockMove,
   StockReason,
 } from './types';
 import {
   asArray,
   asObject,
   isObject,
+  INVENTORY_UNITS,
   mapCategory,
   mapInventoryItem,
   mapInventorySnapshot,
@@ -65,6 +73,7 @@ import {
   mapPlatformOverview,
   mapPlatformSettings,
   mapPlatformShop,
+  mapRecipe,
   mapReservation,
   mapReservationDay,
   mapShift,
@@ -72,6 +81,7 @@ import {
   mapShopAnalytics,
   mapShopMenu,
   mapSignupRequest,
+  mapStockMove,
   normalizeStatus,
   optStr,
   RESERVATION_TRANSITIONS,
@@ -204,6 +214,8 @@ export class ApiClient {
   private demoShift: ShiftState | null = null;
   private demoReservations: Reservation[] | null = null;
   private demoInventory: InventoryItem[] | null = null;
+  private demoMoves: StockMove[] | null = null;
+  private demoRecipeRows: Recipe[] | null = null;
 
   constructor(options: ApiClientOptions) {
     this.store = options.store;
@@ -1824,7 +1836,327 @@ export class ApiClient {
       updatedAtMs: Date.now(),
     };
     this.demoInventory = this.demoInventory.map((row) => (row.id === id ? updated : row));
+    // The server records a stock_moves row for every counted change.
+    if (!this.demoMoves) this.demoMoves = demoStockMoves();
+    this.demoMoves = [
+      {
+        id: `mov_demo_${Date.now()}`,
+        ingredientId: found.id,
+        ingredientName: found.name,
+        unit: found.unit,
+        delta: Math.round((input.stock - found.stock) * 1000) / 1000,
+        stockAfter: input.stock,
+        reason: input.reason,
+        note: input.note,
+        userName: this.lang === 'ar' ? 'أنت' : 'You',
+        createdAtMs: Date.now(),
+      },
+      ...this.demoMoves,
+    ];
     return updated;
+  }
+
+  // --- inventory CRUD, moves and recipes -----------------------------------
+
+  /** Body builder for POST /inventory and PUT /inventory/:id (`fields()`). */
+  private inventoryBody(input: Partial<InventoryItemInput>): Record<string, unknown> {
+    const body: Record<string, unknown> = {};
+    if (input.name !== undefined) body.name = input.name;
+    if (input.nameEn !== undefined) body.name_en = input.nameEn;
+    if (input.unit !== undefined) body.unit = input.unit;
+    if (input.stock !== undefined) body.stock = input.stock;
+    if (input.parLevel !== undefined) body.par_level = input.parLevel;
+    if (input.unitCost !== undefined) body.unit_cost = input.unitCost;
+    if (input.supplier !== undefined) body.supplier = input.supplier;
+    if (input.note !== undefined) body.note = input.note;
+    return body;
+  }
+
+  /** POST /api/shop/inventory — 201 with the shaped row. Requires `menu`. */
+  async createInventoryItem(input: InventoryItemInput): Promise<InventoryItem> {
+    const body = this.inventoryBody(input);
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request('/api/shop/inventory', {
+          method: 'POST',
+          headers: await this.authHeader(),
+          body,
+          timeout: TIMEOUTS.adminWrite,
+        });
+        if (status === 201) return mapInventoryItem(payload);
+        throw this.unsupported(status, payload, this.t('تعذّر إضافة المادة', 'Could not create the item'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    if (name.length < 2 || name.length > 60) {
+      throw new ApiError(400, 'INVALID_NAME', this.t('اسم المادة مطلوب (2-60 حرف)', 'Name must be 2-60 characters'));
+    }
+    const units: string[] = INVENTORY_UNITS;
+    if (!units.includes(input.unit)) {
+      throw new ApiError(400, 'INVALID_UNIT', this.t('وحدة القياس غير صحيحة', 'Invalid unit'));
+    }
+    if (!Number.isFinite(input.stock) || input.stock < 0) {
+      throw new ApiError(400, 'INVALID_STOCK', this.t('الرصيد لازم يكون رقمًا موجبًا', 'Stock must be zero or more'));
+    }
+    if (!Number.isFinite(input.parLevel) || input.parLevel < 0) {
+      throw new ApiError(400, 'INVALID_PAR', this.t('الحد الأدنى لازم يكون رقمًا موجبًا', 'Par level must be zero or more'));
+    }
+    if (!Number.isFinite(input.unitCost) || input.unitCost < 0 || input.unitCost > 100000) {
+      throw new ApiError(400, 'INVALID_COST', this.t('سعر الوحدة غير صحيح', 'Invalid unit cost'));
+    }
+    if (!this.demoInventory) this.demoInventory = demoInventory();
+    const row = demoStockItem({
+      id: `inv_demo_${Date.now()}`,
+      name,
+      nameEn: input.nameEn ?? '',
+      unit: input.unit,
+      stock: input.stock,
+      parLevel: input.parLevel,
+      unitCost: input.unitCost,
+      updatedAtMs: Date.now(),
+    });
+    this.demoInventory = [row, ...this.demoInventory];
+    return row;
+  }
+
+  /** PUT /api/shop/inventory/:id — the server merges, so only pass the fields being edited. */
+  async updateInventoryItem(id: string, patch: Partial<InventoryItemInput>): Promise<InventoryItem> {
+    const body = this.inventoryBody(patch);
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request(`/api/shop/inventory/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          headers: await this.authHeader(),
+          body,
+          timeout: TIMEOUTS.adminWrite,
+        });
+        if (status >= 200 && status < 300) return mapInventoryItem(payload);
+        throw this.unsupported(status, payload, this.t('تعذّر تعديل المادة', 'Could not update the item'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (!this.demoInventory) this.demoInventory = demoInventory();
+    const found = this.demoInventory.find((row) => row.id === id);
+    if (!found) throw new ApiError(404, 'NOT_FOUND', this.t('المادة غير موجودة', 'Item not found'));
+    const name = patch.name !== undefined ? patch.name.trim() : found.name;
+    if (name.length < 2 || name.length > 60) {
+      throw new ApiError(400, 'INVALID_NAME', this.t('اسم المادة مطلوب (2-60 حرف)', 'Name must be 2-60 characters'));
+    }
+    const stock = patch.stock ?? found.stock;
+    const parLevel = patch.parLevel ?? found.parLevel;
+    const unitCost = patch.unitCost ?? found.unitCost ?? 0;
+    if (!Number.isFinite(stock) || stock < 0) {
+      throw new ApiError(400, 'INVALID_STOCK', this.t('الرصيد لازم يكون رقمًا موجبًا', 'Stock must be zero or more'));
+    }
+    if (!Number.isFinite(parLevel) || parLevel < 0) {
+      throw new ApiError(400, 'INVALID_PAR', this.t('الحد الأدنى لازم يكون رقمًا موجبًا', 'Par level must be zero or more'));
+    }
+    const unit = patch.unit ?? found.unit;
+    const label = DEMO_INVENTORY_UNITS.find((u) => u.value === unit)?.label ?? unit;
+    const updated: InventoryItem = {
+      ...found,
+      name,
+      nameEn: patch.nameEn !== undefined ? patch.nameEn : found.nameEn,
+      unit,
+      unitLabel: label,
+      stock,
+      parLevel,
+      unitCost,
+      supplier: patch.supplier !== undefined ? patch.supplier : found.supplier,
+      note: patch.note !== undefined ? patch.note : found.note,
+      low: parLevel > 0 && stock <= parLevel,
+      value: Math.round(stock * unitCost * 100) / 100,
+      updatedAtMs: Date.now(),
+    };
+    this.demoInventory = this.demoInventory.map((row) => (row.id === id ? updated : row));
+    return updated;
+  }
+
+  /**
+   * DELETE /api/shop/inventory/:id. The server answers 409 INGREDIENT_IN_USE
+   * when the item feeds a recipe — that message is the one to show the user.
+   */
+  async deleteInventoryItem(id: string): Promise<void> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request(`/api/shop/inventory/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: await this.authHeader(),
+          timeout: TIMEOUTS.adminWrite,
+        });
+        if (status >= 200 && status < 300) return;
+        throw this.unsupported(status, payload, this.t('تعذّر حذف المادة', 'Could not delete the item'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (!this.demoInventory) this.demoInventory = demoInventory();
+    const found = this.demoInventory.find((row) => row.id === id);
+    if (!found) throw new ApiError(404, 'NOT_FOUND', this.t('المادة غير موجودة', 'Item not found'));
+    if (!this.demoRecipeRows) this.demoRecipeRows = demoRecipes();
+    const usedIn = this.demoRecipeRows.filter((recipe) => recipe.lines.some((line) => line.ingredientId === id));
+    if (usedIn.length) {
+      throw new ApiError(
+        409,
+        'INGREDIENT_IN_USE',
+        `المادة مستخدمة في ${usedIn.length} وصفة — شيلها من الوصفات الأول`,
+      );
+    }
+    this.demoInventory = this.demoInventory.filter((row) => row.id !== id);
+  }
+
+  /** GET /api/shop/inventory/moves?limit=N — server clamps to 1..200, default 50. */
+  async fetchStockMoves(limit = 50): Promise<StockMove[]> {
+    const capped = Math.max(1, Math.min(200, Math.round(limit)));
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request(`/api/shop/inventory/moves?limit=${capped}`, {
+          headers: await this.authHeader(),
+          timeout: TIMEOUTS.adminRead,
+        });
+        if (status === 200) return asArray(asObject(payload).moves).map(mapStockMove);
+        throw this.unsupported(status, payload, this.t('تعذّر تحميل حركة المخزون', 'Could not load the stock moves'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (!this.demoMoves) this.demoMoves = demoStockMoves();
+    return this.demoMoves
+      .slice()
+      .sort((a, b) => b.createdAtMs - a.createdAtMs)
+      .slice(0, capped);
+  }
+
+  /** GET /api/shop/recipes — one row per dish that has a recipe. */
+  async fetchRecipes(): Promise<Recipe[]> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request('/api/shop/recipes', {
+          headers: await this.authHeader(),
+          timeout: TIMEOUTS.adminRead,
+        });
+        if (status === 200) return asArray(asObject(payload).recipes).map(mapRecipe);
+        throw this.unsupported(status, payload, this.t('تعذّر تحميل الوصفات', 'Could not load the recipes'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (!this.demoRecipeRows) this.demoRecipeRows = demoRecipes();
+    return this.demoRecipeRows.map((recipe) => ({ ...recipe, lines: recipe.lines.map((line) => ({ ...line })) }));
+  }
+
+  /**
+   * PUT /api/shop/recipes/:itemId with `{lines: [{ingredient_id, qty}]}`.
+   * An empty list deletes the recipe — the server returns the empty row back.
+   */
+  async saveRecipe(
+    itemId: string,
+    lines: { ingredientId: string; qty: number }[],
+  ): Promise<Recipe> {
+    const body = { lines: lines.map((line) => ({ ingredient_id: line.ingredientId, qty: line.qty })) };
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request(`/api/shop/recipes/${encodeURIComponent(itemId)}`, {
+          method: 'PUT',
+          headers: await this.authHeader(),
+          body,
+          timeout: TIMEOUTS.adminWrite,
+        });
+        if (status >= 200 && status < 300) return mapRecipe(payload);
+        throw this.unsupported(status, payload, this.t('تعذّر حفظ الوصفة', 'Could not save the recipe'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (!Array.isArray(lines) || lines.length > 30) {
+      throw new ApiError(400, 'INVALID_LINES', this.t('الوصفة لازم تكون قائمة بحد أقصى 30 سطرًا', 'Recipe must be 30 lines or fewer'));
+    }
+    const menu = demoMenu(DEMO_SHOP_SLUG);
+    if (!menu.items.some((item) => item.id === itemId)) {
+      throw new ApiError(404, 'NOT_FOUND', this.t('الصنف غير موجود في هذا المحل', 'Item not found'));
+    }
+    if (!this.demoInventory) this.demoInventory = demoInventory();
+    const byId = new Map(this.demoInventory.map((row) => [row.id, row]));
+    const seen = new Set<string>();
+    const shaped: Recipe['lines'] = [];
+    for (const line of lines) {
+      const ingredient = byId.get(line.ingredientId);
+      if (!ingredient) {
+        throw new ApiError(400, 'INVALID_INGREDIENT', this.t('إحدى المواد غير موجودة في مخزون هذا المحل', 'Ingredient not found in stock'));
+      }
+      if (seen.has(line.ingredientId)) {
+        throw new ApiError(409, 'DUPLICATE_INGREDIENT', this.t('المادة مكررة في الوصفة', 'Ingredient duplicated in the recipe'));
+      }
+      seen.add(line.ingredientId);
+      if (!Number.isFinite(line.qty) || line.qty < 0.001 || line.qty > 100000) {
+        throw new ApiError(400, 'INVALID_QTY', this.t('كمية المادة لازم تكون أكبر من صفر', 'Quantity must be greater than zero'));
+      }
+      shaped.push({
+        ingredientId: ingredient.id,
+        qty: line.qty,
+        name: ingredient.name,
+        unit: ingredient.unit,
+        unitLabel: ingredient.unitLabel,
+        unitCost: ingredient.unitCost ?? 0,
+        missing: false,
+        lineCost: Math.round(line.qty * (ingredient.unitCost ?? 0) * 100) / 100,
+      });
+    }
+    if (!this.demoRecipeRows) this.demoRecipeRows = demoRecipes();
+    if (!shaped.length) {
+      this.demoRecipeRows = this.demoRecipeRows.filter((recipe) => recipe.itemId !== itemId);
+      return { itemId, lines: [], cost: 0, updatedAtMs: Date.now() };
+    }
+    const recipe: Recipe = {
+      itemId,
+      lines: shaped,
+      cost: Math.round(shaped.reduce((sum, line) => sum + line.lineCost, 0) * 100) / 100,
+      updatedAtMs: Date.now(),
+    };
+    const exists = this.demoRecipeRows.some((row) => row.itemId === itemId);
+    this.demoRecipeRows = exists
+      ? this.demoRecipeRows.map((row) => (row.itemId === itemId ? recipe : row))
+      : [...this.demoRecipeRows, recipe];
+    return recipe;
+  }
+
+  /** DELETE /api/shop/recipes/:itemId — 404 when the dish has no recipe. */
+  async deleteRecipe(itemId: string): Promise<void> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request(`/api/shop/recipes/${encodeURIComponent(itemId)}`, {
+          method: 'DELETE',
+          headers: await this.authHeader(),
+          timeout: TIMEOUTS.adminWrite,
+        });
+        if (status >= 200 && status < 300) return;
+        throw this.unsupported(status, payload, this.t('تعذّر حذف الوصفة', 'Could not delete the recipe'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (!this.demoRecipeRows) this.demoRecipeRows = demoRecipes();
+    if (!this.demoRecipeRows.some((row) => row.itemId === itemId)) {
+      throw new ApiError(404, 'NOT_FOUND', 'مفيش وصفة للصنف ده');
+    }
+    this.demoRecipeRows = this.demoRecipeRows.filter((row) => row.itemId !== itemId);
   }
 }
 

@@ -383,7 +383,7 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
           </GroupCard>
         </ScrollView>
       ) : tab === 'inventory' ? (
-        <InventoryTab />
+        <InventoryTab role={role} />
       ) : (
         <ScrollView contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 32 }]}>
           <GroupCard>
