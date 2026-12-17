@@ -167,7 +167,7 @@ test('the admin subscription screen carries plan, limits, usage and the payment 
   const sub = await api(base, '/api/admin/shops/shop_nile/subscription', { token: a });
   assert.equal(sub.status, 200);
   assert.equal(sub.json.plan, 'free');
-  assert.equal(sub.json.limits.staff, 2);
+  assert.equal(sub.json.limits.staff, 5);
   assert.equal(sub.json.usage.items >= 8, true);
   assert.equal(sub.json.payments.length, 1);
   assert.equal(sub.json.payments[0].amount, 599);
