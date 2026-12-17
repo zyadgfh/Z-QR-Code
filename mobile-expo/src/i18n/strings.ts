@@ -102,6 +102,9 @@ export interface Strings {
   acceptOrder: string;
   completedOrder: string;
   readyBump: string;
+  shopPickerTitle: string;
+  shopPickerHint: string;
+  switchShop: string;
   money: (amount: number, currency?: string) => string;
 }
 
@@ -221,6 +224,9 @@ export function strings(lang: AppLang): Strings {
     acceptOrder: t('اسحب لقبول الطلب', 'Swipe to Accept'),
     completedOrder: t('تم التسليم', 'Completed'),
     readyBump: t('جاهز للتقديم', 'Mark Ready'),
+    shopPickerTitle: t('اختار المحل', 'Choose a shop'),
+    shopPickerHint: t('حسابك مرتبط بأكتر من محل — اختار اللي بتشتغل عليه دلوقتي.', 'Your account has more than one shop — pick the one you are working on.'),
+    switchShop: t('تغيير المحل', 'Switch shop'),
     money: (amount: number, currency = 'EGP') => money(lang, amount, currency),
   };
 }
