@@ -29,6 +29,23 @@ export function toPrinterAscii(input) {
   return out;
 }
 
+/** المحطة الافتراضية لو السطر مالوش محطة (أصناف قديمة قبل المحطات) */
+export const STATION_DEFAULT = 'kitchen';
+
+/** تسميات حالة السطر: العربي لمسار الصورة (canvas بيشكّلها)، والإنجليزي لمسار النص ASCII */
+const LINE_STATUS_AR = { pending: 'قيد الانتظار', preparing: 'قيد التحضير', ready: 'جاهز', served: 'تم التسليم', voided: 'ملغي' };
+const LINE_STATUS_EN = { pending: 'waiting', preparing: 'preparing', ready: 'ready', served: 'served', voided: 'voided' };
+
+/**
+ * أسطر التذكرة الخاصة بمحطة واحدة. السطر اللي مالوش محطة بيتحسب على المحطة الافتراضية،
+ * فمافيش صنف بيختفي من التذاكر بسبب بيانات ناقصة. بلا station بترجع كل الأسطر.
+ */
+export function itemsForStation(order, station, defaultStation = STATION_DEFAULT) {
+  const all = (order && order.items) || [];
+  if (!station) return all.slice();
+  return all.filter((it) => (it && it.station ? it.station : defaultStation) === station);
+}
+
 const pad = (s, n) => (s.length >= n ? s.slice(0, n) : s + ' '.repeat(n - s.length));
 const line = (left, right, width) => {
   const l = String(left);
@@ -39,7 +56,8 @@ const line = (left, right, width) => {
 
 /**
  * تذكرة المطبخ كنص سطور (بتُستخدم في الاختبارات وكمرجع للقراءة).
- * order: { id, table_number, service, created_at, items:[{name, name_en, qty, options:[{option_name}], note}], total, note }
+ * order: { id, table_number, service, created_at, items:[{name, name_en, qty, options:[{option_name}], note, station, status}], total, note }
+ * opts.station: تذكرة محطة واحدة بس (مثلاً bar) — وبتحمل اسم المحطة وحالة كل سطر.
  */
 export function ticketLines(order, opts = {}) {
   const width = Math.max(24, Math.min(64, Number(opts.width) || 42));
@@ -47,6 +65,8 @@ export function ticketLines(order, opts = {}) {
   const name = (it) => toPrinterAscii(it && (it.name_en || it.name));
   const out = [];
   if (opts.shopName) out.push(toPrinterAscii(opts.shopName));
+  // تذكرة محطة: اسمها فوق عشان اللي بيستلم التذكرة يعرف هي لمين
+  if (opts.station && opts.stationName) out.push(toPrinterAscii(opts.stationName));
   const where = order.table_number
     ? `Table ${order.table_number}`
     : order.service === 'takeaway'
@@ -59,15 +79,18 @@ export function ticketLines(order, opts = {}) {
   const mm = String(at.getMinutes()).padStart(2, '0');
   out.push(`${where}  #${String(order.id || '').slice(-4)}  ${hh}:${mm}`);
   out.push('-'.repeat(width));
-  for (const it of order.items || []) {
+  for (const it of itemsForStation(order, opts.station, opts.defaultStation)) {
     out.push(`${it.qty}x ${name(it)}`);
     const opts2 = (it.options || []).map((o) => o.option_name).filter(Boolean);
     if (opts2.length) out.push(`   ${toPrinterAscii(opts2.join(', '))}`);
     if (it.note) out.push(`   * ${toPrinterAscii(it.note)}`);
+    // حالة السطر في مسار النص بكلمة إنجليزية: العربي في المسار ده بيطلع '?' أصلًا
+    if (it.status) out.push(`   [${LINE_STATUS_EN[it.status] || it.status}]`);
   }
   out.push('-'.repeat(width));
   if (order.note) out.push(`NOTE: ${toPrinterAscii(order.note)}`);
-  if (order.total != null) out.push(line('TOTAL', `${order.total} ${cur}`, width));
+  // تذكرة المحطة مالهاش إجمالي: الإجمالي بتاع الطلب كله، ومكانه فاتورة الكاشير
+  if (order.total != null && !opts.station) out.push(line('TOTAL', `${order.total} ${cur}`, width));
   return out;
 }
 
@@ -118,6 +141,8 @@ export function ticketBlocks(order, opts = {}) {
   const cur = opts.currency || 'EGP';
   const blocks = [];
   if (opts.shopName) blocks.push({ text: String(opts.shopName), bold: true, center: true, scale: 1.3 });
+  // اسم المحطة سطر لوحده (عربي أو لاتيني، مش مخلوط) عشان اتجاه السطر يفضل سليم
+  if (opts.station && opts.stationName) blocks.push({ text: String(opts.stationName), bold: true, center: true, scale: 1.05 });
   const where = order.table_number
     ? `ترابيزة ${order.table_number}`
     : order.service === 'takeaway'
@@ -132,19 +157,21 @@ export function ticketBlocks(order, opts = {}) {
   blocks.push({ text: where, center: true, bold: true, scale: 1.05 });
   blocks.push({ text: `#${String(order.id || '').slice(-4)} - ${hh}:${mm}`, center: true, scale: 0.95 });
   blocks.push({ rule: true });
-  for (const it of order.items || []) {
+  for (const it of itemsForStation(order, opts.station, opts.defaultStation)) {
     // الكمية رقم لوحدها في عمود، والاسم عربي خالص — مفيش سطر بيخلط اتجاهين
     blocks.push({ qty: it.qty, text: String(it.name_en || it.name || ''), bold: true });
     const opts2 = (it.options || []).map((o) => o.option_name).filter(Boolean);
     if (opts2.length) blocks.push({ text: `   ${opts2.join(' · ')}`, scale: 0.9 });
     if (it.note) blocks.push({ text: `   * ${it.note}`, scale: 0.9, bold: true });
+    // حالة السطر سطر عربي لوحده تحت الصنف (canvas بيشكّل العربي)
+    if (it.status) blocks.push({ text: LINE_STATUS_AR[it.status] || String(it.status), scale: 0.85 });
   }
   blocks.push({ rule: true });
   if (order.note) {
     blocks.push({ text: 'ملاحظة', center: true, bold: true, scale: 0.9 });
     blocks.push({ text: String(order.note), bold: true, scale: 0.95 });
   }
-  if (order.total != null) {
+  if (order.total != null && !opts.station) {
     blocks.push({ text: 'الإجمالي', center: true, bold: true, scale: 0.95 });
     blocks.push({ text: `${order.total} ${cur}`, center: true, bold: true, scale: 1.3 });
   }

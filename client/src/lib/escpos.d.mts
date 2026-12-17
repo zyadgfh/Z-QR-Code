@@ -2,7 +2,17 @@ export type PrinterMode = 'browser' | 'usb' | 'bridge';
 export type PrinterFormat = 'raster' | 'text';
 export type PrinterConfig = { mode: PrinterMode; bridgeUrl: string; auto: boolean; width: number; format: PrinterFormat; widthDots: number };
 export type TicketOption = { option_name?: string };
-export type TicketItem = { name?: string; name_en?: string | null; qty?: number; options?: TicketOption[]; note?: string | null };
+export type TicketItem = {
+  name?: string;
+  name_en?: string | null;
+  qty?: number;
+  options?: TicketOption[];
+  note?: string | null;
+  /** محطة التحضير اللي السطر بيتحضر فيها */
+  station?: string | null;
+  /** حالة السطر: pending | preparing | ready | served | voided */
+  status?: string;
+};
 export type TicketOrder = {
   id?: string;
   table_number?: number | null;
@@ -12,10 +22,23 @@ export type TicketOrder = {
   note?: string | null;
   total?: number | null;
 };
-export type TicketOpts = { shopName?: string; currency?: string; width?: number; cut?: boolean; beep?: boolean };
+export type TicketOpts = {
+  shopName?: string;
+  currency?: string;
+  width?: number;
+  cut?: boolean;
+  beep?: boolean;
+  /** تذكرة محطة واحدة: بترجع أسطرها بس وبتحمل اسمها وحالة كل سطر */
+  station?: string;
+  stationName?: string;
+  /** المحطة اللي بتروح لها الأسطر اللي مالها محطة (المطبخ افتراضيًا) */
+  defaultStation?: string;
+};
 export type PrintResult = { ok: boolean; mode: string; error?: string };
 
 export const PRINTER_KEY: string;
+export const STATION_DEFAULT: string;
+export function itemsForStation(order: TicketOrder, station?: string | null, defaultStation?: string): TicketItem[];
 export const DEFAULTS: PrinterConfig;
 export function toPrinterAscii(input: unknown): string;
 export function ticketLines(order: TicketOrder, opts?: TicketOpts): string[];
