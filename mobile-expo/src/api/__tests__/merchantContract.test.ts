@@ -418,3 +418,293 @@ describe('inventory requests', () => {
     });
   });
 });
+
+describe('inventory item CRUD', () => {
+  it('POSTs /inventory with the server field names and maps the 201 row', async () => {
+    const { fetch, calls } = fakeFetch(() => ({
+      status: 201,
+      body: {
+        id: 'inv_sugar',
+        name: 'سكر',
+        name_en: null,
+        unit: 'kg',
+        unit_label: 'كجم',
+        stock: 10,
+        par_level: 2,
+        supplier: null,
+        note: null,
+        active: true,
+        low: false,
+        updated_at: 1766000500000,
+        unit_cost: 25,
+        value: 250,
+      },
+    }));
+    const client = await realClient(fetch);
+    const created = await client.createInventoryItem({
+      name: 'سكر',
+      unit: 'kg',
+      stock: 10,
+      parLevel: 2,
+      unitCost: 25,
+      supplier: 'بنك الترعة',
+    });
+    expect(created.id).toBe('inv_sugar');
+    expect(created.low).toBe(false);
+    expect(created.unitLabel).toBe('كجم');
+    const call = calls[0];
+    expect(call?.init?.method).toBe('POST');
+    expect(call?.url).toBe('https://api.test/api/shop/inventory');
+    const body = JSON.parse(call?.init?.body ?? '{}');
+    expect(body).toEqual({
+      name: 'سكر',
+      unit: 'kg',
+      stock: 10,
+      par_level: 2,
+      unit_cost: 25,
+      supplier: 'بنك الترعة',
+    });
+  });
+
+  it('PUTs only the edited fields to /inventory/:id — the server merges', async () => {
+    const { fetch, calls } = fakeFetch(() => ({
+      status: 200,
+      body: {
+        id: 'inv_sugar',
+        name: 'سكر أبيض',
+        unit: 'kg',
+        unit_label: 'كجم',
+        stock: 10,
+        par_level: 6,
+        active: true,
+        low: false,
+        updated_at: 1766000600000,
+        unit_cost: 25,
+        value: 250,
+      },
+    }));
+    const client = await realClient(fetch);
+    const updated = await client.updateInventoryItem('inv_sugar', { name: 'سكر أبيض', parLevel: 6 });
+    expect(updated.parLevel).toBe(6);
+    const call = calls[0];
+    expect(call?.init?.method).toBe('PUT');
+    expect(call?.url).toBe('https://api.test/api/shop/inventory/inv_sugar');
+    const body = JSON.parse(call?.init?.body ?? '{}');
+    expect(body).toEqual({ name: 'سكر أبيض', par_level: 6 });
+    expect(body.stock).toBeUndefined();
+  });
+
+  it('DELETEs the item and keeps a 409 INGREDIENT_IN_USE as its own message', async () => {
+    const { fetch, calls } = fakeFetch(() => ({
+      status: 409,
+      body: {
+        error: {
+          code: 'INGREDIENT_IN_USE',
+          message: 'المادة مستخدمة في 2 وصفة — شيلها من الوصفات الأول',
+        },
+      },
+    }));
+    const client = await realClient(fetch);
+    await expect(client.deleteInventoryItem('inv_beans')).rejects.toMatchObject({
+      status: 409,
+      code: 'INGREDIENT_IN_USE',
+      message: 'المادة مستخدمة في 2 وصفة — شيلها من الوصفات الأول',
+    });
+    expect(calls[0]?.init?.method).toBe('DELETE');
+    expect(calls[0]?.url).toBe('https://api.test/api/shop/inventory/inv_beans');
+  });
+
+  it('demo create applies the server field checks before writing', async () => {
+    const client = await demoClient(fakeFetch(() => ({ status: 500 })));
+    await expect(
+      client.createInventoryItem({ name: 'س', unit: 'kg', stock: 1, parLevel: 0, unitCost: 5 }),
+    ).rejects.toMatchObject({ status: 400, code: 'INVALID_NAME' });
+    await expect(
+      client.createInventoryItem({ name: 'سكر', unit: 'cup' as never, stock: 1, parLevel: 0, unitCost: 5 }),
+    ).rejects.toMatchObject({ status: 400, code: 'INVALID_UNIT' });
+    const created = await client.createInventoryItem({
+      name: 'سكر',
+      unit: 'kg',
+      stock: 4,
+      parLevel: 6,
+      unitCost: 25,
+    });
+    expect(created.low).toBe(true);
+    const snapshot = await client.fetchInventory();
+    expect(snapshot.items.some((row) => row.id === created.id)).toBe(true);
+  });
+
+  it('demo delete refuses an ingredient a recipe still uses, with the server message', async () => {
+    const client = await demoClient(fakeFetch(() => ({ status: 500 })));
+    await expect(client.deleteInventoryItem('inv_beans')).rejects.toMatchObject({
+      status: 409,
+      code: 'INGREDIENT_IN_USE',
+    });
+    await expect(client.deleteInventoryItem('inv_beans')).rejects.toThrow('وصفة');
+    // an item no recipe touches deletes cleanly
+    const snapshot = await client.fetchInventory();
+    const spare = snapshot.items.find((row) => !['inv_beans', 'inv_milk', 'inv_matcha'].includes(row.id));
+    if (spare) {
+      await expect(client.deleteInventoryItem(spare.id)).resolves.toBeUndefined();
+      const after = await client.fetchInventory();
+      expect(after.items.some((row) => row.id === spare.id)).toBe(false);
+    }
+  });
+});
+
+describe('stock moves', () => {
+  const moveRow = {
+    id: 'mov_1',
+    ingredient_id: 'inv_beans',
+    ingredient_name: 'بن إثيوبي محمص',
+    unit: 'kg',
+    delta: -0.25,
+    stock_after: 12.5,
+    reason: 'order',
+    order_id: 'ORD-4091',
+    note: null,
+    user_id: 'usr_1',
+    user_name: 'كاشير',
+    created_at: 1766000000000,
+  };
+
+  it('GETs /inventory/moves?limit= and maps delta, stock_after and stamps', async () => {
+    const { fetch, calls } = fakeFetch(() => ({ status: 200, body: { moves: [moveRow] } }));
+    const client = await realClient(fetch);
+    const moves = await client.fetchStockMoves(50);
+    expect(calls[0]?.url).toBe('https://api.test/api/shop/inventory/moves?limit=50');
+    expect(calls[0]?.init?.headers?.authorization).toBe('Bearer real_token');
+    expect(moves).toHaveLength(1);
+    expect(moves[0]).toMatchObject({
+      ingredientId: 'inv_beans',
+      delta: -0.25,
+      stockAfter: 12.5,
+      reason: 'order',
+      orderId: 'ORD-4091',
+      userName: 'كاشير',
+      createdAtMs: 1766000000000,
+    });
+  });
+
+  it('caps the limit at the server maximum of 200', async () => {
+    const { fetch, calls } = fakeFetch(() => ({ status: 200, body: { moves: [] } }));
+    const client = await realClient(fetch);
+    await client.fetchStockMoves(500);
+    expect(calls[0]?.url).toBe('https://api.test/api/shop/inventory/moves?limit=200');
+  });
+
+  it('demo moves come back newest first, with the order flow reasons', async () => {
+    const client = await demoClient(fakeFetch(() => ({ status: 500 })));
+    const moves = await client.fetchStockMoves();
+    expect(moves.length).toBeGreaterThan(0);
+    const stamps = moves.map((move) => move.createdAtMs);
+    expect([...stamps].sort((a, b) => b - a)).toEqual(stamps);
+    expect(moves.some((move) => move.reason === 'order')).toBe(true);
+  });
+});
+
+describe('recipes', () => {
+  const recipeRow = {
+    item_id: 'it_latte',
+    lines: [
+      {
+        ingredient_id: 'inv_beans',
+        qty: 0.018,
+        name: 'بن إثيوبي محمص',
+        unit: 'kg',
+        unit_label: 'كجم',
+        unit_cost: 420,
+        missing: false,
+        line_cost: 7.56,
+      },
+    ],
+    cost: 7.56,
+    updated_at: 1766000000000,
+  };
+
+  it('GETs /recipes and maps lines plus the server cost', async () => {
+    const { fetch, calls } = fakeFetch(() => ({ status: 200, body: { recipes: [recipeRow] } }));
+    const client = await realClient(fetch);
+    const recipes = await client.fetchRecipes();
+    expect(calls[0]?.url).toBe('https://api.test/api/shop/recipes');
+    expect(recipes).toHaveLength(1);
+    expect(recipes[0]).toMatchObject({ itemId: 'it_latte', cost: 7.56 });
+    expect(recipes[0]?.lines[0]).toMatchObject({
+      ingredientId: 'inv_beans',
+      qty: 0.018,
+      unitLabel: 'كجم',
+      lineCost: 7.56,
+      missing: false,
+    });
+  });
+
+  it('PUTs {lines:[{ingredient_id, qty}]} to /recipes/:itemId', async () => {
+    const { fetch, calls } = fakeFetch(() => ({ status: 200, body: recipeRow }));
+    const client = await realClient(fetch);
+    const saved = await client.saveRecipe('it_latte', [{ ingredientId: 'inv_beans', qty: 0.018 }]);
+    expect(saved.cost).toBe(7.56);
+    const call = calls[0];
+    expect(call?.init?.method).toBe('PUT');
+    expect(call?.url).toBe('https://api.test/api/shop/recipes/it_latte');
+    expect(JSON.parse(call?.init?.body ?? '{}')).toEqual({
+      lines: [{ ingredient_id: 'inv_beans', qty: 0.018 }],
+    });
+  });
+
+  it('an empty PUT comes back as the deleted recipe the server returns', async () => {
+    const { fetch } = fakeFetch(() => ({
+      status: 200,
+      body: { item_id: 'it_latte', lines: [], cost: 0, updated_at: 1766000700000 },
+    }));
+    const client = await realClient(fetch);
+    const saved = await client.saveRecipe('it_latte', []);
+    expect(saved.lines).toEqual([]);
+    expect(saved.cost).toBe(0);
+  });
+
+  it('DELETEs /recipes/:itemId', async () => {
+    const { fetch, calls } = fakeFetch(() => ({
+      status: 200,
+      body: { item_id: 'it_latte', deleted: true },
+    }));
+    const client = await realClient(fetch);
+    await expect(client.deleteRecipe('it_latte')).resolves.toBeUndefined();
+    expect(calls[0]?.init?.method).toBe('DELETE');
+    expect(calls[0]?.url).toBe('https://api.test/api/shop/recipes/it_latte');
+  });
+
+  it('demo save validates ingredient, duplicate and qty like the server', async () => {
+    const client = await demoClient(fakeFetch(() => ({ status: 500 })));
+    await expect(
+      client.saveRecipe('it_latte', [{ ingredientId: 'inv_ghost', qty: 1 }]),
+    ).rejects.toMatchObject({ code: 'INVALID_INGREDIENT' });
+    await expect(
+      client.saveRecipe('it_latte', [
+        { ingredientId: 'inv_beans', qty: 1 },
+        { ingredientId: 'inv_beans', qty: 2 },
+      ]),
+    ).rejects.toMatchObject({ code: 'DUPLICATE_INGREDIENT' });
+    await expect(
+      client.saveRecipe('it_latte', [{ ingredientId: 'inv_beans', qty: 0 }]),
+    ).rejects.toMatchObject({ code: 'INVALID_QTY' });
+    const saved = await client.saveRecipe('it_latte', [{ ingredientId: 'inv_beans', qty: 0.02 }]);
+    expect(saved.lines).toHaveLength(1);
+    expect(saved.lines[0]?.lineCost).toBe(8.4);
+    expect(saved.cost).toBe(8.4);
+  });
+
+  it('demo empty lines delete the recipe; deleting a missing one is 404', async () => {
+    const client = await demoClient(fakeFetch(() => ({ status: 500 })));
+    const before = await client.fetchRecipes();
+    expect(before.some((row) => row.itemId === 'it_latte')).toBe(true);
+    const cleared = await client.saveRecipe('it_latte', []);
+    expect(cleared.lines).toEqual([]);
+    const after = await client.fetchRecipes();
+    expect(after.some((row) => row.itemId === 'it_latte')).toBe(false);
+    await expect(client.deleteRecipe('it_latte')).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+    });
+    await expect(client.deleteRecipe('it_matcha')).resolves.toBeUndefined();
+  });
+});
