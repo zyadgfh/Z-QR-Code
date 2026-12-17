@@ -8,6 +8,7 @@ const { createRedis } = require('./lib/redis');
 const { createNotifier } = require('./lib/notifier');
 const { createPaymentProvider } = require('./lib/payments');
 const { createPlatformNotifications } = require('./services/platformNotifications');
+const { createMerchantNotifications } = require('./services/merchantNotifications');
 
 const authRoutes = require('./routes/auth');
 const publicRoutes = require('./routes/public');
@@ -179,6 +180,7 @@ function createApp(opts = {}) {
 
   const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, null, opts.fetchImpl), payments: createPaymentProvider(env), fetchImpl: opts.fetchImpl || null };
   ctx.platformNotifications = createPlatformNotifications({ db, env, notifier: ctx.notifier });
+  ctx.merchantNotifications = createMerchantNotifications({ db, env });
   app.set('qm_redis', ctx.redis);
 
   app.get(
