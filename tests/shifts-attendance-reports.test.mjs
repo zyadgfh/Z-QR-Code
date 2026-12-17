@@ -140,14 +140,15 @@ test('reports: period over snapshots, a dish with no recipe says so, and an empt
   const shop = await nileShop(db);
   const now = Date.now();
   const day = (n) => new Date(now - n * DAY).toISOString().slice(0, 10);
-  // مادة بتكلفة 300 قرش للوحدة، ووصفة للصنف الأول بس
-  await db.set('inventory_items', 'ing_beans', { shop_id: shop.id, name: 'بن', unit: 'kg', stock: 10, unit_cost: 30000, stock_value: 300000, active: true });
+  // مادة بتكلفة 300 جنيه للكيلو (الكتابة هنا على محوّل خام: القيمة بالجنيه زي بيانات قديمة،
+  // وطبقة المال بتقراها قروش صح) — ووصفة للصنف الأول بس
+  await db.set('inventory_items', 'ing_beans', { shop_id: shop.id, name: 'بن', unit: 'kg', stock: 10, unit_cost: 300, stock_value: 3000, active: true });
   await db.set('recipes', 'rec_latte', { shop_id: shop.id, item_id: 'nit_latte', lines: [{ ingredient_id: 'ing_beans', qty: 0.01 }], cost: 300, updated_at: now });
   const mk = (id, at, items) => db.set('orders', id, {
     shop_id: shop.id, created_at: at, status: 'done', total: items.reduce((s, i) => s + i.line_total, 0), items,
   });
-  await mk('rep_1', now - 3 * DAY, [{ item_id: 'nit_latte', name: 'لاتيه', qty: 2, unit_price: 4000, line_total: 8000, status: 'served' }]);
-  await mk('rep_2', now - 2 * DAY, [{ item_id: 'nit_mojito', name: 'موهيتو', qty: 3, unit_price: 5500, line_total: 16500, status: 'served' }]);
+  await mk('rep_1', now - 3 * DAY, [{ item_id: 'nit_latte', name: 'لاتيه', qty: 2, unit_price: 40, line_total: 80, status: 'served' }]);
+  await mk('rep_2', now - 2 * DAY, [{ item_id: 'nit_mojito', name: 'موهيتو', qty: 3, unit_price: 55, line_total: 165, status: 'served' }]);
   await db.set('stock_moves', 'mov_rep_1', { shop_id: shop.id, ingredient_id: 'ing_beans', ingredient_name: 'بن', unit: 'kg', delta: -0.02, stock_after: 9.98, reason: 'order', created_at: now - 2 * DAY });
 
   const from = day(8);
@@ -180,7 +181,7 @@ test('reports: period over snapshots, a dish with no recipe says so, and an empt
   assert.equal(body.inventory.usage[0].value, 6);
 
   // فترة في المستقبل: أصفار بلا أخطاء، والسلسلة بطول الفترة
-  const empty = await api(base, `/api/shop/reports?from=${day(-3)}&to=${day(-1)}`, { token: owner });
+  const empty = await api(base, `/api/shop/reports?from=${day(-1)}&to=${day(-3)}`, { token: owner });
   assert.equal(empty.status, 200);
   assert.equal(empty.json.has_data, false);
   assert.equal(empty.json.sales.orders, 0);
