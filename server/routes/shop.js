@@ -26,6 +26,9 @@ const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
 const pmMethods = require('../services/paymentMethods');
 const financeService = require('../services/finance');
+const attendanceService = require('../services/attendance');
+const reportsService = require('../services/reports');
+const tzLib = require('../lib/tz');
 const auditService = require('../services/audit');
 const customerNotify = require('../services/customerNotify');
 const sessionsService = require('../services/sessions');
@@ -153,6 +156,63 @@ module.exports = function shopRoutes(ctx) {
   r.get('/finance/report', h(async (req, res) => {
     financeRead(req);
     res.json(await financeService.report(db, req.member.shop_id, req.member.branch_id || null, req.query.days));
+  }));
+
+  // ---------- الورديات: السجل والتفاصيل ----------
+  r.get('/finance/shifts', h(async (req, res) => {
+    financeRead(req);
+    res.json(await financeService.shiftHistory(db, req.member.shop_id, {
+      branchId: req.member.branch_id || null,
+      limit: req.query.limit,
+      before: req.query.before ? Number(req.query.before) : null,
+    }));
+  }));
+  r.get('/finance/shifts/:id', h(async (req, res) => {
+    financeRead(req);
+    res.json(await financeService.shiftDetail(db, req.member.shop_id, req.params.id, { branchId: req.member.branch_id || null }));
+  }));
+
+  // ---------- الحضور بالكود: بطاقات الموظفين + المسح + مين موجود + الساعات ----------
+  const scanLimit = rateLimit({ windowMs: 60000, max: 60, keyFn: (req) => 'att:' + (req.user ? req.user.id : req.ip || 'x') });
+  r.get('/attendance/staff', h(async (req, res) => {
+    ownerOnly(req);
+    res.json(await attendanceService.listStaff(db, req.member.shop_id));
+  }));
+  r.post('/attendance/staff/:userId/code', h(async (req, res) => {
+    ownerOnly(req);
+    const out = await attendanceService.regenerateCode(db, req.member.shop_id, req.params.userId, financeActor(req));
+    await auditService.log(db, req.member, 'attendance.code', req.params.userId).catch(() => {});
+    res.json(out);
+  }));
+  r.post('/attendance/scan', scanLimit, h(async (req, res) => {
+    requirePerm(req, 'orders');
+    const out = await attendanceService.scan(db, req.member.shop_id, financeActor(req), req.body || {});
+    await auditService.log(db, req.member, `attendance.${out.kind}`, `${out.staff.user_id}:${out.shift_id}`).catch(() => {});
+    res.status(201).json(out);
+  }));
+  r.get('/attendance/now', h(async (req, res) => {
+    requirePerm(req, 'orders');
+    const rows = await attendanceService.onNow(db, req.member.shop_id);
+    res.json({ on_now: rows, count: rows.length });
+  }));
+  r.get('/attendance/summary', h(async (req, res) => {
+    financeRead(req);
+    const shop = await shopsService.byId(db, req.member.shop_id);
+    res.json(await attendanceService.summary(db, req.member.shop_id, {
+      from: req.query.from,
+      to: req.query.to,
+      tz: tzLib.shopTz(shop),
+    }));
+  }));
+
+  // ---------- تقرير الفترة: مبيعات + مخزون + ربحية أطباق (على اللقطات اليومية) ----------
+  r.get('/reports', h(async (req, res) => {
+    financeRead(req);
+    res.json(await reportsService.periodReport(db, req.member.shop_id, {
+      from: req.query.from,
+      to: req.query.to,
+      branchId: req.member.branch_id || null,
+    }));
   }));
   r.post('/finance/orders/:id/pay', h(async (req, res) => {
     requirePerm(req, 'orders');

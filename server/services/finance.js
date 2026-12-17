@@ -74,17 +74,73 @@ async function activeShift(db, shopId, actor) {
   const shift = pointer?.shift_id ? await db.get('finance_shifts', pointer.shift_id) : null;
   return shift?.shop_id === shopId && shift.status === 'open' ? shift : null;
 }
+/**
+ * إغلاق الوردية: الفعلي اللي الكاشير عده، والمتوقع اللي الحساب طلعه، والفرق بينهم.
+ * الفرق مش خطأ بيتخفي: بيتخزن زي ما هو، وبيتسجل معاه مين قفل ومين عده،
+ * والملاحظة (سبب الفرق) لو كتبها. تفصيل المتوقع بيتحفظ مع الإغلاق نفسه
+ * عشان مراجعة الوردية بعدين ماتعتمدش على قراءة أرقام ممكن تتغيّر.
+ */
 async function closeShift(db, shopId, actor, body) {
   const counted = asAmount(body.counted_cash, true);
+  const rawNote = asStr(body.note, { max: 200 });
+  const note = rawNote && rawNote.length >= 2 ? rawNote : null;
   return db.runTransaction(async (tx) => {
     const shift = await readActive(tx, shopId, actor);
     if (!shift) throw new HttpError(409, 'NO_OPEN_SHIFT', 'لا توجد وردية مفتوحة');
-    const expected = money.orZero(shift.opening_cash) + money.orZero(shift.totals?.cash) - money.orZero(shift.cash_expenses);
-    const patch = { status: 'closed', closed_at: Date.now(), counted_cash: counted, expected_cash: expected, difference: counted - expected };
+    const cashPayments = money.orZero(shift.totals?.cash);
+    const cashExpenses = money.orZero(shift.cash_expenses);
+    const opening = money.orZero(shift.opening_cash);
+    const expected = money.sum([opening, cashPayments, -cashExpenses]);
+    const patch = {
+      status: 'closed',
+      closed_at: Date.now(),
+      closed_by: actor.user_id,
+      closed_by_name: actor.user_name || null,
+      counted_cash: counted,
+      expected_cash: expected,
+      difference: counted - expected,
+      close_note: note,
+      expected_breakdown: { opening_cash: opening, cash_payments: cashPayments, cash_expenses: cashExpenses },
+    };
     tx.update('finance_shifts', shift.id, patch);
     tx.set('finance_active_shifts', pointerId(shopId, actor.user_id), { shop_id: shopId, user_id: actor.user_id, shift_id: null });
     return moneyView.of('finance_shifts', { ...shift, ...patch });
   });
+}
+
+/** سجل الورديات المقفولة والمفتوحة، الأحدث الأول، بترقيم بالمؤشر (opened_at) */
+async function shiftHistory(db, shopId, { branchId = null, limit = 20, before = null } = {}) {
+  const n = Math.max(1, Math.min(50, Math.floor(Number(limit) || 20)));
+  const filters = [{ field: 'shop_id', value: shopId }];
+  if (branchId) filters.push({ field: 'branch_id', value: branchId });
+  if (typeof before === 'number' && Number.isFinite(before)) filters.push({ field: 'opened_at', op: '<', value: before });
+  const rows = await db.queryOrdered('finance_shifts', filters, { orderBy: 'opened_at', direction: 'desc' });
+  return moneyView.list('finance_shifts', rows.slice(0, n));
+}
+
+/**
+ * وردية واحدة بتفاصيلها: حركاتها المالية، حضور الموظفين اللي اتسجل فيها،
+ * والمتوقع دلوقتي (حي للوردية المفتوحة، ومحفوظ للوردية المقفولة).
+ */
+async function shiftDetail(db, shopId, shiftId, { branchId = null } = {}) {
+  const shift = await db.get('finance_shifts', shiftId);
+  if (!shift || shift.shop_id !== shopId) throw new HttpError(404, 'NOT_FOUND', 'الوردية غير موجودة');
+  if (branchId && shift.branch_id !== branchId) throw new HttpError(404, 'NOT_FOUND', 'الوردية غير موجودة');
+  const [events, attendance] = await Promise.all([
+    db.query('finance_events', [{ field: 'shop_id', value: shopId }, { field: 'shift_id', value: shiftId }]),
+    require('./attendance').forShift(db, shopId, shiftId),
+  ]);
+  events.sort((a, b) => a.created_at - b.created_at);
+  const expected = shift.status === 'open'
+    ? money.sum([money.orZero(shift.opening_cash), money.orZero(shift.totals?.cash), -money.orZero(shift.cash_expenses)])
+    : money.orZero(shift.expected_cash);
+  return {
+    shift: moneyView.of('finance_shifts', shift),
+    expected_cash: moneyView.amount(expected),
+    difference_preview: moneyView.amount(expected - money.orZero(shift.counted_cash)),
+    events: moneyView.list('finance_events', events.slice(-200)),
+    attendance,
+  };
 }
 async function expense(db, shopId, actor, body, pettyOnly = false) {
   const amount = asAmount(body.amount);
@@ -223,4 +279,4 @@ async function report(db, shopId, branchId, days) {
     shifts: moneyView.list('finance_shifts', shifts.slice(0, 100)),
   };
 }
-module.exports = { METHODS, BUCKETS, readActive, writeEvent, openShift, activeShift, closeShift, expense, payOrder, refundOrder, report };
+module.exports = { METHODS, BUCKETS, readActive, writeEvent, openShift, activeShift, closeShift, shiftHistory, shiftDetail, expense, payOrder, refundOrder, report };

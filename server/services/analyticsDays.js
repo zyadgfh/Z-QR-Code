@@ -76,10 +76,14 @@ function accumulate(day, o, tz) {
   day.branches[branchKey] = branch;
 
   for (const it of o.items || []) {
-    const item = day.items[it.name] || { name: it.name, name_en: it.name_en || null, qty: 0, revenue: 0 };
+    // المفتاح معرّف الصنف لما يكون موجود: تقرير ربحية الأطباق بيربط الوصفة بالصنف
+    // بالمعرّف لا بالاسم (الأسماء بتتكرر وبتتغيّر). القديم بالاسم يفضل مقروءًا.
+    const key = it.item_id || it.name;
+    const item = day.items[key] || { id: it.item_id || null, name: it.name, name_en: it.name_en || null, qty: 0, revenue: 0 };
+    if (!item.id && it.item_id) item.id = it.item_id;
     item.qty += it.qty;
     item.revenue += it.line_total || 0;
-    day.items[it.name] = item;
+    day.items[key] = item;
   }
 
   if (o.rating && o.rating.stars >= 1 && o.rating.stars <= 5) {
@@ -110,7 +114,8 @@ function mergeDay(into, day) {
     into.branches[key] = acc;
   }
   for (const [key, item] of Object.entries(day.items || {})) {
-    const acc = into.items[key] || { name: item.name, name_en: item.name_en || null, qty: 0, revenue: 0 };
+    const acc = into.items[key] || { id: item.id || null, name: item.name, name_en: item.name_en || null, qty: 0, revenue: 0 };
+    if (!acc.id && item.id) acc.id = item.id;
     acc.qty += item.qty || 0;
     acc.revenue += item.revenue || 0;
     into.items[key] = acc;
@@ -224,6 +229,50 @@ function buildCalendar(now, tz, days) {
   };
 }
 
+/**
+ * تقويم مدى صريح `from`..`to` (أيام المحل) — لتقارير الفترة المختارة.
+ * نفس شكل `buildCalendar` عشان قارئ اللقطات مايفرقش بينهم: الأيام اللي بدايتها
+ * قبل `liveStart` بتتقرا من اللقطات، والباقي بيتحسب حيّ من الطلبات.
+ */
+function buildRange(now, tz, from, to) {
+  const parse = (s) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+    return m ? { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) } : null;
+  };
+  const a = parse(from);
+  const b = parse(to);
+  if (!a || !b) return null;
+  const dayAt = (p) => {
+    const start = tzLib.zonedToUtc(p.y, p.m, p.d, 0, 0, tz);
+    const n = new Date(Date.UTC(p.y, p.m - 1, p.d + 1));
+    const end = tzLib.zonedToUtc(n.getUTCFullYear(), n.getUTCMonth() + 1, n.getUTCDate(), 0, 0, tz);
+    return { date: tzLib.dayKey(start, tz), start, end };
+  };
+  const first = dayAt(a);
+  const last = dayAt(b);
+  if (!(first.start <= last.start)) return null;
+  const days = [];
+  let cursor = a;
+  for (let i = 0; i < 366; i += 1) {
+    const day = dayAt(cursor);
+    days.push(day);
+    if (day.date >= last.date) break;
+    const n = new Date(Date.UTC(cursor.y, cursor.m - 1, cursor.d + 1));
+    cursor = { y: n.getUTCFullYear(), m: n.getUTCMonth() + 1, d: n.getUTCDate() };
+  }
+  const today = tzLib.zonedParts(now, tz);
+  const back = new Date(Date.UTC(today.year, today.month - 1, today.day - (LIVE_DAYS - 1)));
+  const liveStart = tzLib.zonedToUtc(back.getUTCFullYear(), back.getUTCMonth() + 1, back.getUTCDate(), 0, 0, tz);
+  return {
+    days,
+    from: days[0].date,
+    to: days[days.length - 1].date,
+    start: days[0].start,
+    end: days[days.length - 1].end,
+    liveStart,
+  };
+}
+
 /** قراءة مستندات لقطات على دفعات صغيرة متوازية */
 async function readSnapshots(db, shopId, dates) {
   const out = new Map();
@@ -278,6 +327,7 @@ module.exports = {
   toSnapshot,
   fromSnapshot,
   buildCalendar,
+  buildRange,
   readSnapshots,
   groupByDay,
   writeSnapshots,

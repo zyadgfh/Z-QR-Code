@@ -62,7 +62,7 @@ const SCHEMA = {
   },
   finance_shifts: {
     fields: ['opening_cash', 'counted_cash', 'expected_cash', 'difference', 'cash_expenses'],
-    maps: { totals: ['cash', 'card', 'instapay', 'wallet', 'other'] },
+    maps: { totals: ['cash', 'card', 'instapay', 'wallet', 'other'], expected_breakdown: ['opening_cash', 'cash_payments', 'cash_expenses'] },
   },
   payment_requests: { fields: ['amount'] },
   platform_settings: {
