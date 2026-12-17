@@ -17,6 +17,7 @@ const aiQuota = require('../services/aiQuota');
 const { parseDataUrl } = require('../services/ai');
 const discountsService = require('../services/discounts');
 const branchesService = require('../services/branches');
+const reservationsService = require('../services/reservations');
 const branchPlans = require('../lib/branchPlans');
 const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
@@ -277,6 +278,55 @@ module.exports = function shopRoutes(ctx) {
 
   // ---------- نقطة البيع الداخلية (مستوحاة من Foodscan POS) ----------
   // الموظف يحتاج قراءة المنيو لإنشاء طلب، دون منحه صلاحية تعديلها.
+  // ---------- حجوزات الترابيزات (Restaurant) ----------
+  r.get(
+    '/reservations',
+    h(async (req, res) => {
+      requirePerm(req, 'orders');
+      const date = String(req.query.date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, 'INVALID_DATE', 'التاريخ يجب أن يكون بصيغة YYYY-MM-DD');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const rows = await reservationsService.listDay(db, req.member.shop_id, date, req.member.branch_id || null);
+      res.set('cache-control', 'no-store');
+      res.json({
+        date,
+        reservations: rows,
+        summary: reservationsService.summary(rows),
+        table_count: Math.max(0, Number(shop && shop.table_count) || 0),
+      });
+    })
+  );
+  r.post(
+    '/reservations',
+    h(async (req, res) => {
+      requirePerm(req, 'orders');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await reservationsService.create(db, shop, req.body || {}, financeActor(req));
+      auditService.log(db, req.member, 'reservation.create', `${row.id}:${row.date} ${row.time}`).catch(() => {});
+      res.status(201).json(row);
+    })
+  );
+  r.put(
+    '/reservations/:id',
+    h(async (req, res) => {
+      requirePerm(req, 'orders');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await reservationsService.update(db, shop, req.params.id, req.body || {}, financeActor(req));
+      auditService.log(db, req.member, 'reservation.update', row.id).catch(() => {});
+      res.json(row);
+    })
+  );
+  r.patch(
+    '/reservations/:id',
+    h(async (req, res) => {
+      requirePerm(req, 'orders');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await reservationsService.setStatus(db, shop, req.params.id, (req.body || {}).status, financeActor(req));
+      auditService.log(db, req.member, 'reservation.status', `${row.id}:${row.status}`).catch(() => {});
+      res.json(row);
+    })
+  );
+
   r.get('/pos/menu', h(async (req, res) => {
     requirePerm(req, 'orders', 'لا تملك صلاحية إنشاء طلبات');
     res.json(await menuService.listFull(db, req.member.shop_id));
