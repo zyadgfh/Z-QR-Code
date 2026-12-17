@@ -147,7 +147,7 @@ module.exports = function shopRoutes(ctx) {
   }));
   r.post('/finance/orders/:id/pay', h(async (req, res) => {
     requirePerm(req, 'orders');
-    const out = await financeService.payOrder(db, req.member.shop_id, financeActor(req), req.params.id, req.body?.method);
+    const out = await financeService.payOrder(db, req.member.shop_id, financeActor(req), req.params.id, req.body?.method, req.get('idempotency-key') || req.body?.idempotency_key);
     await financeLog(req, 'finance.payment', req.params.id);
     res.json(out);
   }));

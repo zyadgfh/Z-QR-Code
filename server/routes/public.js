@@ -57,7 +57,11 @@ module.exports = function publicRoutes(ctx) {
     // مقهى كامل ورا IP واحد: الحد على الزبون نفسه (جهاز أو ترابيزة) + سقف IP كشبكة أمان
     ...customerLimit({ prefix: 'order', max: 40, netMax: 240, withTable: true, withSlug: true }),
     h(async (req, res) => {
-      const result = await ordersService.createPublicOrder(db, req.params.slug, req.body || {}, { env, notifier });
+      const result = await ordersService.createPublicOrder(db, req.params.slug, req.body || {}, {
+        env,
+        notifier,
+        idempotencyKey: req.get('idempotency-key') || (req.body && req.body.idempotency_key),
+      });
       // إشعار المالك عبر القنوات المتاحة (NOTIF-01/02/04) — fire and forget
       try {
         const shops = await db.query('shops', [{ field: 'slug', value: req.params.slug }]);

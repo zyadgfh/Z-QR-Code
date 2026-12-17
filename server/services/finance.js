@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
 const { asMoney, asStr, roundMoney } = require('../lib/validate');
+const idempotency = require('../lib/idempotency');
 
 // أنواع الدفع المعتمدة في دفتر الوردية (buckets). أي طريقة دفع في المحل بتتجمّع
 // تحت نوعها، والتفاصيل (اسم الطريقة ولقطتها) بتتسجل على الحدث نفسه.
@@ -109,7 +110,7 @@ async function expense(db, shopId, actor, body, pettyOnly = false) {
     return { id, ...event, shift_id: shift?.id || null };
   });
 }
-async function payOrder(db, shopId, actor, orderId, method) {
+async function payOrder(db, shopId, actor, orderId, method, idempotencyKey = null) {
   const shopDoc = await db.get('shops', shopId);
   const hit = paymentMethods.shopFind(shopDoc, method);
   const legacyKind = METHODS.includes(String(method || '')) ? String(method) : null;
@@ -117,7 +118,14 @@ async function payOrder(db, shopId, actor, orderId, method) {
   const methodId = hit ? hit.id : legacyKind;
   const methodKind = hit ? hit.kind : legacyKind;
   const methodSnapshot = hit ? paymentMethods.snapshotOf(hit) : null;
-  return db.runTransaction(async (tx) => {
+  // إعادة المحاولة بنفس المفتاح = نفس الرد الأصلي، بلا خصم تاني (D5)
+  const scope = `payment:${orderId}`;
+  const key = idempotency.normalizeKey(idempotencyKey);
+  if (key) {
+    const prior = await idempotency.replay(db, scope, shopId, key);
+    if (prior) return prior;
+  }
+  const runPayment = () => db.runTransaction(async (tx) => {
     const order = await tx.get('orders', orderId);
     const shift = await readActive(tx, shopId, actor);
     if (!order || order.shop_id !== shopId || (actor.branch_id && order.branch_id !== actor.branch_id)) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
@@ -127,8 +135,21 @@ async function payOrder(db, shopId, actor, orderId, method) {
     addShiftEvent(tx, shift, event);
     tx.create('finance_events', crypto.randomUUID(), { ...event, shift_id: shift?.id || null });
     tx.update('orders', orderId, { shop_id: shopId, payment_status: 'paid', payment_method: methodId, payment_kind: methodKind, payment_snapshot: methodSnapshot, paid_at: now, paid_by: actor.user_id, payment_shift_id: shift?.id || null });
-    return { ok: true, payment_status: 'paid', shift_id: shift?.id || null };
+    const result = { ok: true, payment_status: 'paid', shift_id: shift?.id || null };
+    // المفتاح بيتكتب مع الدفعة في نفس المعاملة: محاولتان متزامنتان ما يخصموش مرتين
+    idempotency.record(tx, scope, shopId, key, result, now);
+    return result;
   });
+  try {
+    return await runPayment();
+  } catch (err) {
+    if (key && idempotency.isAlreadyExists(err)) {
+      const prior = await idempotency.replay(db, scope, shopId, key);
+      if (prior) return prior;
+      throw new HttpError(409, 'PAYMENT_IN_FLIGHT', 'الدفعة قيد التنفيذ بالفعل — أعد المحاولة بعد لحظات');
+    }
+    throw err;
+  }
 }
 async function refundOrder(db, shopId, actor, orderId, body, env = process.env) {
   const description = label(body.description);

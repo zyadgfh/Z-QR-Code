@@ -16,6 +16,7 @@ const reversal = require('./orderReversal');
 const inventory = require('./inventory');
 const pmMethods = require('./paymentMethods');
 const stations = require('../lib/stations');
+const idempotency = require('../lib/idempotency');
 
 /**
  * إنشاء طلب من العميل — التحقق الكامل يقع على الخادم:
@@ -75,6 +76,13 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
 
   if (!Array.isArray(payload.items) || payload.items.length < 1 || payload.items.length > 30)
     throw new HttpError(400, 'INVALID_ITEMS', 'الطلب فارغ أو عدد الأصناف كبير جدًا');
+
+  // إعادة المحاولة بنفس المفتاح = نفس الرد الأصلي، بلا طلب تاني (D5)
+  const idemKey = options.dryRun ? null : idempotency.normalizeKey(options.idempotencyKey);
+  if (idemKey) {
+    const prior = await idempotency.replay(db, 'order', shop.id, idemKey);
+    if (prior) return prior;
+  }
 
   // تحميل بيانات المنيو للمحل مرة واحدة
   const [items, groups, menuOptions] = await Promise.all([
@@ -228,7 +236,10 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     : (fn) => db.runTransaction(fn);
 
   // المعاملة الذرية: قراءة الكوبون ورصيد الولاء ← حساب وتحقق ← كتابة الطلب وتحديث الكوبون والرصيد معًا
-  const created = await runner(async (tx) => {
+  // مفتاح التكرار بيتكتب جوه نفس المعاملة، فمحاولتان متزامنتان بنفس المفتاح
+  // ما ينجحوش مع بعض: واحدة بتنشئ الطلب، والتانية بتقرا الرد المخزَّن.
+  let created;
+  const runCreate = () => runner(async (tx) => {
     const now = Date.now();
     // 1) جميع القراءات أولًا (عقد معاملات Firestore)
     const freshDiscount = discountCandidate ? await tx.get('discounts', discountCandidate.id) : null;
@@ -357,7 +368,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       );
     }
 
-    return {
+    const result = {
       id,
       client_token: clientToken,
       total: grandTotal,
@@ -377,7 +388,19 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       source: order.source,
       created_at: now,
     };
+    idempotency.record(tx, 'order', shop.id, idemKey, result, now);
+    return result;
   });
+  try {
+    created = await runCreate();
+  } catch (err) {
+    if (idemKey && idempotency.isAlreadyExists(err)) {
+      const prior = await idempotency.replay(db, 'order', shop.id, idemKey);
+      if (prior) return prior;
+      throw new HttpError(409, 'ORDER_IN_FLIGHT', 'الطلب قيد التنفيذ بالفعل — أعد المحاولة بعد لحظات');
+    }
+    throw err;
+  }
 
   // خصم مكونات الوصفة من المخزون بعد تثبيت الطلب: فشل الخصم لا يُفشل الطلب أبدًا
   if (!options.dryRun) {
@@ -412,7 +435,7 @@ async function createShopOrder(db, shopId, payload = {}, branchId = null, env = 
     db,
     shop.slug,
     { ...payload, branch_id: branchId || payload.branch_id, service: payload.service || 'pos' },
-    { allowPos: true, env, actor }
+    { allowPos: true, env, actor, idempotencyKey: payload.idempotency_key }
   );
 }
 
