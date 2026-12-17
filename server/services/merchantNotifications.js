@@ -35,7 +35,7 @@ function orderBody(shop, order, kind) {
   return `${shopName} — طلب جديد #${no} (${place})${total}`;
 }
 
-function createMerchantNotifications({ db, env = {} }) {
+function createMerchantNotifications({ db, env = {}, getMessaging = null }) {
   const COLLECTION = 'merchant_fcm_tokens';
 
   function assertEligibleRole(role) {
@@ -96,8 +96,9 @@ function createMerchantNotifications({ db, env = {} }) {
     };
     if (order && order.branch_id) data.branch_id = String(order.branch_id);
     try {
-      const { getMessaging } = require('firebase-admin/messaging');
-      const messaging = getMessaging();
+      // getMessaging قابل للحقن حتى يمكن اختبار مسار الإرسال بلا اعتماد على Firebase حقيقي
+      const resolveMessaging = getMessaging || require('firebase-admin/messaging').getMessaging;
+      const messaging = resolveMessaging();
       const results = await Promise.allSettled(
         tokens.map((row) =>
           messaging.send({
