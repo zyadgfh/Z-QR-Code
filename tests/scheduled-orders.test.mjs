@@ -7,8 +7,11 @@ import scheduling from '../server/services/scheduling.js';
 
 const MIN = 60000;
 
-const publicOrder = async (base, body) =>
-  api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body });
+const publicOrder = async (base, body) => {
+  const out = await api(base, '/api/public/shops/nile-cafe/orders', { method: 'POST', body });
+  assert.equal(out.status, 201, JSON.stringify(out.json));
+  return out;
+};
 
 const staffOrder = async (base, token, id) => {
   const list = await api(base, '/api/shop/orders', { token });
@@ -60,6 +63,41 @@ test('a scheduled order nobody started on time is flagged late with its minutes'
   assert.equal(row.status, 'pending');
   assert.equal(row.late, true);
   assert.equal(row.late_minutes, 7, '12 minutes past due minus the 5 minute grace');
+});
+
+test('an order that goes live on time rings the kitchen once', async () => {
+  const { base, db } = await startServer();
+  const at = Date.now() + 30 * MIN;
+  await publicOrder(base, { table: 2, items: [{ item_id: 'nit_tea', qty: 1 }], scheduled_for: at });
+
+  const calls = { created: 0, late: 0 };
+  const notifier = {
+    orderCreated: async () => { calls.created += 1; },
+    orderLate: async () => { calls.late += 1; },
+  };
+  const out = await scheduling.sweep(db, 'shop_nile', { now: at + MIN, grace: 5 * MIN, notifier });
+  assert.equal(out.activated, 1);
+  assert.equal(calls.created, 1, 'the kitchen hears the order is live');
+  assert.equal(calls.late, 0);
+});
+
+test('an order that is already late rings the late alert, not the new-order ring', async () => {
+  const { base, db } = await startServer();
+  const at = Date.now() + 30 * MIN;
+  const created = await publicOrder(base, { table: 3, items: [{ item_id: 'nit_tea', qty: 1 }], scheduled_for: at });
+
+  const calls = { created: 0, late: 0, minutes: 0 };
+  const notifier = {
+    orderCreated: async () => { calls.created += 1; },
+    orderLate: async (_shop, order) => { calls.late += 1; calls.minutes = order.late_minutes; },
+  };
+  await scheduling.sweep(db, 'shop_nile', { now: at + 20 * MIN, grace: 5 * MIN, notifier });
+  assert.equal(calls.late, 1);
+  assert.equal(calls.created, 0, 'no new-order ring for an order that is already late');
+  assert.equal(calls.minutes, 15, '20 minutes past due minus the 5 minute grace');
+  const row = await db.get('orders', created.json.id);
+  assert.equal(row.status, 'pending');
+  assert.equal(row.late, true);
 });
 
 test('the same order is activated once, however often the sweep runs', async () => {
