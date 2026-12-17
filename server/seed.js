@@ -46,6 +46,12 @@ async function seedDemo(db) {
     menu_language: 'ar',
     table_count: 8,
     default_eta_minutes: 12,
+    // محطات التحضير: المطبخ والبار مدمجتان، والحلويات محطة مسمّاة للمحل
+    stations: [
+      { id: 'kitchen', name: 'المطبخ', name_en: 'Kitchen' },
+      { id: 'bar', name: 'البار', name_en: 'Bar' },
+      { id: 'dessert', name: 'الحلويات', name_en: 'Dessert' },
+    ],
     logo_url: null,
     cover_url: null,
     created_at: now - 5 * 86400000,
@@ -72,7 +78,7 @@ async function seedDemo(db) {
   await cat('ncat_cold', 'مشروبات باردة', 'Cold Drinks', 2);
   await cat('ncat_dessert', 'حلويات', 'Desserts', 3);
 
-  const item = (id, categoryId, name, name_en, price, sort, description = null) =>
+  const item = (id, categoryId, name, name_en, price, sort, description = null, station = 'kitchen') =>
     db.set('items', id, {
       shop_id: nile,
       category_id: categoryId,
@@ -83,17 +89,18 @@ async function seedDemo(db) {
       photo_url: null,
       available: true,
       sort_order: sort,
+      station,
       created_at: now,
     });
-  await item('nit_tea', 'ncat_hot', 'شاي بالنعناع', 'Mint Tea', 15, 1);
-  await item('nit_turkish', 'ncat_hot', 'قهوة تركية', 'Turkish Coffee', 20, 2, 'محضّرة على الرمل');
-  await item('nit_cappuccino', 'ncat_hot', 'كابتشينو', 'Cappuccino', 35, 3);
-  await item('nit_latte', 'ncat_hot', 'لاتيه', 'Latte', 40, 4);
-  await item('nit_ice_latte', 'ncat_cold', 'آيس لاتيه', 'Iced Latte', 45, 1);
-  await item('nit_mango', 'ncat_cold', 'عصير مانجو طازج', 'Fresh Mango Juice', 50, 2);
-  await item('nit_mojito', 'ncat_cold', 'موهيتو', 'Mojito', 55, 3);
-  await item('nit_cheesecake', 'ncat_dessert', 'تشيز كيك', 'Cheesecake', 65, 1);
-  await item('nit_kunafa', 'ncat_dessert', 'كنافة بالمانجو', 'Mango Kunafa', 45, 2);
+  await item('nit_tea', 'ncat_hot', 'شاي بالنعناع', 'Mint Tea', 15, 1, null, 'bar');
+  await item('nit_turkish', 'ncat_hot', 'قهوة تركية', 'Turkish Coffee', 20, 2, 'محضّرة على الرمل', 'bar');
+  await item('nit_cappuccino', 'ncat_hot', 'كابتشينو', 'Cappuccino', 35, 3, null, 'bar');
+  await item('nit_latte', 'ncat_hot', 'لاتيه', 'Latte', 40, 4, null, 'bar');
+  await item('nit_ice_latte', 'ncat_cold', 'آيس لاتيه', 'Iced Latte', 45, 1, null, 'bar');
+  await item('nit_mango', 'ncat_cold', 'عصير مانجو طازج', 'Fresh Mango Juice', 50, 2, null, 'bar');
+  await item('nit_mojito', 'ncat_cold', 'موهيتو', 'Mojito', 55, 3, null, 'bar');
+  await item('nit_cheesecake', 'ncat_dessert', 'تشيز كيك', 'Cheesecake', 65, 1, null, 'dessert');
+  await item('nit_kunafa', 'ncat_dessert', 'كنافة بالمانجو', 'Mango Kunafa', 45, 2, null, 'dessert');
 
   const group = (id, itemId, name, name_en, selection, required, sort) =>
     db.set('option_groups', id, {
@@ -165,7 +172,7 @@ async function seedDemo(db) {
   await db.set('categories', 'bcat_sides', { shop_id: burger, name: 'مقبلات', name_en: 'Sides', sort_order: 2, created_at: now });
   await db.set('categories', 'bcat_drinks', { shop_id: burger, name: 'مشروبات', name_en: 'Drinks', sort_order: 3, created_at: now });
 
-  const bitem = (id, categoryId, name, name_en, price, sort) =>
+  const bitem = (id, categoryId, name, name_en, price, sort, station = 'kitchen') =>
     db.set('items', id, {
       shop_id: burger,
       category_id: categoryId,
@@ -176,6 +183,7 @@ async function seedDemo(db) {
       photo_url: null,
       available: true,
       sort_order: sort,
+      station,
       created_at: now,
     });
   await bitem('bit_classic', 'bcat_burgers', 'كلاسيك برجر', 'Classic Burger', 85, 1);
@@ -183,8 +191,8 @@ async function seedDemo(db) {
   await bitem('bit_chicken', 'bcat_burgers', 'كريسبي تشيكن برجر', 'Crispy Chicken Burger', 90, 3);
   await bitem('bit_fries', 'bcat_sides', 'بطاطس مقلية', 'French Fries', 40, 1);
   await bitem('bit_rings', 'bcat_sides', 'حلقات البصل', 'Onion Rings', 45, 2);
-  await bitem('bit_coke', 'bcat_drinks', 'كوكاكولا', 'Coca-Cola', 20, 1);
-  await bitem('bit_sprite', 'bcat_drinks', 'سبرايت', 'Sprite', 20, 2);
+  await bitem('bit_coke', 'bcat_drinks', 'كوكاكولا', 'Coca-Cola', 20, 1, 'bar');
+  await bitem('bit_sprite', 'bcat_drinks', 'سبرايت', 'Sprite', 20, 2, 'bar');
 
   await db.set('option_groups', 'bgrp_double_size', { shop_id: burger, item_id: 'bit_double', name: 'الحجم', name_en: 'Size', selection: 'single', required: true, sort_order: 1, created_at: now });
   await db.set('options', 'bopt_d_single', { shop_id: burger, group_id: 'bgrp_double_size', item_id: null, name: 'سنجل', name_en: 'Single', price_delta: 0, sort_order: 1 });
@@ -215,32 +223,32 @@ async function seedDemo(db) {
   await order(
     'ord_demo_1', 3, 'pending',
     [
-      { item_id: 'nit_latte', name: 'لاتيه', name_en: 'Latte', qty: 2, unit_price: 45, options: [{ group_name: 'الحجم', option_name: 'وسط', price_delta: 0 }], line_total: 90 },
-      { item_id: 'nit_mojito', name: 'موهيتو', name_en: 'Mojito', qty: 1, unit_price: 55, options: [{ group_name: 'الحجم', option_name: 'وسط', price_delta: 0 }], line_total: 55 },
+      { item_id: 'nit_latte', name: 'لاتيه', name_en: 'Latte', qty: 2, unit_price: 45, options: [{ group_name: 'الحجم', option_name: 'وسط', price_delta: 0 }], line_total: 90, station: 'bar', status: 'pending' },
+      { item_id: 'nit_mojito', name: 'موهيتو', name_en: 'Mojito', qty: 1, unit_price: 55, options: [{ group_name: 'الحجم', option_name: 'وسط', price_delta: 0 }], line_total: 55, station: 'bar', status: 'pending' },
     ],
     'السكر خفيف من فضلك', 2
   );
   await order(
     'ord_demo_2', 5, 'preparing',
     [
-      { item_id: 'nit_turkish', name: 'قهوة تركية', name_en: 'Turkish Coffee', qty: 1, unit_price: 30, options: [{ group_name: 'الحجم', option_name: 'كبير', price_delta: 10 }], line_total: 30 },
-      { item_id: 'nit_kunafa', name: 'كنافة بالمانجو', name_en: 'Mango Kunafa', qty: 1, unit_price: 45, options: [], line_total: 45 },
+      { item_id: 'nit_turkish', name: 'قهوة تركية', name_en: 'Turkish Coffee', qty: 1, unit_price: 30, options: [{ group_name: 'الحجم', option_name: 'كبير', price_delta: 10 }], line_total: 30, station: 'bar', status: 'ready' },
+      { item_id: 'nit_kunafa', name: 'كنافة بالمانجو', name_en: 'Mango Kunafa', qty: 1, unit_price: 45, options: [], line_total: 45, station: 'dessert', status: 'preparing' },
     ],
     '', 12, { eta_minutes: 15, accepted_at: now - 10 * MIN }
   );
   await order(
     'ord_demo_3', 2, 'ready',
     [
-      { item_id: 'nit_cheesecake', name: 'تشيز كيك', name_en: 'Cheesecake', qty: 1, unit_price: 65, options: [], line_total: 65 },
-      { item_id: 'nit_tea', name: 'شاي بالنعناع', name_en: 'Mint Tea', qty: 2, unit_price: 15, options: [], line_total: 30 },
+      { item_id: 'nit_cheesecake', name: 'تشيز كيك', name_en: 'Cheesecake', qty: 1, unit_price: 65, options: [], line_total: 65, station: 'dessert', status: 'ready' },
+      { item_id: 'nit_tea', name: 'شاي بالنعناع', name_en: 'Mint Tea', qty: 2, unit_price: 15, options: [], line_total: 30, station: 'bar', status: 'ready' },
     ],
     '', 25, { eta_minutes: 10, accepted_at: now - 22 * MIN }
   );
   await order(
     'ord_demo_4', 1, 'done',
     [
-      { item_id: 'nit_ice_latte', name: 'آيس لاتيه', name_en: 'Iced Latte', qty: 1, unit_price: 50, options: [{ group_name: 'الحجم', option_name: 'وسط', price_delta: 0 }], line_total: 50 },
-      { item_id: 'nit_cappuccino', name: 'كابتشينو', name_en: 'Cappuccino', qty: 1, unit_price: 35, options: [], line_total: 35 },
+      { item_id: 'nit_ice_latte', name: 'آيس لاتيه', name_en: 'Iced Latte', qty: 1, unit_price: 50, options: [{ group_name: 'الحجم', option_name: 'وسط', price_delta: 0 }], line_total: 50, station: 'bar', status: 'served' },
+      { item_id: 'nit_cappuccino', name: 'كابتشينو', name_en: 'Cappuccino', qty: 1, unit_price: 35, options: [], line_total: 35, station: 'bar', status: 'served' },
     ],
     '', 120, { eta_minutes: 10, accepted_at: now - 115 * MIN }
   );

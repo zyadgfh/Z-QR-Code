@@ -15,6 +15,7 @@ const finance = require('./finance');
 const reversal = require('./orderReversal');
 const inventory = require('./inventory');
 const pmMethods = require('./paymentMethods');
+const stations = require('../lib/stations');
 
 /**
  * إنشاء طلب من العميل — التحقق الكامل يقع على الخادم:
@@ -149,6 +150,13 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
         price_delta: c.opt.price_delta || 0,
       })),
       line_total: lineTotal,
+      // المحطة بتتنسخ على السطر وقت الطلب: تعديل المنيو بعد كده ما يغيّرش تاريخ تذاكر قديمة
+      station: stations.effective(shop, item.station),
+      status: 'pending',
+      served_at: null,
+      voided_at: null,
+      voided_by: null,
+      voided_reason: null,
     });
   }
 
@@ -448,7 +456,11 @@ async function publicStatus(db, orderId) {
       note: i.note || null,
       options: (i.options || []).map((o) => ({ group_name: o.group_name, option_name: o.option_name, price_delta: o.price_delta })),
       line_total: i.line_total,
+      // حالة كل صنف على حدة: الزبون بيشوف اللي اتجهز واللي لسه (بلا تفاصيل داخلية زي المحطة)
+      status: i.status || 'pending',
+      served_at: i.served_at || null,
     })),
+    progress: progressOf(order),
     note: order.note || '',
     // the status link can be shared or screenshotted: never echo the full number
     customer_phone: order.customer_phone ? '••••' + String(order.customer_phone).replace(/\D/g, '').slice(-3) : null,
@@ -658,7 +670,9 @@ async function setStage(db, shopId, orderId, stage, actor = {}) {
       throw new HttpError(400, 'INVALID_STAGE', 'المرحلة غير صحيحة');
     if (!canTransition(order.status, stage))
       throw new HttpError(400, 'INVALID_TRANSITION', 'لا يمكن نقل الطلب لهذه المرحلة من حالته الحالية');
-    const fields = { shop_id: shopId, status: stage, pickup_called_at: null };
+    // الأصناف بتتحرك مع الطلب: «جاهز» على مستوى الطلب = كل سطر جاهز، و«تم» = كل سطر اتسلّم،
+    // فالحالتان تفضلان متسقتين وما يبقاش سطر معلّق جوه طلب مقفول.
+    const fields = { shop_id: shopId, status: stage, pickup_called_at: null, items: linesForStage(order.items, stage) };
     if (stage === 'ready') {
       // إعلان الجاهزية نفسه هو نداء الويتر: يُسجَّل وقت النداء وعدّاده
       fields.pickup_called_at = Date.now();
@@ -705,6 +719,8 @@ async function cancelOrder(db, shopId, orderId, reason, actor = {}, env = proces
       cancelled_by: actor.user?.email || actor.user?.id || null,
       cancel_reason: why,
       pickup_called_at: null,
+      // الأسطر المفتوحة بتتسجل ملغاة بنفس سبب الإلغاء — السطر بيتسجل مش بيتشال
+      items: linesForCancel(order.items, why, actorName(actor), now),
       ...reversal.writeTx(tx, order, state, now),
     };
     tx.update('orders', orderId, patch);
@@ -727,6 +743,188 @@ async function cancelOrder(db, shopId, orderId, reason, actor = {}, env = proces
   return cancelled;
 }
 
+// ---------- حالة الأصناف داخل الطلب (المرحلة ١) ----------
+
+/**
+ * آلة حالات سطر الطلب — المصدر الوحيد للانتقالات المسموحة:
+ *   pending → preparing → ready → served   (للأمام فقط؛ الخطوة الواحدة أو أكثر مسموحة)
+ *   أي سطر غير مسلَّم → voided              (بسبب مكتوب وصاحبه مسجّل)
+ * «served» و«voided» نهائيتان: المسلَّم ما يتلغيش، والملغي ما بيرجعش.
+ */
+const LINE_STATUSES = ['pending', 'preparing', 'ready', 'served', 'voided'];
+const LINE_RANK = { pending: 0, preparing: 1, ready: 2, served: 3 };
+
+const LINE_ROLES = {
+  preparing: ['platform_admin', 'owner', 'cashier', 'staff', 'barista'],
+  ready: ['platform_admin', 'owner', 'cashier', 'staff', 'barista'],
+  served: ['platform_admin', 'owner', 'cashier', 'staff', 'waiter'],
+  voided: ['platform_admin', 'owner', 'cashier'],
+};
+
+function canLineTransition(from, to) {
+  const a = from || 'pending';
+  if (!LINE_STATUSES.includes(to)) return false;
+  if (a === 'voided' || a === 'served') return false;
+  if (to === 'voided') return true;
+  const ra = LINE_RANK[a];
+  const rb = LINE_RANK[to];
+  return ra !== undefined && rb !== undefined && rb > ra;
+}
+
+const actorName = (actor = {}) =>
+  (actor && actor.display_name) || (actor && actor.user && (actor.user.email || actor.user.id)) || null;
+
+/** حالة الطلب مشتقة من أسطره: جاهز لما كل سطر جاهز، ومقفول لما كلها اتسلّمت أو اتلغت */
+function deriveOrderStatus(order) {
+  const lines = Array.isArray(order.items) ? order.items : [];
+  if (order.status === 'cancelled') return 'cancelled';
+  if (!lines.length) return order.status;
+  const live = lines.filter((l) => (l.status || 'pending') !== 'voided');
+  if (!live.length) return 'done';
+  if (live.every((l) => l.status === 'served')) return 'done';
+  if (live.every((l) => l.status === 'ready' || l.status === 'served')) return 'ready';
+  if (live.some((l) => l.status === 'preparing' || l.status === 'ready' || l.status === 'served')) return 'preparing';
+  return order.status === 'pending' ? 'pending' : order.status;
+}
+
+/** عدّادات الأسطر — للزبون وشاشة الكاشير */
+function progressOf(order) {
+  const out = { total: 0, pending: 0, preparing: 0, ready: 0, served: 0, voided: 0 };
+  for (const line of order.items || []) {
+    const s = line.status || 'pending';
+    out.total += 1;
+    if (out[s] === undefined) out.pending += 1;
+    else out[s] += 1;
+  }
+  return out;
+}
+
+/** آثار الانتقال على مستوى الطلب: نداء الويتر عند الجاهزية، ووقت التسليم عند الإقفال */
+function orderStatusPatch(order, next, actor, now) {
+  const patch = { status: next };
+  if (next === 'ready' && order.status !== 'ready') {
+    patch.ready_at = now;
+    patch.pickup_called_at = now;
+    patch.pickup_called_by = actorName(actor);
+    patch.pickup_call_count = (order.pickup_call_count || 0) + 1;
+    patch.ready_by = actorName(actor);
+    patch.prepared_by = actorName(actor);
+  }
+  if (next === 'done') {
+    patch.delivered_at = now;
+    patch.delivered_by = actorName(actor);
+    patch.pickup_called_at = null;
+  }
+  if (next === 'preparing' && !order.accepted_at) patch.accepted_at = now;
+  return patch;
+}
+
+/** أسطر الطلب بعد انتقال على مستوى الطلب: «جاهز» = كل الأسطر الحية جاهزة، «تم» = كلها مسلَّمة */
+function linesForStage(items, stage, now = Date.now()) {
+  const out = [];
+  for (const line of items || []) {
+    const next = { ...line };
+    const cur = next.status || 'pending';
+    if (cur !== 'voided') {
+      if (stage === 'ready' && (cur === 'pending' || cur === 'preparing')) next.status = 'ready';
+      if (stage === 'done' && cur !== 'served') {
+        next.status = 'served';
+        next.served_at = now;
+      }
+    }
+    out.push(next);
+  }
+  return out;
+}
+
+/** إلغاء الطلب بيسدّ الأسطر المفتوحة كملغاة بنفس السبب — السطر بيتسجل مش بيتشال */
+function linesForCancel(items, reason, by, now) {
+  return (items || []).map((line) => {
+    const cur = line.status || 'pending';
+    if (cur === 'served' || cur === 'voided') return { ...line };
+    return { ...line, status: 'voided', voided_at: now, voided_by: by, voided_reason: reason };
+  });
+}
+
+/**
+ * تحريك سطر واحد: الكاشير أو المطبخ بيقدّم صنفًا بعينه، والطلب بيتحرك معه
+ * (جاهز لما كل أسطره جاهزة، ومقفول لما كلها اتسلّمت أو اتلغت) داخل معاملة واحدة،
+ * فنقرتان متزامنتان على نفس السطر ما ينجحوش مع بعض.
+ */
+async function setLineStatus(db, shopId, orderId, lineIndex, status, actor = {}, reason = '') {
+  const target = String(status || '');
+  if (!LINE_STATUSES.includes(target)) throw new HttpError(400, 'INVALID_LINE_STATUS', 'حالة الصنف غير صحيحة');
+  const idx = Number(lineIndex);
+  if (!Number.isInteger(idx) || idx < 0) throw new HttpError(400, 'INVALID_LINE', 'رقم الصنف في الطلب غير صحيح');
+  let why = '';
+  if (target === 'voided') {
+    why = typeof reason === 'string' ? reason.trim().slice(0, 200) : '';
+    if (why.length < 2) throw new HttpError(400, 'REASON_REQUIRED', 'اكتب سبب إلغاء الصنف (حرفان على الأقل)');
+  }
+
+  return db.runTransaction(async (tx) => {
+    const order = await txShopOrder(tx, shopId, orderId, actor.branch_id || null);
+    if (order.status === 'cancelled') throw new HttpError(409, 'ORDER_CANCELLED', 'هذا الطلب ملغى');
+    if (order.status === 'done') throw new HttpError(409, 'ORDER_CLOSED', 'هذا الطلب مقفول — التعديل على طلب مفتوح فقط');
+    const lines = (order.items || []).map((l) => ({ ...l }));
+    const line = lines[idx];
+    if (!line) throw new HttpError(404, 'NOT_FOUND', 'الصنف غير موجود في هذا الطلب');
+    const from = line.status || 'pending';
+    if (from === target)
+      throw new HttpError(409, 'INVALID_LINE_TRANSITION', `الصنف «${line.name}» في هذه الحالة بالفعل`);
+    // الانتقال غير الممكن بيتمنع قبل فحص الدور: الرجوع للخلف مش سؤال صلاحية
+    if (!canLineTransition(from, target))
+      throw new HttpError(409, 'INVALID_LINE_TRANSITION', `لا يمكن نقل الصنف من «${from}» إلى «${target}»`);
+    const allowed = LINE_ROLES[target] || [];
+    if (!allowed.includes(actor.role))
+      throw new HttpError(403, 'ROLE_REQUIRED', target === 'voided' ? 'إلغاء صنف يحتاج دور الكاشير' : 'تحديث حالة الصنف مش مسموح لدورك');
+    if (target === 'voided' && order.payment_status === 'paid')
+      throw new HttpError(409, 'REFUND_FIRST', 'الطلب مدفوع — استرد قيمة الصنف من شاشة المالية أولًا ثم ألغِه');
+    const now = Date.now();
+    line.status = target;
+    if (target === 'served') line.served_at = now;
+    if (target === 'voided') {
+      line.voided_at = now;
+      line.voided_by = actorName(actor);
+      line.voided_reason = why;
+    }
+    const patch = { shop_id: shopId, items: lines };
+    const next = deriveOrderStatus({ ...order, items: lines });
+    if (next !== order.status) Object.assign(patch, orderStatusPatch(order, next, actor, now));
+    tx.update('orders', orderId, patch);
+    return { ...order, ...patch };
+  });
+}
+
+/** إلغاء سطر بسبب مكتوب — اختصار لـsetLineStatus بحالة voided */
+async function voidLine(db, shopId, orderId, lineIndex, reason, actor = {}) {
+  return setLineStatus(db, shopId, orderId, lineIndex, 'voided', actor, reason);
+}
+
+/**
+ * إقفال الطلب: يُرفض ما دام فيه سطر مش مسلَّم ولا ملغي — ده حارس «ما تقفلش طلب فيه صنف لسه».
+ * المخرج من السطر المعلّق هو التسليم أو الإلغاء، مش الإقفال على حسابه.
+ */
+async function closeOrder(db, shopId, orderId, actor = {}) {
+  if (!['platform_admin', 'owner', 'cashier', 'staff', 'waiter'].includes(actor.role))
+    throw new HttpError(403, 'ROLE_REQUIRED', 'إقفال الطلب يحتاج دور الكاشير أو الويتر');
+  return db.runTransaction(async (tx) => {
+    const order = await txShopOrder(tx, shopId, orderId, actor.branch_id || null);
+    if (order.status === 'cancelled') throw new HttpError(409, 'ORDER_CANCELLED', 'هذا الطلب ملغى');
+    if (order.status === 'done') throw new HttpError(409, 'ALREADY_DONE', 'هذا الطلب مقفول بالفعل');
+    const open = (order.items || []).filter((l) => {
+      const s = l.status || 'pending';
+      return s !== 'served' && s !== 'voided';
+    });
+    if (open.length)
+      throw new HttpError(409, 'LINES_NOT_SERVED', `فيه ${open.length} صنف لسه ما اتسلّمش — سلّمه أو الغِه الأول`);
+    const now = Date.now();
+    const patch = { shop_id: shopId, status: 'done', delivered_at: now, delivered_by: actorName(actor), pickup_called_at: null };
+    tx.update('orders', orderId, patch);
+    return { ...order, ...patch };
+  });
+}
+
 async function mustShopOrder(db, shopId, orderId, branchId = null) {
   if (typeof orderId !== 'string' || !orderId) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   const order = await db.get('orders', orderId);
@@ -734,4 +932,28 @@ async function mustShopOrder(db, shopId, orderId, branchId = null) {
   return order;
 }
 
-module.exports = { createPublicOrder, createShopOrder, publicStatus, setPhone, rateOrder, listForShop, listRange, listRatings, monthStartMs, monthOrderCount, accept, setStage, cancelOrder, canTransition, ORDER_STATUSES };
+module.exports = {
+  createPublicOrder,
+  createShopOrder,
+  publicStatus,
+  setPhone,
+  rateOrder,
+  listForShop,
+  listRange,
+  listRatings,
+  monthStartMs,
+  monthOrderCount,
+  accept,
+  setStage,
+  cancelOrder,
+  setLineStatus,
+  voidLine,
+  closeOrder,
+  progressOf,
+  deriveOrderStatus,
+  canTransition,
+  canLineTransition,
+  ORDER_STATUSES,
+  LINE_STATUSES,
+  LINE_ROLES,
+};

@@ -7,6 +7,7 @@ const { asStr, asMoney, asBool, asInt, asImageUrl } = require('../lib/validate')
 const adminService = require('./admin');
 const menuCache = require('../lib/menuCache');
 const proximity = require('./proximity');
+const stations = require('../lib/stations');
 
 /** جلب مستند ينتمي للمحل — 404 إن لم يوجد أو لا يخص هذا المحل (لا نكشف الوجود) */
 async function mustOwn(db, col, id, shopId) {
@@ -109,7 +110,7 @@ async function deleteCategory(db, shopId, catId) {
 
 // ---------- الأصناف ----------
 
-function itemFields(body, partial = false) {
+function itemFields(body, partial = false, shop = null) {
   let name;
   if (partial && body.name === undefined) {
     name = undefined;
@@ -152,6 +153,16 @@ function itemFields(body, partial = false) {
       if (weight_g === null || weight_g === undefined) throw new HttpError(400, 'INVALID_WEIGHT', 'الوزن غير صحيح');
     }
   }
+  // محطة التحضير (مطبخ/بار/محطة مسمّاة): لازم تكون من محطات المحل نفسها، وnull = المحطة الافتراضية
+  let station;
+  if (body.station !== undefined) {
+    if (body.station === null || body.station === '') station = null;
+    else {
+      const st = asStr(body.station, { max: 24 });
+      if (!st || !stations.has(shop, st)) throw new HttpError(400, 'INVALID_STATION', 'المحطة غير صحيحة — اختر من محطات المحل');
+      station = st;
+    }
+  }
   const out2 = {
     name,
     price,
@@ -164,6 +175,7 @@ function itemFields(body, partial = false) {
     allergens: allergens === undefined ? undefined : allergens,
     calories: calories === undefined ? undefined : calories,
     weight_g: weight_g === undefined ? undefined : weight_g,
+    station: station === undefined ? undefined : station,
   };
   if (partial) for (const k of Object.keys(out2)) if (out2[k] === undefined) delete out2[k];
   return out2;
@@ -188,7 +200,10 @@ async function withFreeItemSlot(db, shopId, message, write) {
 
 async function createItem(db, shopId, body) {
   await mustOwn(db, 'categories', body.category_id, shopId);
-  const fields = itemFields(body);
+  const shop = await db.get('shops', shopId);
+  const fields = itemFields(body, false, shop);
+  // صنف جديد من غير محطة صريحة بيروح للمحطة الافتراضية (المطبخ) — ما يفضلش بلا محطة
+  if (fields.station === undefined) fields.station = stations.defaultId(shop);
   const sort = await nextSort(db, 'items', shopId, [{ field: 'category_id', value: body.category_id }]);
   const id = crypto.randomUUID();
   const doc = {
@@ -212,7 +227,9 @@ async function createItem(db, shopId, body) {
 
 async function updateItem(db, shopId, itemId, body) {
   const item = await mustOwn(db, 'items', itemId, shopId);
-  const fields = itemFields(body, true);
+  // قراءة المحل عند تعديل المحطة بس (قائمة المحطات مصدر التحقق)
+  const shop = body.station !== undefined ? await db.get('shops', shopId) : null;
+  const fields = itemFields(body, true, shop);
   if (body.category_id !== undefined && body.category_id !== item.category_id) {
     await mustOwn(db, 'categories', body.category_id, shopId);
     fields.category_id = body.category_id;
@@ -366,6 +383,7 @@ async function listFull(db, shopId) {
       allergens: i.allergens || [],
       calories: i.calories ?? null,
       weight_g: i.weight_g ?? null,
+      station: i.station || null,
       groups: groupsByItem.get(i.id) || [],
     })),
   };
