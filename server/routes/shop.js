@@ -278,6 +278,16 @@ module.exports = function shopRoutes(ctx) {
 
   // ---------- نقطة البيع الداخلية (مستوحاة من Foodscan POS) ----------
   // الموظف يحتاج قراءة المنيو لإنشاء طلب، دون منحه صلاحية تعديلها.
+  // ---------- تقييمات الزباين ----------
+  r.get(
+    '/ratings',
+    h(async (req, res) => {
+      if (!hasPerm(req, 'orders') && !hasPerm(req, 'finance_read')) requirePerm(req, 'orders', 'لا تملك صلاحية عرض التقييمات');
+      res.set('cache-control', 'no-store');
+      res.json(await ordersService.listRatings(db, req.member.shop_id, { limit: 100 }));
+    })
+  );
+
   // ---------- حجوزات الترابيزات (Restaurant) ----------
   r.get(
     '/reservations',
