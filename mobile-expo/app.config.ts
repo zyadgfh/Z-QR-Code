@@ -153,7 +153,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         android: {
           minSdkVersion: 24,
-          compileSdkVersion: 36,
+          compileSdkVersion: 37,
           targetSdkVersion: 35,
           usesCleartextTraffic: false,
         },
