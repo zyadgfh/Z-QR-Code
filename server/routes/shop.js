@@ -38,7 +38,7 @@ const telegramLink = require('../services/telegramLink');
 const paymentRequestsService = require('../services/paymentRequests');
 const stationsLib = require('../lib/stations');
 const shopContext = require('../lib/shopContext');
-const { ordersCsv } = require('../lib/csv');
+const { streamOrdersCsv } = require('../lib/csvStream');
 const { decodeCursor } = require('../lib/cursor');
 const moneyView = require('../lib/moneyView');
 
@@ -1320,11 +1320,8 @@ module.exports = function shopRoutes(ctx) {
     // the export used to reuse the live list and silently stopped at the latest 100 orders
     const from = Number(req.query.from) || 0;
     const to = Number(req.query.to) || Infinity;
-    const rows = await ordersService.listRange(db, req.member.shop_id, { from, to, branchId: req.member.branch_id || null });
-    res.set('content-type', 'text/csv; charset=utf-8');
-    res.set('content-disposition', `attachment; filename="orders-${req.member.shop_id}.csv"`);
-    const shopDoc = await db.get('shops', req.member.shop_id);
-    res.send(ordersCsv(rows, { timeZone: require('../lib/tz').shopTz(shopDoc || {}) }));
+    const branchId = req.member.branch_id || null;
+    await streamOrdersCsv({ db, env, res, shopId: req.member.shop_id, from, to, branchId });
   }));
 
   // ---------- الموظفين (مالك فقط) ----------

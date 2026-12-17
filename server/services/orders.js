@@ -641,12 +641,64 @@ async function listRatings(db, shopId, { limit = 100 } = {}) {
   return { count: rated.length, last30_count: last30.length, average, distribution, recent };
 }
 
-/** Orders in a time window (CSV export). Not capped at 100 like the live list. */
-async function listRange(db, shopId, { from = 0, to = Infinity, limit = 10000, branchId = null } = {}) {
+/**
+ * تصدير CSV: سقف صريح + قراءة على دفعات بدل 10 آلاف وثيقة في طلب واحد.
+ * طلب التصدير القديم كان بيقرا لحد 10000 وثيقة مرة واحدة: خطر مهلة 60 ثانية
+ * على Vercel، وحصة قراءات كاملة لو اتفتح مرتين.
+ */
+const EXPORT_BATCH = 500;
+const EXPORT_MAX_DEFAULT = 5000;
+
+function exportLimits(env = process.env) {
+  const raw = Math.floor(Number(env && env.ORDERS_EXPORT_MAX_ROWS));
+  const maxRows = Number.isFinite(raw) && raw > 0 ? Math.min(20000, Math.max(10, raw)) : EXPORT_MAX_DEFAULT;
+  return { maxRows, batch: Math.min(EXPORT_BATCH, maxRows) };
+}
+
+/** فلاتر نافذة زمنية لطلبات محل (تُستخدم في التصدير والعدّ) */
+function rangeFilters(shopId, { from = 0, to = Infinity, branchId = null } = {}) {
   const filters = [{ field: 'shop_id', value: shopId }];
   if (branchId) filters.push({ field: 'branch_id', value: branchId });
   if (Number.isFinite(from) && from > 0) filters.push({ field: 'created_at', op: '>=', value: from });
   if (Number.isFinite(to)) filters.push({ field: 'created_at', op: '<=', value: to });
+  return filters;
+}
+
+/** عدد طلبات النافذة — قراءة واحدة لكل 1000 مدخل فهرس، بلا وثائق */
+async function countRange(db, shopId, opts = {}) {
+  return db.count('orders', rangeFilters(shopId, opts));
+}
+
+/**
+ * دفعات طلبات النافذة (الأحدث أولًا) للتصدير المتدفق.
+ * كل دفعة بتقرا صفحتها بس؛ السقف بيمنع أي طلب من قراءة تاريخ محل كامل.
+ */
+async function* listRangeBatches(db, shopId, { from = 0, to = Infinity, branchId = null, maxRows = EXPORT_MAX_DEFAULT, batch = EXPORT_BATCH } = {}) {
+  const filters = rangeFilters(shopId, { from, to, branchId });
+  const size = Math.max(1, Math.min(EXPORT_BATCH, Number(batch) || EXPORT_BATCH));
+  const cap = Math.max(1, Number(maxRows) || EXPORT_MAX_DEFAULT);
+  let cursor = null;
+  let sent = 0;
+  while (sent < cap) {
+    const take = Math.min(size, cap - sent);
+    const rows = await db.queryOrdered('orders', filters, {
+      orderBy: 'created_at',
+      direction: 'desc',
+      limit: take,
+      after: cursor || undefined,
+    });
+    if (!rows.length) return;
+    yield moneyView.list('orders', rows);
+    sent += rows.length;
+    if (rows.length < take) return;
+    const last = rows[rows.length - 1];
+    cursor = { value: last.created_at, id: last.id };
+  }
+}
+
+/** Orders in a time window (CSV export), bounded — kept for callers that want an array */
+async function listRange(db, shopId, { from = 0, to = Infinity, limit = EXPORT_MAX_DEFAULT, branchId = null } = {}) {
+  const filters = rangeFilters(shopId, { from, to, branchId });
   const rows = await db.queryOrdered('orders', filters, { orderBy: 'created_at', direction: 'desc', limit });
   return moneyView.list('orders', rows);
 }
@@ -1022,6 +1074,11 @@ module.exports = {
   ORDER_PAGE_DEFAULT,
   ORDER_PAGE_MAX,
   listRange,
+  listRangeBatches,
+  countRange,
+  exportLimits,
+  EXPORT_BATCH,
+  EXPORT_MAX_DEFAULT,
   listRatings,
   monthStartMs,
   monthOrderCount,

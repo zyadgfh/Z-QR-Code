@@ -133,7 +133,12 @@ export default function DashFinance() {
         const token = useAuth.getState().token;
         const from = Date.now() - days * 86400000;
         const res = await fetch(`${API_BASE}/api/shop/orders/export?from=${from}`, { headers: authHeaders() });
-        if (!res.ok) throw new Error(ar ? 'تعذر تصدير الطلبات' : 'Could not export orders');
+        if (!res.ok) {
+          // السقف بيرجع 413 برسالة بتقول العدد — نعرضها زي ما هي بدل رسالة عامة
+          let msg = ar ? 'تعذر تصدير الطلبات' : 'Could not export orders';
+          try { const body = await res.json(); if (body?.error?.message) msg = body.error.message; } catch { /* بلا JSON */ }
+          throw new Error(msg);
+        }
         const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = 'orders.csv'; a.click(); URL.revokeObjectURL(url);
       })}>{ar ? 'تصدير طلبات الفترة CSV' : 'Export period orders CSV'}</Btn>
       <p className="text-sm text-stone-500">{ar ? 'يشمل التحصيلات المسجلة بالنظام الجديد فقط، لا الطلبات غير المدفوعة أو البيانات التاريخية. النتيجة بعد المصروفات المسجلة فقط وليست ربحًا محاسبيًا معتمدًا.' : 'Includes only payments recorded in the new ledger, not unpaid orders or historical data. The result uses recorded expenses only and is not audited accounting profit.'}</p>

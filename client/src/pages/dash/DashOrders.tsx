@@ -245,13 +245,20 @@ export default function DashOrders() {
                 const res = await fetch(`${API_BASE}/api/shop/orders/export`, {
                   headers: authHeaders(),
                 });
+                if (!res.ok) {
+                  // 413 لما الفترة تعدّي السقف: الرسالة بتقول العدد والسقف — تظهر للمالك
+                  let msg = ar ? 'تعذر تصدير الطلبات' : 'Could not export orders';
+                  try { const body = await res.json(); if (body?.error?.message) msg = body.error.message; } catch { /* بلا JSON */ }
+                  toast(msg, 'error');
+                  return;
+                }
                 const blob = await res.blob();
                 const a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
                 a.download = 'orders.csv';
                 a.click();
                 URL.revokeObjectURL(a.href);
-              } catch { /* فشل التنزيل صامت */ }
+              } catch { /* فشل الشبكة */ }
             }}
             className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-extrabold text-stone-600 shadow-sm transition hover:bg-stone-50"
           >

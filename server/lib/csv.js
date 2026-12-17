@@ -4,23 +4,32 @@
  * تصدير الطلبات CSV (ECO-02) — ترميز UTF-8 مع BOM ليفتح Excel عربيًا مباشرة،
  * حقول مقتبسة مع تهريب الاقتباس المزدوج.
  */
-function ordersCsv(orders, { timeZone = 'Africa/Cairo' } = {}) {
-  // cells that start with = + - @ are formulas in Excel/Sheets: prefix them so a
-  // customer-typed value can never run as a formula when the owner opens the file
-  const q = (v) => {
-    let str = String(v === null || v === undefined ? '' : v);
-    // plain numbers such as +201221194577 or -5 are left alone
-    if (/^[=+\-@\t\r]/.test(str) && !/^[+-]?[\d\s.]+$/.test(str)) str = `'${str}`;
-    return `"${str.replace(/"/g, '""')}"`;
-  };
+const HEADER = ['رقم الطلب', 'التاريخ', 'النوع', 'الهاتف', 'الأصناف', 'الخصم', 'رسوم التوصيل', 'الإجمالي', 'الحالة'];
+
+// cells that start with = + - @ are formulas in Excel/Sheets: prefix them so a
+// customer-typed value can never run as a formula when the owner opens the file
+function cell(v) {
+  let str = String(v === null || v === undefined ? '' : v);
+  // plain numbers such as +201221194577 or -5 are left alone
+  if (/^[=+\-@\t\r]/.test(str) && !/^[+-]?[\d\s.]+$/.test(str)) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+/** أول سطر في الملف (مع BOM ليفتح Excel العربي صح) */
+function ordersCsvHeader() {
+  return '\uFEFF' + HEADER.map(cell).join(',');
+}
+
+/**
+ * سطور CSV لدفعة طلبات — بلا BOM وبلا سطر العناوين، عشان التصدير يتكتب
+ * دفعة بدفعة على الرد بدل ما يتحمّل كله في الذاكرة.
+ */
+function ordersCsvRows(orders, { timeZone = 'Africa/Cairo' } = {}) {
+  const q = cell;
   const serviceLabel = (o) =>
     o.service === 'takeaway' ? 'تيك أواي' : o.service === 'delivery' ? 'توصيل' : o.table_number || '—';
   const statusLabel = { pending: 'بانتظار القبول', preparing: 'قيد التحضير', ready: 'جاهز', done: 'تم', cancelled: 'ملغى' };
-  const lines = [
-    ['رقم الطلب', 'التاريخ', 'النوع', 'الهاتف', 'الأصناف', 'الخصم', 'رسوم التوصيل', 'الإجمالي', 'الحالة']
-      .map(q)
-      .join(','),
-  ];
+  const lines = [];
   for (const o of orders) {
     const items = (o.items || [])
       .map((i) => `${i.qty}× ${i.name}${(i.options || []).length ? ` (${i.options.map((x) => x.option_name).join('، ')})` : ''}`)
@@ -41,7 +50,12 @@ function ordersCsv(orders, { timeZone = 'Africa/Cairo' } = {}) {
         .join(',')
     );
   }
-  return '\uFEFF' + lines.join('\r\n');
+  return lines;
+}
+
+/** الملف كامل في نص واحد — للمسارات والاختبارات اللي بتتعامل مع نص */
+function ordersCsv(orders, opts = {}) {
+  return [ordersCsvHeader(), ...ordersCsvRows(orders, opts)].join('\r\n');
 }
 
 /** محلل CSV بسيط يدعم الاقتباسات والفواصل داخل الحقول — للتنسيق والاستيراد */
@@ -67,4 +81,4 @@ function parseCsv(text) {
   return rows.filter((r) => r.length > 1 || (r[0] && r[0].length));
 }
 
-module.exports = { ordersCsv, parseCsv };
+module.exports = { ordersCsv, ordersCsvHeader, ordersCsvRows, parseCsv };

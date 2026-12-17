@@ -7,7 +7,7 @@ const adminService = require('../services/admin');
 const auditService = require('../services/audit');
 const shopsService = require('../services/shops');
 const ordersService = require('../services/orders');
-const { ordersCsv } = require('../lib/csv');
+const { streamOrdersCsv } = require('../lib/csvStream');
 const { decodeCursor } = require('../lib/cursor');
 const paymentRequestsService = require('../services/paymentRequests');
 const analyticsService = require('../services/analytics');
@@ -100,11 +100,10 @@ module.exports = function adminRoutes(ctx) {
   }));
 
   r.get('/shops/:id/orders/export', h(async (req, res) => {
-    const orders = await ordersService.listRange(db, req.params.id, {});
-    res.set('content-type', 'text/csv; charset=utf-8');
-    res.set('content-disposition', `attachment; filename="orders-${req.params.id}.csv"`);
-    const shopDoc = await db.get('shops', req.params.id);
-    res.send(ordersCsv(orders, { timeZone: require('../lib/tz').shopTz(shopDoc || {}) }));
+    // نفس مسار المحل: سقف صريح + كتابة على دفعات بدل قراءة كل طلبات المحل مرة واحدة
+    const from = Number(req.query.from) || 0;
+    const to = Number(req.query.to) || Infinity;
+    await streamOrdersCsv({ db, env, res, shopId: req.params.id, from, to, branchId: null });
   }));
 
   r.get('/shops/:id/orders/:orderId', h(async (req, res) => {
