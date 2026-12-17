@@ -16,9 +16,11 @@ import type {
   PlatformOverview,
   PlatformSettings,
   PlatformShop,
+  Recipe,
   Reservation,
   ReservationDay,
   ShopMenu,
+  StockMove,
 } from './types';
 
 export const DEMO_ADMIN_TOKEN = 'demo_platform_admin_session';
@@ -382,7 +384,7 @@ export const DEMO_INVENTORY_UNITS: InventoryUnitOption[] = [
   { value: 'bottle', label: 'إزازة' },
 ];
 
-function demoStockItem(input: {
+export function demoStockItem(input: {
   id: string;
   name: string;
   nameEn: string;
@@ -435,6 +437,42 @@ export function demoInventorySnapshot(items: InventoryItem[]): InventorySnapshot
       lowNames: low.slice(0, 5).map((item) => item.name),
     },
   };
+}
+
+/** Preview `GET /inventory/moves` rows — newest first, reasons the server writes. */
+export function demoStockMoves(): StockMove[] {
+  const t = Date.now();
+  return [
+    { id: 'mov_1', ingredientId: 'inv_beans', ingredientName: 'بن إثيوبي محمص', unit: 'kg', delta: -0.25, stockAfter: 12.5, reason: 'order', orderId: 'ORD-4091', userName: 'كاشير', createdAtMs: t - 8 * 60 * 1000 },
+    { id: 'mov_2', ingredientId: 'inv_milk', ingredientName: 'حليب طازج', unit: 'l', delta: -1, stockAfter: 8, reason: 'order', orderId: 'ORD-4090', userName: 'كاشير', createdAtMs: t - 24 * 60 * 1000 },
+    { id: 'mov_3', ingredientId: 'inv_cups', ingredientName: 'أكواب ورقية 12 أونص', unit: 'box', delta: -2, stockAfter: 3, reason: 'restock', note: 'توريد الصبح', userName: 'المالك', createdAtMs: t - 3 * 60 * 60 * 1000 },
+    { id: 'mov_4', ingredientId: 'inv_milk', ingredientName: 'حليب طازج', unit: 'l', delta: 2, stockAfter: 9, reason: 'count', note: 'جرد نهاية الوردية', userName: 'المالك', createdAtMs: t - 26 * 60 * 60 * 1000 },
+    { id: 'mov_5', ingredientId: 'inv_choc', ingredientName: 'صوص شوكولاتة', unit: 'bottle', delta: -1, stockAfter: 15, reason: 'waste', note: 'انسكب', userName: 'المالك', createdAtMs: t - 2 * 24 * 60 * 60 * 1000 },
+  ];
+}
+
+/** Preview `GET /recipes` rows — shaped exactly like `listRecipes()` output. */
+export function demoRecipes(): Recipe[] {
+  return [
+    {
+      itemId: 'it_latte',
+      lines: [
+        { ingredientId: 'inv_beans', qty: 0.018, name: 'بن إثيوبي محمص', unit: 'kg', unitLabel: 'كجم', unitCost: 420, missing: false, lineCost: 7.56 },
+        { ingredientId: 'inv_milk', qty: 0.2, name: 'حليب طازج', unit: 'l', unitLabel: 'لتر', unitCost: 32, missing: false, lineCost: 6.4 },
+      ],
+      cost: 13.96,
+      updatedAtMs: Date.now() - 5 * 60 * 60 * 1000,
+    },
+    {
+      itemId: 'it_matcha',
+      lines: [
+        { ingredientId: 'inv_matcha', qty: 0.005, name: 'ماتشا يابانية', unit: 'pack', unitLabel: 'باكت', unitCost: 640, missing: false, lineCost: 3.2 },
+        { ingredientId: 'inv_milk', qty: 0.25, name: 'حليب طازج', unit: 'l', unitLabel: 'لتر', unitCost: 32, missing: false, lineCost: 8 },
+      ],
+      cost: 11.2,
+      updatedAtMs: Date.now() - 2 * 24 * 60 * 60 * 1000,
+    },
+  ];
 }
 
 /** Preview rated orders for the reviews tab in a demo session. */

@@ -214,6 +214,56 @@ export interface InventorySnapshot {
   summary: InventorySummary;
 }
 
+/** POST /inventory and PUT /inventory/:id accept this field set (server `fields()`). */
+export interface InventoryItemInput {
+  name: string;
+  nameEn?: string;
+  unit: InventoryUnit;
+  stock: number;
+  parLevel: number;
+  unitCost: number;
+  supplier?: string;
+  note?: string;
+}
+
+/** One row of `GET /api/shop/inventory/moves` — stock_moves docs, newest first. */
+export interface StockMove {
+  id: string;
+  ingredientId: string;
+  ingredientName: string;
+  unit: InventoryUnit;
+  /** signed change; order deductions are negative */
+  delta: number;
+  stockAfter: number;
+  /** restock | waste | count | manual | order | cancel */
+  reason: string;
+  orderId?: string;
+  note?: string;
+  userName?: string;
+  createdAtMs: number;
+}
+
+/** One ingredient row inside a recipe as `GET /api/shop/recipes` shapes it. */
+export interface RecipeLine {
+  ingredientId: string;
+  qty: number;
+  name?: string;
+  unit?: InventoryUnit | null;
+  unitLabel?: string | null;
+  unitCost: number;
+  /** true when the ingredient no longer exists in stock */
+  missing: boolean;
+  lineCost: number;
+}
+
+/** `GET /api/shop/recipes` row; cost comes from the server, never recomputed here. */
+export interface Recipe {
+  itemId: string;
+  lines: RecipeLine[];
+  cost: number;
+  updatedAtMs?: number;
+}
+
 export interface PlatformOverview {
   shopsTotal: number;
   shopsFree: number;
@@ -591,6 +641,45 @@ export function mapInventorySnapshot(json: unknown): InventorySnapshot {
         ? { lowNames: asArray(summary.low_names).map((name) => str(name)) }
         : {}),
     },
+  };
+}
+
+export function mapStockMove(json: unknown): StockMove {
+  const j = asObject(json);
+  return {
+    id: str(j.id),
+    ingredientId: str(j.ingredient_id),
+    ingredientName: str(j.ingredient_name),
+    unit: asUnit(j.unit),
+    delta: num(j.delta, 0),
+    stockAfter: num(j.stock_after, 0),
+    reason: str(j.reason, 'manual'),
+    orderId: optStr(j.order_id),
+    note: optStr(j.note),
+    userName: optStr(j.user_name),
+    createdAtMs: num(j.created_at, 0),
+  };
+}
+
+export function mapRecipe(json: unknown): Recipe {
+  const j = asObject(json);
+  return {
+    itemId: str(j.item_id),
+    lines: asArray(j.lines).map((raw) => {
+      const line = asObject(raw);
+      return {
+        ingredientId: str(line.ingredient_id),
+        qty: num(line.qty, 0),
+        name: optStr(line.name),
+        unit: line.unit === null ? null : asUnit(line.unit),
+        unitLabel: optStr(line.unit_label) ?? (line.unit === null ? null : asUnit(line.unit)),
+        unitCost: num(line.unit_cost, 0),
+        missing: line.missing === true,
+        lineCost: num(line.line_cost, 0),
+      };
+    }),
+    cost: num(j.cost, 0),
+    updatedAtMs: optNum(j.updated_at),
   };
 }
 
