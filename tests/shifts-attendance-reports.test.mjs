@@ -114,24 +114,22 @@ test('attendance session that started before midnight is clipped to the period',
   const staffId = (await api(base, '/api/auth/me', { token: staff })).json.user.id;
   const shop = await nileShop(db);
   await post(base, '/api/shop/finance/shift/open', owner, { opening_cash: 0 });
-  await api(base, '/api/shop/attendance/staff', { token: owner });
-  const midnight = new Date();
-  midnight.setHours(0, 0, 0, 0);
-  // دخول أمس 23:00 — الجلسة بتعدي نص الليل
-  await db.set('attendance_state', `${shop.id}__${staffId}`, {
-    shop_id: shop.id, user_id: staffId, staff_name: 'Staff', status: 'in',
-    since: midnight.getTime() - 60 * 60000, shift_id: null, branch_id: null,
-  });
-  const out = await post(base, '/api/shop/attendance/scan', owner, { code: (await db.get('memberships', `mem_${shop.id}_${staffId}`)).staff_code });
-  assert.equal(out.status, 201);
-  assert.equal(out.json.kind, 'out');
-  const today = new Date().toISOString().slice(0, 10);
-  const summary = await api(base, `/api/shop/attendance/summary?from=${today}&to=${today}`, { token: owner });
+  // بداية اليوم بتوقيت المحل بتجي من الخادم نفسه (series[0].ts) — مش من ساعة جهاز الاختبار،
+  // فالاختبار مش بيتغيّر نتيجته لو الجهاز بتوقيت تاني (CI على UTC).
+  const day = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+  const dayStart = (await api(base, `/api/shop/reports?from=${day}&to=${day}`, { token: owner })).json.sales.series[0].ts;
+  // دخول قبل نص الليل بساعتين، وخروج بعد نص الليل بثلاث ساعات
+  const startedAt = dayStart - 2 * 3600000;
+  const endedAt = dayStart + 3 * 3600000;
+  await db.set('attendance_events', 'att_span_in', { shop_id: shop.id, staff_user_id: staffId, staff_name: 'Staff', kind: 'in', at: startedAt, shift_id: null });
+  await db.set('attendance_events', 'att_span_out', { shop_id: shop.id, staff_user_id: staffId, staff_name: 'Staff', kind: 'out', at: endedAt, started_at: startedAt, minutes: 300, shift_id: null });
+  const summary = await api(base, `/api/shop/attendance/summary?from=${day}&to=${day}`, { token: owner });
   const row = summary.json.staff.find((s) => s.user_id === staffId);
-  // الجزء اللي جوه النهارده بس: من نص الليل لحد المسح
-  const sinceMidnight = Math.round((Date.now() - midnight.getTime()) / 60000);
-  assert.ok(Math.abs(row.minutes - sinceMidnight) <= 2, `minutes ${row.minutes} vs ${sinceMidnight}`);
-  assert.ok(row.minutes < out.json.minutes);
+  // الجزء اللي جوّه اليوم بس: من نص الليل لحد الخروج = 180 دقيقة، والجلسة كلها 300
+  assert.equal(row.minutes, 180);
+  assert.equal(row.sessions_count, 1);
+  assert.equal(row.open, false);
+  assert.equal(row.hours, 3);
 });
 
 test('reports: period over snapshots, a dish with no recipe says so, and an empty period', async () => {
