@@ -17,14 +17,18 @@ const tzLib = require('../lib/tz');
 const shopsSvc = require('./shops');
 const branchPlans = require('../lib/branchPlans');
 const { memo } = require('../lib/memo');
+const analyticsDays = require('./analyticsDays');
 
 function dayKey(ts, tz = tzLib.DEFAULT_TZ) {
   return tzLib.dayKey(ts, tz);
 }
 
 /**
- * ملخص تحليلي كامل للمحل ضمن آخر `days` يومًا.
+ * ملخص تحليلي كامل للمحل ضمن آخر `days` يومًا (أيام كاملة بتوقيت المحل).
  * يشمل: series (سلسلة يومية للإيراد والطلبات)، prev (إجمالي النافذة السابقة للمقارنة).
+ *
+ * المصدر: لقطات يومية (`analytics_daily`) للأيام المقفولة + حساب حيّ لليوم وأمس.
+ * قبل كده كانت كل فتحة صفحة تقرا كل طلبات نافذتين كاملتين (D3 في التدقيق).
  */
 async function computeShopAnalytics(rawDb, shopId, days, branchId = null) {
   // التحليلات بتقرأ تخزينًا خامًّا ممكن يكون محوّل قروش أو لسه بالجنيه:
@@ -33,108 +37,117 @@ async function computeShopAnalytics(rawDb, shopId, days, branchId = null) {
   const db = withMoneyStore(rawDb);
   const windowDays = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
   const now = Date.now();
-  const since = now - windowDays * DAY;
-  const prevSince = since - windowDays * DAY;
   const shopDoc = await db.get('shops', shopId);
   const tz = tzLib.shopTz(shopDoc);
-  // only the two windows we compare, not the whole order history
-  const all = await db.queryOrdered('orders', [
+  const calendar = analyticsDays.buildCalendar(now, tz, windowDays);
+
+  // لقطة اليوم مقسومة بالمحل فقط: تصفية الفرع مش مخزّنة في اللقطة، فبنتحسب حيّة
+  if (branchId) {
+    const rows = await db.queryOrdered('orders', [
+      { field: 'shop_id', value: shopId },
+      { field: 'created_at', op: '>=', value: calendar.prevSince },
+    ], {});
+    const branchRows = rows.filter((o) => o.branch_id === branchId);
+    return presentWindow({
+      windowDays,
+      calendar,
+      now,
+      current: aggregateRows(branchRows, tz, calendar.current),
+      previous: aggregateRows(branchRows, tz, calendar.previous),
+      perDay: analyticsDays.groupByDay(branchRows, tz),
+    });
+  }
+
+  const snapshotDays = [...calendar.previous, ...calendar.current].filter((d) => d.start < calendar.liveStart);
+  const snapshots = await analyticsDays.readSnapshots(db, shopId, [...new Set(snapshotDays.map((d) => d.date))]);
+
+  // الأيام اللي لقطتها ناقصة أو معلّمة متغيّرة: تُبنى من طلباتها — استعلام واحد للنطاق كله
+  const missing = snapshotDays.filter((d) => !analyticsDays.fromSnapshot(snapshots.get(d.date), tz));
+  const built = new Map();
+  if (missing.length) {
+    const rows = await db.queryOrdered('orders', [
+      { field: 'shop_id', value: shopId },
+      { field: 'created_at', op: '>=', value: calendar.prevSince },
+      { field: 'created_at', op: '<', value: calendar.liveStart },
+    ], {});
+    const byDay = analyticsDays.groupByDay(rows, tz);
+    for (const day of missing) built.set(day.date, byDay.get(day.date) || analyticsDays.emptyDay());
+    await analyticsDays.writeSnapshots(db, shopId, tz, built, now);
+  }
+
+  // الأيام الحيّة (اليوم وأمس): استعلام واحد محدود، مش لقطة — أي طلب جديد بيظهر فورًا
+  const liveRows = await db.queryOrdered('orders', [
     { field: 'shop_id', value: shopId },
-    { field: 'created_at', op: '>=', value: prevSince },
+    { field: 'created_at', op: '>=', value: calendar.liveStart },
   ], {});
-  // الطلب الملغى لا يُحسب إيرادًا ولا طلبًا؛ يُعدّ فقط في status_counts.cancelled (MISS-01)
-  const inBranch = (o) => !branchId || o.branch_id === branchId;
-  const cancelledCount = all.filter((o) => inBranch(o) && o.created_at >= since && o.status === 'cancelled').length;
-  const orders = all.filter((o) => inBranch(o) && o.created_at >= since && o.status !== 'cancelled');
-  const prevOrders = all.filter((o) => inBranch(o) && o.created_at >= prevSince && o.created_at < since && o.status !== 'cancelled');
+  const liveByDay = analyticsDays.groupByDay(liveRows, tz);
 
-  let revenue = 0;
-  let tips = 0;
-  let discounts = 0;
-  let taxTotal = 0;
-  let loyaltyDiscount = 0;
-  let pointsEarned = 0;
-  const statusCounts = { pending: 0, preparing: 0, ready: 0, done: 0, cancelled: cancelledCount };
-  const hourly = new Array(24).fill(0);
-  const branchMap = new Map();
-  const itemMap = new Map();
-  const dist = [0, 0, 0, 0, 0]; // 1..5 stars
-  let rated = 0;
-  let ratingSum = 0;
+  const dayFor = (d) => {
+    if (d.start >= calendar.liveStart) return liveByDay.get(d.date) || analyticsDays.emptyDay();
+    return built.get(d.date) || analyticsDays.fromSnapshot(snapshots.get(d.date), tz) || analyticsDays.emptyDay();
+  };
 
-  // السلسلة اليومية: يوم بالنافذة الحالية (آخر يوم هو اليوم الجاري)
-  const dayMap = new Map();
-  for (let i = windowDays - 1; i >= 0; i -= 1) {
-    const ts = now - i * DAY;
-    dayMap.set(dayKey(ts, tz), { date: dayKey(ts, tz), ts, revenue: 0, orders: 0 });
+  const current = analyticsDays.emptyDay();
+  const perDay = new Map();
+  for (const d of calendar.current) {
+    const day = dayFor(d);
+    perDay.set(d.date, day);
+    analyticsDays.mergeDay(current, day);
   }
+  const previous = analyticsDays.emptyDay();
+  for (const d of calendar.previous) analyticsDays.mergeDay(previous, dayFor(d));
 
-  for (const o of orders) {
-    revenue += o.total || 0;
-    tips += o.tip || 0;
-    discounts += o.discount_amount || 0;
-    taxTotal += o.tax_total || 0;
-    loyaltyDiscount += o.loyalty_discount || 0;
-    pointsEarned += o.points_earned || 0;
-    if (statusCounts[o.status] !== undefined) statusCounts[o.status] += 1;
-    hourly[tzLib.zonedParts(o.created_at, tz).hour] += 1;
+  return presentWindow({ windowDays, calendar, now, current, previous, perDay });
+}
 
-    const dk = dayMap.get(dayKey(o.created_at, tz));
-    if (dk) {
-      dk.revenue += o.total || 0;
-      dk.orders += 1;
-    }
+/** تجميع صفوف طلبات على أيام النافذة (مسار الفرع الواحد) */
+function aggregateRows(rows, tz, dayList) {
+  const byDay = analyticsDays.groupByDay(rows, tz);
+  const total = analyticsDays.emptyDay();
+  for (const d of dayList) analyticsDays.mergeDay(total, byDay.get(d.date) || analyticsDays.emptyDay());
+  return total;
+}
 
-    const key = o.branch_name || '';
-    const rec = branchMap.get(key) || { name: key || null, orders: 0, revenue: 0 };
-    rec.orders += 1;
-    rec.revenue += o.total || 0;
-    branchMap.set(key, rec);
-
-    for (const it of o.items || []) {
-      const item = itemMap.get(it.name) || { name: it.name, name_en: it.name_en || null, qty: 0, revenue: 0 };
-      item.qty += it.qty;
-      item.revenue += it.line_total || 0;
-      itemMap.set(it.name, item);
-    }
-
-    if (o.rating && o.rating.stars >= 1 && o.rating.stars <= 5) {
-      rated += 1;
-      ratingSum += o.rating.stars;
-      dist[o.rating.stars - 1] += 1;
-    }
-  }
-
-  const ordersCount = orders.length;
-  let prevRevenue = 0;
-  for (const o of prevOrders) prevRevenue += o.total || 0;
-
+/** شكل الرد كما هو (نفس مفاتيح الرد القديم) */
+function presentWindow({ windowDays, calendar, now, current, previous, perDay = new Map() }) {
+  const ordersCount = current.orders;
   return {
     days: windowDays,
     orders_count: ordersCount,
-    revenue: moneyView.amount(revenue),
-    avg_basket: ordersCount ? moneyView.amount(money.divRound(revenue, ordersCount)) : 0,
-    tips_total: moneyView.amount(tips),
-    discount_total: moneyView.amount(discounts),
-    tax_total: moneyView.amount(taxTotal),
-    loyalty_discount_total: moneyView.amount(loyaltyDiscount),
-    points_earned_total: pointsEarned,
-    status_counts: statusCounts,
-    top_items: [...itemMap.values()]
+    revenue: moneyView.amount(current.revenue),
+    avg_basket: ordersCount ? moneyView.amount(money.divRound(current.revenue, ordersCount)) : 0,
+    tips_total: moneyView.amount(current.tips),
+    discount_total: moneyView.amount(current.discount),
+    tax_total: moneyView.amount(current.tax),
+    loyalty_discount_total: moneyView.amount(current.loyalty_discount),
+    points_earned_total: current.points,
+    status_counts: { ...current.status, cancelled: current.cancelled },
+    top_items: Object.values(current.items)
       .sort((a, b) => b.qty - a.qty || b.revenue - a.revenue)
       .slice(0, 8)
       .map((it) => ({ ...it, revenue: moneyView.amount(it.revenue) })),
-    hourly,
-    branches: [...branchMap.values()].sort((a, b) => b.revenue - a.revenue).map((b) => ({ ...b, revenue: moneyView.amount(b.revenue) })),
-    ratings: { count: rated, avg: rated ? Math.round((ratingSum / rated) * 10) / 10 : null, dist },
+    hourly: current.hourly,
+    branches: Object.entries(current.branches)
+      .map(([name, b]) => ({ name: name || null, orders: b.orders, revenue: b.revenue }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .map((b) => ({ ...b, revenue: moneyView.amount(b.revenue) })),
+    ratings: {
+      count: current.ratings.count,
+      avg: current.ratings.count ? Math.round((current.ratings.sum / current.ratings.count) * 10) / 10 : null,
+      dist: current.ratings.dist,
+    },
     // إضافات لوحات القيادة: سلسلة يومية + مقارنة الفترة السابقة
-    series: [...dayMap.values()].map((d) => ({ ...d, revenue: moneyView.amount(d.revenue) })),
+    series: calendar.current.map((d) => {
+      const day = perDay.get(d.date) || analyticsDays.emptyDay();
+      return { date: d.date, ts: d.start, revenue: moneyView.amount(day.revenue), orders: day.orders };
+    }),
     prev: {
       days: windowDays,
-      orders_count: prevOrders.length,
-      revenue: moneyView.amount(prevRevenue),
-      avg_basket: prevOrders.length ? moneyView.amount(money.divRound(prevRevenue, prevOrders.length)) : 0,
+      orders_count: previous.orders,
+      revenue: moneyView.amount(previous.revenue),
+      avg_basket: previous.orders ? moneyView.amount(money.divRound(previous.revenue, previous.orders)) : 0,
     },
+    generated_at: now,
   };
 }
 

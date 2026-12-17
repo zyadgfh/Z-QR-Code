@@ -92,21 +92,36 @@ test('رفض طلب تسجيل أثناء اعتماده (approving) يُرفض 
   assert.equal((await get('signup_requests', 'r1')).status, 'approving');
 });
 
-test('PERF-02: تحليلات المحل مخزنة لكن تتحدث فور تغيّر الطلبات، وتحليلات المنصة لا تعيد المسح', async () => {
+test('PERF-02: تحليلات المحل من لقطات يومية + اليوم حيّ، وتحليلات المنصة لا تعيد المسح', async () => {
   const analytics = require('../server/services/analytics');
   const db = new MemoryDB();
   await db.set('shops', 's1', { name: 'x', slug: 'x' });
+  // طلبات أيام مقفولة: بتتجمّع مرة واحدة في لقطة اليوم، وبعدها النافذة بتتقرا من اللقطات
+  const DAY = 24 * 60 * 60 * 1000;
+  for (let i = 0; i < 4; i += 1) {
+    // 3..6 أيام назад = جوّه نافذة 7 أيام كاملة، وبره النافذة الحيّة (اليوم وأمس)
+    await db.set('orders', `old_${i}`, { shop_id: 's1', status: 'done', total: 10, created_at: Date.now() - (i + 3) * DAY, items: [] });
+  }
   let scans = 0;
   const q = db.queryOrdered.bind(db);
   db.queryOrdered = async (...a) => { scans += 1; return q(...a); };
   const a1 = await analytics.shopAnalytics(db, 's1', 7);
+  assert.equal(a1.orders_count, 4);
+  const coldScans = scans;
   const a2 = await analytics.shopAnalytics(db, 's1', 7);
-  assert.equal(scans, 1, 'second call served from cache');
+  assert.equal(scans, coldScans, 'second call served from cache');
   assert.equal(a2.orders_count, a1.orders_count);
+
+  // طلب جديد: النهارده بيتحسب حيّ، فاستعلام واحد بس (مش مسح النافذة كلها) والنتيجة بتتغير فورًا
   await db.set('orders', 'o1', { shop_id: 's1', status: 'done', total: 40, created_at: Date.now(), items: [] });
   const a3 = await analytics.shopAnalytics(db, 's1', 7);
-  assert.equal(scans, 2, 'order change invalidates');
+  assert.equal(scans, coldScans + 1, 'order change invalidates through the live day only');
   assert.equal(a3.orders_count, a1.orders_count + 1);
+
+  // ولقطة الأيام القديمة اتكتبت فعلًا: قراءة النافذة بعد كده مش بتقرا وثائق الطلبات القديمة
+  const snap = await db.get('analytics_daily', `s1__${require('../server/lib/tz').dayKey(Date.now() - 3 * DAY, 'Africa/Cairo')}`);
+  assert.ok(snap && snap.orders >= 1, 'لقطة اليوم القديم متخزنة');
+  assert.equal(snap.revenue_minor, 1000, 'اللقطة بتخزن قروش صحيحة (10 جنيه = 1000 قرش)');
 
   let platformScans = 0;
   const qq = db.query.bind(db);
@@ -114,7 +129,7 @@ test('PERF-02: تحليلات المحل مخزنة لكن تتحدث فور ت�
   const p1 = await analytics.platformAnalytics(db, 30);
   await analytics.platformAnalytics(db, 30);
   assert.equal(platformScans, 1);
-  assert.equal(p1.orders.count, 1);
+  assert.equal(p1.orders.count, 5, 'كل طلبات المنصة في النافذة (4 قديمة + الجديد)');
 });
 
 test('INC-05: مهمة الاحتفاظ تحذف المنتهي/القديم فقط', async () => {
