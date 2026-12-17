@@ -111,7 +111,7 @@ export function useSignal(id: string | null | undefined, onChange: () => void): 
   return live;
 }
 
-export type ShopSignalKind = 'orders' | 'alerts' | 'waiter' | 'chat';
+export type ShopSignalKind = 'orders' | 'alerts' | 'waiter' | 'chat' | 'floor';
 type ShopSignals = Partial<Record<ShopSignalKind, string>>;
 
 let shopSignal: { token: string; ids: Promise<ShopSignals | null> } | null = null;

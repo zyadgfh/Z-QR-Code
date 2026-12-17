@@ -13,6 +13,7 @@ const DashLayout = lazy(() => import('./pages/dash/DashLayout'));
 const DashHome = lazy(() => import('./pages/dash/DashHome'));
 const DashOrders = lazy(() => import('./pages/dash/DashOrders'));
 const DashSessions = lazy(() => import('./pages/dash/DashSessions'));
+const DashFloor = lazy(() => import('./pages/dash/DashFloor'));
 const DashDiscounts = lazy(() => import('./pages/dash/DashDiscounts'));
 const DashMenu = lazy(() => import('./pages/dash/DashMenu'));
 const DashTables = lazy(() => import('./pages/dash/DashTables'));
@@ -68,6 +69,7 @@ export default function App() {
         <Route index element={<DashHome />} />
         <Route path="orders" element={<DashOrders />} />
         <Route path="sessions" element={<DashSessions />} />
+        <Route path="floor" element={<DashFloor />} />
         <Route path="finance" element={<DashFinance />} />
         <Route path="pos" element={<DashPOS />} />
         <Route path="reservations" element={<DashReservations />} />

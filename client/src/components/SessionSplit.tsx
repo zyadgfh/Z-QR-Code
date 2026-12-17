@@ -62,12 +62,16 @@ export default function SessionSplit({
   lang,
   canRefund,
   onChanged,
+  shared = false,
+  billRevision,
 }: {
   sessionId: string;
   currency: string;
   lang: 'ar' | 'en';
   canRefund: boolean;
   onChanged: () => void;
+  shared?: boolean;
+  billRevision?: string;
 }) {
   const ar = lang === 'ar';
   const [view, setView] = useState<BillView | null>(null);
@@ -79,7 +83,7 @@ export default function SessionSplit({
 
   // نموذج التقسيم الجديد
   const [mode, setMode] = useState<'persons' | 'items'>('persons');
-  const [people, setPeople] = useState(2);
+  const [people, setPeople] = useState(shared ? 1 : 2);
   const [assign, setAssign] = useState<Record<string, number>>({});
 
   // نموذج الدفع
@@ -105,7 +109,7 @@ export default function SessionSplit({
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, billRevision]);
 
   useEffect(() => {
     api<{ methods: PayMethod[] }>('/api/shop/payment-methods')
@@ -253,7 +257,7 @@ export default function SessionSplit({
               onClick={() => setMode('persons')}
               className={`rounded-full px-3 py-1.5 text-[11px] font-extrabold transition ${mode === 'persons' ? 'bg-[var(--tint)] text-[var(--on-tint)]' : 'bg-cell text-[var(--label-2)]'}`}
             >
-              {ar ? 'بالتساوي على أفراد' : 'Evenly by person'}
+              {shared ? (ar ? 'حساب كامل أو بالتساوي' : 'Whole bill or equal shares') : (ar ? 'بالتساوي على أفراد' : 'Evenly by person')}
             </button>
             <button
               type="button"
