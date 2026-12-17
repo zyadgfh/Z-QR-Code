@@ -18,6 +18,7 @@ const { parseDataUrl } = require('../services/ai');
 const discountsService = require('../services/discounts');
 const branchesService = require('../services/branches');
 const reservationsService = require('../services/reservations');
+const inventoryService = require('../services/inventory');
 const branchPlans = require('../lib/branchPlans');
 const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
@@ -334,6 +335,102 @@ module.exports = function shopRoutes(ctx) {
       const row = await reservationsService.setStatus(db, shop, req.params.id, (req.body || {}).status, financeActor(req));
       auditService.log(db, req.member, 'reservation.status', `${row.id}:${row.status}`).catch(() => {});
       res.json(row);
+    })
+  );
+
+  // ---------- المخزون والوصفات ----------
+  // القراءة متاحة لكل من بيعمل طلبات (الكاشير محتاج يشوف الرصيد)، والتعديل يحتاج صلاحية المنيو.
+  // التكلفة مش بتظهر لحد مالوش صلاحية المنيو.
+  const canSeeCost = (req) => hasPerm(req, 'menu') || hasPerm(req, 'prices');
+  r.get(
+    '/inventory',
+    h(async (req, res) => {
+      if (!hasPerm(req, 'orders') && !hasPerm(req, 'menu')) requirePerm(req, 'orders', 'لا تملك صلاحية عرض المخزون');
+      const rows = await inventoryService.list(db, req.member.shop_id, { includeCost: canSeeCost(req) });
+      res.set('cache-control', 'no-store');
+      res.json({
+        items: rows,
+        units: inventoryService.UNITS.map((u) => ({ value: u, label: inventoryService.UNIT_LABEL[u] || u })),
+        summary: canSeeCost(req)
+          ? inventoryService.summary(rows)
+          : { items: rows.length, low: rows.filter((r) => r.low).length, out: rows.filter((r) => r.stock <= 0).length },
+      });
+    })
+  );
+  r.get(
+    '/inventory/moves',
+    h(async (req, res) => {
+      if (!hasPerm(req, 'orders') && !hasPerm(req, 'menu')) requirePerm(req, 'orders', 'لا تملك صلاحية عرض حركة المخزون');
+      res.set('cache-control', 'no-store');
+      res.json({ moves: await inventoryService.moves(db, req.member.shop_id, { limit: req.query.limit }) });
+    })
+  );
+  r.post(
+    '/inventory',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'تعديل المخزون يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await inventoryService.create(db, shop, req.body || {}, financeActor(req));
+      auditService.log(db, req.member, 'inventory.create', `${row.id}:${row.name}`).catch(() => {});
+      res.status(201).json(row);
+    })
+  );
+  r.put(
+    '/inventory/:id',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'تعديل المخزون يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await inventoryService.update(db, shop, req.params.id, req.body || {}, financeActor(req));
+      auditService.log(db, req.member, 'inventory.update', row.id).catch(() => {});
+      res.json(row);
+    })
+  );
+  r.post(
+    '/inventory/:id/stock',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'تعديل الرصيد يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await inventoryService.setStock(db, shop, req.params.id, req.body || {}, financeActor(req));
+      auditService.log(db, req.member, 'inventory.stock', `${row.id}:${row.stock}`).catch(() => {});
+      res.json(row);
+    })
+  );
+  r.delete(
+    '/inventory/:id',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'حذف مادة من المخزون يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const out = await inventoryService.remove(db, shop, req.params.id);
+      auditService.log(db, req.member, 'inventory.delete', out.id).catch(() => {});
+      res.json(out);
+    })
+  );
+  r.get(
+    '/recipes',
+    h(async (req, res) => {
+      if (!hasPerm(req, 'orders') && !hasPerm(req, 'menu')) requirePerm(req, 'orders', 'لا تملك صلاحية عرض الوصفات');
+      res.set('cache-control', 'no-store');
+      res.json({ recipes: await inventoryService.listRecipes(db, req.member.shop_id) });
+    })
+  );
+  r.put(
+    '/recipes/:itemId',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'تعديل الوصفات يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await inventoryService.setRecipe(db, shop, req.params.itemId, req.body || {}, financeActor(req));
+      auditService.log(db, req.member, 'recipe.set', `${row.item_id}:${(row.lines || []).length}`).catch(() => {});
+      res.json(row);
+    })
+  );
+  r.delete(
+    '/recipes/:itemId',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'تعديل الوصفات يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const out = await inventoryService.removeRecipe(db, shop, req.params.itemId);
+      auditService.log(db, req.member, 'recipe.delete', out.item_id).catch(() => {});
+      res.json(out);
     })
   );
 
