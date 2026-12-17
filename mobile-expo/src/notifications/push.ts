@@ -55,6 +55,59 @@ export async function registerForPush(api: {
   }
 }
 
+/** الأدوار التي تستقبل تنبيهات الطلبات على الموبايل — نفس قائمة الخادم (المالك والكاشير فقط) */
+export const MERCHANT_PUSH_ROLES = ['owner', 'cashier'];
+
+/**
+ * تسجيل توكن FCM لتطبيق التاجر (المالك والكاشير).
+ *
+ * يعيد التوكن المسجَّل حتى تلغيه الشاشة عند تسجيل الخروج، أو null إن لم يكن
+ * الدور مؤهلًا أو رُفض الإذن أو غاب إعداد Firebase.
+ */
+export async function registerMerchantPush(
+  api: {
+    registerMerchantFcmToken: (token: string, platform?: 'android' | 'ios') => Promise<boolean>;
+  },
+  role: string,
+): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  if (!MERCHANT_PUSH_ROLES.includes(role)) return null;
+  const firebase = (Constants.expoConfig?.extra as { firebase?: { projectId?: string } } | undefined)?.firebase;
+  if (!firebase?.projectId) return null;
+
+  try {
+    const Notifications = await import('expo-notifications');
+    const Device = await import('expo-device');
+
+    if (!Device.isDevice) return null;
+
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('zqr_merchant_alerts', {
+        name: 'Order alerts',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#007aff',
+      });
+    }
+
+    const existing = await Notifications.getPermissionsAsync();
+    let status = existing.status;
+    if (status !== 'granted') {
+      status = (await Notifications.requestPermissionsAsync()).status;
+    }
+    if (status !== 'granted') return null;
+
+    const token = await Notifications.getDevicePushTokenAsync();
+    if (!token?.data) return null;
+    const value = String(token.data);
+    const ok = await api.registerMerchantFcmToken(value, Platform.OS === 'ios' ? 'ios' : 'android');
+    return ok ? value : null;
+  } catch {
+    // missing native module or Firebase configuration
+    return null;
+  }
+}
+
 export function listenForForegroundPush(
   onAlert: (title: string, body: string) => void,
 ): { remove: () => void } | null {
