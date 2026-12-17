@@ -36,11 +36,16 @@ const easOwner = (process.env.EAS_OWNER ?? '').trim() || undefined;
 // Firebase on Android needs `google-services.json` next to this file. It is
 // git-ignored and optional: without it push registration is skipped at runtime.
 // GOOGLE_SERVICES_JSON lets EAS file variables supply it from a secret.
-const googleServicesPath = path.resolve(
-  __dirname,
-  (process.env.GOOGLE_SERVICES_JSON ?? 'google-services.json').trim(),
-);
-const googleServicesFile = fs.existsSync(googleServicesPath) ? googleServicesPath : undefined;
+// EAS resolves android.googleServicesFile against the project root and refuses
+// an absolute path ("should be a relative path"), so the value stays relative.
+// The existence check still uses the resolved path, so a missing file leaves the
+// field out instead of failing prebuild.
+const googleServicesRelativePath = (
+  process.env.GOOGLE_SERVICES_JSON ?? 'google-services.json'
+).trim();
+const googleServicesFile = fs.existsSync(path.resolve(__dirname, googleServicesRelativePath))
+  ? googleServicesRelativePath
+  : undefined;
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
