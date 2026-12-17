@@ -637,3 +637,15 @@ req.member = mems[0];
 4. **واجهات المستخدم بصريًا**: لا لقطات ولا فحص pixels في هذا التدقيق.
 5. **`mobile-expo` لم أشغّل اختباراته** (109 ادعاء في PARITY.md). لم أنفّذ `npm ci` داخل `mobile-expo` لأن ذلك خارج نطاق «لا تلمس mobile-expo».
 6. **`tests/live` و`tests/staging`**: لم أشغّلهما، فهما يحتاجان بيئة حقيقية.
+
+## 15. حالة D5 وD6 وD7 (17 ديسمبر 2026)
+
+هذا قسم حالة، لا تدقيق جديد: يصف ما تغيّر في الشيفرة بعد التقرير أعلاه، وما بقي على صاحب المشروع.
+
+| # | الحالة | ما تغيّر | الاختبارات |
+|---|---|---|---|
+| D5 | **مُصلح** | مفتاح `Idempotency-Key` (أو `idempotency_key` في الجسم) لإنشاء الطلب وللدفع. وثيقة المفتاح تُكتب داخل نفس معاملة الطلب/الدفعة، فهي القفل والنتيجة معًا: محاولتان متزامنتان بنفس المفتاح لا تنجحان معًا، والخاسرة ترجع الرد الأصلي. `server/lib/idempotency.js`، `services/orders.js`، `services/finance.js`، `routes/public.js`، `routes/shop.js` | `tests/money-idempotency.test.mjs` (تكرار متسلسل، سباق متزامن للطلب والدفع، مفاتيح مختلفة، وبلا مفتاح) |
+| D6 | **مُصلح في الشيفرة، والبيانات القديمة في انتظار قراره** | المال كله أعداد صحيحة بالقروش في الحساب والتخزين (`<field>_minor`)، والعرض بالجنيه على الحدود فقط. `server/lib/money.js`، `server/db/moneyStore.js`، `server/lib/moneyView.js`، وربطها بكل الخدمات. الوثائق القديمة بالجنيه تُقرأ صحيحة، فالنشر قبل الترحيل لا يغيّر أي سعر. أداة الترحيل جاهزة في `server/scripts/migrate-money-minor.js` ولم تُشغّل على الإنتاج (انظر `docs/MONEY.md`) | `tests/money-units.test.mjs`، `tests/money-migration.test.mjs`، `tests/money-order-rounding.test.mjs` |
+| D7 | **مُصلح** | الفاتورة وثيقة محفوظة في `invoices` برقم تسلسلي لكل مستأجر من عدّاد داخل معاملة، ويُصدر مرة واحدة: نفس الاشتراك في نفس الشهر يرجع نفس الرقم. `server/lib/payments.js`، `routes/admin.js` | `tests/money-invoices.test.mjs` |
+
+ما لم يتغيّر: `roundMoney` أُزيل من `lib/validate.js`، و`asMoney` استُبدلت بـ`asMinor` (مدخل العميل ← قروش) و`asPercent` (النسب مش فلوس). `mobile-expo/` لم يُلمس.
