@@ -4,7 +4,7 @@ const crypto = require('crypto');
 
 const { HttpError } = require('../lib/errors');
 const { hashPassword } = require('../lib/auth');
-const { asStr, asInt, asMoney, isEmail, parseUserIdentifier, isSlug } = require('../lib/validate');
+const { asStr, asInt, asMinor, isEmail, parseUserIdentifier, isSlug } = require('../lib/validate');
 
 const TRIAL_DAYS = 7;
 const PAID_DAYS = 30;
@@ -198,8 +198,8 @@ async function updateSettings(db, shopId, patch) {
   if (patch.delivery_fee !== undefined) {
     if (patch.delivery_fee === null || patch.delivery_fee === '') out.delivery_fee = 0;
     else {
-      const v = asMoney(patch.delivery_fee);
-      if (v === null || v < 0 || v > 1000) throw new HttpError(400, 'INVALID_FEE', 'رسوم التوصيل بين 0 و1000');
+      const v = asMinor(patch.delivery_fee);
+      if (v === null || v < 0 || v > 1000 * 100) throw new HttpError(400, 'INVALID_FEE', 'رسوم التوصيل بين 0 و1000');
       out.delivery_fee = v;
     }
   }
@@ -282,7 +282,8 @@ async function updateSettings(db, shopId, patch) {
   // برنامج الولاء (F-17): إعداد المحل — التحقق والاحتساب خادمي حصريًا
   if (patch.loyalty !== undefined) {
     const loyalty = require('./loyalty');
-    const cur = await loyalty.getConfig(db, shop);
+    // الدمج بوحدات الواجهة (جنيه): الإعداد المحفوظ بالقروش بيتحوّل قبل ما يتحط مع تعديل العميل
+    const cur = loyalty.presentConfig(await loyalty.getConfig(db, shop));
     const merged = { ...cur, ...patch.loyalty };
     // الصيغة القديمة (earn_per) الصريحة تُحترم فوق القيمة المخزونة المحوَّلة — إلا إن أرسل الطلب points_per_unit صراحة
     if (patch.loyalty.earn_per !== undefined && patch.loyalty.points_per_unit === undefined) {

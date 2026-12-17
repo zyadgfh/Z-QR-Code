@@ -3,7 +3,19 @@
 const crypto = require('crypto');
 
 const { HttpError } = require('../lib/errors');
-const { asStr, asMoney, asBool, asInt, asImageUrl } = require('../lib/validate');
+const { asStr, asMinor, asBool, asInt, asImageUrl } = require('../lib/validate');
+const moneyView = require('../lib/moneyView');
+const money = require('../lib/money');
+
+/** إعداد الولاء للعرض: قيمة النقطة قروش جوه، جنيه في الرد */
+function presentLoyalty(cfg) {
+  if (!cfg) return null;
+  return {
+    ...cfg,
+    earn_per: money.isMinor(cfg.earn_per) ? money.toMajor(cfg.earn_per) : cfg.earn_per,
+    redeem_value: money.isMinor(cfg.redeem_value) ? money.toMajor(cfg.redeem_value) : cfg.redeem_value,
+  };
+}
 const adminService = require('./admin');
 const menuCache = require('../lib/menuCache');
 const proximity = require('./proximity');
@@ -122,7 +134,7 @@ function itemFields(body, partial = false, shop = null) {
   if (partial && body.price === undefined) {
     price = undefined;
   } else {
-    price = asMoney(body.price);
+    price = asMinor(body.price);
     if (price === null) throw new HttpError(400, 'INVALID_PRICE', 'السعر غير صحيح');
   }
   const description = body.description === undefined ? undefined : asStr(body.description, { max: 300 });
@@ -274,7 +286,7 @@ function groupFields(body) {
   const options = body.options.map((o) => {
     const on = asStr(o && o.name, { max: 60, min: 1 });
     if (!on) throw new HttpError(400, 'INVALID_OPTIONS', 'اسم الخيار مطلوب');
-    const delta = o.price_delta === undefined ? 0 : asMoney(o.price_delta);
+    const delta = o.price_delta === undefined ? 0 : asMinor(o.price_delta);
     if (delta === null) throw new HttpError(400, 'INVALID_PRICE', 'فرق سعر الخيار غير صحيح');
     const o_en = asStr(o && o.name_en, { max: 60 });
     return { name: on, name_en: o_en || null, price_delta: delta };
@@ -367,9 +379,16 @@ async function listFull(db, shopId) {
       options: optionsByGroup.get(g.id) || [],
     });
   }
+  // العرض على الحدود: السعر وفرق الخيار قروش جوه، جنيه في الرد
+  const presentOptions = (options) => (options || []).map((o) => ({ ...o, price_delta: moneyView.amount(o.price_delta) }));
+  const presentItem = (item) => ({
+    ...item,
+    price: moneyView.amount(item.price),
+    groups: (item.groups || []).map((g) => ({ ...g, options: presentOptions(g.options) })),
+  });
   return {
     categories: categories.map((c) => ({ id: c.id, name: c.name, name_en: c.name_en, parent_id: c.parent_id || null, sort_order: c.sort_order })),
-    items: items.map((i) => ({
+    items: items.map((i) => presentItem({
       id: i.id,
       category_id: i.category_id,
       name: i.name,
@@ -419,13 +438,13 @@ async function buildPublicMenu(db, slug) {
       cover_url: shop.cover_url || null,
       table_count: shop.table_count,
       default_eta_minutes: shop.default_eta_minutes || 15,
-      delivery_fee: shop.delivery_fee ?? 0,
+      delivery_fee: moneyView.amount(shop.delivery_fee ?? 0),
       theme: shop.theme || null,
       brand_color: shop.brand_color || null,
       social: shop.social || null,
       hours: shop.hours || null,
       // الولاء (F-17): الإعداد العام للعرض — الاحتساب خادمي حصريًا
-      loyalty: (await require('./loyalty').getConfig(db, shop)) || null,
+      loyalty: presentLoyalty(await require('./loyalty').getConfig(db, shop)),
       // عرض «قريب منك»: مكان المحل ونصف القطر بس — الزبون بيحسب المسافة على جهازه
       proximity: proximity.publicProjection(shop),
     },
@@ -489,12 +508,12 @@ async function importMenu(db, shopId, csvText, { dry_run = false } = {}) {
         if (dry_run) {
           // المعاينة الجافة تتحقق من الحقول الأساسية بلا كتابة
           if (!asStr(nameVal, { max: 100, min: 1 })) throw new Error('اسم الصنف مطلوب');
-          if (asMoney(priceVal) === null) throw new Error('السعر غير صحيح');
+          if (asMinor(priceVal) === null) throw new Error('السعر غير صحيح');
         }
         const body = {
           category_id: catId,
           name: nameVal,
-          price: Number(priceVal),
+          price: asMinor(priceVal),
         };
         const nen = col(r, 'name_en');
         if (nen) body.name_en = nen;

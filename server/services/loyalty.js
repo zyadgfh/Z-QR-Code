@@ -2,7 +2,9 @@
 
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
-const { asMoney } = require('../lib/validate');
+const { asMinor, asPercent } = require('../lib/validate');
+const money = require('../lib/money');
+const moneyView = require('../lib/moneyView');
 const { normalizePhone, toE164 } = require('../lib/sms');
 const totp = require('../lib/totp');
 const { mfaPepper } = require('../lib/secrets');
@@ -12,7 +14,8 @@ const { mfaPepper } = require('../lib/secrets');
 // الكسب: عند إنشاء الطلب بنقاط floor(الإجمالي النهائي × points_per_unit) مرة واحدة لكل طلب.
 // الاسترداد: يتطلب تحققًا من ملكية الرقم عبر إما بوت تيليجرام أو Google Authenticator (TOTP) باختيار العميل.
 
-const DEFAULTS = { enabled: false, points_per_unit: 0.5, redeem_value: 1, max_percent: 50, reward_threshold: 30 };
+// redeem_value بالقروش (قيمة النقطة): 1 جنيه = 100 قرش
+const DEFAULTS = { enabled: false, points_per_unit: 0.5, redeem_value: 100, max_percent: 50, reward_threshold: 30 };
 const SESSION_TTL_MS = 15 * 60 * 1000; // جلسة استرداد موثقة صالحة 15 دقيقة
 const OTP_TTL_MS = 5 * 60 * 1000; // رمز تيليجرام صالح 5 دقائق
 const TG_LINK_TTL_MS = 10 * 60 * 1000; // رمز ربط تيليجرام صالح 10 دقائق
@@ -62,20 +65,24 @@ function normalizeConfig(patch) {
   if (patch.enabled !== undefined) out.enabled = patch.enabled === true;
   let legacy = null;
   if (patch.earn_per !== undefined) {
-    const v = asMoney(patch.earn_per);
-    if (v === null || v < 1 || v > 10000) throw new HttpError(400, 'INVALID_LOYALTY', 'نقاط الكسب: جنيه لكل نقطة بين 1 و10000');
-    legacy = Math.round((1 / v) * 100) / 100;
+    const v = asMinor(patch.earn_per);
+    // earn_per بالقروش: من 1 جنيه إلى 10000 جنيه لكل نقطة
+    if (v === null || v < money.MINOR_PER_MAJOR || v > 10000 * money.MINOR_PER_MAJOR)
+      throw new HttpError(400, 'INVALID_LOYALTY', 'نقاط الكسب: جنيه لكل نقطة بين 1 و10000');
+    legacy = Math.round((money.MINOR_PER_MAJOR / v) * 100) / 100;
   }
   if (patch.points_per_unit !== undefined) {
-    const v = asMoney(patch.points_per_unit);
+    const v = asPercent(patch.points_per_unit, { max: 1000 });
     if (v === null || v < 0.01 || v > 100) throw new HttpError(400, 'INVALID_LOYALTY', 'نقاط الكسب: بين 0.01 و100 نقطة لكل وحدة عملة');
     out.points_per_unit = v;
   } else if (legacy !== null) {
     out.points_per_unit = legacy;
   }
   if (patch.redeem_value !== undefined) {
-    const v = asMoney(patch.redeem_value);
-    if (v === null || v <= 0 || v > 100) throw new HttpError(400, 'INVALID_LOYALTY', 'قيمة النقطة بين 0.1 و100 جنيه');
+    const v = asMinor(patch.redeem_value);
+    // redeem_value بالقروش: من 0.1 جنيه إلى 100 جنيه للنقطة
+    if (v === null || v <= 0 || v > 100 * money.MINOR_PER_MAJOR)
+      throw new HttpError(400, 'INVALID_LOYALTY', 'قيمة النقطة بين 0.1 و100 جنيه');
     out.redeem_value = v;
   }
   if (patch.max_percent !== undefined) {
@@ -95,7 +102,8 @@ function normalizeConfig(patch) {
 async function getConfig(db, shop) {
   const cfg = (shop && shop.loyalty) || {};
   let ppu = cfg.points_per_unit;
-  if (ppu === undefined && cfg.earn_per) ppu = Math.round((1 / cfg.earn_per) * 100) / 100;
+  // earn_per مخزَّن بالقروش (جنيه لكل نقطة) ← نقاط لكل جنيه
+  if (ppu === undefined && cfg.earn_per) ppu = Math.round((money.MINOR_PER_MAJOR / cfg.earn_per) * 100) / 100;
   return {
     enabled: cfg.enabled === true,
     points_per_unit: ppu ?? DEFAULTS.points_per_unit,
@@ -141,6 +149,25 @@ async function readAccountTx(tx, shopId, phone, env) {
   };
 }
 
+/** إعداد الولاء بوحدات الواجهة (جنيه) — للدمج مع تعديل جاي من العميل */
+function presentConfig(cfg) {
+  if (!cfg) return {};
+  const out = { ...cfg };
+  if (money.isMinor(out.redeem_value)) out.redeem_value = money.toMajor(out.redeem_value);
+  if (money.isMinor(out.earn_per)) out.earn_per = money.toMajor(out.earn_per);
+  return out;
+}
+
+/**
+ * نقاط الكسب لطلب: floor(إجمالي القروش × نقاط/جنيه).
+ * نقاط/جنيه بتتحول لنقاط أساس (0.5 ← 50) فالحساب كله أعداد صحيحة.
+ */
+function pointsFor(totalMinor, pointsPerUnit) {
+  const bp = Math.round(Number(pointsPerUnit) * 100);
+  if (!Number.isFinite(bp) || bp <= 0) return 0;
+  return Math.max(0, money.divFloor(money.assertMinor(totalMinor) * bp, 10000));
+}
+
 /** حساب الاسترداد النقي بلا آثار جانبية — يُستعمل داخل المعاملة الذرية */
 function computeRedeem(cfg, currentPoints, phone, pointsRequested, totalAfterDiscount) {
   if (!cfg.enabled) throw new HttpError(400, 'LOYALTY_OFF', 'برنامج الولاء غير مفعل في هذا المحل');
@@ -148,9 +175,11 @@ function computeRedeem(cfg, currentPoints, phone, pointsRequested, totalAfterDis
   const pts = Math.floor(Number(pointsRequested));
   if (!Number.isFinite(pts) || pts <= 0) throw new HttpError(400, 'INVALID_REDEEM', 'عدد النقاط غير صحيح');
   if ((currentPoints || 0) < pts) throw new HttpError(400, 'NO_POINTS', `رصيدك ${currentPoints || 0} نقطة فقط`);
-  const cap = Math.round(totalAfterDiscount * (cfg.max_percent / 100) * 100) / 100;
-  const discount = Math.min(Math.round(pts * cfg.redeem_value * 100) / 100, cap, totalAfterDiscount);
-  const used = Math.ceil(discount / cfg.redeem_value);
+  const perPoint = money.orZero(cfg.redeem_value);
+  if (perPoint <= 0) throw new HttpError(400, 'INVALID_REDEEM', 'قيمة النقطة غير مضبوطة في إعدادات الولاء');
+  const cap = money.percent(totalAfterDiscount, cfg.max_percent);
+  const discount = Math.min(pts * perPoint, cap, totalAfterDiscount);
+  const used = Math.ceil(discount / perPoint);
   if (used <= 0) throw new HttpError(400, 'INVALID_REDEEM', 'عدد النقاط غير صحيح');
   return { points_used: used, discount };
 }
@@ -608,7 +637,7 @@ async function verifyCode(db, env, rawPhone, body = {}) {
 async function credit(db, shop, phone, finalTotal, env) {
   const cfg = await getConfig(db, shop);
   if (!cfg.enabled || !phone) return 0;
-  const pts = Math.floor(finalTotal * cfg.points_per_unit);
+  const pts = pointsFor(finalTotal, cfg.points_per_unit);
   if (pts <= 0) return 0;
   await db.runTransaction(async (tx) => {
     const accState = await readAccountTx(tx, shop.id, phone, env);
@@ -631,6 +660,8 @@ module.exports = {
   getAccount,
   readAccountTx,
   computeRedeem,
+  pointsFor,
+  presentConfig,
   writeAccountDeltaTx,
   writeAccountReversalTx,
   publicBalance,

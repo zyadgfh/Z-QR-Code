@@ -16,11 +16,21 @@ function asInt(v, { min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER
   return n;
 }
 
-/** مبلغ مالي: رقم موجب بخانتين عشريتين */
-function asMoney(v) {
+/**
+ * مبلغ مالي من العميل (جنيه، بحد أقصى خانتين عشريتين) ← قروش صحيحة.
+ * `null` لأي قيمة غير صالحة، زي `asMoney` القديمة بالظبط — التحقق في
+ * الخدمات بيفضل زي ما هو: `if (v === null) throw ...`.
+ */
+function asMinor(v) {
+  return require('./money').parse(v);
+}
+
+/** نسبة مئوية (0..100) بخانتين عشريتين — النسب مش فلوس ومابتتحولش لقروش */
+function asPercent(v, { max = 100 } = {}) {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
-  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 100000) return null;
-  return Math.round(n * 100) / 100;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > max) return null;
+  const rounded = Math.round(n * 100) / 100;
+  return Math.abs(n - rounded) > 1e-9 ? null : rounded;
 }
 
 function asBool(v) {
@@ -78,8 +88,4 @@ function asImageUrl(v) {
   return null;
 }
 
-function roundMoney(n) {
-  return Math.round(n * 100) / 100;
-}
-
-module.exports = { asStr, asInt, asMoney, asBool, isEmail, isPhoneLogin, parseUserIdentifier, isSlug, RESERVED_SLUGS, roundMoney, asImageUrl };
+module.exports = { asStr, asInt, asMinor, asPercent, asBool, isEmail, isPhoneLogin, parseUserIdentifier, isSlug, RESERVED_SLUGS, asImageUrl };

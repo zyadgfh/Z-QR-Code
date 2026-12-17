@@ -2,7 +2,9 @@
 
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
-const { asMoney, asStr, roundMoney } = require('../lib/validate');
+const { asMinor, asStr } = require('../lib/validate');
+const money = require('../lib/money');
+const moneyView = require('../lib/moneyView');
 const idempotency = require('../lib/idempotency');
 
 // أنواع الدفع المعتمدة في دفتر الوردية (buckets). أي طريقة دفع في المحل بتتجمّع
@@ -11,8 +13,8 @@ const METHODS = ['cash', 'card', 'instapay', 'wallet'];
 const BUCKETS = [...METHODS, 'other'];
 const paymentMethods = require('./paymentMethods');
 const pointerId = (shopId, userId) => crypto.createHash('sha256').update(`${shopId}:${userId}`).digest('hex');
-const money = (v, allowZero = false) => {
-  const n = asMoney(v);
+const asAmount = (v, allowZero = false) => {
+  const n = asMinor(v);
   if (n === null || (!allowZero && n <= 0)) throw new HttpError(400, 'INVALID_AMOUNT', 'المبلغ غير صحيح');
   return n;
 };
@@ -37,9 +39,10 @@ function addShiftEvent(tx, shift, event) {
   const totals = { cash: 0, card: 0, instapay: 0, wallet: 0, other: 0, ...(shift.totals || {}) };
   const bucket = BUCKETS.includes(event.method_kind) ? event.method_kind : BUCKETS.includes(event.method) ? event.method : 'other';
   let cashExpenses = shift.cash_expenses || 0;
-  if (event.type === 'payment') totals[bucket] = roundMoney(totals[bucket] + event.amount);
-  if (event.type === 'refund') totals[bucket] = roundMoney(totals[bucket] - event.amount);
-  if (event.type === 'expense' && bucket === 'cash') cashExpenses = roundMoney(cashExpenses + event.amount);
+  const current = money.orZero(totals[bucket]);
+  if (event.type === 'payment') totals[bucket] = money.sum([current, event.amount]);
+  if (event.type === 'refund') totals[bucket] = current - money.assertMinor(event.amount);
+  if (event.type === 'expense' && bucket === 'cash') cashExpenses = money.sum([money.orZero(cashExpenses), event.amount]);
   tx.update('finance_shifts', shift.id, { totals, cash_expenses: cashExpenses });
 }
 function writeEvent(tx, shift, event) {
@@ -48,7 +51,7 @@ function writeEvent(tx, shift, event) {
 }
 
 async function openShift(db, shopId, actor, body) {
-  const opening = money(body.opening_cash, true);
+  const opening = asAmount(body.opening_cash, true);
   const branchId = actor.branch_id || (typeof body.branch_id === 'string' && body.branch_id ? body.branch_id : null);
   if (actor.branch_id && body.branch_id && body.branch_id !== actor.branch_id) throw new HttpError(403, 'BRANCH_SCOPE', 'الفرع غير مسموح');
   if (branchId) {
@@ -62,7 +65,7 @@ async function openShift(db, shopId, actor, body) {
     const row = { shop_id: shopId, user_id: actor.user_id, user_name: actor.user_name, branch_id: branchId, opening_cash: opening, status: 'open', opened_at: Date.now(), totals: { cash: 0, card: 0, instapay: 0, wallet: 0 }, cash_expenses: 0 };
     tx.create('finance_shifts', id, row);
     tx.set('finance_active_shifts', pointerId(shopId, actor.user_id), { shop_id: shopId, user_id: actor.user_id, shift_id: id });
-    return { id, ...row };
+    return moneyView.of('finance_shifts', { id, ...row });
   });
 }
 async function activeShift(db, shopId, actor) {
@@ -71,19 +74,19 @@ async function activeShift(db, shopId, actor) {
   return shift?.shop_id === shopId && shift.status === 'open' ? shift : null;
 }
 async function closeShift(db, shopId, actor, body) {
-  const counted = money(body.counted_cash, true);
+  const counted = asAmount(body.counted_cash, true);
   return db.runTransaction(async (tx) => {
     const shift = await readActive(tx, shopId, actor);
     if (!shift) throw new HttpError(409, 'NO_OPEN_SHIFT', 'لا توجد وردية مفتوحة');
-    const expected = roundMoney(shift.opening_cash + (shift.totals?.cash || 0) - (shift.cash_expenses || 0));
-    const patch = { status: 'closed', closed_at: Date.now(), counted_cash: counted, expected_cash: expected, difference: roundMoney(counted - expected) };
+    const expected = money.orZero(shift.opening_cash) + money.orZero(shift.totals?.cash) - money.orZero(shift.cash_expenses);
+    const patch = { status: 'closed', closed_at: Date.now(), counted_cash: counted, expected_cash: expected, difference: counted - expected };
     tx.update('finance_shifts', shift.id, patch);
     tx.set('finance_active_shifts', pointerId(shopId, actor.user_id), { shop_id: shopId, user_id: actor.user_id, shift_id: null });
-    return { ...shift, ...patch };
+    return moneyView.of('finance_shifts', { ...shift, ...patch });
   });
 }
 async function expense(db, shopId, actor, body, pettyOnly = false) {
-  const amount = money(body.amount);
+  const amount = asAmount(body.amount);
   const description = label(body.description);
   // طريقة المصروف لازم تكون من طرق المحل المفعّلة — الخادم هو اللي بيتحقق، مش الواجهة
   const shopDoc = await db.get('shops', shopId);
@@ -107,7 +110,7 @@ async function expense(db, shopId, actor, body, pettyOnly = false) {
     const event = { shop_id: shopId, branch_id: branchId, user_id: actor.user_id, user_name: actor.user_name, type: 'expense', amount, method, method_kind: methodKind, method_snapshot: paymentMethods.snapshotOf(hit), description, created_at: Date.now() };
     addShiftEvent(tx, shift, event);
     tx.create('finance_events', id, { ...event, shift_id: shift?.id || null });
-    return { id, ...event, shift_id: shift?.id || null };
+    return moneyView.of('finance_events', { id, ...event, shift_id: shift?.id || null });
   });
 }
 async function payOrder(db, shopId, actor, orderId, method, idempotencyKey = null) {
@@ -170,7 +173,7 @@ async function refundOrder(db, shopId, actor, orderId, body, env = process.env) 
     addShiftEvent(tx, shift, event);
     tx.create('finance_events', crypto.randomUUID(), { ...event, shift_id: shift?.id || null });
     tx.update('orders', orderId, { shop_id: shopId, payment_status: 'refunded', refunded_at: now, refunded_by: actor.user_id, refund_reason: description, ...reversal.writeTx(tx, order, benefits, now) });
-    return { ok: true, amount: order.total, method: order.payment_method };
+    return { ok: true, amount: moneyView.amount(order.total), method: order.payment_method };
   });
 }
 async function report(db, shopId, branchId, days) {
@@ -195,9 +198,19 @@ async function report(db, shopId, branchId, days) {
       if (e.type === 'payment' && !e.shift_id) totals.unassigned_payments += e.amount;
     }
   }
-  for (const k of Object.keys(totals)) totals[k] = roundMoney(totals[k]);
-  totals.net_sales = roundMoney(totals.payments - totals.refunds - totals.tax - totals.tips);
-  totals.operating_result = roundMoney(totals.net_sales - totals.expenses);
-  return { days: n, since, currency: shop.currency || 'EGP', branch_id: branchId || null, totals, events: events.slice(0, 200), shifts: shifts.slice(0, 100) };
+  totals.net_sales = totals.payments - totals.refunds - totals.tax - totals.tips;
+  totals.operating_result = totals.net_sales - totals.expenses;
+  // العرض على الحدود: القروش جوه، الجنيه في الرد
+  const wireTotals = {};
+  for (const [key, value] of Object.entries(totals)) wireTotals[key] = moneyView.amount(value);
+  return {
+    days: n,
+    since,
+    currency: shop.currency || 'EGP',
+    branch_id: branchId || null,
+    totals: wireTotals,
+    events: moneyView.list('finance_events', events.slice(0, 200)),
+    shifts: moneyView.list('finance_shifts', shifts.slice(0, 100)),
+  };
 }
 module.exports = { METHODS, BUCKETS, readActive, writeEvent, openShift, activeShift, closeShift, expense, payOrder, refundOrder, report };

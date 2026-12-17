@@ -72,6 +72,9 @@ async function seedDemo(db) {
     created_at: now,
   });
 
+  // الأسعار في البذرة بالجنيه زي ما المالك بيكتبها، والتخزين بالقروش
+  const egp = (v) => Math.round(Number(v) * 100);
+
   const cat = (id, name, name_en, sort) =>
     db.set('categories', id, { shop_id: nile, name, name_en, sort_order: sort, created_at: now });
   await cat('ncat_hot', 'مشروبات ساخنة', 'Hot Drinks', 1);
@@ -85,7 +88,7 @@ async function seedDemo(db) {
       name,
       name_en,
       description,
-      price,
+      price: egp(price),
       photo_url: null,
       available: true,
       sort_order: sort,
@@ -120,7 +123,7 @@ async function seedDemo(db) {
       item_id: null,
       name,
       name_en,
-      price_delta: delta,
+      price_delta: egp(delta),
       sort_order: sort,
     });
 
@@ -179,7 +182,7 @@ async function seedDemo(db) {
       name,
       name_en,
       description: null,
-      price,
+      price: egp(price),
       photo_url: null,
       available: true,
       sort_order: sort,
@@ -195,19 +198,27 @@ async function seedDemo(db) {
   await bitem('bit_sprite', 'bcat_drinks', 'سبرايت', 'Sprite', 20, 2, 'bar');
 
   await db.set('option_groups', 'bgrp_double_size', { shop_id: burger, item_id: 'bit_double', name: 'الحجم', name_en: 'Size', selection: 'single', required: true, sort_order: 1, created_at: now });
-  await db.set('options', 'bopt_d_single', { shop_id: burger, group_id: 'bgrp_double_size', item_id: null, name: 'سنجل', name_en: 'Single', price_delta: 0, sort_order: 1 });
-  await db.set('options', 'bopt_d_double', { shop_id: burger, group_id: 'bgrp_double_size', item_id: null, name: 'دبل', name_en: 'Double', price_delta: 40, sort_order: 2 });
+  await db.set('options', 'bopt_d_single', { shop_id: burger, group_id: 'bgrp_double_size', item_id: null, name: 'سنجل', name_en: 'Single', price_delta: egp(0), sort_order: 1 });
+  await db.set('options', 'bopt_d_double', { shop_id: burger, group_id: 'bgrp_double_size', item_id: null, name: 'دبل', name_en: 'Double', price_delta: egp(40), sort_order: 2 });
   await db.set('option_groups', 'bgrp_classic_x', { shop_id: burger, item_id: 'bit_classic', name: 'إضافات', name_en: 'Extras', selection: 'multi', required: false, sort_order: 1, created_at: now });
-  await db.set('options', 'bopt_c_cheese', { shop_id: burger, group_id: 'bgrp_classic_x', item_id: null, name: 'تشيز إضافي', name_en: 'Extra Cheese', price_delta: 20, sort_order: 1 });
-  await db.set('options', 'bopt_c_patty', { shop_id: burger, group_id: 'bgrp_classic_x', item_id: null, name: 'قطعة لحم إضافية', name_en: 'Extra Patty', price_delta: 45, sort_order: 2 });
-  await db.set('options', 'bopt_c_jalapeno', { shop_id: burger, group_id: 'bgrp_classic_x', item_id: null, name: 'هالبينو', name_en: 'Jalapeños', price_delta: 10, sort_order: 3 });
+  await db.set('options', 'bopt_c_cheese', { shop_id: burger, group_id: 'bgrp_classic_x', item_id: null, name: 'تشيز إضافي', name_en: 'Extra Cheese', price_delta: egp(20), sort_order: 1 });
+  await db.set('options', 'bopt_c_patty', { shop_id: burger, group_id: 'bgrp_classic_x', item_id: null, name: 'قطعة لحم إضافية', name_en: 'Extra Patty', price_delta: egp(45), sort_order: 2 });
+  await db.set('options', 'bopt_c_jalapeno', { shop_id: burger, group_id: 'bgrp_classic_x', item_id: null, name: 'هالبينو', name_en: 'Jalapeños', price_delta: egp(10), sort_order: 3 });
   await db.set('option_groups', 'bgrp_fries_size', { shop_id: burger, item_id: 'bit_fries', name: 'الحجم', name_en: 'Size', selection: 'single', required: true, sort_order: 1, created_at: now });
-  await db.set('options', 'bopt_f_reg', { shop_id: burger, group_id: 'bgrp_fries_size', item_id: null, name: 'عادي', name_en: 'Regular', price_delta: 0, sort_order: 1 });
-  await db.set('options', 'bopt_f_large', { shop_id: burger, group_id: 'bgrp_fries_size', item_id: null, name: 'كبير', name_en: 'Large', price_delta: 15, sort_order: 2 });
+  await db.set('options', 'bopt_f_reg', { shop_id: burger, group_id: 'bgrp_fries_size', item_id: null, name: 'عادي', name_en: 'Regular', price_delta: egp(0), sort_order: 1 });
+  await db.set('options', 'bopt_f_large', { shop_id: burger, group_id: 'bgrp_fries_size', item_id: null, name: 'كبير', name_en: 'Large', price_delta: egp(15), sort_order: 2 });
 
   // ----- طلبات ديمو لكافيه النيل -----
-  const order = (id, table, status, items, note, createdMinAgo, extra = {}) =>
-    db.set('orders', id, {
+  const orderItems = (items) =>
+    items.map((i) => ({
+      ...i,
+      unit_price: egp(i.unit_price),
+      line_total: egp(i.line_total),
+      options: (i.options || []).map((o) => ({ ...o, price_delta: egp(o.price_delta) })),
+    }));
+  const order = (id, table, status, rawItems, note, createdMinAgo, extra = {}) => {
+    const items = orderItems(rawItems);
+    return db.set('orders', id, {
       shop_id: nile,
       table_number: table,
       note: note || '',
@@ -219,6 +230,7 @@ async function seedDemo(db) {
       items,
       ...extra,
     });
+  };
 
   await order(
     'ord_demo_1', 3, 'pending',
@@ -257,9 +269,9 @@ async function seedDemo(db) {
   // الإنتاج بيبدأ من غير أي سعر أو رقم: السوبر أدمن هو اللي بيحددهم من الإعدادات.
   await db.set('platform_settings', 'default', {
     plans: [
-      { branches: 1, price: 399 },
-      { branches: 2, price: 599 },
-      { branches: 3, price: 799 },
+      { branches: 1, price: egp(399) },
+      { branches: 2, price: egp(599) },
+      { branches: 3, price: egp(799) },
     ],
     payment_methods: [
       { id: 'instapay', kind: 'instapay', label_ar: 'انستاباي', label_en: 'InstaPay', values: ['01001234567'], note_ar: '', note_en: '', enabled: true, sort: 1 },

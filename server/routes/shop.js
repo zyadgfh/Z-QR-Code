@@ -38,6 +38,7 @@ const paymentRequestsService = require('../services/paymentRequests');
 const stationsLib = require('../lib/stations');
 const shopContext = require('../lib/shopContext');
 const { ordersCsv } = require('../lib/csv');
+const moneyView = require('../lib/moneyView');
 
 module.exports = function shopRoutes(ctx) {
   const { db, env } = ctx;
@@ -114,7 +115,8 @@ module.exports = function shopRoutes(ctx) {
   }
   r.get('/finance/shift', h(async (req, res) => {
     requirePerm(req, 'orders');
-    res.json(await financeService.activeShift(db, req.member.shop_id, financeActor(req)));
+    const shift = await financeService.activeShift(db, req.member.shop_id, financeActor(req));
+    res.json(shift ? moneyView.of('finance_shifts', shift) : shift);
   }));
   r.post('/finance/shift/open', h(async (req, res) => {
     requirePerm(req, 'orders');
@@ -189,8 +191,17 @@ module.exports = function shopRoutes(ctx) {
         const used = (await db.query('branches', [{ field: 'shop_id', value: shop.id }])).length;
         const plan = branchPlans.planInfo(shop, settings, used);
         // monthly_price here is what this cafe pays for its branch package
-        out.subscription = { ...settings, monthly_price: plan.monthly_price, base_price: branchPlans.priceForBranches(settings, 1) };
-        out.branch_plan = plan;
+        const settingsWire = moneyView.settings(settings);
+        out.subscription = {
+          ...settingsWire,
+          monthly_price: moneyView.optional(plan.monthly_price),
+          base_price: moneyView.optional(branchPlans.priceForBranches(settings, 1)),
+        };
+        out.branch_plan = {
+          ...plan,
+          monthly_price: moneyView.optional(plan.monthly_price),
+          prices: Object.fromEntries(Object.entries(plan.prices || {}).map(([k, v]) => [k, moneyView.optional(v)])),
+        };
       }
       res.json(out);
     })
@@ -343,11 +354,12 @@ module.exports = function shopRoutes(ctx) {
       if (!hasPerm(req, 'orders') && !hasPerm(req, 'menu')) requirePerm(req, 'orders', 'لا تملك صلاحية عرض المخزون');
       const rows = await inventoryService.list(db, req.member.shop_id, { includeCost: canSeeCost(req) });
       res.set('cache-control', 'no-store');
+      const money = (v) => moneyView.optional(v);
       res.json({
-        items: rows,
+        items: rows.map((r) => ({ ...r, unit_cost: money(r.unit_cost), value: money(r.value) })),
         units: inventoryService.UNITS.map((u) => ({ value: u, label: inventoryService.UNIT_LABEL[u] || u })),
         summary: canSeeCost(req)
-          ? inventoryService.summary(rows)
+          ? { ...inventoryService.summary(rows), value: money(inventoryService.summary(rows).value) }
           : { items: rows.length, low: rows.filter((r) => r.low).length, out: rows.filter((r) => r.stock <= 0).length },
       });
     })
@@ -365,7 +377,8 @@ module.exports = function shopRoutes(ctx) {
     h(async (req, res) => {
       requirePerm(req, 'menu', 'تعديل المخزون يحتاج صلاحية المنيو');
       const shop = await shopsService.byId(db, req.member.shop_id);
-      const row = await inventoryService.create(db, shop, req.body || {}, financeActor(req));
+      const created = await inventoryService.create(db, shop, req.body || {}, financeActor(req));
+      const row = { ...created, unit_cost: moneyView.optional(created.unit_cost), value: moneyView.optional(created.value) };
       auditService.log(db, req.member, 'inventory.create', `${row.id}:${row.name}`).catch(() => {});
       res.status(201).json(row);
     })
@@ -375,7 +388,8 @@ module.exports = function shopRoutes(ctx) {
     h(async (req, res) => {
       requirePerm(req, 'menu', 'تعديل المخزون يحتاج صلاحية المنيو');
       const shop = await shopsService.byId(db, req.member.shop_id);
-      const row = await inventoryService.update(db, shop, req.params.id, req.body || {}, financeActor(req));
+      const updated = await inventoryService.update(db, shop, req.params.id, req.body || {}, financeActor(req));
+      const row = { ...updated, unit_cost: moneyView.optional(updated.unit_cost), value: moneyView.optional(updated.value) };
       auditService.log(db, req.member, 'inventory.update', row.id).catch(() => {});
       res.json(row);
     })
@@ -385,7 +399,8 @@ module.exports = function shopRoutes(ctx) {
     h(async (req, res) => {
       requirePerm(req, 'menu', 'تعديل الرصيد يحتاج صلاحية المنيو');
       const shop = await shopsService.byId(db, req.member.shop_id);
-      const row = await inventoryService.setStock(db, shop, req.params.id, req.body || {}, financeActor(req));
+      const stocked = await inventoryService.setStock(db, shop, req.params.id, req.body || {}, financeActor(req));
+      const row = { ...stocked, unit_cost: moneyView.optional(stocked.unit_cost), value: moneyView.optional(stocked.value) };
       auditService.log(db, req.member, 'inventory.stock', `${row.id}:${row.stock}`).catch(() => {});
       res.json(row);
     })
@@ -405,7 +420,14 @@ module.exports = function shopRoutes(ctx) {
     h(async (req, res) => {
       if (!hasPerm(req, 'orders') && !hasPerm(req, 'menu')) requirePerm(req, 'orders', 'لا تملك صلاحية عرض الوصفات');
       res.set('cache-control', 'no-store');
-      res.json({ recipes: await inventoryService.listRecipes(db, req.member.shop_id) });
+      const recipes = await inventoryService.listRecipes(db, req.member.shop_id);
+      res.json({
+        recipes: recipes.map((r) => ({
+          ...r,
+          cost: moneyView.optional(r.cost),
+          lines: (r.lines || []).map((l) => ({ ...l, unit_cost: moneyView.optional(l.unit_cost), line_cost: moneyView.optional(l.line_cost) })),
+        })),
+      });
     })
   );
   r.put(
@@ -413,7 +435,12 @@ module.exports = function shopRoutes(ctx) {
     h(async (req, res) => {
       requirePerm(req, 'menu', 'تعديل الوصفات يحتاج صلاحية المنيو');
       const shop = await shopsService.byId(db, req.member.shop_id);
-      const row = await inventoryService.setRecipe(db, shop, req.params.itemId, req.body || {}, financeActor(req));
+      const savedRecipe = await inventoryService.setRecipe(db, shop, req.params.itemId, req.body || {}, financeActor(req));
+      const row = {
+        ...savedRecipe,
+        cost: moneyView.optional(savedRecipe.cost),
+        lines: (savedRecipe.lines || []).map((l) => ({ ...l, unit_cost: moneyView.optional(l.unit_cost), line_cost: moneyView.optional(l.line_cost) })),
+      };
       auditService.log(db, req.member, 'recipe.set', `${row.item_id}:${(row.lines || []).length}`).catch(() => {});
       res.json(row);
     })
@@ -971,7 +998,8 @@ module.exports = function shopRoutes(ctx) {
     '/settings',
     h(async (req, res) => {
       requirePerm(req, 'settings');
-      res.json(await shopsService.byId(db, req.member.shop_id));
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      res.json(moneyView.of('shops', shop));
     })
   );
   // ---------- الدومين المخصص (MKT-02) — مالك بصلاحية settings ----------
@@ -1011,7 +1039,7 @@ module.exports = function shopRoutes(ctx) {
       requirePerm(req, 'settings');
       const saved = await shopsService.updateSettings(db, req.member.shop_id, req.body || {});
       auditService.log(db, req.member, 'settings.update', Object.keys(req.body || {}).join(', ')).catch(() => {});
-      res.json(saved);
+      res.json(moneyView.of('shops', saved));
     })
   );
 
@@ -1285,7 +1313,12 @@ module.exports = function shopRoutes(ctx) {
         adminService.getSettings(db),
         db.query('branches', [{ field: 'shop_id', value: req.member.shop_id }]),
       ]);
-      res.json(branchPlans.planInfo(shop, settings, rows.length));
+      const plan = branchPlans.planInfo(shop, settings, rows.length);
+      res.json({
+        ...plan,
+        monthly_price: moneyView.optional(plan.monthly_price),
+        prices: Object.fromEntries(Object.entries(plan.prices || {}).map(([k, v]) => [k, moneyView.optional(v)])),
+      });
     })
   );
   r.get(

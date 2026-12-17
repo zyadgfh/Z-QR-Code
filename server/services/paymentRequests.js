@@ -5,6 +5,9 @@ const { HttpError } = require('../lib/errors');
 const adminService = require('./admin');
 const paymentMethods = require('./paymentMethods');
 const branchPlans = require('../lib/branchPlans');
+const money = require('../lib/money');
+const moneyView = require('../lib/moneyView');
+const { withMoneyStore } = require('../db/moneyStore');
 
 // سقف تخزين الإثباتات: تخزن داخل وثيقة Firestore (بديل Storage المفتوح) —
 // حد الوثيقة 1MiB فالخام الآمن ~700KB قبل تضخيم base64 (4/3)
@@ -55,7 +58,8 @@ function validateProof(proof) {
   return { ...proof, filename: String(proof.filename || 'proof').slice(0, 160), buffer };
 }
 
-async function createPaymentRequest(db, shopId, input = {}) {
+async function createPaymentRequest(rawDb, shopId, input = {}) {
+  const db = withMoneyStore(rawDb);
   const shop = await db.get('shops', shopId);
   if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   const proof = validateProof(input.proof);
@@ -71,7 +75,8 @@ async function createPaymentRequest(db, shopId, input = {}) {
   const amount = tier === current ? branchPlans.shopMonthlyPrice(shop, settings) : branchPlans.priceForBranches(settings, tier);
   if (!amount) throw new HttpError(409, 'PRICE_NOT_SET', 'سعر الباقة لسه متحددش من إدارة المنصة — تواصل مع الدعم');
   // أي مبلغ جاي من العميل لازم يطابق المحسوب خادميًا؛ مفيش «ثقة في الواجهة»
-  if (input.amount !== undefined && input.amount !== null && Math.round(Number(input.amount)) !== Math.round(Number(amount))) {
+  const requestedMinor = input.amount === undefined || input.amount === null ? null : money.parse(input.amount);
+  if (requestedMinor !== null && requestedMinor !== amount) {
     throw new HttpError(400, 'AMOUNT_MISMATCH', 'المبلغ المطلوب مش مطابق لسعر الباقة الحالي');
   }
 
@@ -119,18 +124,20 @@ async function createPaymentRequest(db, shopId, input = {}) {
     rejection_reason: null,
   };
   await db.set('payment_requests', id, doc);
-  return { ...doc, proof_storage_key: undefined };
+  return moneyView.of('payment_requests', { ...doc, proof_storage_key: undefined });
 }
 
-async function listPaymentRequests(db, filters = {}, paging = {}) {
+async function listPaymentRequests(rawDb, filters = {}, paging = {}) {
+  const db = withMoneyStore(rawDb);
   const where = [];
   if (filters.status) where.push({ field: 'status', value: filters.status });
   if (filters.shop_id) where.push({ field: 'shop_id', value: filters.shop_id });
   const out = await db.queryPaged('payment_requests', where, { limit: paging.limit || 50, offset: paging.offset || 0, orderBy: 'created_at' });
-  return { ...out, items: out.items.map(({ proof_storage_key, ...item }) => item) };
+  return { ...out, items: moneyView.list('payment_requests', out.items.map(({ proof_storage_key, ...item }) => item)) };
 }
 
-async function reviewPaymentRequest(db, id, decision, adminId, reason = null) {
+async function reviewPaymentRequest(rawDb, id, decision, adminId, reason = null) {
+  const db = withMoneyStore(rawDb);
   if (!['approved', 'rejected'].includes(decision)) throw new HttpError(400, 'INVALID_DECISION', 'قرار المراجعة غير صالح');
   // فحص «pending» والكتابة في معاملة واحدة: نقرتا «اعتماد» متزامنتان → واحدة فقط تنجح،
   // فلا يُمدّ الاشتراك مرتين بـ markPaid (FUNC-05)
@@ -141,7 +148,7 @@ async function reviewPaymentRequest(db, id, decision, adminId, reason = null) {
     const patch = { status: decision, reviewed_at: Date.now(), reviewed_by: adminId };
     if (decision === 'rejected') patch.rejection_reason = String(reason || 'لم يجتز المراجعة').slice(0, 500);
     tx.update('payment_requests', id, patch);
-    return { ...current, ...patch };
+    return moneyView.of('payment_requests', { ...current, ...patch });
   });
 }
 

@@ -149,8 +149,8 @@ module.exports = function adminRoutes(ctx) {
       const shopDoc = await db.get('shops', req.params.id);
       const monthly = require('../lib/branchPlans').shopMonthlyPrice(shopDoc, settings);
       if (!monthly) throw new HttpError(400, 'PRICE_NOT_SET', 'الباقة ملهاش سعر محدد — اضبط أسعار الباقات أو سعر مخصص للمحل الأول');
-      const monthlyMinor = money.parse(monthly);
-      if (monthlyMinor === null) throw new HttpError(400, 'PRICE_NOT_SET', 'سعر الباقة غير صحيح');
+      // سعر الباقة جاي من إعدادات المنصة بالقروش بالفعل
+      const monthlyMinor = money.assertMinor(monthly, 'monthly price');
       const invoice = await ctx.payments.createInvoice({
         tenant_id: req.params.id,
         amount_minor: monthlyMinor * months,
@@ -169,7 +169,7 @@ module.exports = function adminRoutes(ctx) {
     h(async (req, res) => {
       const out = await adminService.setBranchPlan(db, req.params.id, req.body || {});
       auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'shop.branch_plan', JSON.stringify(req.body || {})).catch(() => {});
-      res.json(out);
+      res.json(moneyView.of('shops', out));
     })
   );
 
@@ -178,7 +178,7 @@ module.exports = function adminRoutes(ctx) {
     h(async (req, res) => {
       const out = await adminService.setPlan(db, req.params.id, req.body && req.body.plan);
       await auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'shop.plan', String(req.body && req.body.plan));
-      res.json(out);
+      res.json(moneyView.of('shops', out));
     })
   );
 
@@ -213,7 +213,7 @@ module.exports = function adminRoutes(ctx) {
   r.get(
     '/settings',
     h(async (req, res) => {
-      res.json(await adminService.getSettings(db));
+      res.json(moneyView.settings(await adminService.getSettings(db)));
     })
   );
 
@@ -234,7 +234,7 @@ module.exports = function adminRoutes(ctx) {
         changed.join(', ') || 'no-op',
         { entity: 'platform_settings', before: pick(before), after: pick(after) }
       );
-      res.json(after);
+      res.json(moneyView.settings(after));
     })
   );
 

@@ -13,7 +13,8 @@
 
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
-const { asStr, asInt, asMoney, roundMoney } = require('../lib/validate');
+const { asStr, asInt, asMinor } = require('../lib/validate');
+const money = require('../lib/money');
 
 const UNITS = ['kg', 'g', 'l', 'ml', 'piece', 'box', 'pack', 'bottle'];
 const UNIT_LABEL = {
@@ -49,7 +50,14 @@ function fields(body, current = null) {
   if (stock === null) throw new HttpError(400, 'INVALID_STOCK', 'الرصيد لازم يكون رقمًا موجبًا');
   const par_level = asQty(src.par_level === undefined || src.par_level === '' ? 0 : src.par_level, { min: 0 });
   if (par_level === null) throw new HttpError(400, 'INVALID_PAR', 'الحد الأدنى لازم يكون رقمًا موجبًا');
-  const unit_cost = asMoney(src.unit_cost === undefined || src.unit_cost === '' ? 0 : src.unit_cost);
+  // القيمة المرسلة بالجنيه ← قروش؛ والقيمة المحفوظة أصلًا بالقروش تفضل زي ما هي
+  const sentCost = body && body.unit_cost;
+  let unit_cost;
+  if (sentCost === undefined) {
+    unit_cost = money.orZero(current && current.unit_cost);
+  } else {
+    unit_cost = sentCost === null || sentCost === '' ? 0 : asMinor(sentCost);
+  }
   if (unit_cost === null) throw new HttpError(400, 'INVALID_COST', 'سعر الوحدة غير صحيح');
   const supplier = asStr(src.supplier, { max: 80 }) || null;
   const note = asStr(src.note, { max: 200 }) || null;
@@ -76,8 +84,9 @@ function shape(row, { includeCost = true } = {}) {
     updated_at: row.updated_at || row.created_at || null,
   };
   if (includeCost) {
-    out.unit_cost = Number(row.unit_cost) || 0;
-    out.value = roundMoney((Number(row.stock) || 0) * (Number(row.unit_cost) || 0));
+    out.unit_cost = money.orZero(row.unit_cost);
+    // قيمة الرصيد بالقروش: كمية عشرية × سعر الوحدة بالقروش ← قرش كامل
+    out.value = Math.round((Number(row.stock) || 0) * out.unit_cost);
   }
   return out;
 }
@@ -200,15 +209,15 @@ async function listRecipes(db, shopId) {
         name: ing ? ing.name : null,
         unit: ing ? ing.unit : null,
         unit_label: ing ? UNIT_LABEL[ing.unit] || ing.unit : null,
-        unit_cost: ing ? Number(ing.unit_cost) || 0 : 0,
+        unit_cost: ing ? money.orZero(ing.unit_cost) : 0,
         missing: !ing,
-        line_cost: roundMoney((Number(l.qty) || 0) * (ing ? Number(ing.unit_cost) || 0 : 0)),
+        line_cost: Math.round((Number(l.qty) || 0) * (ing ? money.orZero(ing.unit_cost) : 0)),
       };
     });
     return {
       item_id: r.item_id,
       lines,
-      cost: roundMoney(lines.reduce((s, l) => s + l.line_cost, 0)),
+      cost: money.sum(lines.map((l) => l.line_cost)),
       updated_at: r.updated_at || null,
     };
   });
@@ -280,7 +289,7 @@ function summary(rows) {
     items: rows.length,
     low: low.length,
     out: rows.filter((r) => Number(r.stock) <= 0).length,
-    value: roundMoney(rows.reduce((s, r) => s + (Number(r.stock) || 0) * (Number(r.unit_cost) || 0), 0)),
+    value: Math.round(rows.reduce((s, r) => s + (Number(r.stock) || 0) * money.orZero(r.unit_cost), 0)),
     low_names: low.slice(0, 5).map((r) => r.name),
   };
 }

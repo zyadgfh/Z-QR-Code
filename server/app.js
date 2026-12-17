@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { createDB } = require('./db');
+const { withMoneyStore } = require('./db/moneyStore');
 const { seedDemo } = require('./seed');
 const { HttpError, h } = require('./lib/errors');
 const { createRedis } = require('./lib/redis');
@@ -30,7 +31,8 @@ function createApp(opts = {}) {
       throw new Error('DB_ADAPTER=memory فيه حسابات ديمو معروفة وبيانات بتضيع. استخدم DB_ADAPTER=firestore (أو ALLOW_DEMO_IN_PRODUCTION=1 لعرض تجريبي فقط).');
     }
   }
-  const db = opts.db || createDB(env);
+  // كل المال في القاعدة بيتخزن قروشًا صحيحة ويُقرا قروشًا (server/db/moneyStore.js)
+  const db = withMoneyStore(opts.db || createDB(env));
 
   // إنشاء الفهارس المركبة تلقائيًا عند الإقلاع (staging فقط عبر العلم) —
   // المتاحات المسبقة لا ترث فهارس المجموعات الأصلية وqueryPaged يحتاجها

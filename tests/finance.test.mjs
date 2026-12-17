@@ -114,7 +114,7 @@ test('POS options use server-side prices and distinct variants are recorded in f
   assert.equal(order.json.total, 76); // 20 + 2 * (20 + 5 + 3)
   const stored = await db.get('orders', order.json.id);
   assert.equal(stored.items.length, 2);
-  assert.equal(stored.items[1].unit_price, 28);
+  assert.equal(stored.items[1].unit_price_minor, 2800); // 28 جنيه بالقروش في التخزين
   const active = await api(base, '/api/shop/finance/shift', { token: staff });
   assert.equal(active.json.totals.card, 76);
   assert.equal(active.json.totals.cash, 0);

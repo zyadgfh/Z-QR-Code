@@ -3,7 +3,9 @@
 const crypto = require('crypto');
 
 const { HttpError } = require('../lib/errors');
-const { asStr, asInt, roundMoney, asMoney } = require('../lib/validate');
+const { asStr, asInt } = require('../lib/validate');
+const money = require('../lib/money');
+const moneyView = require('../lib/moneyView');
 const shops = require('./shops');
 const discounts = require('./discounts');
 const loyalty = require('./loyalty');
@@ -17,6 +19,14 @@ const inventory = require('./inventory');
 const pmMethods = require('./paymentMethods');
 const stations = require('../lib/stations');
 const idempotency = require('../lib/idempotency');
+
+/** حقول المال في ملخص الطلب (الرد المختصر) — العرض على الحدود فقط */
+const ORDER_MONEY_FIELDS = ['subtotal', 'discount_amount', 'loyalty_discount', 'delivery_fee', 'tax_total', 'tip', 'total'];
+function presentSummary(row) {
+  const out = { ...row };
+  for (const field of ORDER_MONEY_FIELDS) if (money.isMinor(out[field])) out[field] = money.toMajor(out[field]);
+  return out;
+}
 
 /**
  * إنشاء طلب من العميل — التحقق الكامل يقع على الخادم:
@@ -141,9 +151,9 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
         throw new HttpError(400, 'INVALID_OPTIONS', `«${grp.name}» مطلوبة`);
     }
 
-    const unit = item.price + chosen.reduce((s, c) => s + (c.opt.price_delta || 0), 0);
-    const lineTotal = roundMoney(unit * qty);
-    total = roundMoney(total + lineTotal);
+    const unit = money.sum([item.price, ...chosen.map((c) => money.orZero(c.opt.price_delta))]);
+    const lineTotal = money.mul(unit, qty);
+    total = money.sum([total, lineTotal]);
 
     snapshots.push({
       item_id: item.id,
@@ -151,11 +161,11 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       name_en: item.name_en || null,
       qty,
       note: lineNote || null,
-      unit_price: roundMoney(unit),
+      unit_price: unit,
       options: chosen.map((c) => ({
         group_name: c.grp.name,
         option_name: c.opt.name,
-        price_delta: c.opt.price_delta || 0,
+        price_delta: money.orZero(c.opt.price_delta),
       })),
       line_total: lineTotal,
       // المحطة بتتنسخ على السطر وقت الطلب: تعديل المنيو بعد كده ما يغيّرش تاريخ تذاكر قديمة
@@ -177,8 +187,8 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
   // التحقق المسبق من الإكرامية وطريقة الدفع قبل دخول المعاملة
   let tip = 0;
   if (payload.tip !== undefined && payload.tip !== null && payload.tip !== '') {
-    tip = Math.round(Number(payload.tip) * 100) / 100;
-    if (!Number.isFinite(tip) || tip < 0 || tip > 1000)
+    tip = money.parse(payload.tip);
+    if (tip === null || tip > 1000 * money.MINOR_PER_MAJOR)
       throw new HttpError(400, 'INVALID_TIP', 'الإكرامية يجب أن تكون بين 0 و1000');
   }
 
@@ -222,7 +232,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       throw new HttpError(402, 'PLAN_LIMIT', 'بلغ هذا المحل حد الطلبات الشهري للخطة المجانية — تُرفض الطلبات حتى الترقية أو تجديد الدورة');
   }
 
-  const deliveryFee = service === 'delivery' ? Math.max(0, asMoney(shop.delivery_fee) || 0) : 0;
+  const deliveryFee = service === 'delivery' ? Math.max(0, money.orZero(shop.delivery_fee)) : 0;
   const taxPctRaw = Number(shop.tax_percent);
   const taxPct = Number.isFinite(taxPctRaw) && taxPctRaw > 0 ? Math.min(30, Math.round(taxPctRaw * 100) / 100) : 0;
 
@@ -252,7 +262,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
 
     // 2) التحقق والحسابات النقية
     const discount = discountCandidate ? discounts.validateDoc(freshDiscount, total, now, customerPhone) : null;
-    let grandTotal = roundMoney(Math.max(0, total - (discount ? discount.amount : 0)) + deliveryFee);
+    let grandTotal = Math.max(0, total - (discount ? discount.amount : 0)) + deliveryFee;
     if (grandTotal < 0) throw new HttpError(400, 'INVALID_TOTAL', 'إجمالي الطلب غير صحيح');
 
     let loyaltyUse = null;
@@ -264,27 +274,25 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
         payload.redeem_points,
         grandTotal
       );
-      grandTotal = roundMoney(Math.max(0, grandTotal - loyaltyUse.discount));
+      grandTotal = Math.max(0, grandTotal - loyaltyUse.discount);
       if (grandTotal < 0) throw new HttpError(400, 'INVALID_TOTAL', 'إجمالي الطلب غير صحيح');
     }
 
     let taxTotal = 0;
     if (taxPct > 0) {
-      const taxable = Math.max(0, roundMoney(total - (discount ? discount.amount : 0) - (loyaltyUse ? loyaltyUse.discount : 0)));
-      taxTotal = Math.round(taxable * taxPct) / 100;
-      grandTotal = roundMoney(grandTotal + taxTotal);
+      const taxable = Math.max(0, total - (discount ? discount.amount : 0) - (loyaltyUse ? loyaltyUse.discount : 0));
+      taxTotal = money.percent(taxable, taxPct);
+      grandTotal += taxTotal;
     }
 
-    if (tip > 0) {
-      grandTotal = roundMoney(grandTotal + tip);
-    }
+    if (tip > 0) grandTotal += tip;
 
     const pointsEarned = loyaltyCfg.enabled && customerPhone
-      ? Math.max(0, Math.floor(grandTotal * loyaltyCfg.points_per_unit))
+      ? loyalty.pointsFor(grandTotal, loyaltyCfg.points_per_unit)
       : 0;
 
     if (options.dryRun) {
-      return {
+      return presentSummary({
         quote: true,
         currency: shop.currency || 'EGP',
         subtotal: total,
@@ -299,7 +307,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
         total: grandTotal,
         points_earned: pointsEarned,
         service,
-      };
+      });
     }
 
     // 3) جميع الكتابات معًا بشكل ذري
@@ -388,8 +396,10 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       source: order.source,
       created_at: now,
     };
-    idempotency.record(tx, 'order', shop.id, idemKey, result, now);
-    return result;
+    // المفتاح بيحفظ الشكل اللي بيتبعت للعميل نفسه، فإعادة المحاولة بترجع نفس الرد بالظبط
+    const wire = presentSummary(result);
+    idempotency.record(tx, 'order', shop.id, idemKey, wire, now);
+    return wire;
   });
   try {
     created = await runCreate();
@@ -448,7 +458,7 @@ async function publicStatus(db, orderId) {
   const state = order.status === 'cancelled' ? 'cancelled' : order.status === 'pending' ? 'waiting' : 'accepted';
   // INC-02: المرحلة التفصيلية للزبون (state يبقى للتوافق مع التطبيقات القديمة)
   const stage = { pending: 'waiting', preparing: 'preparing', ready: 'ready', done: 'done', cancelled: 'cancelled' }[order.status] || 'preparing';
-  return {
+  return moneyView.of('orders', {
     id: order.id,
     state,
     stage,
@@ -489,7 +499,7 @@ async function publicStatus(db, orderId) {
     customer_phone: order.customer_phone ? '••••' + String(order.customer_phone).replace(/\D/g, '').slice(-3) : null,
     points_earned: order.points_earned || 0,
     shop: shop ? { name: shop.name, phone: shop.phone, menu_language: shop.menu_language, currency: shop.currency || 'EGP' } : null,
-  };
+  });
 }
 
 /** تسجيل هاتف الزبون على طلب ترابيزة (F-17) — ذري ويكسب نقاط الولاء مرة واحدة فقط */
@@ -517,7 +527,7 @@ async function setPhone(db, orderId, phone, clientToken, env = process.env, noti
     const now = Date.now();
     const patch = { shop_id: order.shop_id, customer_phone: phone };
     if (firstTime && cfg && cfg.enabled && accState) {
-      const earned = Math.max(0, Math.floor((order.total || 0) * cfg.points_per_unit));
+      const earned = loyalty.pointsFor(money.orZero(order.total), cfg.points_per_unit);
       if (earned > 0) {
         pointsEarned = earned;
         patch.loyalty_credited = true;
@@ -566,7 +576,8 @@ async function rateOrder(db, orderId, payload = {}, clientToken) {
 async function listForShop(db, shopId, branchId = null) {
   const filters = [{ field: 'shop_id', value: shopId }];
   if (branchId) filters.push({ field: 'branch_id', value: branchId });
-  return db.queryOrdered('orders', filters, { orderBy: 'created_at', direction: 'desc', limit: 100 });
+  const rows = await db.queryOrdered('orders', filters, { orderBy: 'created_at', direction: 'desc', limit: 100 });
+  return moneyView.list('orders', rows);
 }
 
 /** تقييمات الزباين للمحل: آخر التقييمات + المتوسط والتوزيع على آخر 30 يوم */
@@ -584,7 +595,7 @@ async function listRatings(db, shopId, { limit = 100 } = {}) {
     at: o.rating.created_at || o.created_at,
     table_number: o.table_number || null,
     service: o.service || null,
-    total: o.total || 0,
+    total: money.isMinor(o.total) ? money.toMajor(o.total) : o.total || 0,
     items: (o.items || []).map((i) => i.name).slice(0, 6),
   }));
   const since = Date.now() - 30 * 86400000;
@@ -606,7 +617,8 @@ async function listRange(db, shopId, { from = 0, to = Infinity, limit = 10000, b
   if (branchId) filters.push({ field: 'branch_id', value: branchId });
   if (Number.isFinite(from) && from > 0) filters.push({ field: 'created_at', op: '>=', value: from });
   if (Number.isFinite(to)) filters.push({ field: 'created_at', op: '<=', value: to });
-  return db.queryOrdered('orders', filters, { orderBy: 'created_at', direction: 'desc', limit });
+  const rows = await db.queryOrdered('orders', filters, { orderBy: 'created_at', direction: 'desc', limit });
+  return moneyView.list('orders', rows);
 }
 
 /** Start of the current month in the cafe's time zone */
@@ -664,7 +676,7 @@ async function accept(db, shopId, orderId, etaMinutes, actor = {}) {
       accepted_by: actor.user?.email || actor.user?.id || null,
     };
     tx.update('orders', orderId, patch);
-    return { ...order, ...patch };
+    return moneyView.of('orders', { ...order, ...patch });
   });
 }
 
@@ -710,7 +722,7 @@ async function setStage(db, shopId, orderId, stage, actor = {}) {
       fields.delivered_at = Date.now();
     }
     tx.update('orders', orderId, fields);
-    return { ...order, ...fields };
+    return moneyView.of('orders', { ...order, ...fields });
   });
 }
 
@@ -747,7 +759,7 @@ async function cancelOrder(db, shopId, orderId, reason, actor = {}, env = proces
       ...reversal.writeTx(tx, order, state, now),
     };
     tx.update('orders', orderId, patch);
-    return { ...order, ...patch };
+    return moneyView.of('orders', { ...order, ...patch });
   });
 
   // رجّع مكونات الوصفة للمخزون — مرة واحدة، وفشلها لا يُفشل الإلغاء
@@ -915,7 +927,7 @@ async function setLineStatus(db, shopId, orderId, lineIndex, status, actor = {},
     const next = deriveOrderStatus({ ...order, items: lines });
     if (next !== order.status) Object.assign(patch, orderStatusPatch(order, next, actor, now));
     tx.update('orders', orderId, patch);
-    return { ...order, ...patch };
+    return moneyView.of('orders', { ...order, ...patch });
   });
 }
 
@@ -944,7 +956,7 @@ async function closeOrder(db, shopId, orderId, actor = {}) {
     const now = Date.now();
     const patch = { shop_id: shopId, status: 'done', delivered_at: now, delivered_by: actorName(actor), pickup_called_at: null };
     tx.update('orders', orderId, patch);
-    return { ...order, ...patch };
+    return moneyView.of('orders', { ...order, ...patch });
   });
 }
 

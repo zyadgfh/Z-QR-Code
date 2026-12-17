@@ -1,7 +1,8 @@
 'use strict';
 
 const { HttpError } = require('../lib/errors');
-const { asStr, asMoney, asInt } = require('../lib/validate');
+const { asStr, asMinor, asInt } = require('../lib/validate');
+const moneyView = require('../lib/moneyView');
 const shops = require('./shops');
 const paymentMethods = require('./paymentMethods');
 const branchPlans = require('../lib/branchPlans');
@@ -42,7 +43,7 @@ async function listShops(db, { q, archived } = {}) {
       currency: s.currency || 'EGP',
       plan: s.plan || 'free',
       branch_limit: branchPlans.branchLimit(s),
-      custom_price: s.custom_price || null,
+      custom_price: moneyView.optional(s.custom_price),
       owner_email: s.owner_email || ownerByShop.get(s.id) || null,
       created_at: s.created_at,
       trial_ends_at: s.trial_ends_at,
@@ -87,14 +88,14 @@ async function getShopDetails(db, shopId) {
     currency: shop.currency || 'EGP',
     plan: shop.plan || 'free',
     branch_limit: branchPlans.branchLimit(shop),
-    custom_price: shop.custom_price || null,
+    custom_price: moneyView.optional(shop.custom_price),
     status: shops.statusOf(shop),
     archived: shop.archived === true,
     trial_ends_at: shop.trial_ends_at,
     paid_until: shop.paid_until || null,
     settings: {
       default_eta_minutes: shop.default_eta_minutes || null,
-      delivery_fee: shop.delivery_fee || 0,
+      delivery_fee: moneyView.amount(shop.delivery_fee || 0),
       hours: shop.hours || null,
       theme: shop.theme || null,
       receipt_note: shop.receipt_note || '',
@@ -207,7 +208,7 @@ async function setBranchPlan(db, shopId, body = {}) {
   if (body.custom_price !== undefined) {
     if (body.custom_price === null || body.custom_price === '' || Number(body.custom_price) === 0) patch.custom_price = null;
     else {
-      const v = asMoney(body.custom_price);
+      const v = asMinor(body.custom_price);
       if (v === null || v <= 0) throw new HttpError(400, 'INVALID_PRICE', 'السعر الخاص مش صحيح');
       patch.custom_price = v;
     }
@@ -263,8 +264,8 @@ async function overview(db) {
     orders_month: ordersMonth,
     items_total: itemsTotal,
     // pro cafes, each at the price of its own branch package
-    mrr_estimate: Math.round(live.filter((s) => s.plan === 'pro').reduce((sum, s) => sum + (branchPlans.shopMonthlyPrice(s, settings) || 0), 0)),
-    monthly_price: settings.monthly_price,
+    mrr_estimate: moneyView.amount(live.filter((s) => s.plan === 'pro').reduce((sum, s) => sum + (branchPlans.shopMonthlyPrice(s, settings) || 0), 0)),
+    monthly_price: moneyView.optional(settings.monthly_price),
   };
 }
 
@@ -412,7 +413,7 @@ async function updateSettings(db, patch = {}, env = {}) {
   // الباقات الشهرية بس: [{branches, price}] — مفيش سعر افتراضي في الكود
   let plans = Array.isArray(out.plans) ? out.plans.map((p) => ({ ...p })) : [];
   const setPlan = (branches, value) => {
-    const v = asMoney(value);
+    const v = asMinor(value);
     if (v === null || v <= 0) throw new HttpError(400, 'INVALID_PRICE', 'سعر الباقة غير صحيح');
     const i = plans.findIndex((p) => Number(p.branches) === branches);
     if (i >= 0) plans[i] = { branches, price: v };

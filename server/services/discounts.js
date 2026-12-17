@@ -2,7 +2,9 @@
 
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
-const { asStr, asMoney, asInt, roundMoney } = require('../lib/validate');
+const { asStr, asMinor, asPercent, asInt } = require('../lib/validate');
+const money = require('../lib/money');
+const moneyView = require('../lib/moneyView');
 const { toE164 } = require('../lib/sms');
 
 /**
@@ -23,7 +25,8 @@ function discountFields(body) {
   if (!/^[A-Z0-9_-]{3,40}$/.test(code))
     throw new HttpError(400, 'INVALID_CODE', 'كود الخصم: 3-40 حرفًا إنجليزيًا/أرقامًا');
   const type = body.type === 'fixed' ? 'fixed' : 'percent';
-  const value = asMoney(body.value);
+  // «مبلغ ثابت» مبلغ ← قروش، و«نسبة» تفضل نسبة مئوية مش فلوس
+  const value = type === 'fixed' ? asMinor(body.value) : asPercent(body.value);
   if (value === null || value <= 0) throw new HttpError(400, 'INVALID_VALUE', 'قيمة الخصم غير صحيحة');
   if (type === 'percent' && value > 100) throw new HttpError(400, 'INVALID_VALUE', 'نسبة الخصم حتى 100%');
   let max_uses = null;
@@ -39,7 +42,7 @@ function discountFields(body) {
   }
   let min_total = null;
   if (body.min_total !== undefined && body.min_total !== null) {
-    min_total = asMoney(body.min_total);
+    min_total = asMinor(body.min_total);
     if (min_total === null || min_total < 0) throw new HttpError(400, 'INVALID_MIN_TOTAL', 'الحد الأدنى للفاتورة غير صحيح');
   }
   // كود مخصص لزبون واحد (اختياري): يُقبل فقط من نفس الرقم — يخدم مكافأة نقاط الولاء
@@ -55,7 +58,7 @@ function discountFields(body) {
 
 async function listForShop(db, shopId) {
   const rows = await db.query('discounts', [{ field: 'shop_id', value: shopId }]);
-  return rows
+  return moneyView.list('discounts', rows
     .sort((a, b) => b.created_at - a.created_at)
     .map((d) => ({
       id: d.id,
@@ -69,7 +72,7 @@ async function listForShop(db, shopId) {
       customer_phone: d.customer_phone || null,
       active: d.active !== false,
       created_at: d.created_at,
-    }));
+    })));
 }
 
 async function create(db, shopId, body) {
@@ -130,9 +133,8 @@ function validateDoc(d, subtotal, now = Date.now(), phone = null) {
   if (d.expires_at && now >= d.expires_at) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم غير صالح');
   if (d.max_uses !== null && (d.used_count || 0) >= d.max_uses) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم غير صالح');
   if (d.min_total !== null && subtotal < d.min_total) throw new HttpError(400, 'BAD_DISCOUNT', 'كود الخصم غير صالح');
-  const amount =
-    d.type === 'percent' ? roundMoney((subtotal * d.value) / 100) : Math.min(d.value, subtotal);
-  return { id: d.id, code: d.code, amount: roundMoney(Math.min(amount, subtotal)) };
+  const amount = d.type === 'percent' ? money.percent(subtotal, d.value) : Math.min(d.value, subtotal);
+  return { id: d.id, code: d.code, amount: Math.min(amount, subtotal) };
 }
 
 module.exports = { listForShop, create, remove, findByCode, validateDoc, normalizeCode };

@@ -372,7 +372,7 @@ module.exports = function publicRoutes(ctx) {
   r.get(
     '/platform',
     h(async (req, res) => {
-      const s = await adminService.getSettings(db);
+      const s = require('../lib/moneyView').settings(await adminService.getSettings(db));
       // الأسعار بتُقرأ وقت التشغيل: تعديل السوبر أدمن بيظهر على صفحة الهبوط فورًا بدون نشر.
       // أرقام التحويل مش بتتعرّض هنا — دي للمالك المسجّل بس.
       const paymentMethods = require('../services/paymentMethods');

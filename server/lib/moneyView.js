@@ -53,4 +53,10 @@ function list(collection, docs) {
 /** مبلغ واحد بقروش ← جنيه */
 const amount = (minor) => (money.isMinor(minor) ? money.toMajor(minor) : minor || 0);
 
-module.exports = { of, list, amount };
+/** زي `amount` لكن بيسيب الغياب زي ما هو (null/undefined تفضل غايبة) */
+const optional = (minor) => (money.isMinor(minor) ? money.toMajor(minor) : minor);
+
+/** إعدادات المنصة: الباقات وأسعارها على الحدود */
+const settings = (value) => of('platform_settings', value);
+
+module.exports = { of, list, amount, optional, settings };

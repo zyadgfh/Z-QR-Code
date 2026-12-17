@@ -9,9 +9,9 @@
 
 const DAY = 24 * 60 * 60 * 1000;
 
-function round2(n) {
-  return Math.round(n * 100) / 100;
-}
+const money = require('../lib/money');
+const { withMoneyStore } = require('../db/moneyStore');
+const moneyView = require('../lib/moneyView');
 
 const tzLib = require('../lib/tz');
 const shopsSvc = require('./shops');
@@ -26,7 +26,11 @@ function dayKey(ts, tz = tzLib.DEFAULT_TZ) {
  * ملخص تحليلي كامل للمحل ضمن آخر `days` يومًا.
  * يشمل: series (سلسلة يومية للإيراد والطلبات)، prev (إجمالي النافذة السابقة للمقارنة).
  */
-async function computeShopAnalytics(db, shopId, days, branchId = null) {
+async function computeShopAnalytics(rawDb, shopId, days, branchId = null) {
+  // التحليلات بتقرأ تخزينًا خامًّا ممكن يكون محوّل قروش أو لسه بالجنيه:
+  // withMoneyStore بترجع نفس المحوّل لو مغلّف أصلًا، وبتحوّل غيره — فالوحدات
+  // مضمونة هنا مهما كان الشكل اللي وصل.
+  const db = withMoneyStore(rawDb);
   const windowDays = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
   const now = Date.now();
   const since = now - windowDays * DAY;
@@ -77,20 +81,20 @@ async function computeShopAnalytics(db, shopId, days, branchId = null) {
 
     const dk = dayMap.get(dayKey(o.created_at, tz));
     if (dk) {
-      dk.revenue = round2(dk.revenue + (o.total || 0));
+      dk.revenue += o.total || 0;
       dk.orders += 1;
     }
 
     const key = o.branch_name || '';
     const rec = branchMap.get(key) || { name: key || null, orders: 0, revenue: 0 };
     rec.orders += 1;
-    rec.revenue = round2(rec.revenue + (o.total || 0));
+    rec.revenue += o.total || 0;
     branchMap.set(key, rec);
 
     for (const it of o.items || []) {
       const item = itemMap.get(it.name) || { name: it.name, name_en: it.name_en || null, qty: 0, revenue: 0 };
       item.qty += it.qty;
-      item.revenue = round2(item.revenue + (it.line_total || 0));
+      item.revenue += it.line_total || 0;
       itemMap.set(it.name, item);
     }
 
@@ -108,25 +112,28 @@ async function computeShopAnalytics(db, shopId, days, branchId = null) {
   return {
     days: windowDays,
     orders_count: ordersCount,
-    revenue: round2(revenue),
-    avg_basket: ordersCount ? round2(revenue / ordersCount) : 0,
-    tips_total: round2(tips),
-    discount_total: round2(discounts),
-    tax_total: round2(taxTotal),
-    loyalty_discount_total: round2(loyaltyDiscount),
+    revenue: moneyView.amount(revenue),
+    avg_basket: ordersCount ? moneyView.amount(money.divRound(revenue, ordersCount)) : 0,
+    tips_total: moneyView.amount(tips),
+    discount_total: moneyView.amount(discounts),
+    tax_total: moneyView.amount(taxTotal),
+    loyalty_discount_total: moneyView.amount(loyaltyDiscount),
     points_earned_total: pointsEarned,
     status_counts: statusCounts,
-    top_items: [...itemMap.values()].sort((a, b) => b.qty - a.qty || b.revenue - a.revenue).slice(0, 8),
+    top_items: [...itemMap.values()]
+      .sort((a, b) => b.qty - a.qty || b.revenue - a.revenue)
+      .slice(0, 8)
+      .map((it) => ({ ...it, revenue: moneyView.amount(it.revenue) })),
     hourly,
-    branches: [...branchMap.values()].sort((a, b) => b.revenue - a.revenue),
-    ratings: { count: rated, avg: rated ? round2(ratingSum / rated) : null, dist },
+    branches: [...branchMap.values()].sort((a, b) => b.revenue - a.revenue).map((b) => ({ ...b, revenue: moneyView.amount(b.revenue) })),
+    ratings: { count: rated, avg: rated ? Math.round((ratingSum / rated) * 10) / 10 : null, dist },
     // إضافات لوحات القيادة: سلسلة يومية + مقارنة الفترة السابقة
-    series: [...dayMap.values()],
+    series: [...dayMap.values()].map((d) => ({ ...d, revenue: moneyView.amount(d.revenue) })),
     prev: {
       days: windowDays,
       orders_count: prevOrders.length,
-      revenue: round2(prevRevenue),
-      avg_basket: prevOrders.length ? round2(prevRevenue / prevOrders.length) : 0,
+      revenue: moneyView.amount(prevRevenue),
+      avg_basket: prevOrders.length ? moneyView.amount(money.divRound(prevRevenue, prevOrders.length)) : 0,
     },
   };
 }
@@ -136,7 +143,8 @@ async function computeShopAnalytics(db, shopId, days, branchId = null) {
  * حركة الطلبات على مستوى المنصة، حالة طلبات الاشتراك اليدوية، وMRR تقديري
  * (المحلات النشطة المدفوعة × السعر الشهري الحالي — موسوم كتقدير).
  */
-async function computePlatformAnalytics(db, days) {
+async function computePlatformAnalytics(rawDb, days) {
+  const db = withMoneyStore(rawDb);
   const windowDays = Math.max(1, Math.min(365, Math.floor(Number(days) || 30)));
   const now = Date.now();
   const since = now - windowDays * DAY;
@@ -153,7 +161,7 @@ async function computePlatformAnalytics(db, days) {
     db.get('platform_settings', 'default'),
   ]);
 
-  const monthlyPrice = Math.round(Number((settings && settings.monthly_price) || 399));
+  const monthlyPriceMinor = money.orZero((settings && settings.monthly_price) || 39900);
   const live = shops.filter((s) => s.archived !== true);
   // BUG-05: نفس مصدر الحالة اللي شاشة الأدمن بتستخدمه (shops.statusOf) بدل نسخة تانية هنا
   const statusOf = (s) => shopsSvc.statusOf(s, now);
@@ -184,7 +192,7 @@ async function computePlatformAnalytics(db, days) {
     const dk = orderSeries.get(dayKey(o.created_at));
     if (dk) {
       dk.orders += 1;
-      dk.revenue = round2(dk.revenue + (o.total || 0));
+      dk.revenue += o.total || 0;
     }
   }
 
@@ -194,15 +202,15 @@ async function computePlatformAnalytics(db, days) {
     days: windowDays,
     shops: counts,
     // BUG-05: نفس معادلة الأدمن — مجموع سعر باقة كل فرع للمحلات pro، مش عدد النشطين × سعر واحد
-    estimated_mrr: Math.round(
+    estimated_mrr: moneyView.amount(
       live.filter((s) => s.plan === 'pro').reduce((sum, s) => sum + (branchPlans.shopMonthlyPrice(s, settings) || 0), 0)
     ),
-    monthly_price: monthlyPrice,
+    monthly_price: moneyView.amount(monthlyPriceMinor),
     shops_created_series: [...createdSeries.values()],
     orders: {
       count: windowOrders.length,
-      revenue: round2(revenue),
-      series: [...orderSeries.values()],
+      revenue: moneyView.amount(revenue),
+      series: [...orderSeries.values()].map((d) => ({ ...d, revenue: moneyView.amount(d.revenue) })),
     },
     payments: {
       pending: pending.length,
