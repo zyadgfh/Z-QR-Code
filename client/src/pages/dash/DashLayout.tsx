@@ -104,6 +104,7 @@ export default function DashLayout() {
     { to: '/dash/sessions', label: lang === 'ar' ? 'جلسات الزباين' : 'Guest sessions', icon: 'qr', show: canOrders },
     { to: '/dash/pos', label: lang === 'ar' ? 'نقطة البيع' : 'POS', icon: 'cart', show: canOrders },
     { to: '/dash/reservations', label: lang === 'ar' ? 'الحجوزات' : 'Reservations', icon: 'calendar', show: canOrders },
+    { to: '/dash/ratings', label: lang === 'ar' ? 'تقييمات الزباين' : 'Ratings', icon: 'heart', show: canOrders || !!mem.perms?.finance_read },
     { to: '/dash/kds', label: t('kdsTitle'), icon: 'chef', show: canOrders },
     { to: '/dash/display', label: t('displayTitle'), icon: 'monitor', show: canOrders },
     { to: '/dash/finance', label: lang === 'ar' ? 'المالية والصندوق' : 'Finance & drawer', icon: 'coins', show: role === 'owner' || !!mem.perms?.orders || !!mem.perms?.finance_read || !!mem.perms?.finance_manage },
