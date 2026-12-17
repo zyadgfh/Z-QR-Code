@@ -45,6 +45,8 @@ const staffAlertsService = require('../services/staffAlerts');
 const telegramLink = require('../services/telegramLink');
 const paymentRequestsService = require('../services/paymentRequests');
 const stationsLib = require('../lib/stations');
+const schedulingService = require('../services/scheduling');
+const throttle = require('../lib/throttle');
 const shopContext = require('../lib/shopContext');
 const { streamOrdersCsv } = require('../lib/csvStream');
 const { decodeCursor } = require('../lib/cursor');
@@ -344,6 +346,14 @@ module.exports = function shopRoutes(ctx) {
       // ترقيم بالمؤشر لا بـoffset: الصفحة التانية بتقرا صفحتها بس بدل ما تقرا كل اللي قبلها
       const limit = ordersService.orderPageSize(req.query.limit);
       const cursor = decodeCursor(req.query.cursor);
+      // الطلبات المجدولة: تفعيل اللي جاء وقته قبل قراءة القائمة.
+      // الفحص نفسه مقفول بمؤقت داخلي (٣٠ ثانية للمحل) وببوابة على وثيقة المحل،
+      // فالاستطلاع السريع ما بيضربش حصة قراءات.
+      if (throttle.shouldRun(db, `scheduled:${req.member.shop_id}`, 30000)) {
+        await schedulingService
+          .sweep(db, req.member.shop_id, { env, notifier: ctx.notifier, log: (e) => console.error('[scheduled] sweep:', e && e.message) })
+          .catch(() => {});
+      }
       const rev = typeof db.getRev === 'function' ? await db.getRev(`orders:${req.member.shop_id}`) : null;
       const tag = rev ? `W/"o-${rev}-${branch || 'all'}-${limit}-${req.query.cursor || ''}"` : null;
       if (tag && req.headers['if-none-match'] === tag) {

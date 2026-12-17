@@ -21,6 +21,7 @@ const pmMethods = require('./paymentMethods');
 const stations = require('../lib/stations');
 const idempotency = require('../lib/idempotency');
 const orderNumbers = require('../lib/orderNumbers');
+const scheduling = require('./scheduling');
 const splitBills = require('./splitBills');
 const { cursorFromRows } = require('../lib/cursor');
 const guestSessions = require('./sessions');
@@ -103,8 +104,10 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
   if (!shops.isOpen(shop)) {
     throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
   }
-  // مواعيد العمل الأسبوعية (F-05) — خارج الدوام: مرفوض على مستوى الخادم
-  if (!shops.isOpenNow(shop)) {
+  // مواعيد العمل الأسبوعية (F-05) — خارج الدوام: مرفوض على مستوى الخادم.
+  // الطلب المجدول لوقت لاحق ما بيقفش على مواعيد اللحظة دي.
+  const wantsScheduled = payload.scheduled_for !== undefined && payload.scheduled_for !== null && payload.scheduled_for !== '';
+  if (!wantsScheduled && !shops.isOpenNow(shop)) {
     throw new HttpError(423, 'SHOP_HOURS', 'المحل مغلق الآن حسب مواعيد العمل — اطلب في المواعيد المحددة');
   }
 
@@ -145,6 +148,9 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
   }
 
   const note = asStr(payload.note, { max: 300 }) || '';
+
+  // طلب مجدول: وقت مستقبلي صريح — بيتحول لطلب شغّال في وقته (services/scheduling)
+  const scheduledFor = scheduling.parseScheduledFor(payload.scheduled_for, Date.now());
 
   if (!Array.isArray(payload.items) || payload.items.length < 1 || payload.items.length > 30)
     throw new HttpError(400, 'INVALID_ITEMS', 'الطلب فارغ أو عدد الأصناف كبير جدًا');
@@ -372,7 +378,9 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       payment_shift_id: activeShift?.id || null,
       source: options.allowPos ? 'pos' : 'qr',
       total: grandTotal,
-      status: 'pending',
+      status: scheduledFor ? 'scheduled' : 'pending',
+      scheduled_for: scheduledFor,
+      scheduled_state: scheduledFor ? 'scheduled' : null,
       eta_minutes: null,
       accepted_at: null,
       pickup_called_at: null,
@@ -439,6 +447,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       payment_kind: paymentKind,
       payment_status: paymentStatus,
       source: order.source,
+      scheduled_for: scheduledFor,
       created_at: now,
     };
     // المفتاح بيحفظ الشكل اللي بيتبعت للعميل نفسه، فإعادة المحاولة بترجع نفس الرد بالظبط
@@ -512,6 +521,8 @@ async function publicStatus(db, orderId) {
     cancel_reason: state === 'cancelled' ? order.cancel_reason || null : null,
     eta_minutes: state === 'accepted' ? order.eta_minutes : null,
     created_at: order.created_at,
+    scheduled_for: order.scheduled_for || null,
+    late: order.late === true,
     table_number: order.table_number,
     service: order.service || 'dine_in',
     payment_method: order.payment_method || 'unpaid',
@@ -770,8 +781,8 @@ async function monthOrderCount(db, shop) {
  *   pending | preparing | ready → cancelled
  * كل انتقال يُفحص ويُكتب داخل معاملة واحدة، فنقرتان متزامنتان لا تنجحان معًا.
  */
-const ORDER_STATUSES = ['pending', 'preparing', 'ready', 'done', 'cancelled'];
-const NEXT = { pending: ['preparing', 'cancelled'], preparing: ['ready', 'cancelled'], ready: ['done', 'cancelled'], done: [], cancelled: [] };
+const ORDER_STATUSES = ['scheduled', 'pending', 'preparing', 'ready', 'done', 'cancelled'];
+const NEXT = { scheduled: ['pending', 'cancelled'], pending: ['preparing', 'cancelled'], preparing: ['ready', 'cancelled'], ready: ['done', 'cancelled'], done: [], cancelled: [] };
 function canTransition(from, to) {
   return (NEXT[from] || []).includes(to);
 }
@@ -945,6 +956,7 @@ const actorName = (actor = {}) =>
 function deriveOrderStatus(order) {
   const lines = Array.isArray(order.items) ? order.items : [];
   if (order.status === 'cancelled') return 'cancelled';
+  if (order.status === 'scheduled') return 'scheduled';
   if (!lines.length) return order.status;
   const live = lines.filter((l) => (l.status || 'pending') !== 'voided');
   if (!live.length) return 'done';

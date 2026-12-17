@@ -66,7 +66,8 @@ module.exports = function publicRoutes(ctx) {
       // إشعار المالك عبر القنوات المتاحة (NOTIF-01/02/04) — fire and forget
       try {
         const shops = await db.query('shops', [{ field: 'slug', value: req.params.slug }]);
-        if (shops[0]) {
+        // الطلب المجدول ما بيرنّش على المطبخ دلوقتي: التنبيه بيطلع وقت تفعيله (services/scheduling)
+        if (shops[0] && !result.scheduled_for) {
           notifier.orderCreated(shops[0], result).catch(() => {});
           // إشعار موبايل التاجر (المالك/الكاشير) عبر FCM — fire and forget كذلك
           ctx.merchantNotifications.orderCreated(shops[0], result).catch(() => {});

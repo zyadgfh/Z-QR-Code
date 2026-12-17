@@ -171,12 +171,24 @@ function createNotifier(env, db, _unused = null, fetchImpl = null) {
     ]);
   }
 
+  /** تنبيه الطلب المتأخر: طلب مجدول فات وقته وما اشتغلش أو ما اتحمّلش في وقته */
+  async function orderLate(shop, order) {
+    const no = orderNumbers.labelOf(order);
+    const mins = Math.max(1, Math.floor(Number(order.late_minutes) || 0));
+    const text = `[${shop.name}] طلب مجدول متأخر — #${no} فات وقته ${mins} دقيقة ولم يبدأ التحضير`;
+    await Promise.allSettled([
+      shop.notify_telegram_verified === true ? sendTelegram(shop.notify_telegram_chat_id, text) : Promise.resolve(),
+      sendPush(shop.id, { title: shop.name, body: text, tag: `late:${order.id}`, event: 'late', role: 'cashier', url: '/dash' }, { roles: ['owner', 'cashier'] }),
+    ]);
+  }
+
   async function orderDone(shop, order) {
     await sendPush(shop.id, { title: shop.name, body: `تم تسليم الطلب #${orderNumbers.labelOf(order)}`, tag: `order:${order.id}:done`, event: 'done', role: 'cashier', url: '/dash' }, { role: eventRole('done'), fallback: fallbackRoles('done') });
   }
 
   return {
     orderCreated,
+    orderLate,
     sendTelegram,
     orderAccepted,
     baristaPickupCall,
