@@ -12,7 +12,11 @@
         "image": "sdk-58"
       },
       "env": {
-        "APP_EDITION": "subscriber"
+        "APP_EDITION": "subscriber",
+        "FIREBASE_API_KEY": "AIzaSyBB8Qloo334ONRlYn8yhrJHD0iZiRXpOq0",
+        "FIREBASE_PROJECT_ID": "elmohandes7stock",
+        "FIREBASE_MESSAGING_SENDER_ID": "922283416983",
+        "FIREBASE_APP_ID_ANDROID": "1:922283416983:android:cd2f29ebc3192fe157f8d2"
       }
     },
     "production": {
@@ -24,7 +28,11 @@
         "image": "sdk-58"
       },
       "env": {
-        "APP_EDITION": "subscriber"
+        "APP_EDITION": "subscriber",
+        "FIREBASE_API_KEY": "AIzaSyBB8Qloo334ONRlYn8yhrJHD0iZiRXpOq0",
+        "FIREBASE_PROJECT_ID": "elmohandes7stock",
+        "FIREBASE_MESSAGING_SENDER_ID": "922283416983",
+        "FIREBASE_APP_ID_ANDROID": "1:922283416983:android:cd2f29ebc3192fe157f8d2"
       }
     },
     "preview-admin": {
@@ -35,7 +43,11 @@
         "image": "sdk-58"
       },
       "env": {
-        "APP_EDITION": "superadmin"
+        "APP_EDITION": "superadmin",
+        "FIREBASE_API_KEY": "AIzaSyBB8Qloo334ONRlYn8yhrJHD0iZiRXpOq0",
+        "FIREBASE_PROJECT_ID": "elmohandes7stock",
+        "FIREBASE_MESSAGING_SENDER_ID": "922283416983",
+        "FIREBASE_APP_ID_ANDROID": "1:922283416983:android:6384ca0ba0c2dd9957f8d2"
       }
     },
     "production-admin": {
@@ -47,7 +59,11 @@
         "image": "sdk-58"
       },
       "env": {
-        "APP_EDITION": "superadmin"
+        "APP_EDITION": "superadmin",
+        "FIREBASE_API_KEY": "AIzaSyBB8Qloo334ONRlYn8yhrJHD0iZiRXpOq0",
+        "FIREBASE_PROJECT_ID": "elmohandes7stock",
+        "FIREBASE_MESSAGING_SENDER_ID": "922283416983",
+        "FIREBASE_APP_ID_ANDROID": "1:922283416983:android:6384ca0ba0c2dd9957f8d2"
       }
     }
   },
