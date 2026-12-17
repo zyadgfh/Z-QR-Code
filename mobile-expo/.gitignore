@@ -12,8 +12,8 @@ expo-env.d.ts
 /android
 /ios
 
-# local build and push configuration (never committed)
-google-services.json
+# local build configuration (never committed); google-services.json IS committed:
+# Firebase Android client config is shipped inside every APK, so it is not a secret.
 GoogleService-Info.plist
 .env
 .env.*
