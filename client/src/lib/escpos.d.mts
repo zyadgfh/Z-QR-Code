@@ -1,5 +1,6 @@
 export type PrinterMode = 'browser' | 'usb' | 'bridge';
-export type PrinterConfig = { mode: PrinterMode; bridgeUrl: string; auto: boolean; width: number };
+export type PrinterFormat = 'raster' | 'text';
+export type PrinterConfig = { mode: PrinterMode; bridgeUrl: string; auto: boolean; width: number; format: PrinterFormat; widthDots: number };
 export type TicketOption = { option_name?: string };
 export type TicketItem = { name?: string; name_en?: string | null; qty?: number; options?: TicketOption[]; note?: string | null };
 export type TicketOrder = {
@@ -26,3 +27,11 @@ export function connectUsbPrinter(): Promise<string>;
 export function printViaUsb(bytes: Uint8Array): Promise<void>;
 export function printViaBridge(url: string, bytes: Uint8Array): Promise<void>;
 export function printTicket(order: TicketOrder, opts?: TicketOpts & { config?: PrinterConfig }): Promise<PrintResult>;
+
+export type TicketBlock = { text?: string; qty?: number | string; bold?: boolean; center?: boolean; scale?: number; rule?: boolean };
+export function ticketBlocks(order: TicketOrder, opts?: TicketOpts): TicketBlock[];
+export function rasterBytesFromPixels(
+  img: { width: number; height: number; data: ArrayLike<number> },
+  opts?: { bandHeight?: number; threshold?: number; beep?: boolean; cut?: boolean }
+): Uint8Array;
+export function buildRasterTicket(order: TicketOrder, opts?: TicketOpts & { widthDots?: number; bandHeight?: number }): Promise<Uint8Array>;
