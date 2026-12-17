@@ -260,3 +260,39 @@ test('permissions and shop isolation: staff can look, only the menu permission c
   const foreignRecipe = await api(base, '/api/shop/recipes/nit_latte', { token: burger, method: 'PUT', body: { lines: [] } });
   assert.equal(foreignRecipe.status, 404, 'a dish from another shop is not found');
 });
+
+// سلوك مقصود موثّق: الإرجاع بيحسب بالوصفة وقت الإلغاء، مش وقت الطلب.
+// يعني لو الوصفة اتعدّلت بين الاتنين، الرصيد بيرجع بكمية مختلفة عن اللي اتخصمت.
+// الاختبار ده بيثبّت السلوك الحالي عشان محدش يفترض غيره.
+test('cancel restores at the recipe as it stands then, so a recipe edited mid-order over-restores', async () => {
+  const { base } = await startServer();
+  const t = await login(base, NILE_OWNER.email, NILE_OWNER.password);
+  const milk = await api(base, '/api/shop/inventory', { token: t, method: 'POST', body: { name: 'لبن', unit: 'l', stock: 10, par_level: 3, unit_cost: 28 } });
+  await api(base, '/api/shop/recipes/nit_latte', { token: t, method: 'PUT', body: { lines: [{ ingredient_id: milk.json.id, qty: 0.2 }] } });
+
+  const order = await api(base, '/api/shop/orders/pos', {
+    token: t,
+    method: 'POST',
+    body: { items: [{ item_id: 'nit_latte', qty: 2, option_ids: ['nopt_l_m'] }], service: 'dine_in', table_number: 2, payment_method: 'unpaid' },
+  });
+  assert.equal(order.status, 201);
+  const afterOrder = await api(base, '/api/shop/inventory', { token: t });
+  assert.equal(afterOrder.json.items.find((i) => i.id === milk.json.id).stock, 9.6, 'two lattes took 0.4L');
+
+  // الوصفة اتغيّرت بعد الطلب وقبل الإلغاء
+  await api(base, '/api/shop/recipes/nit_latte', { token: t, method: 'PUT', body: { lines: [{ ingredient_id: milk.json.id, qty: 0.5 }] } });
+
+  const cancelled = await api(base, `/api/shop/orders/${order.json.id}/cancel`, { token: t, method: 'POST', body: { reason: 'الزبون مشي' } });
+  assert.equal(cancelled.status, 200);
+
+  const afterCancel = await api(base, '/api/shop/inventory', { token: t });
+  assert.equal(
+    afterCancel.json.items.find((i) => i.id === milk.json.id).stock,
+    10.6,
+    'CURRENT BEHAVIOUR: the restore uses the recipe as it is now (0.5 x 2 = 1.0L), not the 0.4L that was taken'
+  );
+
+  const moves = await api(base, '/api/shop/inventory/moves', { token: t });
+  const cancelMove = moves.json.moves.find((m) => m.reason === 'cancel');
+  assert.equal(cancelMove.delta, 1, 'and the recorded move says +1, so the drift is visible in the history');
+});
