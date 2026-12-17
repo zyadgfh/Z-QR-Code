@@ -7,6 +7,8 @@ const shops = require('./shops');
 const { cursorFromRows } = require('../lib/cursor');
 const paymentMethods = require('./paymentMethods');
 const branchPlans = require('../lib/branchPlans');
+const plans = require('../lib/plans');
+const subscriptionState = require('../lib/subscriptionState');
 
 // ---------- لوحة المنصة (الأدمن فقط) ----------
 
@@ -43,12 +45,19 @@ async function listShops(db, { q, archived } = {}) {
       table_count: s.table_count,
       currency: s.currency || 'EGP',
       plan: s.plan || 'free',
+      plan_id: plans.planOf(s).id,
+      plan_name_ar: plans.planOf(s).name_ar,
+      plan_name_en: plans.planOf(s).name_en,
+      plan_limits: plans.limits(s),
       branch_limit: branchPlans.branchLimit(s),
       custom_price: moneyView.optional(s.custom_price),
       owner_email: s.owner_email || ownerByShop.get(s.id) || null,
       created_at: s.created_at,
       trial_ends_at: s.trial_ends_at,
       paid_until: s.paid_until,
+      trial_days_left: subscriptionState.daysLeft(s),
+      days_left: subscriptionState.daysLeft(s),
+      read_only: subscriptionState.stateOf(s).read_only,
       locked: s.locked,
       archived: s.archived === true,
       status: shops.statusOf(s),
@@ -204,12 +213,20 @@ async function setLocked(db, shopId, locked) {
   return out;
 }
 
-/** خطة المحل (BIZ-02): free بحدود المنصة، pro بلا حدود */
+/**
+ * خطة المحل (BIZ-02): الخطة بتتقرأ من جدول lib/plans.js — free/starter/growth/pro،
+ * والأسماء القديمة (pro/basic/business) بتتحول للخطة المقابلة بدل ما تترفض.
+ */
 async function setPlan(db, shopId, plan) {
   const shop = await shops.byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-  if (plan !== 'free' && plan !== 'pro') throw new HttpError(400, 'INVALID_PLAN', 'الخطة يجب أن تكون free أو pro');
-  const out = await db.update('shops', shopId, { plan });
+  if (!plans.isValidPlan(plan)) {
+    throw new HttpError(400, 'INVALID_PLAN', `الخطة لازم تكون واحدة من: ${plans.PLAN_IDS.join(', ')}`, {
+      plans: plans.PLAN_IDS,
+    });
+  }
+  const id = plans.normalizePlan(plan);
+  const out = await db.update('shops', shopId, { plan: id });
   require('../lib/menuCache').invalidate(db, shopId);
   return out;
 }
@@ -266,14 +283,16 @@ async function overview(db) {
     getSettings(db),
   ]);
   const live = rows.filter((s) => s.archived !== true);
-  const counts = { free: 0, pro: 0, trial: 0, active: 0, locked: 0 };
+  const counts = { free: 0, starter: 0, growth: 0, pro: 0, trial: 0, active: 0, locked: 0 };
   for (const s of live) {
-    counts[s.plan || 'free'] += 1;
+    counts[plans.planOf(s).id] += 1;
     counts[shops.statusOf(s)] += 1;
   }
   return {
     shops_total: live.length,
     shops_free: counts.free,
+    shops_starter: counts.starter,
+    shops_growth: counts.growth,
     shops_pro: counts.pro,
     shops_trial: counts.trial,
     shops_active: counts.active,
@@ -282,8 +301,12 @@ async function overview(db) {
     orders_today: ordersToday,
     orders_month: ordersMonth,
     items_total: itemsTotal,
-    // pro cafes, each at the price of its own branch package
-    mrr_estimate: moneyView.amount(live.filter((s) => s.plan === 'pro').reduce((sum, s) => sum + (branchPlans.shopMonthlyPrice(s, settings) || 0), 0)),
+    // كل محل مشترك بسعر باقته هو (الخطة المجانية/التجربة مش داخلة الإيراد)
+    mrr_estimate: moneyView.amount(
+      live
+        .filter((s) => plans.planOf(s).id !== 'free')
+        .reduce((sum, s) => sum + (branchPlans.shopMonthlyPrice(s, settings) || 0), 0)
+    ),
     monthly_price: moneyView.optional(settings.monthly_price),
   };
 }

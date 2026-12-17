@@ -65,6 +65,8 @@ const SCHEMA = {
     maps: { totals: ['cash', 'card', 'instapay', 'wallet', 'other'], expected_breakdown: ['opening_cash', 'cash_payments', 'cash_expenses'] },
   },
   payment_requests: { fields: ['amount'] },
+  // دفعات الاشتراك اليدوية: المبلغ بالقروش، والفترة اللي بتغطيها بالتواريخ
+  platform_payments: { fields: ['amount'] },
   platform_settings: {
     fields: ['monthly_price', 'price_2_branches', 'price_3_branches'],
     lists: { plans: { fields: ['price'] } },

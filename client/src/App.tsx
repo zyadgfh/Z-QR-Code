@@ -18,6 +18,7 @@ const DashDiscounts = lazy(() => import('./pages/dash/DashDiscounts'));
 const DashMenu = lazy(() => import('./pages/dash/DashMenu'));
 const DashTables = lazy(() => import('./pages/dash/DashTables'));
 const DashSettings = lazy(() => import('./pages/dash/DashSettings'));
+const DashSubscription = lazy(() => import('./pages/dash/DashSubscription'));
 const CustomerDisplay = lazy(() => import('./pages/dash/CustomerDisplay'));
 const DashStaff = lazy(() => import('./pages/dash/DashStaff'));
 const DashAnalytics = lazy(() => import('./pages/dash/DashAnalytics'));
@@ -88,6 +89,7 @@ export default function App() {
         <Route path="menu" element={<DashMenu />} />
         <Route path="tables" element={<DashTables />} />
         <Route path="settings" element={<DashSettings />} />
+        <Route path="subscription" element={<DashSubscription />} />
         <Route path="staff" element={<DashStaff />} />
         <Route path="analytics" element={<DashAnalytics />} />
         <Route path="discounts" element={<DashDiscounts />} />

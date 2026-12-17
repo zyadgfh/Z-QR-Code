@@ -21,6 +21,7 @@
 
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
+const plans = require('../lib/plans');
 const { asStr, asMinor } = require('../lib/validate');
 const money = require('../lib/money');
 const inventory = require('./inventory');
@@ -198,6 +199,7 @@ async function detail(db, shopId, id) {
 }
 
 async function create(db, shop, body, actor = null) {
+  plans.assertModule(shop, 'purchasing');
   const supplierId = asStr(body && body.supplier_id, { max: 80 });
   if (!supplierId) throw new HttpError(400, 'INVALID_SUPPLIER', 'اختر المورّد');
   const supplier = await suppliers.byId(db, shop.id, supplierId);
@@ -240,6 +242,7 @@ async function create(db, shop, body, actor = null) {
 
 /** تعديل المسودة فقط: بعد الإرسال الأسعار والكميات بتتغير بالاستلام، لا بالكتابة فوقها */
 async function update(db, shop, id, body, actor = null) {
+  plans.assertModule(shop, 'purchasing');
   const row = await byId(db, shop.id, id);
   if (row.status !== 'draft')
     throw new HttpError(409, 'PO_NOT_DRAFT', 'أمر الشراء اتأرسل خلاص — التعديل متاح للمسودة فقط');
@@ -263,6 +266,7 @@ async function update(db, shop, id, body, actor = null) {
 }
 
 async function send(db, shop, id, actor = null) {
+  plans.assertModule(shop, 'purchasing');
   const row = await byId(db, shop.id, id);
   if (row.status === 'sent') return detail(db, shop.id, id);
   if (row.status !== 'draft')
@@ -285,6 +289,7 @@ async function send(db, shop, id, actor = null) {
  * `unit_cost` اختياري: السعر اللي اتدفع فعلًا لو مختلف عن سعر الأمر.
  */
 async function receive(db, shop, id, body, actor = null) {
+  plans.assertModule(shop, 'purchasing');
   const row = await byId(db, shop.id, id);
   if (row.status === 'draft')
     throw new HttpError(409, 'PO_NOT_SENT', 'أمر الشراء مسودة — ابعته للمورّد الأول وبعدين استلم');
@@ -386,6 +391,7 @@ async function receive(db, shop, id, body, actor = null) {
  * أمر استُلم بالكامل مايتلغيش — ده إرجاع بضاعة، مش إلغاء طلب.
  */
 async function cancel(db, shop, id, body, actor = null) {
+  plans.assertModule(shop, 'purchasing');
   const row = await byId(db, shop.id, id);
   if (row.status === 'cancelled')
     throw new HttpError(409, 'PO_CANCELLED', 'أمر الشراء ملغي بالفعل');
@@ -434,6 +440,7 @@ async function cancel(db, shop, id, body, actor = null) {
 
 /** حذف المسودة — أمر اتأرسل أو اتستلم بيتمسحش، بيتلغي */
 async function remove(db, shop, id) {
+  plans.assertModule(shop, 'purchasing');
   const row = await byId(db, shop.id, id);
   if (row.status !== 'draft')
     throw new HttpError(409, 'PO_NOT_DRAFT', 'المسودة فقط هي اللي بتتحذف — الأمر المُرسل بيتلغى');

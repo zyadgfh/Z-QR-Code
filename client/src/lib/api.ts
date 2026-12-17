@@ -5,11 +5,19 @@ const BASE = (import.meta.env.VITE_API_BASE as string | undefined) || '';
 export class ApiError extends Error {
   status: number;
   code: string;
-  constructor(status: number, code: string, message: string) {
+  /** تفاصيل الخادم: دعوة ترقية (FEATURE_LOCKED / PLAN_LIMIT / SUBSCRIPTION_INACTIVE) وغيره */
+  details?: Record<string, unknown>;
+  constructor(status: number, code: string, message: string, details?: Record<string, unknown>) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
+}
+
+/** هل الخطأ دعوة ترقية؟ الواجهة بترسمه كلوحة ترقية مش كخطأ أحمر */
+export function isUpgradeError(err: unknown): err is ApiError {
+  return err instanceof ApiError && Boolean(err.details && (err.details as { upgrade?: boolean }).upgrade);
 }
 
 export async function api<T = unknown>(
@@ -56,7 +64,7 @@ export async function api<T = unknown>(
       : res.status === 429 ? 'محاولات كتير ورا بعض. استنى دقيقة وجرب تاني'
       : res.status === 504 || res.status === 502 || res.status === 503 ? 'السيرفر اتأخر في الرد. جرب تاني بعد شوية'
       : 'حصلت مشكلة غير متوقعة. جرب تاني';
-    throw new ApiError(res.status, err.code || 'ERROR', err.message || fallback);
+    throw new ApiError(res.status, err.code || 'ERROR', err.message || fallback, err.details);
   }
   return json as T;
 }

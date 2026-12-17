@@ -12,6 +12,7 @@ const loyalty = require('./loyalty');
 const loyaltyRewards = require('./loyaltyRewards');
 const branches = require('./branches');
 const adminService = require('./admin');
+const plans = require('../lib/plans');
 const publicSession = require('../lib/publicSession');
 const finance = require('./finance');
 const reversal = require('./orderReversal');
@@ -228,11 +229,12 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     await loyalty.requireVerifiedSession(db, customerPhone, payload.loyalty_token, options.env);
   }
 
-  // حدود الخطة المجانية (BIZ-02) — مفرضة على مستوى الخادم (التسعير المسبق لا يستهلك ولا يفحص الحد)
-  if (!options.dryRun && (shop.plan || 'free') !== 'pro') {
+  // حدود الخطة (BIZ-02) — مفرضة على مستوى الخادم من جدول lib/plans.js
+  // (التسعير المسبق لا يستهلك ولا يفحص الحد)
+  if (!options.dryRun) {
     const settings = await adminService.getSettings(db);
-    if ((await monthOrderCount(db, shop)) >= settings.free_order_limit)
-      throw new HttpError(402, 'PLAN_LIMIT', 'بلغ هذا المحل حد الطلبات الشهري للخطة المجانية — تُرفض الطلبات حتى الترقية أو تجديد الدورة');
+    const limitError = plans.limitError(shop, settings, 'orders_per_month', await monthOrderCount(db, shop));
+    if (limitError) throw limitError;
   }
 
   const deliveryFee = service === 'delivery' ? Math.max(0, money.orZero(shop.delivery_fee)) : 0;

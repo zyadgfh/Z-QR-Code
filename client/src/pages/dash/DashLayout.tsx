@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { useTheme, type Theme } from '../../lib/theme';
 import { AnimIcon, Btn, Segmented, Spinner, StatusChip, type AnimIconName } from '../../components/ui';
 import { toast } from '../../lib/toast';
@@ -13,7 +13,7 @@ import { StaffAlertsBanner } from '../../components/StaffAlerts';
 import ChangePasswordCard from '../../components/ChangePassword';
 import RecoveryTelegramCard from '../../components/RecoveryTelegramCard';
 import StaffTelegramLinkCard from '../../components/StaffTelegramLinkCard';
-import { API_BASE, authHeaders} from '../../lib/api';
+
 
 /** هيكل لوحة الكافيه بأسلوب ميزان: خلفية رمادية مجمّعة، شريط جانبي كبطاقة، وشريط تبويب عائم على الموبايل */
 export default function DashLayout() {
@@ -151,6 +151,7 @@ export default function DashLayout() {
     { to: '/dash/tables', label: t('tables'), icon: 'qr', show: role === 'owner' },
     { to: '/dash/staff', label: t('staff'), icon: 'users', show: role === 'owner' },
     { to: '/dash/settings', label: t('settings'), icon: 'settings', show: role === 'owner' },
+    { to: '/dash/subscription', label: lang === 'ar' ? 'الاشتراك والخطة' : 'Plan & subscription', icon: 'credit-card', show: role === 'owner' },
   ];
   const navItems = rawNavItems.filter((n) => n.show);
 
@@ -270,59 +271,31 @@ export default function DashLayout() {
             </div>
           )}
 
-          {/* القفل الكامل */}
-          {locked ? (
-            role === 'owner' ? (
-              <RenewCard mem={mem} />
-            ) : (
-              <div className="group-card p-8 text-center shadow-apple">
-                <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-2xl bg-stone-100 text-stone-500">
-                  <AnimIcon name="lock" size={26} />
-                </div>
-                <p className="text-lg font-bold text-stone-700">{lang === 'ar' ? 'الاشتراك خلص' : 'Subscription ended'}</p>
-                <p className="mt-1 text-sm text-stone-500">{lang === 'ar' ? 'كلّم صاحب الكافيه عشان يجدد' : 'Ask the café owner to renew'}</p>
-              </div>
-            )
-          ) : (
-            <>
-              <StaffAlertsBanner onOrderUpdated={() => window.dispatchEvent(new CustomEvent('qm-orders-refresh'))} />
-              <Outlet context={{ mem }} />
-            </>
+          {/* اشتراك منتهٍ: اللوحة للقراءة فقط — البيانات كلها ظاهرة، والكتابة مقفولة من الخادم */}
+          {locked && (
+            <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-800">
+              <AnimIcon name="lock" size={16} />
+              <span className="min-w-0 flex-1">
+                {role === 'owner'
+                  ? lang === 'ar'
+                    ? 'الاشتراك خلص — اللوحة للقراءة فقط. بياناتك كلها موجودة، والكتابة ترجع تفتح أول ما الدفعة تتسجل.'
+                    : 'Your subscription ended — the dashboard is read-only. Your data is intact; writing reopens once a payment is recorded.'
+                  : lang === 'ar'
+                    ? 'اشتراك المحل خلص — الشاشة للعرض بس. كلّم صاحب الكافيه عشان يجدد.'
+                    : 'The shop subscription ended — view only. Ask the owner to renew.'}
+              </span>
+              {role === 'owner' && (
+                <Link to="/dash/subscription" className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3 py-1.5 text-[11px] font-extrabold text-white">
+                  <AnimIcon name="credit-card" size={12} />
+                  {lang === 'ar' ? 'جدّد الاشتراك' : 'Renew'}
+                </Link>
+              )}
+            </div>
           )}
+          <StaffAlertsBanner onOrderUpdated={() => window.dispatchEvent(new CustomEvent('qm-orders-refresh'))} />
+          <Outlet context={{ mem }} />
         </main>
       </div>
-    </div>
-  );
-}
-
-function RenewCard({ mem }: { mem: Membership }) {
-  const { lang } = useDashLang();
-  const t = dashT(lang);
-  const [details, setDetails] = useState<{ monthly_price: number; payment_instructions: string; payment_instructions_en?: string } | null>(null);
-
-  useEffect(() => {
-    fetch(`${API_BASE}/api/shop/summary`, { headers: authHeaders() })
-      .then((r) => r.json())
-      .then((d) => d.subscription && setDetails(d.subscription))
-      .catch(() => {});
-  }, []);
-
-  return (
-    <div className="mx-auto max-w-lg group-card p-7 text-center shadow-apple">
-      <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-stone-100 text-stone-500">
-        <AnimIcon name="lock" size={30} />
-      </div>
-      <h2 className="text-xl font-bold text-stone-900">{t('renewTitle')}</h2>
-      <p className="mt-2 text-sm text-stone-500">{t('renewBody')}</p>
-      {details && (
-        <div className="mt-4 rounded-2xl bg-[#f5f5f7] p-4 text-start">
-          <p className="mb-1 text-sm">
-            <span className="font-bold text-stone-500">{t('monthlyPrice')}: </span>
-            <span className="font-bold text-teal-700">{details.monthly_price} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
-          </p>
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-stone-600">{lang === 'en' && details.payment_instructions_en ? details.payment_instructions_en : details.payment_instructions}</p>
-        </div>
-      )}
     </div>
   );
 }

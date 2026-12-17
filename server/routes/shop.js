@@ -49,6 +49,8 @@ const shopContext = require('../lib/shopContext');
 const { streamOrdersCsv } = require('../lib/csvStream');
 const { decodeCursor } = require('../lib/cursor');
 const moneyView = require('../lib/moneyView');
+const billingService = require('../services/billing');
+const plansLib = require('../lib/plans');
 
 module.exports = function shopRoutes(ctx) {
   const { db, env } = ctx;
@@ -57,6 +59,8 @@ module.exports = function shopRoutes(ctx) {
   // حالة المحل (مؤرشف/مقفول) — كاش قصير بدل قراءة Firestore في كل طلب (SEC-02)
   // الكاش في lib/shopStatus حتى يُبطَل من مسارات الإدارة لحظة القفل/الأرشفة/الدفع
   const shopStatusTtl = () => shopStatus.ttlOf(env, 60000);
+  // مسارات مسموحة والاشتراك منتهٍ: طلب الدفع (وإلا المالك مايقدرش يجدّد أبدًا)
+  const READ_ONLY_ALLOWED = [/^\/payment-requests\/?$/];
   const shopBlocked = (shopId) => shopStatus.blockedReason(db, shopId, shopStatusTtl());
 
   // ---------- الحماية: مستخدم مسجّل + عضوية نشطة + محل غير مؤرشف/مقفول (+ جلسات وMFA عبر lib/session) ----------
@@ -70,6 +74,27 @@ module.exports = function shopRoutes(ctx) {
       if (blocked) throw new HttpError(403, 'SHOP_UNAVAILABLE', 'المحل غير متاح حاليًا');
       req.user = user;
       req.member = member;
+      // اشتراك منتهٍ = **قراءة فقط**: القراءة كلها شغالة والبيانات باقية، والكتابة
+      // بترجع 402 بكود مفهوم. الاستثناء الوحيد: طلب الدفع نفسه عشان المالك يقدر يجدّد.
+      const verb = String(req.method || 'GET').toUpperCase();
+      if (verb !== 'GET' && verb !== 'HEAD') {
+        const sub = await shopStatus.subscription(db, member.shop_id, shopStatusTtl());
+        if (sub && sub.read_only && !READ_ONLY_ALLOWED.some((rx) => rx.test(req.path))) {
+          throw new HttpError(
+            402,
+            'SUBSCRIPTION_INACTIVE',
+            'الاشتراك خلص — اللوحة للقراءة فقط. حوّل قيمة الاشتراك وارفع الإثبات عشان الكتابة ترجع تفتح.',
+            {
+              upgrade: true,
+              status: sub.status,
+              plan: sub.plan,
+              trial_ends_at: sub.trial_ends_at,
+              paid_until: sub.paid_until,
+              read_only: true,
+            }
+          );
+        }
+      }
       next();
     })
   );
@@ -99,6 +124,30 @@ module.exports = function shopRoutes(ctx) {
     });
     ctx.platformNotifications.notifyAdmins('payment_created', out).catch(() => {});
     res.status(201).json(out);
+  }));
+
+  // ---------- الاشتراك: الخطة والحدود والاستهلاك والإيصالات (مالك فقط) ----------
+  r.get('/subscription', h(async (req, res) => {
+    ownerOnly(req);
+    const shop = await shopsService.byId(db, req.member.shop_id);
+    if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+    const settings = await adminService.getSettings(db);
+    res.set('cache-control', 'no-store');
+    res.json(billingService.present(await billingService.subscriptionSummary(db, shop, settings)));
+  }));
+
+  // إيصالات الدفع اللي سجّلها أدمن المنصة لهذا المحل — الكافيه بيشوفها ويطبعها
+  r.get('/payments', h(async (req, res) => {
+    ownerOnly(req);
+    const rows = await billingService.listPayments(db, req.member.shop_id, { limit: req.query.limit });
+    res.set('cache-control', 'no-store');
+    res.json({ items: rows.map(billingService.presentPayment) });
+  }));
+
+  r.get('/payments/:id', h(async (req, res) => {
+    ownerOnly(req);
+    res.set('cache-control', 'no-store');
+    res.json(billingService.presentPayment(await billingService.getPayment(db, req.member.shop_id, req.params.id)));
   }));
 
   // مصفوفة الصلاحيات (F-12): المالك يمرر دائمًا؛ الموظف بحسب مصفوفته — الفرض خادمي لا واجهي
@@ -1619,12 +1668,18 @@ module.exports = function shopRoutes(ctx) {
     const settings = await adminService.getSettings(db);
     const items = await db.query('items', [{ field: 'shop_id', value: req.member.shop_id }]);
     const ordersThisMonth = await ordersService.monthOrderCount(db, shop || req.member.shop_id);
+    const limits = plansLib.limits(shop, settings);
     res.json({
       plan: (shop && shop.plan) || 'free',
+      plan_id: limits.plan,
+      plan_name: { ar: limits.plan_name_ar, en: limits.plan_name_en },
       items_used: items.filter((i) => i.available !== false).length,
-      item_limit: settings.free_item_limit,
+      item_limit: limits.items,
       orders_this_month: ordersThisMonth,
-      order_limit: settings.free_order_limit,
+      order_limit: limits.orders_per_month,
+      staff_limit: limits.staff,
+      modules: limits.modules,
+      unlimited: limits.unlimited,
       delivery_fee: (shop && shop.delivery_fee) || 0,
       monthly_price: branchPlans.shopMonthlyPrice(shop, settings),
       branch_limit: branchPlans.branchLimit(shop),

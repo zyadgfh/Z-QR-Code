@@ -18,6 +18,7 @@
  */
 
 const { HttpError } = require('../lib/errors');
+const plans = require('../lib/plans');
 const money = require('../lib/money');
 const moneyView = require('../lib/moneyView');
 const tzLib = require('../lib/tz');
@@ -61,6 +62,7 @@ function recipeUnitCost(recipe, ingredientById) {
 async function periodReport(db, shopId, { from, to, branchId = null, now = Date.now() } = {}) {
   const shop = await db.get('shops', shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  plans.assertModule(shop, 'reports');
   const tz = tzLib.shopTz(shop);
   const toDay = to ? parseDay(to, 'تاريخ النهاية') : today(tz, now);
   const fromDay = from ? parseDay(from, 'تاريخ البداية') : shiftDay(toDay, -29);

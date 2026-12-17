@@ -28,6 +28,7 @@
 
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
+const plans = require('../lib/plans');
 const { asStr, asInt, asMinor } = require('../lib/validate');
 const money = require('../lib/money');
 const moneyView = require('../lib/moneyView');
@@ -501,6 +502,7 @@ function requireCoverage(shares, bill) {
  */
 async function createSplit(db, shopId, sessionId, body = {}, actor = {}) {
   requireRole(actor, ROLES_SPLIT, 'تقسيم الفاتورة يحتاج دور الكاشير');
+  await plans.assertShopModule(db, shopId, 'split_bill');
   const mode = String(body.mode || '');
   if (!MODES.includes(mode)) throw new HttpError(400, 'INVALID_SPLIT_MODE', 'طريقة التقسيم لازم تكون items أو persons');
 
@@ -577,6 +579,7 @@ async function createSplit(db, shopId, sessionId, body = {}, actor = {}) {
 /** إلغاء تقسيم لسه ما اتحصلش عليه فلوس — بعد التحصيل لازم استرداد الأول */
 async function cancelSplit(db, shopId, sessionId, actor = {}) {
   requireRole(actor, ROLES_SPLIT, 'إلغاء التقسيم يحتاج دور الكاشير');
+  await plans.assertShopModule(db, shopId, 'split_bill');
   const now = Date.now();
   await db.runTransaction(async (tx) => {
     const session = await tx.get(SESSIONS, sessionId);
@@ -608,6 +611,7 @@ async function pay(db, shopId, sessionId, body = {}, actor = {}) {
   requireRole(actor, ROLES_PAY, 'تحصيل دفعة يحتاج دور الكاشير');
   const shop = await db.get('shops', shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  plans.assertModule(shop, 'split_bill');
   const amount = asMinor(body.amount);
   if (amount === null || amount <= 0) throw new HttpError(400, 'INVALID_AMOUNT', 'المبلغ غير صحيح');
   const wantedMethod = String(body.method || '');
@@ -761,6 +765,7 @@ async function pay(db, shopId, sessionId, body = {}, actor = {}) {
  */
 async function refundPayment(db, shopId, sessionId, paymentId, body = {}, actor = {}) {
   requireRole(actor, ROLES_REFUND, 'استرداد دفعة يحتاج دور الكاشير');
+  await plans.assertShopModule(db, shopId, 'split_bill');
   const reason = asStr(body.reason, { min: 2, max: 200 });
   if (!reason) throw new HttpError(400, 'REASON_REQUIRED', 'اكتب سبب الاسترداد (حرفان على الأقل)');
   if (typeof paymentId !== 'string' || !paymentId) throw new HttpError(400, 'INVALID_PAYMENT', 'رقم الدفعة غير صحيح');

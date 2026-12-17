@@ -31,7 +31,9 @@ test('نظرة عامة (overview): مقاييس المحلات والطلبات
   await api(base, `/api/admin/shops/${shopId}/plan`, { token: a, method: 'POST', body: { plan: 'pro' } });
   const ov2 = await api(base, '/api/admin/overview', { token: a });
   assert.equal(ov2.json.shops_pro, 1);
-  assert.equal(ov2.json.mrr_estimate, 399);
+  // Pro is the three-branch plan, so its own package price (799) is what the shop pays.
+  // A café with an agreed custom price keeps that price instead (shops.custom_price).
+  assert.equal(ov2.json.mrr_estimate, 799);
   assert.equal(ov2.json.orders_today, ov.json.orders_today + 1);
   assert.equal(ov2.json.orders_month, ov.json.orders_month + 1);
 

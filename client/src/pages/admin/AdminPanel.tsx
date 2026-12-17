@@ -24,6 +24,7 @@ import {
   Textarea,
   type AnimIconName,
 } from '../../components/ui';
+import ShopSubscriptionPanel from './ShopSubscriptionPanel';
 import { useTheme, type Theme } from '../../lib/theme';
 import ChangePasswordCard from '../../components/ChangePassword';
 import SecurityCard from '../../components/SecurityCard';
@@ -58,7 +59,12 @@ type AdminShop = {
   paid_until: number | null;
   status: 'trial' | 'active' | 'locked';
   table_count: number;
-  plan?: 'free' | 'pro';
+  plan?: 'free' | 'starter' | 'growth' | 'pro';
+  plan_id?: 'free' | 'starter' | 'growth' | 'pro';
+  plan_name_ar?: string;
+  plan_name_en?: string;
+  trial_days_left?: number;
+  read_only?: boolean;
   branch_limit?: number;
   custom_price?: number | null;
   archived?: boolean;
@@ -639,7 +645,23 @@ export default function AdminPanel() {
     },
     { key: 'owner', label: t('owner'), sortVal: (r) => r.owner_email || '', render: (r) => <span className="text-xs text-stone-500" dir="ltr">{r.owner_email}</span> },
     { key: 'tables', label: t('tableCount'), sortVal: (r) => r.table_count, defaultHidden: true, render: (r) => r.table_count },
-    { key: 'trial', label: t('trialEndsAt'), sortVal: (r) => r.trial_ends_at, defaultHidden: true, render: (r) => <span className="text-xs">{fmtDate(lang, r.trial_ends_at)}</span> },
+    {
+      key: 'plan',
+      label: lang === 'ar' ? 'الخطة' : 'Plan',
+      sortVal: (r) => r.plan_id || r.plan || 'free',
+      render: (r) => (
+        <span className="text-xs font-extrabold text-stone-700">
+          {lang === 'ar' ? r.plan_name_ar || r.plan : r.plan_name_en || r.plan}
+          <span className="ms-1 text-[10px] font-bold text-label-3" dir="ltr">({r.plan_id || r.plan})</span>
+        </span>
+      ),
+    },
+    {
+      key: 'trial',
+      label: lang === 'ar' ? 'فاضل تجربة' : 'Trial days left',
+      sortVal: (r) => r.trial_ends_at,
+      render: (r) => <span className="text-xs">{r.trial_days_left ?? Math.max(0, Math.ceil((r.trial_ends_at - Date.now()) / 86400000))} {lang === 'ar' ? 'يوم' : 'd'}</span>,
+    },
     { key: 'paid', label: t('paidUntilAt'), sortVal: (r) => r.paid_until ?? 0, render: (r) => <span className="text-xs">{fmtDate(lang, r.paid_until)}</span> },
     {
       key: 'status',
@@ -1346,7 +1368,7 @@ export default function AdminPanel() {
 
 function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar' | 'en'; onBack: () => void }) {
   const ar = lang === 'ar';
-  const [section, setSection] = useState<'details' | 'staff' | 'orders'>('details');
+  const [section, setSection] = useState<'details' | 'staff' | 'orders' | 'subscription'>('details');
   const [details, setDetails] = useState<AdminShopDetails | null>(null);
   const [staff, setStaff] = useState<AdminStaff[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
@@ -1474,6 +1496,7 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
     { id: 'details' as const, label: ar ? 'تفاصيل الكافيه' : 'Details', icon: 'settings' as AnimIconName },
     { id: 'staff' as const, label: ar ? 'الفريق والصلاحيات' : 'Team & permissions', icon: 'users' as AnimIconName },
     { id: 'orders' as const, label: ar ? 'الطلبات' : 'Orders', icon: 'receipt' as AnimIconName },
+    { id: 'subscription' as const, label: ar ? 'الاشتراك والدفع' : 'Subscription & billing', icon: 'credit-card' as AnimIconName },
   ];
 
   const workspaceState = { details, detailsLoading, detailsError, staffLoading, staffError, ordersLoading, ordersError };
@@ -1552,6 +1575,8 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
             )}
           </Card>
         </div>
+      ) : section === 'subscription' ? (
+        <ShopSubscriptionPanel shopId={shop.id} lang={lang} onChanged={() => { void loadDetails(); }} />
       ) : (
         <Card><CardHead icon="receipt" title={ar ? 'طلبات الكافيه' : 'Café orders'} desc={ar ? `${ordersTotal} طلب، 50 في كل صفحة.` : `${ordersTotal} orders, 50 per page.`} />
           {ordersView.kind === 'loading' ? <Spinner label={ar ? 'تحميل الطلبات' : 'Loading orders'} /> : ordersView.kind === 'retry' ? (

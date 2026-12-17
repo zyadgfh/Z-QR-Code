@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { HttpError } = require('../lib/errors');
+const plans = require('../lib/plans');
 const money = require('../lib/money');
 const { shopTz, dayKey } = require('../lib/tz');
 const { PLANS, scopeKey, sameBranch, readGate, bumpGate } = require('../lib/floorScope');
@@ -80,6 +81,7 @@ function validateLayout(body, shop) {
 }
 
 async function saveLayout(db, shop, branchId, body) {
+  plans.assertModule(shop, 'floor_map');
   const key = scopeKey(shop.id, branchId);
   return db.runTransaction(async (tx) => {
     const current = await tx.get(PLANS, key);
@@ -138,6 +140,7 @@ function requireCashier(actor) {
 
 async function merge(db, shop, branchId, body, actor) {
   requireCashier(actor);
+  plans.assertModule(shop, 'floor_map');
   const numbers = uniqueMembers(body, shop);
   return db.runTransaction(async (tx) => {
     const gate = await readGate(tx, shop.id, branchId);
@@ -178,6 +181,7 @@ async function merge(db, shop, branchId, body, actor) {
 
 async function unmerge(db, shop, branchId, body, actor) {
   requireCashier(actor);
+  plans.assertModule(shop, 'floor_map');
   const id = body?.group_id;
   if (typeof id !== 'string' || !/^fg_[a-f0-9-]{36}$/.test(id)) fail('INVALID_FLOOR_GROUP', 'مجموعة الترابيزات غير صحيحة', 400);
   return db.runTransaction(async (tx) => {
@@ -206,6 +210,7 @@ async function unmerge(db, shop, branchId, body, actor) {
 
 async function openTable(db, shop, branchId, body, actor) {
   requireCashier(actor);
+  plans.assertModule(shop, 'floor_map');
   if (!validNumber(body?.number, 1, maxTable(shop))) fail('INVALID_TABLE', 'رقم الترابيزة غير صحيح', 400);
   if ((await dayBookings(db, shop, branchId)).some((r) => tableOf(r) === body.number))
     fail('FLOOR_TABLE_RESERVED', 'الترابيزة محجوزة. سجّل وصول الضيف في الحجوزات الأول');

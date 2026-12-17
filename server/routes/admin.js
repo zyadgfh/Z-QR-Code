@@ -15,6 +15,7 @@ const financeService = require('../services/finance');
 const signupRequestsService = require('../services/signupRequests');
 const money = require('../lib/money');
 const moneyView = require('../lib/moneyView');
+const billingService = require('../services/billing');
 
 module.exports = function adminRoutes(ctx) {
   const { db, env } = ctx;
@@ -182,6 +183,46 @@ module.exports = function adminRoutes(ctx) {
       res.json(moneyView.of('shops', out));
     })
   );
+
+  // ---------- الاشتراك: الخطة والحدود والدفعات اليدوية ----------
+  r.get('/shops/:id/subscription', h(async (req, res) => {
+    const shop = await shopsService.byId(db, req.params.id);
+    if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+    const settings = await adminService.getSettings(db);
+    res.set('cache-control', 'no-store');
+    res.json(billingService.present(await billingService.subscriptionSummary(db, shop, settings)));
+  }));
+
+  // تسجيل دفعة وصلت فعلًا (InstaPay/فودافون كاش/كاش/تحويل بنكي) وتمديد الفترة منها.
+  // مفيش بوابة ولا خصم تلقائي: مبلغ + طريقة + مرجع + الفترة اللي بتغطيها + مين سجّلها.
+  r.post('/shops/:id/payments', h(async (req, res) => {
+    const out = await billingService.recordPayment(db, req.params.id, req.body || {}, req.user, ctx);
+    await auditService.log(
+      db,
+      { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' },
+      'shop.payment',
+      `${out.id}:${out.method}:${out.amount}:${out.months}`
+    );
+    res.status(201).json(billingService.presentPayment(out));
+  }));
+
+  r.get('/shops/:id/payments', h(async (req, res) => {
+    const rows = await billingService.listPayments(db, req.params.id, { limit: req.query.limit });
+    res.set('cache-control', 'no-store');
+    res.json({ items: rows.map(billingService.presentPayment) });
+  }));
+
+  // تمديد بلا فلوس (تسوية/هدية) — بيتسجل كتمديد بمبلغ صفر وسبب مكتوب
+  r.post('/shops/:id/extend', h(async (req, res) => {
+    const out = await billingService.extendPeriod(db, req.params.id, req.body || {}, req.user, ctx);
+    await auditService.log(
+      db,
+      { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' },
+      'shop.extend',
+      `${out.id}:${out.months}:${out.note || ''}`
+    );
+    res.status(201).json(billingService.presentPayment(out));
+  }));
 
   r.post(
     '/shops/:id/lock',

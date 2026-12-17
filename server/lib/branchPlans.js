@@ -10,6 +10,8 @@
  * — بدل ما تاخد رقم من الكود. (باقات شهرية فقط، بقرار المالك.)
  */
 
+const plans = require('./plans');
+
 const SELF_SERVE_MAX = 3;
 const HARD_MAX = 50;
 
@@ -33,9 +35,14 @@ function priceForBranches(settings, branches) {
   return hit || null;
 }
 
+/**
+ * حد الفروع الفعلي: الرقم اللي الأدمن حدده صراحةً (باقة اتعملت لها مراجعة دفع)
+ * وإلا عدد فروع الخطة نفسها — من جدول lib/plans.js لا من رقم مكتوب هنا.
+ */
 function branchLimit(shop) {
   const n = Math.floor(Number(shop && shop.branch_limit));
-  return Number.isFinite(n) && n >= 1 ? Math.min(n, HARD_MAX) : 1;
+  if (Number.isInteger(n) && n >= 1) return Math.min(n, HARD_MAX);
+  return Math.min(plans.planOf(shop).branches, HARD_MAX);
 }
 
 /** اللي الكافيه بيدفعه شهريًا لباقته الحالية (null = السعر مش متحدد، تواصل مع الدعم) */

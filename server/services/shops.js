@@ -14,20 +14,15 @@ const CURRENCIES = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'JOD', 'USD
 // روابط الحضور الرقمي — صاحب المحل يضيفها ويعدلها بنفسه (كل محل بحضوره الخاص)
 const SOCIAL_FIELDS = ['facebook', 'instagram', 'tiktok', 'twitter', 'youtube', 'snapchat', 'whatsapp', 'website', 'google_maps'];
 
-function statusOf(shop, now = Date.now()) {
-  if (shop.locked) return 'locked';
-  if (shop.paid_until && now < shop.paid_until) return 'active';
-  if (now < shop.trial_ends_at) return 'trial';
-  return 'locked';
-}
+// حالة الاشتراك في lib/subscriptionState — مصدر واحد للخادم واللوحة وبوابة «قراءة فقط»
+const subscriptionState = require('../lib/subscriptionState');
+const plans = require('../lib/plans');
+
+const statusOf = subscriptionState.statusOf;
+const daysLeft = subscriptionState.daysLeft;
 
 function isOpen(shop, now = Date.now()) {
   return statusOf(shop, now) !== 'locked';
-}
-/** أيام متبقية حتى نهاية الفترة الحالية (تجربة أو اشتراك) */
-function daysLeft(shop, now = Date.now()) {
-  const end = shop.paid_until && now < shop.paid_until ? shop.paid_until : shop.trial_ends_at;
-  return Math.max(0, Math.ceil((end - now) / 86400000));
 }
 
 async function byId(db, id) {
@@ -371,6 +366,19 @@ async function addStaff(db, shopId, { email, password, phone, display_name, role
     if (!branch || branch.shop_id !== shopId) throw new HttpError(400, 'INVALID_BRANCH', 'الفرع غير تابع للمحل');
   }
   if (await emailTaken(db, sEmail)) throw new HttpError(400, 'EMAIL_TAKEN', 'هذا البريد مستخدم بالفعل');
+  // حد حسابات الموظفين من الخطة (الحدود كلها في lib/plans.js ومفروضة هنا لا في الواجهة)
+  const staffLimit = plans.limits(shop).staff;
+  if (staffLimit !== null) {
+    const existing = (await db.query('memberships', [{ field: 'shop_id', value: shopId }]))
+      .filter((m) => m.role !== 'owner' && m.active !== false);
+    if (existing.length >= staffLimit) {
+      throw plans.upgradeError(
+        'STAFF_LIMIT',
+        `وصلت حد حسابات الموظفين في ${plans.limits(shop).plan_name_ar} (${staffLimit}) — ترقّي الخطة عشان تضيف موظف`,
+        { limit: 'staff', max: staffLimit, used: existing.length, plan: plans.limits(shop).plan }
+      );
+    }
+  }
   const cleanPhone = phone === undefined || phone === null || phone === '' ? null : asStr(phone, { max: 20, min: 6 });
   if (phone !== undefined && phone !== null && phone !== '' && !cleanPhone)
     throw new HttpError(400, 'INVALID_PHONE', 'رقم الموظف غير صحيح');
@@ -542,6 +550,7 @@ async function exportShop(db, shopId) {
 
 module.exports = {
   TRIAL_DAYS,
+  subscriptionState,
   PAID_DAYS,
   MENU_LANGS,
   CURRENCIES,

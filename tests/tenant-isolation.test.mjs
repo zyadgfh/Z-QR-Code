@@ -161,7 +161,6 @@ test('the web client sends the shop header on every shop-scoped request', () => 
   const manual = [
     'client/src/hooks/useOrdersLive.ts',
     'client/src/lib/signal.ts',
-    'client/src/pages/dash/DashLayout.tsx',
     'client/src/pages/dash/DashOrders.tsx',
     'client/src/pages/dash/DashFinance.tsx',
     'client/src/components/BackupCard.tsx',

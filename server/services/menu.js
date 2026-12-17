@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 
 const { HttpError } = require('../lib/errors');
+const plans = require('../lib/plans');
 const { asStr, asMinor, asBool, asInt, asImageUrl } = require('../lib/validate');
 const moneyView = require('../lib/moneyView');
 const money = require('../lib/money');
@@ -199,12 +200,17 @@ function itemFields(body, partial = false, shop = null) {
  */
 async function withFreeItemSlot(db, shopId, message, write) {
   const shop = await db.get('shops', shopId);
-  if (((shop && shop.plan) || 'free') === 'pro') return write(null);
+  // خطة بلا حد أصناف (الاحترافية) ما بتحتاجش قفل ولا قراءة إعدادات
+  if (plans.limits(shop).unlimited.items) return write(null);
   const settings = await adminService.getSettings(db);
   return db.runTransaction(async (tx) => {
     const lock = await tx.get('item_limit_locks', shopId);
     const active = (await db.query('items', [{ field: 'shop_id', value: shopId }])).filter((i) => i.available !== false);
-    if (active.length >= settings.free_item_limit) throw new HttpError(402, 'PLAN_LIMIT', message);
+    const limitError = plans.limitError(shop, settings, 'items', active.length);
+    if (limitError) {
+      limitError.message = message || limitError.message;
+      throw limitError;
+    }
     tx.set('item_limit_locks', shopId, { shop_id: shopId, v: ((lock && lock.v) || 0) + 1, updated_at: Date.now() });
     return write(tx);
   });
