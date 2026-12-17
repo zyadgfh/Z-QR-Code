@@ -13,6 +13,7 @@ const adminService = require('./admin');
 const publicSession = require('../lib/publicSession');
 const finance = require('./finance');
 const reversal = require('./orderReversal');
+const inventory = require('./inventory');
 const pmMethods = require('./paymentMethods');
 
 /**
@@ -370,6 +371,14 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     };
   });
 
+  // خصم مكونات الوصفة من المخزون بعد تثبيت الطلب: فشل الخصم لا يُفشل الطلب أبدًا
+  if (!options.dryRun) {
+    await inventory.applyOrderDeduction(db, shop, created.id, snapshots, {
+      actor: options.actor || null,
+      log: (e) => console.error('[inventory] deduction failed:', e && e.message),
+    });
+  }
+
   // تنبيه حد المكافأة (مالك + كاشير على تيليجرام) بعد تثبيت الطلب: تعثر الإشعار لا يُفشل الطلب
   if (!options.dryRun && customerPhone) {
     await loyaltyRewards.notifyThresholdSafely({
@@ -680,7 +689,7 @@ async function cancelOrder(db, shopId, orderId, reason, actor = {}, env = proces
   if (why.length < 2) throw new HttpError(400, 'REASON_REQUIRED', 'اكتب سبب الإلغاء (حرفان على الأقل)');
   const pre = await mustShopOrder(db, shopId, orderId, actor.branch_id || null);
   const prepared = await reversal.prepare(db, pre);
-  return db.runTransaction(async (tx) => {
+  const cancelled = await db.runTransaction(async (tx) => {
     const order = await txShopOrder(tx, shopId, orderId, actor.branch_id || null);
     const state = await reversal.readTx(tx, order, prepared, env);
     if (order.status === 'cancelled') throw new HttpError(409, 'ALREADY_CANCELLED', 'الطلب ملغى بالفعل');
@@ -701,6 +710,21 @@ async function cancelOrder(db, shopId, orderId, reason, actor = {}, env = proces
     tx.update('orders', orderId, patch);
     return { ...order, ...patch };
   });
+
+  // رجّع مكونات الوصفة للمخزون — مرة واحدة، وفشلها لا يُفشل الإلغاء
+  try {
+    const shop = await db.get('shops', shopId);
+    if (shop) {
+      await inventory.restoreOrderStock(db, shop, orderId, cancelled.items, {
+        actor: { user_id: actor.user?.id || null, user_name: actor.user?.email || null },
+        log: (e) => console.error('[inventory] restore failed:', e && e.message),
+      });
+    }
+  } catch (e) {
+    console.error('[inventory] restore failed:', e && e.message);
+  }
+
+  return cancelled;
 }
 
 async function mustShopOrder(db, shopId, orderId, branchId = null) {

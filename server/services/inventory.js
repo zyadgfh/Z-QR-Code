@@ -1,0 +1,411 @@
+'use strict';
+
+/**
+ * المخزون والوصفات — طبقة واحدة بتربط الأصناف اللي في المنيو بمواد الخام.
+ *
+ * الفكرة: كل مادة خام (لحمة، أرز، عيش، كولا) ليها رصيد ووحدة قياس وحد أدنى.
+ * الوصفة بتقول الصنف الواحد بياخد كام من كل مادة، ولما الطلب يتعمل بنخصم
+ * الكميات دي من الرصيد. مفيش وصفة = مفيش خصم، والطلب بيمشي عادي.
+ *
+ * كل تغيير في الرصيد بيتسجل في stock_moves عشان المالك يشوف إيه اللي حصل
+ * وإمتى ومين عمله. الخصم بيتم بعد تثبيت الطلب، وفشله مبيوقفش الطلب أبدًا.
+ */
+
+const crypto = require('crypto');
+const { HttpError } = require('../lib/errors');
+const { asStr, asInt, asMoney, roundMoney } = require('../lib/validate');
+
+const UNITS = ['kg', 'g', 'l', 'ml', 'piece', 'box', 'pack', 'bottle'];
+const UNIT_LABEL = {
+  kg: 'كجم',
+  g: 'جم',
+  l: 'لتر',
+  ml: 'مل',
+  piece: 'قطعة',
+  box: 'علبة',
+  pack: 'باكت',
+  bottle: 'إزازة',
+};
+const REASONS = ['restock', 'waste', 'count', 'manual', 'order', 'cancel'];
+const MAX_LINES = 30;
+const MAX_STOCK = 1000000;
+
+/** رقم بثلاث خانات عشرية: الكيلو واللتر بيتقسموا */
+function asQty(v, { min = 0, max = MAX_STOCK } = {}) {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max) return null;
+  return Math.round(n * 1000) / 1000;
+}
+
+function fields(body, current = null) {
+  const src = { ...(current || {}), ...(body || {}) };
+  const name = asStr(src.name, { min: 2, max: 60 });
+  if (!name) throw new HttpError(400, 'INVALID_NAME', 'اسم المادة مطلوب (2-60 حرف)');
+  const name_en = asStr(src.name_en, { max: 60 }) || null;
+  const unit = asStr(src.unit, { min: 1, max: 10 });
+  if (!unit || !UNITS.includes(unit))
+    throw new HttpError(400, 'INVALID_UNIT', `الوحدة لازم تكون واحدة من: ${UNITS.join('، ')}`);
+  const stock = asQty(src.stock === undefined || src.stock === '' ? 0 : src.stock, { min: 0 });
+  if (stock === null) throw new HttpError(400, 'INVALID_STOCK', 'الرصيد لازم يكون رقمًا موجبًا');
+  const par_level = asQty(src.par_level === undefined || src.par_level === '' ? 0 : src.par_level, { min: 0 });
+  if (par_level === null) throw new HttpError(400, 'INVALID_PAR', 'الحد الأدنى لازم يكون رقمًا موجبًا');
+  const unit_cost = asMoney(src.unit_cost === undefined || src.unit_cost === '' ? 0 : src.unit_cost);
+  if (unit_cost === null) throw new HttpError(400, 'INVALID_COST', 'سعر الوحدة غير صحيح');
+  const supplier = asStr(src.supplier, { max: 80 }) || null;
+  const note = asStr(src.note, { max: 200 }) || null;
+  const active = src.active === undefined ? true : src.active !== false;
+  return { name, name_en, unit, stock, par_level, unit_cost, supplier, note, active };
+}
+
+/** هل الرصيد تحت الحد الأدنى؟ */
+const isLow = (row) => Number(row.par_level) > 0 && Number(row.stock) <= Number(row.par_level);
+
+function shape(row, { includeCost = true } = {}) {
+  const out = {
+    id: row.id,
+    name: row.name,
+    name_en: row.name_en || null,
+    unit: row.unit,
+    unit_label: UNIT_LABEL[row.unit] || row.unit,
+    stock: Number(row.stock) || 0,
+    par_level: Number(row.par_level) || 0,
+    supplier: row.supplier || null,
+    note: row.note || null,
+    active: row.active !== false,
+    low: isLow(row),
+    updated_at: row.updated_at || row.created_at || null,
+  };
+  if (includeCost) {
+    out.unit_cost = Number(row.unit_cost) || 0;
+    out.value = roundMoney((Number(row.stock) || 0) * (Number(row.unit_cost) || 0));
+  }
+  return out;
+}
+
+async function list(db, shopId, opts = {}) {
+  const rows = await db.query('inventory_items', [{ field: 'shop_id', value: shopId }]);
+  const sorted = rows.sort((a, b) => Number(isLow(b)) - Number(isLow(a)) || String(a.name).localeCompare(String(b.name), 'ar'));
+  return sorted.map((r) => shape(r, opts));
+}
+
+async function byId(db, shopId, id) {
+  if (typeof id !== 'string' || !id) throw new HttpError(404, 'NOT_FOUND', 'المادة غير موجودة');
+  const row = await db.get('inventory_items', id);
+  if (!row || row.shop_id !== shopId) throw new HttpError(404, 'NOT_FOUND', 'المادة غير موجودة');
+  return row;
+}
+
+async function create(db, shop, body, actor = null) {
+  const clean = fields(body);
+  const id = `inv_${crypto.randomUUID()}`;
+  const now = Date.now();
+  const row = {
+    id,
+    shop_id: shop.id,
+    branch_id: (body && body.branch_id) || null,
+    ...clean,
+    created_at: now,
+    updated_at: now,
+    created_by: actor ? actor.user_id || null : null,
+  };
+  await db.set('inventory_items', id, row);
+  return shape(row);
+}
+
+async function update(db, shop, id, body, actor = null) {
+  const row = await byId(db, shop.id, id);
+  const clean = fields(body, row);
+  const patch = { ...clean, updated_at: Date.now(), updated_by: actor ? actor.user_id || null : null };
+  await db.update('inventory_items', id, patch);
+  return shape({ ...row, ...patch });
+}
+
+/** حذف مادة: ممنوع لو داخلة في وصفة، عشان الوصفات متتكسرش من غير ما حد ياخد باله */
+async function remove(db, shop, id) {
+  const row = await byId(db, shop.id, id);
+  const recipes = await db.query('recipes', [{ field: 'shop_id', value: shop.id }]);
+  const usedIn = recipes.filter((r) => (r.lines || []).some((l) => l.ingredient_id === id));
+  if (usedIn.length)
+    throw new HttpError(
+      409,
+      'INGREDIENT_IN_USE',
+      `المادة مستخدمة في ${usedIn.length} وصفة — شيلها من الوصفات الأول`
+    );
+  await db.delete('inventory_items', row.id);
+  return { id: row.id, deleted: true };
+}
+
+/** تسجيل حركة مخزون — كل تغيير بيعدي من هنا */
+function moveDoc({ shopId, ingredient, delta, stockAfter, reason, actor, orderId = null, note = null }) {
+  return {
+    id: `mov_${crypto.randomUUID()}`,
+    shop_id: shopId,
+    ingredient_id: ingredient.id,
+    ingredient_name: ingredient.name,
+    unit: ingredient.unit,
+    delta: Math.round(delta * 1000) / 1000,
+    stock_after: Math.round(stockAfter * 1000) / 1000,
+    reason,
+    order_id: orderId,
+    note: note || null,
+    user_id: actor ? actor.user_id || null : null,
+    user_name: actor ? actor.user_name || null : null,
+    created_at: Date.now(),
+  };
+}
+
+/**
+ * جرد/إضافة/هالك: بياخد الرصيد الفعلي اللي عدّه المالك، ويحسب الفرق بنفسه.
+ * reason: restock | waste | count | manual
+ */
+async function setStock(db, shop, id, body, actor = null) {
+  const row = await byId(db, shop.id, id);
+  const target = asQty(body && body.stock, { min: 0 });
+  if (target === null) throw new HttpError(400, 'INVALID_STOCK', 'الرصيد لازم يكون رقمًا موجبًا');
+  const reason = asStr(body && body.reason, { max: 20 }) || 'count';
+  if (!REASONS.includes(reason) || reason === 'order' || reason === 'cancel')
+    throw new HttpError(400, 'INVALID_REASON', 'سبب التعديل غير صحيح');
+  const delta = Math.round((target - (Number(row.stock) || 0)) * 1000) / 1000;
+  const note = asStr(body && body.note, { max: 200 }) || null;
+  const now = Date.now();
+  await db.runTransaction(async (tx) => {
+    const fresh = await tx.get('inventory_items', row.id);
+    if (!fresh || fresh.shop_id !== shop.id) throw new HttpError(404, 'NOT_FOUND', 'المادة غير موجودة');
+    tx.update('inventory_items', row.id, { shop_id: shop.id, stock: target, updated_at: now, updated_by: actor ? actor.user_id || null : null });
+    tx.create('stock_moves', `mov_${crypto.randomUUID()}`, moveDoc({ shopId: shop.id, ingredient: fresh, delta, stockAfter: target, reason, actor, note }));
+  });
+  return shape({ ...row, stock: target, updated_at: now });
+}
+
+async function moves(db, shopId, { limit = 50 } = {}) {
+  const rows = await db.query('stock_moves', [{ field: 'shop_id', value: shopId }]);
+  return rows
+    .sort((a, b) => (b.created_at || 0) - (a.created_at || 0))
+    .slice(0, Math.max(1, Math.min(200, Number(limit) || 50)));
+}
+
+/** الوصفات: كل صنف منيو وليه سطور مواد خام */
+async function listRecipes(db, shopId) {
+  const [recipes, ingredients] = await Promise.all([
+    db.query('recipes', [{ field: 'shop_id', value: shopId }]),
+    db.query('inventory_items', [{ field: 'shop_id', value: shopId }]),
+  ]);
+  const byIdMap = new Map(ingredients.map((i) => [i.id, i]));
+  return recipes.map((r) => {
+    const lines = (r.lines || []).map((l) => {
+      const ing = byIdMap.get(l.ingredient_id) || null;
+      return {
+        ingredient_id: l.ingredient_id,
+        qty: Number(l.qty) || 0,
+        name: ing ? ing.name : null,
+        unit: ing ? ing.unit : null,
+        unit_label: ing ? UNIT_LABEL[ing.unit] || ing.unit : null,
+        unit_cost: ing ? Number(ing.unit_cost) || 0 : 0,
+        missing: !ing,
+        line_cost: roundMoney((Number(l.qty) || 0) * (ing ? Number(ing.unit_cost) || 0 : 0)),
+      };
+    });
+    return {
+      item_id: r.item_id,
+      lines,
+      cost: roundMoney(lines.reduce((s, l) => s + l.line_cost, 0)),
+      updated_at: r.updated_at || null,
+    };
+  });
+}
+
+function recipeLines(body, ingredientIds) {
+  const raw = (body && body.lines) || [];
+  if (!Array.isArray(raw) || raw.length > MAX_LINES)
+    throw new HttpError(400, 'INVALID_LINES', `الوصفة لازم تكون قائمة بحد أقصى ${MAX_LINES} سطرًا`);
+  const seen = new Set();
+  const lines = [];
+  for (const l of raw) {
+    const ingredient_id = asStr(l && l.ingredient_id, { max: 60 });
+    if (!ingredient_id || !ingredientIds.has(ingredient_id))
+      throw new HttpError(400, 'INVALID_INGREDIENT', 'إحدى المواد غير موجودة في مخزون هذا المحل');
+    if (seen.has(ingredient_id)) throw new HttpError(400, 'DUPLICATE_INGREDIENT', 'المادة مكررة في الوصفة');
+    seen.add(ingredient_id);
+    const qty = asQty(l && l.qty, { min: 0.001, max: 100000 });
+    if (qty === null) throw new HttpError(400, 'INVALID_QTY', 'كمية المادة لازم تكون أكبر من صفر');
+    lines.push({ ingredient_id, qty });
+  }
+  return lines;
+}
+
+async function setRecipe(db, shop, itemId, body, actor = null) {
+  const id = asStr(itemId, { max: 60 });
+  if (!id) throw new HttpError(404, 'NOT_FOUND', 'الصنف غير موجود');
+  const item = await db.get('items', id);
+  if (!item || item.shop_id !== shop.id) throw new HttpError(404, 'NOT_FOUND', 'الصنف غير موجود في هذا المحل');
+  const ingredients = await db.query('inventory_items', [{ field: 'shop_id', value: shop.id }]);
+  const lines = recipeLines(body, new Set(ingredients.map((i) => i.id)));
+  const existing = await db.query('recipes', [
+    { field: 'shop_id', value: shop.id },
+    { field: 'item_id', value: id },
+  ]);
+  const now = Date.now();
+  if (!lines.length) {
+    for (const r of existing) await db.delete('recipes', r.id);
+    return { item_id: id, lines: [], cost: 0, updated_at: now };
+  }
+  const doc = {
+    shop_id: shop.id,
+    item_id: id,
+    lines,
+    updated_at: now,
+    updated_by: actor ? actor.user_id || null : null,
+  };
+  if (existing.length) await db.set('recipes', existing[0].id, { ...doc, id: existing[0].id, created_at: existing[0].created_at || now });
+  else await db.set('recipes', `rec_${crypto.randomUUID()}`, { ...doc, created_at: now });
+  const all = await listRecipes(db, shop.id);
+  return all.find((r) => r.item_id === id) || { item_id: id, lines: [], cost: 0, updated_at: now };
+}
+
+async function removeRecipe(db, shop, itemId) {
+  const id = asStr(itemId, { max: 60 });
+  const existing = await db.query('recipes', [
+    { field: 'shop_id', value: shop.id },
+    { field: 'item_id', value: id },
+  ]);
+  if (!existing.length) throw new HttpError(404, 'NOT_FOUND', 'مفيش وصفة للصنف ده');
+  for (const r of existing) await db.delete('recipes', r.id);
+  return { item_id: id, deleted: true };
+}
+
+/** ملخص سريع للوحة التحكم */
+function summary(rows) {
+  const low = rows.filter(isLow);
+  return {
+    items: rows.length,
+    low: low.length,
+    out: rows.filter((r) => Number(r.stock) <= 0).length,
+    value: roundMoney(rows.reduce((s, r) => s + (Number(r.stock) || 0) * (Number(r.unit_cost) || 0), 0)),
+    low_names: low.slice(0, 5).map((r) => r.name),
+  };
+}
+
+/** الكميات المطلوبة من المخزون لطلب معيّن، حسب الوصفات */
+async function requirementsFor(db, shopId, orderItems) {
+  const recipes = await db.query('recipes', [{ field: 'shop_id', value: shopId }]);
+  if (!recipes.length) return new Map();
+  const byItem = new Map(recipes.map((r) => [r.item_id, r]));
+  const need = new Map();
+  for (const line of orderItems || []) {
+    const rec = byItem.get(line.item_id);
+    if (!rec) continue;
+    for (const l of rec.lines || []) {
+      const qty = Number(l.qty);
+      if (!l.ingredient_id || !(qty > 0)) continue;
+      const total = qty * (Number(line.qty) || 1);
+      need.set(l.ingredient_id, Math.round(((need.get(l.ingredient_id) || 0) + total) * 1000) / 1000);
+    }
+  }
+  return need;
+}
+
+/**
+ * خصم مكونات الطلب بعد تثبيته. best-effort بالكامل: أي خطأ بيتكتب في اللوج
+ * والطلب بيفضل قائم. مفيش وصفة = مفيش خصم.
+ */
+async function applyOrderDeduction(db, shop, orderId, orderItems, opts = {}) {
+  try {
+    const need = await requirementsFor(db, shop.id, orderItems);
+    if (!need.size) return { applied: 0 };
+    const already = await db.query('stock_moves', [
+      { field: 'shop_id', value: shop.id },
+      { field: 'order_id', value: orderId },
+    ]);
+    if (already.some((m) => m.reason === 'order')) return { applied: 0, duplicate: true };
+    let applied = 0;
+    await db.runTransaction(async (tx) => {
+      const docs = [];
+      for (const id of need.keys()) docs.push([id, await tx.get('inventory_items', id)]);
+      const now = Date.now();
+      for (const [id, doc] of docs) {
+        if (!doc || doc.shop_id !== shop.id) continue;
+        const delta = -need.get(id);
+        const stock = Math.round(((Number(doc.stock) || 0) + delta) * 1000) / 1000;
+        tx.update('inventory_items', id, { shop_id: shop.id, stock, updated_at: now });
+        tx.create('stock_moves', `mov_${crypto.randomUUID()}`, moveDoc({
+          shopId: shop.id,
+          ingredient: doc,
+          delta,
+          stockAfter: stock,
+          reason: 'order',
+          actor: opts.actor || null,
+          orderId,
+        }));
+        applied += 1;
+      }
+    });
+    return { applied };
+  } catch (e) {
+    if (typeof opts.log === 'function') opts.log(e);
+    return { applied: 0, error: e && e.message };
+  }
+}
+
+/** رجّع الكميات لو الطلب اتلغى — مرة واحدة بس */
+async function restoreOrderStock(db, shop, orderId, orderItems, opts = {}) {
+  try {
+    const need = await requirementsFor(db, shop.id, orderItems);
+    if (!need.size) return { restored: 0 };
+    const already = await db.query('stock_moves', [
+      { field: 'shop_id', value: shop.id },
+      { field: 'order_id', value: orderId },
+    ]);
+    if (already.some((m) => m.reason === 'cancel')) return { restored: 0, duplicate: true };
+    const deducted = already.filter((m) => m.reason === 'order');
+    if (!deducted.length) return { restored: 0 };
+    let restored = 0;
+    await db.runTransaction(async (tx) => {
+      const docs = [];
+      for (const id of need.keys()) docs.push([id, await tx.get('inventory_items', id)]);
+      const now = Date.now();
+      for (const [id, doc] of docs) {
+        if (!doc || doc.shop_id !== shop.id) continue;
+        const delta = need.get(id);
+        const stock = Math.round(((Number(doc.stock) || 0) + delta) * 1000) / 1000;
+        tx.update('inventory_items', id, { shop_id: shop.id, stock, updated_at: now });
+        tx.create('stock_moves', `mov_${crypto.randomUUID()}`, moveDoc({
+          shopId: shop.id,
+          ingredient: doc,
+          delta,
+          stockAfter: stock,
+          reason: 'cancel',
+          actor: opts.actor || null,
+          orderId,
+        }));
+        restored += 1;
+      }
+    });
+    return { restored };
+  } catch (e) {
+    if (typeof opts.log === 'function') opts.log(e);
+    return { restored: 0, error: e && e.message };
+  }
+}
+
+module.exports = {
+  UNITS,
+  UNIT_LABEL,
+  REASONS,
+  asQty,
+  shape,
+  isLow,
+  list,
+  byId,
+  create,
+  update,
+  remove,
+  setStock,
+  moves,
+  listRecipes,
+  setRecipe,
+  removeRecipe,
+  summary,
+  requirementsFor,
+  applyOrderDeduction,
+  restoreOrderStock,
+};
