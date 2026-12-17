@@ -15,6 +15,7 @@ const crypto = require('node:crypto');
 const { h, HttpError } = require('../lib/errors');
 const { authenticate } = require('../lib/session');
 const authCache = require('../lib/authCache');
+const shopContext = require('../lib/shopContext');
 const { rateLimit } = require('../lib/ratelimit');
 const { asStr, isSlug } = require('../lib/validate');
 const { hashPasswordAsync } = require('../lib/auth');
@@ -147,14 +148,15 @@ module.exports = function backupRoutes(ctx) {
   );
 
   // ---------- من هنا: جلسة المالك ----------
+  // نفس اختيار المحل بتاع باقي اللوحة (هيدر x-shop-id أو المحل الوحيد)، ومالك فقط:
+  // الاسترجاع أخطر عملية في المنتج، فمايصحّش توصل من عضوية موقوفة أو من غير ما نعرف المحل.
   r.use(
     h(async (req, res, next) => {
       const { user } = await authenticate(ctx, req, { enforceMfa: true });
-      let { value: mems, cached } = await authCache.getMemberships(db, user.id);
-      if (!mems.length && cached) mems = (await authCache.getMemberships(db, user.id, { fresh: true })).value;
-      if (!mems.length) throw new HttpError(403, 'NO_SHOP', 'لا يوجد محل مرتبط بهذا الحساب');
+      const member = await shopContext.resolveMember(db, req, user);
+      if (member.role !== 'owner') throw new HttpError(403, 'FORBIDDEN', 'النسخ الاحتياطي لمالك المحل فقط');
       req.user = user;
-      req.member = mems[0];
+      req.member = member;
       next();
     })
   );

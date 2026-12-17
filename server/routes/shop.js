@@ -36,6 +36,7 @@ const staffAlertsService = require('../services/staffAlerts');
 const telegramLink = require('../services/telegramLink');
 const paymentRequestsService = require('../services/paymentRequests');
 const stationsLib = require('../lib/stations');
+const shopContext = require('../lib/shopContext');
 const { ordersCsv } = require('../lib/csv');
 
 module.exports = function shopRoutes(ctx) {
@@ -51,20 +52,13 @@ module.exports = function shopRoutes(ctx) {
   r.use(
     h(async (req, res, next) => {
       const { user } = await authenticate(ctx, req, { enforceMfa: true });
-      let { value: mems, cached } = await authCache.getMemberships(db, user.id);
-      if (!mems.length && cached) mems = (await authCache.getMemberships(db, user.id, { fresh: true })).value;
-      if (!mems.length) throw new HttpError(403, 'NO_SHOP', 'لا يوجد محل مرتبط بهذا الحساب');
-      // SEC-02: العضوية المعطلة لا تفتح اللوحة، والاختيار صريح لو المستخدم عنده أكثر من عضوية
-      const active = mems.filter((m) => m && m.active !== false);
-      if (!active.length) throw new HttpError(403, 'MEMBERSHIP_INACTIVE', 'العضوية موقوفة — تواصل مع مالك المحل');
-      const wanted = String(req.get('x-shop-id') || '').trim();
-      const chosen = (wanted && active.find((m) => m.shop_id === wanted)) || active[0];
-      if (wanted && chosen.shop_id !== wanted)
-        throw new HttpError(403, 'NO_ACCESS_TO_SHOP', 'لا تملك عضوية في هذا المحل');
-      const blocked = await shopBlocked(chosen.shop_id);
+      // SEC-02 + عزل المستأجرين: المحل من العضوية النشطة في x-shop-id، أو الوحيدة لو عنده محل واحد.
+      // صاحب أكتر من محل لازم يختار (SHOP_REQUIRED) — مفيش رجوع صامت لأول عضوية.
+      const member = await shopContext.resolveMember(db, req, user);
+      const blocked = await shopBlocked(member.shop_id);
       if (blocked) throw new HttpError(403, 'SHOP_UNAVAILABLE', 'المحل غير متاح حاليًا');
       req.user = user;
-      req.member = chosen;
+      req.member = member;
       next();
     })
   );
