@@ -202,6 +202,7 @@ export default function CustomerMenu() {
 
   const shopLang = (data?.shop?.menu_language || 'ar') as Lang;
   const setCurrency = useCart((st) => st.setCurrency);
+  const branchId = useCart((st) => st.branchBySlug[slug]);
   useEffect(() => {
     if (data?.shop?.currency) setCurrency(slug, data.shop.currency);
   }, [data?.shop?.currency, slug, setCurrency]);
@@ -799,6 +800,7 @@ export default function CustomerMenu() {
           slug={slug}
           lang={lang}
           table={table === null || table === undefined ? null : String(table)}
+          branchId={branchId || data.branches?.[0]?.id}
           currency={currency}
         />
 

@@ -28,6 +28,9 @@ const auditService = require('../services/audit');
 const customerNotify = require('../services/customerNotify');
 const sessionsService = require('../services/sessions');
 const splitBillsService = require('../services/splitBills');
+const floorPlanService = require('../services/floorPlan');
+const { sameBranch } = require('../lib/floorScope');
+const money = require('../lib/money');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
 const signals = require('../lib/signals');
@@ -247,21 +250,60 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
+  const floorLimit = rateLimit({ windowMs: 60000, max: 90, keyFn: (req) => `floor:${req.user.id}` });
+  async function floorLocation(req) {
+    const { shop_id: shopId, branch_id: assigned } = req.member;
+    const wanted = req.query.branch_id;
+    if (wanted !== undefined && (typeof wanted !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(wanted)))
+      throw new HttpError(400, 'INVALID_BRANCH', 'اختار فرع صحيح');
+    if (assigned && wanted && wanted !== assigned)
+      throw new HttpError(403, 'BRANCH_SCOPE', 'لا تملك صلاحية هذا الفرع');
+    const branchId = assigned || wanted || null;
+    if (branchId) await branchesService.byId(db, shopId, branchId);
+    const shop = await shopsService.byId(db, shopId);
+    if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+    return { shop, branchId };
+  }
+
+  r.get('/floor', floorLimit, h(async (req, res) => {
+    requirePerm(req, 'orders');
+    const { shop, branchId } = await floorLocation(req);
+    res.set('cache-control', 'no-store');
+    res.json({
+      ...await floorPlanService.liveFloor(db, shop, branchId),
+      locations: req.member.branch_id ? [] : (await branchesService.listForShop(db, shop.id)).map(({ id, name }) => ({ id, name })),
+      branch_id: branchId,
+      can_merge: ['owner', 'cashier'].includes(req.member.role),
+    });
+  }));
+  r.put('/floor', floorLimit, h(async (req, res) => {
+    ownerOnly(req);
+    const { shop, branchId } = await floorLocation(req);
+    const out = await floorPlanService.saveLayout(db, shop, branchId, req.body);
+    auditService.log(db, req.member, 'floor.layout', branchId || 'main').catch(() => {});
+    res.json(out);
+  }));
+  for (const [action, mutator] of Object.entries({ merge: floorPlanService.merge, unmerge: floorPlanService.unmerge, open: floorPlanService.openTable })) {
+    r.post(`/floor/${action}`, floorLimit, h(async (req, res) => {
+      requirePerm(req, 'orders');
+      const { shop, branchId } = await floorLocation(req);
+      const out = await mutator(db, shop, branchId, req.body, req.member);
+      auditService.log(db, req.member, `floor.${action}`, (out.tables || [req.body?.number]).join(',')).catch(() => {});
+      res.json(out);
+    }));
+  }
+
   // ---------- جلسات الزباين (طلب المالك 2026-12-07): كود ٦ أرقام وإجمالي حساب واحد ----------
   r.get(
     '/sessions',
     h(async (req, res) => {
       requirePerm(req, 'orders', 'لا تملك صلاحية عرض الجلسات');
-      const open = await db.query('customer_sessions', [
-        { field: 'shop_id', value: req.member.shop_id },
-        { field: 'status', value: 'open' },
-      ]);
-      const all = await ordersService.listForShop(db, req.member.shop_id, req.member.branch_id || null);
-      const byId = new Map((all || []).map((o) => [o.id, o]));
+      const branchId = req.member.branch_id || null;
+      const open = (await sessionsService.openForShop(db, req.member.shop_id))
+        .filter((s) => (!branchId || sameBranch(s, branchId)) && (!s.floor_root_id || s.floor_root_id === s.id));
       const list = await Promise.all(
         open.map(async (s) => {
-          const orders = (Array.isArray(s.order_ids) ? s.order_ids : []).map((id) => byId.get(id)).filter(Boolean);
-          const live = orders.filter((o) => o.status !== 'cancelled');
+          const summary = await splitBillsService.floorSummary(db, req.member.shop_id, s);
           return {
             id: s.id,
             code: s.code,
@@ -269,11 +311,12 @@ module.exports = function shopRoutes(ctx) {
             guest_name: s.guest_name || null,
             created_at: s.created_at || null,
             last_seen_at: s.last_seen_at || s.created_at || null,
-            orders_count: live.length,
-            open_orders: live.filter((o) => o.status !== 'done').length,
-            total: live.reduce((sum, o) => sum + Number(o.total || 0), 0),
+            orders_count: summary.orderCount,
+            open_orders: summary.openOrderCount,
+            total: money.toMajor(summary.total),
+            merged: Boolean(s.floor_member_ids),
             // التقسيم الحالي (لو فيه) بملخصه: مدفوع ومتبقي — للعرض في القائمة
-            split: await splitBillsService.summary(db, req.member.shop_id, s),
+            split: summary.split,
           };
         })
       );
@@ -288,7 +331,10 @@ module.exports = function shopRoutes(ctx) {
     '/sessions/:id/close',
     h(async (req, res) => {
       requirePerm(req, 'orders', 'لا تملك صلاحية إقفال الجلسات');
-      const closed = await sessionsService.closeSession(db, req.member.shop_id, req.params.id, { reason: 'cashier' });
+      const closed = await sessionsService.closeSession(db, req.member.shop_id, req.params.id, {
+        reason: 'cashier', branchId: req.member.branch_id || null, expectedGroup: req.body?.group_id,
+        canCloseGroup: ['owner', 'cashier'].includes(req.member.role),
+      });
       auditService.log(db, req.member, 'session.close', req.params.id).catch(() => {});
       res.json(sessionsService.publicShape(closed));
     })
@@ -314,7 +360,7 @@ module.exports = function shopRoutes(ctx) {
     h(async (req, res) => {
       requirePerm(req, 'orders', 'لا تملك صلاحية عرض فاتورة الجلسة');
       res.set('cache-control', 'no-store');
-      res.json(await splitBillsService.view(db, req.member.shop_id, req.params.id));
+      res.json(await splitBillsService.view(db, req.member.shop_id, req.params.id, billActor(req)));
     })
   );
 
@@ -405,7 +451,12 @@ module.exports = function shopRoutes(ctx) {
     h(async (req, res) => {
       requirePerm(req, 'orders');
       const shop = await shopsService.byId(db, req.member.shop_id);
-      const row = await reservationsService.create(db, shop, req.body || {}, financeActor(req));
+      const branchId = req.member.branch_id || req.body?.branch_id || null;
+      if (branchId) {
+        if (typeof branchId !== 'string') throw new HttpError(400, 'INVALID_BRANCH', 'اختار فرع صحيح');
+        await branchesService.byId(db, req.member.shop_id, branchId);
+      }
+      const row = await reservationsService.create(db, shop, { ...(req.body || {}), branch_id: branchId }, financeActor(req));
       auditService.log(db, req.member, 'reservation.create', `${row.id}:${row.date} ${row.time}`).catch(() => {});
       res.status(201).json(row);
     })

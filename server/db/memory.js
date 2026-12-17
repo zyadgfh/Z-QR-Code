@@ -114,6 +114,10 @@ class MemoryDB {
           const doc = this.col(c).get(id);
           return doc ? { ...doc } : null;
         },
+        query: async (c, filters) => {
+          if (wrote) throw new Error('Firestore transactions require all reads to be executed before all writes');
+          return this.query(c, filters);
+        },
         set: (c, id, doc) => {
           wrote = true;
           const full = { ...doc, id };

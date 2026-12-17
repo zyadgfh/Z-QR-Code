@@ -25,7 +25,10 @@ function signalId(key) {
 }
 
 // كل نوع له إشارة منفصلة للوحة، عشان نداء ويتر مثلًا مايخليش شاشة الطلبات تعيد التحميل
-const KIND = { orders: 'orders', staff_alerts: 'alerts', waiter_calls: 'waiter', chat_sessions: 'chat' };
+const KIND = {
+  orders: 'orders', staff_alerts: 'alerts', waiter_calls: 'waiter', chat_sessions: 'chat',
+  floor_plans: 'floor', customer_sessions: 'floor', reservations: 'floor', session_splits: 'floor',
+};
 const WATCHED = new Set(Object.keys(KIND));
 
 // orders:<shopId> هو نفسه مفتاح ETag لقائمة الطلبات (GET /api/shop/orders)
@@ -35,7 +38,7 @@ const tableKey = (shopId, table) => `table:${shopId}:${table}`;
 
 /** المفاتيح اللي لازم تتحدث لما مستند في المجموعة دي يتكتب */
 function keysFor(c, doc) {
-  if (!WATCHED.has(c) || !doc || !doc.shop_id) return [];
+  if (!WATCHED.has(c) || !doc || !doc.shop_id || (c === 'customer_sessions' && !doc.table_number)) return [];
   const keys = [shopKey(doc.shop_id, KIND[c])];
   if (c === 'orders' && doc.id) keys.push(orderKey(doc.id));
   // الزبون على الترابيزة بيسمع لنداء الويتر والشات بتوعه
@@ -45,7 +48,7 @@ function keysFor(c, doc) {
 
 // تحديثات مالهاش أثر عند حد تاني (علامة "اتقرت" بتاعة الموظف): لو اتبعتت إشارة عليها، فتح المحادثة
 // بيبعت seen، والـ seen بيبعت إشارة، والإشارة بتعيد التحميل... حلقة مالهاش آخر
-const QUIET = { chat_sessions: new Set(['staff_seen_at']) };
+const QUIET = { chat_sessions: new Set(['staff_seen_at']), customer_sessions: new Set(['last_seen_at']) };
 
 function quietPatch(c, patch) {
   const q = QUIET[c];
@@ -57,7 +60,7 @@ function quietPatch(c, patch) {
 /** معرّفات إشارات اللوحة لكافيه */
 function shopSignals(shopId) {
   const out = {};
-  for (const kind of Object.values(KIND)) out[kind] = signalId(shopKey(shopId, kind));
+  for (const kind of new Set(Object.values(KIND))) out[kind] = signalId(shopKey(shopId, kind));
   return out;
 }
 

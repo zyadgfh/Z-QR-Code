@@ -389,15 +389,43 @@ function summaryOf(split) {
 
 // ---------- العمليات ----------
 
-async function mustSession(db, shopId, sessionId) {
-  const session = await db.get(SESSIONS, sessionId);
-  if (!session || session.shop_id !== shopId) throw new HttpError(404, 'SESSION_NOT_FOUND', 'الجلسة غير موجودة');
+// The floor map shares the same bill and payment math as the split screen.
+async function floorSummary(db, shopId, session) {
+  const bill = await billOf(db, shopId, session);
+  const split = session.active_split_id ? await db.get(COLLECTION, session.active_split_id) : null;
+  const computed = split && split.shop_id === shopId && split.status !== 'cancelled' ? computeSplit(split, bill) : null;
+  const unpaid = bill.total > 0 && bill.orders.some((o) => o.payment_status !== 'paid' && o.payment_status !== 'refunded');
+  return {
+    total: bill.total,
+    unpaid,
+    orderCount: bill.orders.length,
+    openOrderCount: bill.orders.filter((o) => o.status !== 'done').length,
+    revision: `${fingerprint(bill)}:${computed ? split.revision || 0 : 0}`,
+    split: computed ? {
+      mode: split.mode, status: split.status,
+      total: moneyView.amount(computed.total), paid: moneyView.amount(computed.paidTotal),
+      outstanding: moneyView.amount(computed.outstanding),
+    } : null,
+    waiting: computed ? computed.outstanding > 0 || computed.overpaid > 0 || computed.stale
+      : bill.total > 0 && unpaid && bill.orders.every((o) => o.status === 'done'),
+  };
+}
+
+function assertBillSession(session, shopId, actor = {}) {
+  if (!session || session.shop_id !== shopId || (actor.branch_id && actor.branch_id !== session.branch_id))
+    throw new HttpError(404, 'SESSION_NOT_FOUND', 'الجلسة غير موجودة');
+  if (session.floor_root_id && session.floor_root_id !== session.id)
+    throw new HttpError(409, 'FLOOR_BILL_MOVED', 'الفاتورة اتجمعت مع ترابيزات تانية. افتحها من خريطة الصالة');
   return session;
 }
 
+async function mustSession(db, shopId, sessionId, actor) {
+  return assertBillSession(await db.get(SESSIONS, sessionId), shopId, actor);
+}
+
 /** شاشة الكاشير: الفاتورة الحية + التقسيم الحالي (لو موجود) */
-async function view(db, shopId, sessionId) {
-  const session = await mustSession(db, shopId, sessionId);
+async function view(db, shopId, sessionId, actor) {
+  const session = await mustSession(db, shopId, sessionId, actor);
   const bill = await billOf(db, shopId, session);
   const split = session.active_split_id ? await db.get(COLLECTION, session.active_split_id) : null;
   const live = split && split.status !== 'cancelled' ? split : null;
@@ -485,7 +513,7 @@ async function createSplit(db, shopId, sessionId, body = {}, actor = {}) {
     sharesInput = parseShares(body.shares);
   }
 
-  const session = await mustSession(db, shopId, sessionId);
+  const session = await mustSession(db, shopId, sessionId, actor);
   if (session.status !== 'open') throw new HttpError(409, 'SESSION_CLOSED', 'الجلسة مقفولة — مفيش تقسيم بعد الإقفال');
   const bill = await billOf(db, shopId, session);
   if (!bill.lines.length || bill.total <= 0) throw new HttpError(400, 'EMPTY_BILL', 'مفيش حساب على الجلسة دي');
@@ -497,7 +525,7 @@ async function createSplit(db, shopId, sessionId, body = {}, actor = {}) {
   const now = Date.now();
   const created = await db.runTransaction(async (tx) => {
     const fresh = await tx.get(SESSIONS, sessionId);
-    if (!fresh || fresh.shop_id !== shopId) throw new HttpError(404, 'SESSION_NOT_FOUND', 'الجلسة غير موجودة');
+    assertBillSession(fresh, shopId, actor);
     if (fresh.status !== 'open') throw new HttpError(409, 'SESSION_CLOSED', 'الجلسة مقفولة — مفيش تقسيم بعد الإقفال');
     const active = fresh.active_split_id ? await tx.get(COLLECTION, fresh.active_split_id) : null;
     if (active && active.status === 'open')
@@ -505,6 +533,8 @@ async function createSplit(db, shopId, sessionId, body = {}, actor = {}) {
 
     const orders = await readOrders(tx, shopId, fresh.order_ids);
     const liveBill = billFrom(orders);
+    if (liveBill.orders.some((o) => o.payment_status === 'paid'))
+      throw new HttpError(409, 'SPLIT_ORDER_PAID', 'فيه طلب مدفوع على الجلسة — استرده الأول قبل التقسيم');
     if (!liveBill.lines.length || liveBill.total <= 0) throw new HttpError(400, 'EMPTY_BILL', 'مفيش حساب على الجلسة دي');
     if (mode === 'items') requireCoverage(sharesInput, liveBill);
 
@@ -541,7 +571,7 @@ async function createSplit(db, shopId, sessionId, body = {}, actor = {}) {
     tx.update(SESSIONS, sessionId, { active_split_id: id, split_seq: seq });
     return { ...doc, id };
   });
-  return view(db, shopId, sessionId);
+  return view(db, shopId, sessionId, actor);
 }
 
 /** إلغاء تقسيم لسه ما اتحصلش عليه فلوس — بعد التحصيل لازم استرداد الأول */
@@ -550,7 +580,7 @@ async function cancelSplit(db, shopId, sessionId, actor = {}) {
   const now = Date.now();
   await db.runTransaction(async (tx) => {
     const session = await tx.get(SESSIONS, sessionId);
-    if (!session || session.shop_id !== shopId) throw new HttpError(404, 'SESSION_NOT_FOUND', 'الجلسة غير موجودة');
+    assertBillSession(session, shopId, actor);
     const split = session.active_split_id ? await tx.get(COLLECTION, session.active_split_id) : null;
     if (!split || split.status === 'cancelled') throw new HttpError(409, 'NO_SPLIT', 'مفيش تقسيم شغال على الفاتورة دي');
     const netPaid = money.sum((split.payments || []).map((p) => money.sum([money.orZero(p.amount), -money.orZero(p.refunded)])));
@@ -565,7 +595,7 @@ async function cancelSplit(db, shopId, sessionId, actor = {}) {
     });
     tx.update(SESSIONS, sessionId, { active_split_id: null });
   });
-  return view(db, shopId, sessionId);
+  return view(db, shopId, sessionId, actor);
 }
 
 /**
@@ -612,7 +642,7 @@ async function pay(db, shopId, sessionId, body = {}, actor = {}) {
   const run = () =>
     db.runTransaction(async (tx) => {
       const session = await tx.get(SESSIONS, sessionId);
-      if (!session || session.shop_id !== shopId) throw new HttpError(404, 'SESSION_NOT_FOUND', 'الجلسة غير موجودة');
+      assertBillSession(session, shopId, actor);
       if (session.status !== 'open') throw new HttpError(409, 'SESSION_CLOSED', 'الجلسة مقفولة — مفيش تحصيل عليها');
       const split = session.active_split_id ? await tx.get(COLLECTION, session.active_split_id) : null;
       if (!split || split.status === 'cancelled') throw new HttpError(409, 'NO_SPLIT', 'مفيش تقسيم على الفاتورة دي');
@@ -737,7 +767,7 @@ async function refundPayment(db, shopId, sessionId, paymentId, body = {}, actor 
 
   return db.runTransaction(async (tx) => {
     const session = await tx.get(SESSIONS, sessionId);
-    if (!session || session.shop_id !== shopId) throw new HttpError(404, 'SESSION_NOT_FOUND', 'الجلسة غير موجودة');
+    assertBillSession(session, shopId, actor);
     const split = session.active_split_id ? await tx.get(COLLECTION, session.active_split_id) : null;
     if (!split || split.status === 'cancelled') throw new HttpError(409, 'NO_SPLIT', 'مفيش تقسيم على الفاتورة دي');
     const orders = await readOrders(tx, shopId, session.order_ids);
@@ -903,6 +933,7 @@ module.exports = {
   computeSplit,
   view,
   summary,
+  floorSummary,
   summaryOf,
   createSplit,
   cancelSplit,

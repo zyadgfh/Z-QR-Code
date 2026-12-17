@@ -21,6 +21,7 @@ const stations = require('../lib/stations');
 const idempotency = require('../lib/idempotency');
 const splitBills = require('./splitBills');
 const { cursorFromRows } = require('../lib/cursor');
+const guestSessions = require('./sessions');
 
 /** حقول المال في ملخص الطلب (الرد المختصر) — العرض على الحدود فقط */
 const ORDER_MONEY_FIELDS = ['subtotal', 'discount_amount', 'loyalty_discount', 'delivery_fee', 'tax_total', 'tip', 'total'];
@@ -312,6 +313,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       });
     }
 
+    const floorTarget = await guestSessions.readOrderTarget(tx, shop.id, table, branchId, { paid: paymentStatus === 'paid' });
     // 3) جميع الكتابات معًا بشكل ذري
     const order = {
       shop_id: shop.id,
@@ -355,7 +357,9 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     if (options.actor && paymentStatus === 'paid') {
       finance.writeEvent(tx, activeShift, { shop_id: shop.id, branch_id: branchId, user_id: options.actor.user_id, user_name: options.actor.user_name, type: 'payment', order_id: id, amount: grandTotal, tax: taxTotal, tip, method: paymentMethod, method_kind: paymentKind || 'other', method_snapshot: paymentSnapshot, created_at: now });
     }
+    if (floorTarget) order.guest_session_id = floorTarget.session.id;
     tx.create('orders', id, order);
+    if (floorTarget) guestSessions.appendOrder(tx, floorTarget, id, now);
 
     if (freshDiscount) {
       tx.update('discounts', freshDiscount.id, {

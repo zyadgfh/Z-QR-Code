@@ -13,11 +13,13 @@ export default function SessionCodeCard({
   slug,
   lang,
   table,
+  branchId,
   currency,
 }: {
   slug: string;
   lang: 'ar' | 'en';
   table?: string | null;
+  branchId?: string | null;
   currency?: string;
 }) {
   const ar = lang === 'ar';
@@ -32,7 +34,8 @@ export default function SessionCodeCard({
 
   useEffect(() => {
     let alive = true;
-    ensureSession(slug, { table: table || undefined })
+    setSession(null); setBill(null); setEntering(false); setOpen(false);
+    ensureSession(slug, { table: table || undefined, branchId: branchId || undefined })
       .then(({ session: s, fresh, needsCode }) => {
         if (!alive) return;
         if (needsCode) {
@@ -50,7 +53,7 @@ export default function SessionCodeCard({
     return () => {
       alive = false;
     };
-  }, [slug, table]);
+  }, [slug, table, branchId]);
 
   // إجمالي الحساب بيتحدّث مع كل طلب جديد على نفس الكود (من غير ما الزبون يعمل حاجة)
   useEffect(() => {

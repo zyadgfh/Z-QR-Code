@@ -6,6 +6,7 @@ const { asMinor, asStr } = require('../lib/validate');
 const money = require('../lib/money');
 const moneyView = require('../lib/moneyView');
 const idempotency = require('../lib/idempotency');
+const { readGate, sameBranch } = require('../lib/floorScope');
 
 // أنواع الدفع المعتمدة في دفتر الوردية (buckets). أي طريقة دفع في المحل بتتجمّع
 // تحت نوعها، والتفاصيل (اسم الطريقة ولقطتها) بتتسجل على الحدث نفسه.
@@ -133,6 +134,13 @@ async function payOrder(db, shopId, actor, orderId, method, idempotencyKey = nul
     const shift = await readActive(tx, shopId, actor);
     if (!order || order.shop_id !== shopId || (actor.branch_id && order.branch_id !== actor.branch_id)) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
     if (order.payment_status === 'paid' || order.payment_status === 'refunded') throw new HttpError(409, 'ALREADY_PAID', 'تمت معالجة الدفع مسبقًا');
+    if (order.table_number && (await readGate(tx, shopId, order.branch_id)).doc?.has_groups) {
+      const open = await tx.query('customer_sessions', [
+        { field: 'shop_id', value: shopId }, { field: 'status', value: 'open' },
+      ]);
+      if (open.some((s) => s.floor_member_ids && sameBranch(s, order.branch_id) && s.order_ids?.includes(orderId)))
+        throw new HttpError(409, 'FLOOR_SHARED_BILL', 'الطلب على حساب مشترك. حصّله من خريطة الصالة');
+    }
     const now = Date.now();
     const event = { shop_id: shopId, branch_id: order.branch_id || null, user_id: actor.user_id, user_name: actor.user_name, type: 'payment', order_id: orderId, amount: order.total, tax: order.tax_total || 0, tip: order.tip || 0, method: methodId, method_kind: methodKind, method_snapshot: methodSnapshot, created_at: now };
     addShiftEvent(tx, shift, event);
@@ -165,6 +173,8 @@ async function refundOrder(db, shopId, actor, orderId, body, env = process.env) 
     // عكس النقاط وعدّاد الخصم في نفس المعاملة (FUNC-03) — القراءات قبل أي كتابة
     const benefits = order && order.shop_id === shopId ? await reversal.readTx(tx, order, prepared, env) : null;
     if (!order || order.shop_id !== shopId || (actor.branch_id && order.branch_id !== actor.branch_id)) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
+    if (order.payment_status === 'paid' && order.split_bill_id)
+      throw new HttpError(409, 'SPLIT_REFUND_REQUIRED', 'استرد الدفعة من فاتورة الجلسة، مش من الطلب لوحده');
     const refundKind = order.payment_kind || (METHODS.includes(order.payment_method) ? order.payment_method : null);
     if (order.payment_status !== 'paid' || !refundKind) throw new HttpError(409, 'NOT_PAID', 'الطلب غير مدفوع أو مسترد بالفعل');
     if (!order.paid_by) throw new HttpError(409, 'LEGACY_PAYMENT', 'لا يمكن استرداد دفعة سابقة لإنشاء السجل المالي من هنا');

@@ -9,6 +9,8 @@
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
 const { asStr, asInt } = require('../lib/validate');
+const { shopTz, dayKey } = require('../lib/tz');
+const { sameBranch, readGate, bumpGate } = require('../lib/floorScope');
 
 const STATUSES = ['booked', 'arrived', 'no_show', 'cancelled'];
 const NEXT = {
@@ -60,14 +62,14 @@ async function listDay(db, shopId, date, branchId = null) {
 }
 
 /** هل الترابيزة محجوزة قريب من الوقت ده في نفس اليوم؟ */
-async function tableConflict(db, shopId, { date, time, table_number }, ignoreId = null) {
+async function tableConflict(db, shopId, { date, time, table_number, branch_id }, ignoreId = null) {
   if (!table_number) return null;
   const rows = await listDay(db, shopId, date);
   const want = minutes(time);
   return (
     rows.find(
       (r) =>
-        r.id !== ignoreId &&
+        r.id !== ignoreId && sameBranch(r, branch_id) &&
         Number(r.table_number) === Number(table_number) &&
         (r.status === 'booked' || r.status === 'arrived') &&
         Math.abs(minutes(r.time) - want) < TABLE_GAP_MIN
@@ -75,28 +77,33 @@ async function tableConflict(db, shopId, { date, time, table_number }, ignoreId 
   );
 }
 
+// Booking changes and floor merges share the same location gate. A same-day
+// hold cannot appear under a live shared bill, even if both requests race.
+async function assertAvailable(tx, shop, clean, gate, ignoreId = null) {
+  const clash = await tableConflict(tx, shop.id, clean, ignoreId);
+  if (clash) throw new HttpError(409, 'TABLE_TAKEN', `الترابيزة ${clean.table_number} محجوزة الساعة ${clash.time} لنفس اليوم`);
+  if (!clean.table_number || !gate.doc?.has_groups || clean.date !== dayKey(Date.now(), shopTz(shop))) return;
+  const open = await tx.query('customer_sessions', [
+    { field: 'shop_id', value: shop.id }, { field: 'status', value: 'open' },
+  ]);
+  if (open.some((s) => sameBranch(s, clean.branch_id) && Number(s.table_number) === clean.table_number && s.floor_root_id))
+    throw new HttpError(409, 'FLOOR_ALREADY_MERGED', 'الترابيزة جزء من حساب مشترك دلوقتي. اختار ترابيزة تانية');
+}
+
 async function create(db, shop, body, actor = null) {
-  const clean = fields(body, shop);
-  const clash = await tableConflict(db, shop.id, clean);
-  if (clash)
-    throw new HttpError(
-      409,
-      'TABLE_TAKEN',
-      `الترابيزة ${clean.table_number} محجوزة الساعة ${clash.time} لنفس اليوم — اختر ترابيزة أو وقتًا آخر`
-    );
+  const clean = { ...fields(body, shop), branch_id: actor?.branch_id || body?.branch_id || null };
   const id = `rsv_${crypto.randomUUID()}`;
-  const row = {
-    id,
-    shop_id: shop.id,
-    branch_id: (body && body.branch_id) || null,
-    ...clean,
-    status: 'booked',
-    created_at: Date.now(),
-    created_by: actor ? actor.user_id || null : null,
-    updated_at: Date.now(),
-  };
-  await db.set('reservations', id, row);
-  return row;
+  return db.runTransaction(async (tx) => {
+    const gate = await readGate(tx, shop.id, clean.branch_id);
+    await assertAvailable(tx, shop, clean, gate);
+    const row = {
+      id, shop_id: shop.id, ...clean, status: 'booked', created_at: Date.now(),
+      created_by: actor?.user_id || null, updated_at: Date.now(),
+    };
+    tx.create('reservations', id, row);
+    bumpGate(tx, gate, shop.id, clean.branch_id);
+    return row;
+  });
 }
 
 async function byId(db, shopId, id) {
@@ -108,29 +115,32 @@ async function byId(db, shopId, id) {
 async function setStatus(db, shop, id, status, actor = null) {
   const wanted = String(status || '');
   if (!STATUSES.includes(wanted)) throw new HttpError(400, 'INVALID_STATUS', 'حالة الحجز غير صحيحة');
-  const row = await byId(db, shop.id, id);
-  if (row.status === wanted) return row;
-  if (!NEXT[row.status].includes(wanted))
-    throw new HttpError(409, 'BAD_TRANSITION', 'لا يمكن تغيير حالة الحجز من هذه الحالة إلى تلك');
-  // إعادة الترابيزة متاحة بعد الإلغاء/عدم الحضور: الحجز بيخرج من قائمة اليوم النشطة
-  const patch = { status: wanted, updated_at: Date.now(), updated_by: actor ? actor.user_id || null : null };
-  if (wanted === 'arrived') patch.arrived_at = Date.now();
-  if (wanted === 'no_show') patch.no_show_at = Date.now();
-  if (wanted === 'cancelled') patch.cancelled_at = Date.now();
-  await db.update('reservations', id, patch);
-  return { ...row, ...patch };
+  return db.runTransaction(async (tx) => {
+    const row = await byId(tx, shop.id, id);
+    if (actor?.branch_id && !sameBranch(row, actor.branch_id)) throw new HttpError(404, 'NOT_FOUND', 'الحجز غير موجود');
+    if (row.status === wanted) return row;
+    if (!NEXT[row.status].includes(wanted))
+      throw new HttpError(409, 'BAD_TRANSITION', 'لا يمكن تغيير حالة الحجز من هذه الحالة إلى تلك');
+    const now = Date.now();
+    const patch = { status: wanted, updated_at: now, updated_by: actor?.user_id || null, [`${wanted}_at`]: now };
+    tx.update('reservations', id, patch);
+    return { ...row, ...patch };
+  });
 }
 
 async function update(db, shop, id, body, actor = null) {
-  const row = await byId(db, shop.id, id);
-  if (row.status !== 'booked') throw new HttpError(409, 'NOT_EDITABLE', 'الحجز بدأ أو انتهى — مش قابل للتعديل');
-  const clean = fields({ ...row, ...(body || {}) }, shop);
-  const clash = await tableConflict(db, shop.id, clean, id);
-  if (clash)
-    throw new HttpError(409, 'TABLE_TAKEN', `الترابيزة ${clean.table_number} محجوزة الساعة ${clash.time} لنفس اليوم`);
-  const patch = { ...clean, updated_at: Date.now(), updated_by: actor ? actor.user_id || null : null };
-  await db.update('reservations', id, patch);
-  return { ...row, ...patch };
+  return db.runTransaction(async (tx) => {
+    const row = await byId(tx, shop.id, id);
+    if (actor?.branch_id && !sameBranch(row, actor.branch_id)) throw new HttpError(404, 'NOT_FOUND', 'الحجز غير موجود');
+    if (row.status !== 'booked') throw new HttpError(409, 'NOT_EDITABLE', 'الحجز بدأ أو انتهى — مش قابل للتعديل');
+    const clean = { ...fields({ ...row, ...(body || {}) }, shop), branch_id: row.branch_id || null };
+    const gate = await readGate(tx, shop.id, clean.branch_id);
+    await assertAvailable(tx, shop, clean, gate, id);
+    const patch = { ...clean, updated_at: Date.now(), updated_by: actor?.user_id || null };
+    tx.update('reservations', id, patch);
+    bumpGate(tx, gate, shop.id, clean.branch_id);
+    return { ...row, ...patch };
+  });
 }
 
 /** ملخص اليوم: عدد الحجوزات، إجمالي الأفراد، ومن حضر */

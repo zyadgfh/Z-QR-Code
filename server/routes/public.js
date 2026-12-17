@@ -18,6 +18,7 @@ const telegramLink = require('../services/telegramLink');
 const loyaltyService = require('../services/loyalty');
 const signupRequestsService = require('../services/signupRequests');
 const sessionsService = require('../services/sessions');
+const branchesService = require('../services/branches');
 
 // ردود البوت عند فتح المحادثة: تيليجرام يمنع البوت من بدء محادثة، فالربط لازم يبدأ من رابط في اللوحة
 const NO_LINK_TEXT = 'لربط محادثتك: افتح لوحة التحكم ← الإعدادات ← إشعارات تيليجرام ← «إنشاء رمز الربط»، وبعدين افتح رابط تيليجرام اللي هيظهرلك واضغط Start من نفس الجهاز.\n\nTo connect: open your dashboard → Settings → Telegram notifications → Create link code, then open the Telegram link it shows and press Start on this device.';
@@ -149,7 +150,7 @@ module.exports = function publicRoutes(ctx) {
   };
 
   const sessionOrders = async (session) => {
-    const ids = Array.isArray(session.order_ids) ? session.order_ids : [];
+    const ids = sessionsService.ownOrders(session);
     const out = [];
     for (const id of ids) {
       try {
@@ -176,16 +177,15 @@ module.exports = function publicRoutes(ctx) {
         : Math.floor(Number(rawTable));
       if (table !== null && (!Number.isFinite(table) || table < 1 || table > maxTables))
         throw new HttpError(400, 'INVALID_TABLE', `رقم الترابيزة لازم يكون من 1 لـ ${maxTables}`);
-      // ترابيزة عليها جلسة مفتوحة: منفتحش جلسة تانية، نطلب من الزبون كود الجلسة القائمة
-      const openOnTable = await sessionsService.findOpenByTable(db, shop.id, table);
-      if (openOnTable) {
-        return res.status(200).json({ requires_code: true, table_number: openOnTable.table_number || null });
+      const branchId = typeof req.body?.branch_id === 'string' && req.body.branch_id ? req.body.branch_id : null;
+      if (branchId) {
+        const branch = await branchesService.byId(db, shop.id, branchId);
+        if (branch.active === false) throw new HttpError(400, 'BRANCH_INACTIVE', 'هذا الفرع غير متاح حاليًا');
       }
-      const session = await sessionsService.createSession(db, shop.id, {
-        name: req.body?.name,
-        phone: req.body?.phone,
-        table,
+      const { session, created } = await sessionsService.openTable(db, shop.id, {
+        name: req.body?.name, phone: req.body?.phone, table, branchId,
       });
+      if (!created) return res.status(200).json({ requires_code: true, table_number: session.table_number || null });
       res.status(201).json(sessionsService.publicShape(session));
     })
   );
@@ -225,21 +225,10 @@ module.exports = function publicRoutes(ctx) {
     h(async (req, res) => {
       res.set('cache-control', 'no-store');
       const shop = await shopBySlug(req.query.slug);
-      const session = await sessionsService.getSession(db, shop.id, req.params.id);
-      if (!session || session.status !== 'open') throw new HttpError(409, 'SESSION_CLOSED', 'الجلسة اتقفلت، امسح الكود تاني');
-      const orderId = String(req.body?.order_id || '').trim();
-      if (!orderId) throw new HttpError(400, 'INVALID_ORDER', 'رقم الطلب مطلوب');
-      const order = await ordersService.publicStatus(db, orderId).catch(() => null);
-      if (!order) throw new HttpError(404, 'ORDER_NOT_FOUND', 'الطلب غير موجود');
-      // طلب تابع لجلسة تانية لا يُضمّ لجلسة جديدة (كل زبون بفاتورته)
-      const others = await db.query('customer_sessions', [
-        { field: 'shop_id', value: shop.id },
-        { field: 'status', value: 'open' },
-      ]);
-      const owner = others.find((s) => Array.isArray(s.order_ids) && s.order_ids.includes(orderId));
-      if (owner && owner.id !== session.id) throw new HttpError(409, 'ORDER_IN_OTHER_SESSION', 'الطلب ده على جلسة تانية');
-      const updated = await sessionsService.attachOrder(db, shop.id, session.id, orderId);
-      res.json({ ...sessionsService.publicShape(updated || session), orders: await sessionOrders(updated || session) });
+      const orderId = typeof req.body?.order_id === 'string' ? req.body.order_id.trim() : '';
+      if (!/^[A-Za-z0-9_-]{8,100}$/.test(orderId)) throw new HttpError(400, 'INVALID_ORDER', 'رقم الطلب مطلوب');
+      const updated = await sessionsService.attachOrder(db, shop.id, req.params.id, orderId);
+      res.json({ ...sessionsService.publicShape(updated), orders: await sessionOrders(updated) });
     })
   );
 
@@ -250,7 +239,7 @@ module.exports = function publicRoutes(ctx) {
     h(async (req, res) => {
       res.set('cache-control', 'no-store');
       const shop = await shopBySlug(req.query.slug);
-      const closed = await sessionsService.closeSession(db, shop.id, req.params.id, { reason: req.body?.reason || 'settled' });
+      const closed = await sessionsService.closeSession(db, shop.id, req.params.id, { reason: 'guest', guest: true });
       res.json(sessionsService.publicShape(closed));
     })
   );

@@ -275,6 +275,21 @@ class FirestoreDB {
           if (doc && signals.isWatched(c)) seen.set(`${c}/${id}`, doc);
           return doc;
         },
+        query: async (c, filters = []) => {
+          let q = this._col(c);
+          for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
+          let snap;
+          try {
+            snap = await t.get(q);
+          } catch (err) {
+            if (!isMissingIndex(err)) throw err;
+            throw reportMissingIndex(c, filters, {}, err);
+          }
+          readStats.record(Math.max(1, snap.size));
+          const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          if (signals.isWatched(c)) for (const doc of docs) seen.set(`${c}/${doc.id}`, doc);
+          return docs;
+        },
         set: (c, id, doc) => {
           authCache.touched(c, id);
           written.push([c, id]);

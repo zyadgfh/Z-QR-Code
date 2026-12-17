@@ -4,7 +4,7 @@ import { deviceId } from './clientSession';
 /**
  * كود الجلسة للزبون (طلب المالك 2026-12-07):
  * - أول فتح للمنيو: جلسة جديدة وكود ٦ أرقام، محفوظ على الجهاز.
- * - كل زبون بجلسة وكوده وفاتورته؛ مفيش دمج بين جلسات.
+ * - كود كل ترابيزة بيعرض طلباتها بس، حتى لو الكاشير جمع حسابها مع ترابيزات تانية.
  * - الكود يفتح نفس الجلسة على أي جهاز للزبون نفسه، ويموت بعد المحاسبة.
  */
 
@@ -16,6 +16,7 @@ export type GuestSession = {
   status: 'open' | 'closed';
   guest_name: string | null;
   table_number: string | null;
+  branch_id?: string | null;
   created_at: number;
   closed_at: number | null;
   order_ids: string[];
@@ -81,12 +82,13 @@ export async function fetchSession(slug: string, id: string): Promise<GuestSessi
  */
 export async function ensureSession(
   slug: string,
-  meta: { name?: string; phone?: string; table?: string } = {},
+  meta: { name?: string; phone?: string; table?: string; branchId?: string } = {},
 ): Promise<SessionStart> {
   const existingId = readSessionId(slug);
   if (existingId) {
     const existing = await fetchSession(slug, existingId);
-    if (existing && existing.status === 'open') return { session: existing, fresh: false };
+    if (existing && existing.status === 'open' && (existing.table_number || '') === (meta.table || '')
+      && (existing.branch_id || '') === (meta.branchId || '')) return { session: existing, fresh: false };
     clearSessionId(slug);
   }
   try {
@@ -94,7 +96,7 @@ export async function ensureSession(
       `/api/public/shops/${encodeURIComponent(slug)}/sessions`,
       {
         method: 'POST',
-        body: { name: meta.name || undefined, phone: meta.phone || undefined, table: meta.table || undefined },
+        body: { name: meta.name || undefined, phone: meta.phone || undefined, table: meta.table || undefined, branch_id: meta.branchId || undefined },
         clientToken: deviceId(),
       },
     );

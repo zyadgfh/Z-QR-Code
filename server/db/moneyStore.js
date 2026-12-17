@@ -162,6 +162,7 @@ function wrapTransaction(tx) {
       const doc = await tx.get(c, id);
       return doc ? readDoc(c, doc) : doc;
     },
+    query: async (c, filters) => (await tx.query(c, filters)).map((doc) => readDoc(c, doc)),
     set: (c, id, doc) => tx.set(c, id, writeDoc(c, doc)),
     create: (c, id, doc) => tx.create(c, id, writeDoc(c, doc)),
     update: (c, id, patch) => tx.update(c, id, writeDoc(c, patch)),
