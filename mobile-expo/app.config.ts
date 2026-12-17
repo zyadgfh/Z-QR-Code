@@ -66,7 +66,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: isAdmin ? 'com.zqrmenu.admin' : 'com.zqrmenu.app',
-    versionCode: 3,
+    versionCode: 4,
     // The four permissions from the Flutter manifest, declared explicitly:
     // expo-notifications' own POST_NOTIFICATIONS is dropped by the manifest
     // merger against `blockedPermissions`, so it has to be listed here to
