@@ -6,6 +6,7 @@ const signals = require('../lib/signals');
 const authCache = require('../lib/authCache');
 const readStats = require('../lib/readStats');
 const { HttpError } = require('../lib/errors');
+const { normalizeCursor } = require('../lib/cursor');
 
 const reportedIndexes = new Set();
 /** Firestore code 9 = FAILED_PRECONDITION (composite index missing or still building) */
@@ -162,11 +163,21 @@ class FirestoreDB {
   /**
    * filtered + ordered + limited read. A missing composite index is an error,
    * never a full-collection scan: see MissingIndexError above.
+   * `after` = {value, id} cursor: reads from that position instead of skipping
+   * `offset` documents (Firestore bills every skipped document as a read).
    */
-  async queryOrdered(c, filters = [], { orderBy, direction = 'desc', limit } = {}) {
+  async queryOrdered(c, filters = [], { orderBy, direction = 'desc', limit, after } = {}) {
     let q = this._col(c);
     for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
-    if (orderBy) q = q.orderBy(orderBy, direction);
+    if (orderBy) {
+      q = q.orderBy(orderBy, direction);
+      // كسر تعادل بمعرّف المستند (تصاعديًا، زي ذيل كل فهرس في Firestore):
+      // من غيره صفحتان ممكن تكرّران أو تضيّعان صفًا لما يتساوى created_at
+      const { FieldPath } = require('firebase-admin/firestore');
+      q = q.orderBy(FieldPath.documentId(), 'asc');
+    }
+    const cursor = normalizeCursor(after);
+    if (cursor && orderBy) q = q.startAfter(cursor.value, cursor.id);
     if (Number.isFinite(limit) && limit > 0) q = q.limit(limit);
     let snap;
     try {

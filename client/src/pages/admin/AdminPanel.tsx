@@ -36,9 +36,10 @@ import {
   canGoToNextOrdersPage,
   canGoToPreviousOrdersPage,
   getNextOrdersPage,
-  getOrdersPageOffset,
   getPreviousOrdersPage,
   loadShopWorkspaceResource,
+  ordersQueryForPage,
+  withNextOrdersCursor,
   resolveShopWorkspaceView,
   retryShopWorkspaceResource,
   type ShopWorkspaceResource,
@@ -1350,6 +1351,7 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
   const [staff, setStaff] = useState<AdminStaff[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [ordersPage, setOrdersPage] = useState(0);
+  const [ordersCursors, setOrdersCursors] = useState<(string | null)[]>([null]);
   const [ordersTotal, setOrdersTotal] = useState(0);
   const [detailsLoading, setDetailsLoading] = useState(true);
   const [staffLoading, setStaffLoading] = useState(true);
@@ -1382,7 +1384,9 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
   ), [ar, shop.id]);
 
   const loadOrders = useCallback(() => loadShopWorkspaceResource(
-    () => api<{ items: AdminOrder[]; total: number }>(`/api/admin/shops/${shop.id}/orders?limit=50&offset=${getOrdersPageOffset(ordersPage)}`),
+    () => api<{ items: AdminOrder[]; total: number; next_cursor?: string | null }>(
+      `/api/admin/shops/${shop.id}/orders?${ordersQueryForPage(ordersPage, ordersCursors)}`,
+    ),
     {
       label: ar ? 'الطلبات' : 'Orders',
       setLoading: setOrdersLoading,
@@ -1390,9 +1394,10 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
       onSuccess: (page) => {
         setOrders(page.items);
         setOrdersTotal(page.total);
+        setOrdersCursors((prev) => withNextOrdersCursor(prev, ordersPage, page.next_cursor));
       },
     },
-  ), [ar, ordersPage, shop.id]);
+  ), [ar, ordersPage, ordersCursors, shop.id]);
 
   useEffect(() => { void loadDetails(); }, [loadDetails]);
   useEffect(() => { void loadStaff(); }, [loadStaff]);

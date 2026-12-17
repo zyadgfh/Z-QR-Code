@@ -8,6 +8,7 @@ const auditService = require('../services/audit');
 const shopsService = require('../services/shops');
 const ordersService = require('../services/orders');
 const { ordersCsv } = require('../lib/csv');
+const { decodeCursor } = require('../lib/cursor');
 const paymentRequestsService = require('../services/paymentRequests');
 const analyticsService = require('../services/analytics');
 const financeService = require('../services/finance');
@@ -94,6 +95,7 @@ module.exports = function adminRoutes(ctx) {
       status: typeof req.query.status === 'string' ? req.query.status : undefined,
       limit: req.query.limit,
       offset: req.query.offset,
+      cursor: decodeCursor(req.query.cursor),
     }));
   }));
 

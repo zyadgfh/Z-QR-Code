@@ -20,6 +20,7 @@ const pmMethods = require('./paymentMethods');
 const stations = require('../lib/stations');
 const idempotency = require('../lib/idempotency');
 const splitBills = require('./splitBills');
+const { cursorFromRows } = require('../lib/cursor');
 
 /** حقول المال في ملخص الطلب (الرد المختصر) — العرض على الحدود فقط */
 const ORDER_MONEY_FIELDS = ['subtotal', 'discount_amount', 'loyalty_discount', 'delivery_fee', 'tax_total', 'tip', 'total'];
@@ -573,12 +574,40 @@ async function rateOrder(db, orderId, payload = {}, clientToken) {
   return { ok: true, stars };
 }
 
-/** قائمة طلبات المحل للوحة التحكم (الأحدث أولًا) */
-async function listForShop(db, shopId, branchId = null) {
+/**
+ * قائمة طلبات المحل للوحة التحكم (الأحدث أولًا).
+ * `limit` بين 1 وORDER_PAGE_MAX، و`cursor` موقع في الفهرس بدل offset:
+ * offset في Firestore بيتحسب قراءات لكل وثيقة متخطّاة.
+ */
+const ORDER_PAGE_DEFAULT = 100;
+const ORDER_PAGE_MAX = 200;
+
+function orderPageSize(limit) {
+  const n = Math.floor(Number(limit));
+  if (!Number.isFinite(n) || n <= 0) return ORDER_PAGE_DEFAULT;
+  return Math.min(ORDER_PAGE_MAX, n);
+}
+
+/** صفحة واحدة + مؤشر الصفحة التالية (null = آخر صفحة) */
+async function listForShopPage(db, shopId, branchId = null, { limit, cursor = null } = {}) {
+  const size = orderPageSize(limit);
   const filters = [{ field: 'shop_id', value: shopId }];
   if (branchId) filters.push({ field: 'branch_id', value: branchId });
-  const rows = await db.queryOrdered('orders', filters, { orderBy: 'created_at', direction: 'desc', limit: 100 });
-  return moneyView.list('orders', rows);
+  // size + 1 عشان نعرف إن فيه صفحة تالية من غير استعلام عدّ إضافي
+  const rows = await db.queryOrdered('orders', filters, {
+    orderBy: 'created_at',
+    direction: 'desc',
+    limit: size + 1,
+    after: cursor || undefined,
+  });
+  const page = rows.slice(0, size);
+  return { items: moneyView.list('orders', page), next_cursor: cursorFromRows(rows, 'created_at', size), limit: size };
+}
+
+/** قائمة الطلبات كاملة-بالصفحة الأولى (توافق خلفي: الواجهة والموبايل بيقروا مصفوفة) */
+async function listForShop(db, shopId, branchId = null, opts = {}) {
+  const page = await listForShopPage(db, shopId, branchId, opts);
+  return page.items;
 }
 
 /** تقييمات الزباين للمحل: آخر التقييمات + المتوسط والتوزيع على آخر 30 يوم */
@@ -988,6 +1017,10 @@ module.exports = {
   setPhone,
   rateOrder,
   listForShop,
+  listForShopPage,
+  orderPageSize,
+  ORDER_PAGE_DEFAULT,
+  ORDER_PAGE_MAX,
   listRange,
   listRatings,
   monthStartMs,

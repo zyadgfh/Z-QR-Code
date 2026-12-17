@@ -39,6 +39,9 @@ export function retryShopWorkspaceResource(
 ): Promise<void>;
 
 export function getOrdersPageOffset(page: number): number;
+export function ordersPageCursor(cursors: (string | null | undefined)[], page: number): string | null;
+export function withNextOrdersCursor(cursors: (string | null | undefined)[], page: number, nextCursor: string | null | undefined): (string | null)[];
+export function ordersQueryForPage(page: number, cursors: (string | null | undefined)[], size?: number): string;
 export function canGoToPreviousOrdersPage(page: number): boolean;
 export function getPreviousOrdersPage(page: number): number;
 export function canGoToNextOrdersPage(page: number, total: number): boolean;

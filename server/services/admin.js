@@ -4,6 +4,7 @@ const { HttpError } = require('../lib/errors');
 const { asStr, asMinor, asInt } = require('../lib/validate');
 const moneyView = require('../lib/moneyView');
 const shops = require('./shops');
+const { cursorFromRows } = require('../lib/cursor');
 const paymentMethods = require('./paymentMethods');
 const branchPlans = require('../lib/branchPlans');
 
@@ -136,7 +137,7 @@ async function removeStaff(db, shopId, userId) {
   return shops.removeStaff(db, shopId, userId);
 }
 
-async function listOrders(db, shopId, { status, limit = 50, offset = 0 } = {}) {
+async function listOrders(db, shopId, { status, limit = 50, offset = 0, cursor = null } = {}) {
   const shop = await shops.byId(db, shopId);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   const allowedStatuses = new Set(['pending', 'preparing', 'ready', 'done', 'cancelled']);
@@ -148,9 +149,27 @@ async function listOrders(db, shopId, { status, limit = 50, offset = 0 } = {}) {
   const safeOffset = Math.max(0, Number(offset) || 0);
   const filters = [{ field: 'shop_id', value: shopId }];
   if (status) filters.push({ field: 'status', value: status });
+  // المسار المفضّل: مؤشر صفحة (قراءة صفحة واحدة). offset لسه مدعوم للتوافق
+  // مع أي عميل قديم، لكنه بيقرا كل وثيقة متخطّاة — والواجهة بقت على المؤشر.
+  if (cursor && typeof db.queryOrdered === 'function') {
+    const rows = await db.queryOrdered('orders', filters, {
+      orderBy: 'created_at',
+      direction: 'desc',
+      limit: safeLimit + 1,
+      after: cursor,
+    });
+    const total = typeof db.count === 'function' ? await db.count('orders', filters) : null;
+    return {
+      items: rows.slice(0, safeLimit),
+      total,
+      limit: safeLimit,
+      offset: 0,
+      next_cursor: cursorFromRows(rows, 'created_at', safeLimit),
+    };
+  }
   if (typeof db.queryPaged === 'function') {
     const page = await db.queryPaged('orders', filters, { limit: safeLimit, offset: safeOffset, orderBy: 'created_at', direction: 'desc' });
-    return { items: page.items, total: page.total, limit: safeLimit, offset: safeOffset };
+    return { items: page.items, total: page.total, limit: safeLimit, offset: safeOffset, next_cursor: cursorFromRows(page.items, 'created_at', safeLimit) };
   }
   let rows = await db.query('orders', filters);
   rows = rows.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));

@@ -38,6 +38,30 @@ export function getOrdersPageOffset(page) {
   return Math.max(0, page) * ORDERS_PAGE_SIZE;
 }
 
+/**
+ * ترقيم الطلبات بمؤشرات بدل offset: كل صفحة مخزّنة كـcursor، فالصفحة بتقرا
+ * صفحتها بس على السيرفر (offset في Firestore بيتحسب قراءات لكل وثيقة متخطّاة).
+ */
+export function ordersPageCursor(cursors, page) {
+  const list = Array.isArray(cursors) ? cursors : [];
+  const at = Math.max(0, page);
+  return typeof list[at] === 'string' && list[at] ? list[at] : null;
+}
+
+export function withNextOrdersCursor(cursors, page, nextCursor) {
+  const at = Math.max(0, page);
+  const out = (Array.isArray(cursors) ? cursors : [])
+    .slice(0, at + 1)
+    .map((c) => (typeof c === 'string' && c ? c : null));
+  if (typeof nextCursor === 'string' && nextCursor) out[at + 1] = nextCursor;
+  return out;
+}
+
+export function ordersQueryForPage(page, cursors, size = ORDERS_PAGE_SIZE) {
+  const cursor = ordersPageCursor(cursors, page);
+  return `limit=${size}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+}
+
 export function canGoToPreviousOrdersPage(page) {
   return page > 0;
 }

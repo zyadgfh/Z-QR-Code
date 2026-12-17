@@ -39,6 +39,7 @@ const paymentRequestsService = require('../services/paymentRequests');
 const stationsLib = require('../lib/stations');
 const shopContext = require('../lib/shopContext');
 const { ordersCsv } = require('../lib/csv');
+const { decodeCursor } = require('../lib/cursor');
 const moneyView = require('../lib/moneyView');
 
 module.exports = function shopRoutes(ctx) {
@@ -226,13 +227,19 @@ module.exports = function shopRoutes(ctx) {
       // Cheap polling: a per-shop change marker answers 304 with one read,
       // the order list is only read when something actually changed.
       const branch = req.member.branch_id || null;
+      // ترقيم بالمؤشر لا بـoffset: الصفحة التانية بتقرا صفحتها بس بدل ما تقرا كل اللي قبلها
+      const limit = ordersService.orderPageSize(req.query.limit);
+      const cursor = decodeCursor(req.query.cursor);
       const rev = typeof db.getRev === 'function' ? await db.getRev(`orders:${req.member.shop_id}`) : null;
-      const tag = rev ? `W/"o-${rev}-${branch || 'all'}"` : null;
+      const tag = rev ? `W/"o-${rev}-${branch || 'all'}-${limit}-${req.query.cursor || ''}"` : null;
       if (tag && req.headers['if-none-match'] === tag) {
         res.set('etag', tag);
         return res.status(304).end();
       }
-      const list = await ordersService.listForShop(db, req.member.shop_id, branch);
+      const page = await ordersService.listForShopPage(db, req.member.shop_id, branch, { limit, cursor });
+      // الشكل زي ما هو (مصفوفة) — الويب والموبايل بيقروا مصفوفة، والمؤشر في ترويسة
+      const list = page.items;
+      if (page.next_cursor) res.set('x-next-cursor', page.next_cursor);
       if (!tag) return sendWithEtag(req, res, list);
       res.set('etag', tag);
       res.set('cache-control', 'private, no-cache');
