@@ -1,0 +1,69 @@
+{
+  "project_info": {
+    "project_number": "922283416983",
+    "firebase_url": "https://elmohandes7stock-default-rtdb.firebaseio.com",
+    "project_id": "elmohandes7stock",
+    "storage_bucket": "elmohandes7stock.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:922283416983:android:6384ca0ba0c2dd9957f8d2",
+        "android_client_info": {
+          "package_name": "com.zqrmenu.admin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "922283416983-g78g5b9jvq17lbmmgvs8iju085oodmte.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBB8Qloo334ONRlYn8yhrJHD0iZiRXpOq0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "922283416983-g78g5b9jvq17lbmmgvs8iju085oodmte.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:922283416983:android:cd2f29ebc3192fe157f8d2",
+        "android_client_info": {
+          "package_name": "com.zqrmenu.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "922283416983-g78g5b9jvq17lbmmgvs8iju085oodmte.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBB8Qloo334ONRlYn8yhrJHD0iZiRXpOq0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "922283416983-g78g5b9jvq17lbmmgvs8iju085oodmte.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
