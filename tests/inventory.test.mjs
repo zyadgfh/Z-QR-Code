@@ -261,10 +261,9 @@ test('permissions and shop isolation: staff can look, only the menu permission c
   assert.equal(foreignRecipe.status, 404, 'a dish from another shop is not found');
 });
 
-// سلوك مقصود موثّق: الإرجاع بيحسب بالوصفة وقت الإلغاء، مش وقت الطلب.
-// يعني لو الوصفة اتعدّلت بين الاتنين، الرصيد بيرجع بكمية مختلفة عن اللي اتخصمت.
-// الاختبار ده بيثبّت السلوك الحالي عشان محدش يفترض غيره.
-test('cancel restores at the recipe as it stands then, so a recipe edited mid-order over-restores', async () => {
+// الإرجاع بالظبط اللي اتخصم: الطلب بيسجّل الكميات اللي خدها، والإلغاء بيقرأ منها.
+// تعديل الوصفة بعد الطلب مبيغيّرش اللي بيرجع.
+test('cancel restores exactly what the order took, even if the recipe changed since', async () => {
   const { base } = await startServer();
   const t = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const milk = await api(base, '/api/shop/inventory', { token: t, method: 'POST', body: { name: 'لبن', unit: 'l', stock: 10, par_level: 3, unit_cost: 28 } });
@@ -286,13 +285,26 @@ test('cancel restores at the recipe as it stands then, so a recipe edited mid-or
   assert.equal(cancelled.status, 200);
 
   const afterCancel = await api(base, '/api/shop/inventory', { token: t });
-  assert.equal(
-    afterCancel.json.items.find((i) => i.id === milk.json.id).stock,
-    10.6,
-    'CURRENT BEHAVIOUR: the restore uses the recipe as it is now (0.5 x 2 = 1.0L), not the 0.4L that was taken'
-  );
+  assert.equal(afterCancel.json.items.find((i) => i.id === milk.json.id).stock, 10, 'the 0.4L that was taken comes back, not the 1.0L the new recipe would say');
 
   const moves = await api(base, '/api/shop/inventory/moves', { token: t });
   const cancelMove = moves.json.moves.find((m) => m.reason === 'cancel');
-  assert.equal(cancelMove.delta, 1, 'and the recorded move says +1, so the drift is visible in the history');
+  assert.equal(cancelMove.delta, 0.4);
+});
+
+test('an order from before inventory existed cancels without touching stock', async () => {
+  const { base } = await startServer();
+  const t = await login(base, NILE_OWNER.email, NILE_OWNER.password);
+  const milk = await api(base, '/api/shop/inventory', { token: t, method: 'POST', body: { name: 'لبن', unit: 'l', stock: 10, par_level: 3, unit_cost: 28 } });
+  await api(base, '/api/shop/recipes/nit_latte', { token: t, method: 'PUT', body: { lines: [{ ingredient_id: milk.json.id, qty: 0.2 }] } });
+
+  // ord_demo_1 من البيانات التجريبية: اتعمل قبل المخزون، فمفيش stock_taken عليه
+  const cancelled = await api(base, '/api/shop/orders/ord_demo_1/cancel', { token: t, method: 'POST', body: { reason: 'طلب قديم' } });
+  assert.equal(cancelled.status, 200);
+  assert.equal(cancelled.json.status, 'cancelled');
+
+  const list = await api(base, '/api/shop/inventory', { token: t });
+  assert.equal(list.json.items.find((i) => i.id === milk.json.id).stock, 10, 'nothing to restore, nothing invented');
+  const moves = await api(base, '/api/shop/inventory/moves', { token: t });
+  assert.equal(moves.json.moves.length, 0, 'and no fake move is written');
 });

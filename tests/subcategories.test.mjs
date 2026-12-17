@@ -124,3 +124,32 @@ test('the customer menu receives children with their parent and the creation ord
   assert.ok(dish, 'a dish inside a sub-category reaches the customer menu');
   assert.equal(dish.category_id, hot.json.id);
 });
+
+test('category update is partial: name optional, and an empty body changes nothing', async () => {
+  const { base } = await startServer();
+  const t = await login(base, NILE_OWNER.email, NILE_OWNER.password);
+
+  const root = await cat(base, t, { name: 'مشروبات' });
+  const child = await cat(base, t, { name: 'ساخن' });
+
+  // من غير اسم خالص: الأب بس هو اللي بيتغيّر
+  const moved = await api(base, `/api/shop/categories/${child.json.id}`, { token: t, method: 'PUT', body: { parent_id: root.json.id } });
+  assert.equal(moved.status, 200);
+  assert.equal(moved.json.parent_id, root.json.id);
+  assert.equal(moved.json.name, 'ساخن', 'the name is untouched when it is not sent');
+
+  const renamed = await api(base, `/api/shop/categories/${child.json.id}`, { token: t, method: 'PUT', body: { name: 'ساخن جدًا' } });
+  assert.equal(renamed.status, 200);
+  assert.equal(renamed.json.name, 'ساخن جدًا');
+  assert.equal(renamed.json.parent_id, root.json.id, 'and the parent is untouched when it is not sent');
+
+  const noop = await api(base, `/api/shop/categories/${child.json.id}`, { token: t, method: 'PUT', body: {} });
+  assert.equal(noop.status, 200);
+  assert.equal(noop.json.name, 'ساخن جدًا');
+  assert.equal(noop.json.parent_id, root.json.id);
+
+  // الإنشاء لسه بيطلب الاسم
+  const nameless = await cat(base, t, { parent_id: root.json.id });
+  assert.equal(nameless.status, 400);
+  assert.equal(nameless.json.error.code, 'INVALID_NAME');
+});
