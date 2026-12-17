@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { api, API_BASE } from '../../lib/api';
+import { api, API_BASE, authHeaders} from '../../lib/api';
 import { useAuth } from '../../stores/auth';
 import { dashT } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
@@ -50,7 +50,7 @@ export default function ImportCsv({ onClose, onDone }: { onClose: () => void; on
     try {
       const token = useAuth.getState().token;
       const res = await fetch(`${API_BASE}/api/shop/menu/import-template`, {
-        headers: token ? { authorization: `Bearer ${token}` } : {},
+        headers: authHeaders(),
       });
       if (!res.ok) throw new Error('http');
       const blob = await res.blob();

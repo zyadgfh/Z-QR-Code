@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { api, API_BASE } from '../../lib/api';
+import { api, API_BASE, authHeaders} from '../../lib/api';
 import { dashT, timeAgo, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { alertBeep, ensureAudio, isSoundEnabled, playAlertIfEnabled, setSoundEnabled } from '../../lib/sound';
@@ -24,7 +24,7 @@ import {
 import { staggerCards } from '../../lib/anim';
 import { useOrdersLive, type Order, type CustomerNotice, type TelegramNoticeStatus } from '../../hooks/useOrdersLive';
 import { enablePush, disablePush } from '../../lib/push';
-import { useAuth, type StaffRole } from '../../stores/auth';
+import { useAuth, type StaffRole, currentMembership} from '../../stores/auth';
 import ChatSessions from '../../components/ChatSessions';
 import WaiterCalls from '../../components/WaiterCalls';
 import { BaristaReportButton } from '../../components/StaffAlerts';
@@ -77,8 +77,8 @@ export default function DashOrders() {
       .then((st) => { setReceiptNote(String(st.receipt_note || '')); if (Number.isFinite(Number(st.default_eta_minutes))) setDefaultEta(Number(st.default_eta_minutes)); })
       .catch(() => {});
   }, []);
-  const shopName = useAuth((s) => s.me?.memberships[0]?.shop.name) || '';
-  const currency = useAuth((s) => s.me?.memberships[0]?.shop.currency) || 'EGP';
+  const shopName = useAuth((s) => currentMembership(s.me, s.shopId)?.shop.name) || '';
+  const currency = useAuth((s) => currentMembership(s.me, s.shopId)?.shop.currency) || 'EGP';
   const seenStatesRef = useRef<Set<string> | null>(null);
 
   // دخول متدرج للبطاقات عند أول تحميل وكل وصول دفعة طلبات جديدة
@@ -243,7 +243,7 @@ export default function DashOrders() {
             onClick={async () => {
               try {
                 const res = await fetch(`${API_BASE}/api/shop/orders/export`, {
-                  headers: { authorization: `Bearer ${useAuth.getState().token}` },
+                  headers: authHeaders(),
                 });
                 const blob = await res.blob();
                 const a = document.createElement('a');

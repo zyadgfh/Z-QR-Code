@@ -5,7 +5,7 @@ import { toast } from '../../lib/toast';
 import { dashT, timeAgo } from '../../lib/i18n';
 import { alertBeep, ensureAudio, isSoundEnabled, playAlertIfEnabled, setSoundEnabled } from '../../lib/sound';
 import { useOrdersLive, type Order } from '../../hooks/useOrdersLive';
-import { useAuth } from '../../stores/auth';
+import { useAuth, currentMembership } from '../../stores/auth';
 import { useDashLang } from '../../stores/dashlang';
 import { AnimIcon, AnimatedCheck, LivePulseDot, Spinner } from '../../components/ui';
 import { BaristaReportButton, StaffAlertsBanner } from '../../components/StaffAlerts';
@@ -36,7 +36,7 @@ const LINE_TONE: Record<string, string> = {
  *  - زر نداء إضافي لإعادة تنبيه الويتر، وزر مباشر لإرسال ملاحظة/تنبيه للمدير أو الكاشير.
  */
 export default function KitchenDisplay() {
-  const { token, me, loadMe } = useAuth();
+  const { token, me, loadMe, shopId } = useAuth();
   const { lang } = useDashLang();
   const t = dashT(lang);
   const ar = lang === 'ar';
@@ -92,8 +92,9 @@ export default function KitchenDisplay() {
     return () => clearInterval(iv);
   }, []);
 
-  const shopName = me?.memberships[0]?.shop.name || '';
-  const currency = me?.memberships[0]?.shop.currency || 'EGP';
+  const mem = currentMembership(me, shopId);
+  const shopName = mem?.shop.name || '';
+  const currency = mem?.shop.currency || 'EGP';
 
   const stationName = (id: string) => {
     const hit = stations.find((x) => x.id === id);
@@ -167,7 +168,7 @@ export default function KitchenDisplay() {
     }
   };
 
-  const role = me?.memberships[0]?.role || 'barista';
+  const role = mem?.role || 'barista';
   const isBarista = role === 'barista';
   const canAccept = role === 'owner' || role === 'cashier' || role === 'staff';
   const canSetReady = role !== 'waiter';

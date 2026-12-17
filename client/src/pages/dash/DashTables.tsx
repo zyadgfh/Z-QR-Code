@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { api } from '../../lib/api';
 import { dashT } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
-import { useAuth } from '../../stores/auth';
+import { useAuth, currentMembership } from '../../stores/auth';
 import { AnimIcon, Btn, Field, Input, Ok, Select, Spinner } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 
@@ -123,7 +123,8 @@ export default function DashTables() {
   const { lang } = useDashLang();
   const t = dashT(lang);
   const me = useAuth((s) => s.me);
-  const shop = me?.memberships[0]?.shop;
+  const shopId = useAuth((s) => s.shopId);
+  const shop = currentMembership(me, shopId)?.shop;
   const brand = (shop as any)?.brand_color || '#007aff';
   const logoUrl = shop?.logo_url || null;
 

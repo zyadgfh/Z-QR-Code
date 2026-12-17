@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../../lib/api';
 import { dashT, money } from '../../lib/i18n';
 import { useDashLang, useDocDir } from '../../stores/dashlang';
-import { useAuth } from '../../stores/auth';
+import { useAuth, currentMembership} from '../../stores/auth';
 import { useOrdersLive, Order } from '../../hooks/useOrdersLive';
 import { AnimIcon, AnimatedCheck, Err, LivePulseDot } from '../../components/ui';
 
@@ -33,7 +33,7 @@ export default function CustomerDisplay() {
   useDocDir(lang);
   const navigate = useNavigate();
   const token = useAuth((s) => s.token);
-  const currency = useAuth((s) => s.me?.memberships[0]?.shop.currency) || 'EGP';
+  const currency = useAuth((s) => currentMembership(s.me, s.shopId)?.shop.currency) || 'EGP';
   const { orders, error } = useOrdersLive();
   const [now, setNow] = useState(Date.now());
   const boardRef = useRef<HTMLDivElement>(null);

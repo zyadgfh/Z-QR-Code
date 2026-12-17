@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, API_BASE } from '../../lib/api';
-import { useAuth } from '../../stores/auth';
+import { api, API_BASE, authHeaders} from '../../lib/api';
+import { useAuth, currentMembership} from '../../stores/auth';
 import { useDashLang } from '../../stores/dashlang';
 import { Btn, Err, Input, Select, Skeleton } from '../../components/ui';
 import { money } from '../../lib/i18n';
@@ -17,7 +17,7 @@ type Order = { id: string; total: number; table_number?: number | null; payment_
 export default function DashFinance() {
   const { lang } = useDashLang();
   const ar = lang === 'ar';
-  const mem = useAuth(s => s.me?.memberships[0]);
+  const mem = useAuth(s => currentMembership(s.me, s.shopId));
   const canOrder = mem?.role === 'owner' || mem?.perms?.orders === true;
   const canManage = mem?.role === 'owner' || mem?.perms?.finance_manage === true;
   const canRead = canManage || mem?.perms?.finance_read === true;
@@ -132,7 +132,7 @@ export default function DashFinance() {
       <Btn variant="soft" disabled={busy} onClick={() => act(async () => {
         const token = useAuth.getState().token;
         const from = Date.now() - days * 86400000;
-        const res = await fetch(`${API_BASE}/api/shop/orders/export?from=${from}`, { headers: { authorization: `Bearer ${token}` } });
+        const res = await fetch(`${API_BASE}/api/shop/orders/export?from=${from}`, { headers: authHeaders() });
         if (!res.ok) throw new Error(ar ? 'تعذر تصدير الطلبات' : 'Could not export orders');
         const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = 'orders.csv'; a.click(); URL.revokeObjectURL(url);
       })}>{ar ? 'تصدير طلبات الفترة CSV' : 'Export period orders CSV'}</Btn>

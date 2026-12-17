@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { useDashLang } from '../../stores/dashlang';
 import { dashT } from '../../lib/i18n';
-import { useAuth } from '../../stores/auth';
+import { useAuth, currentMembership} from '../../stores/auth';
 import { AnimatedCheck, Btn, Err, Input, Modal, Select, Spinner } from '../../components/ui';
 import { toast } from '../../lib/toast';
 
@@ -42,7 +42,7 @@ export default function DashReservations() {
   const { lang } = useDashLang();
   const t = dashT(lang);
   const ar = lang === 'ar';
-  const shop = useAuth((st) => st.me?.memberships[0]?.shop);
+  const shop = useAuth((st) => currentMembership(st.me, st.shopId)?.shop);
   const tableCount = Math.max(0, Number(shop?.table_count) || 0);
   const [date, setDate] = useState(todayISO());
   const [day, setDay] = useState<Day | null>(null);

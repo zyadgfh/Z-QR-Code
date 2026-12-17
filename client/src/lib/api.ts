@@ -22,6 +22,8 @@ export async function api<T = unknown>(
   }: { method?: string; body?: unknown; clientToken?: string | null; headers?: Record<string, string> } = {}
 ): Promise<T> {
   const token = useAuth.getState().token;
+  // عزل المستأجرين: المحل المختار بيتبعت مع كل طلب، والخادم يرفض لو مش واضح
+  const shopId = useAuth.getState().shopId;
   let res: Response;
   try {
     res = await fetch(BASE + path, {
@@ -29,6 +31,7 @@ export async function api<T = unknown>(
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(shopId ? { 'x-shop-id': shopId } : {}),
         ...(clientToken ? { 'x-client-session': clientToken } : {}),
         ...(extraHeaders || {}),
       },
@@ -56,6 +59,16 @@ export async function api<T = unknown>(
     throw new ApiError(res.status, err.code || 'ERROR', err.message || fallback);
   }
   return json as T;
+}
+
+/** هيدرات الطلبات اليدوية (fetch خارج api): التوكن + المحل المختار، وإلا الخادم هيرفض */
+export function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const { token, shopId } = useAuth.getState();
+  return {
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+    ...(shopId ? { 'x-shop-id': shopId } : {}),
+    ...(extra || {}),
+  };
 }
 
 export const API_BASE = BASE;

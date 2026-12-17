@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { API_BASE } from './api';
+import { API_BASE, authHeaders } from './api';
 import { useAuth } from '../stores/auth';
 
 /**
@@ -118,7 +118,7 @@ let shopSignal: { token: string; ids: Promise<ShopSignals | null> } | null = nul
 
 function shopSignalIds(token: string): Promise<ShopSignals | null> {
   if (shopSignal && shopSignal.token === token) return shopSignal.ids;
-  const ids = fetch(`${API_BASE}/api/shop/realtime`, { headers: { authorization: `Bearer ${token}` } })
+  const ids = fetch(`${API_BASE}/api/shop/realtime`, { headers: authHeaders() })
     .then((r) => (r.ok ? r.json() : null))
     .then((j: { signals?: ShopSignals } | null) => (j && j.signals) || null)
     .catch(() => null);

@@ -3,7 +3,7 @@ import { NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { useTheme, type Theme } from '../../lib/theme';
 import { AnimIcon, Btn, Segmented, Spinner, StatusChip, type AnimIconName } from '../../components/ui';
 import { toast } from '../../lib/toast';
-import { useAuth, Membership } from '../../stores/auth';
+import { useAuth, currentMembership, activeMemberships, type Membership } from '../../stores/auth';
 import { useDashLang, useDocDir } from '../../stores/dashlang';
 import { dashT } from '../../lib/i18n';
 import { fadeInUp } from '../../lib/anim';
@@ -13,11 +13,11 @@ import { StaffAlertsBanner } from '../../components/StaffAlerts';
 import ChangePasswordCard from '../../components/ChangePassword';
 import RecoveryTelegramCard from '../../components/RecoveryTelegramCard';
 import StaffTelegramLinkCard from '../../components/StaffTelegramLinkCard';
-import { API_BASE } from '../../lib/api';
+import { API_BASE, authHeaders} from '../../lib/api';
 
 /** هيكل لوحة الكافيه بأسلوب ميزان: خلفية رمادية مجمّعة، شريط جانبي كبطاقة، وشريط تبويب عائم على الموبايل */
 export default function DashLayout() {
-  const { token, me, loadMe, logout } = useAuth();
+  const { token, me, loadMe, logout, shopId, setShop } = useAuth();
   const { lang, set: setLang } = useDashLang();
   const t = dashT(lang);
   useDocDir(lang);
@@ -62,7 +62,37 @@ export default function DashLayout() {
     );
   }
 
-  const mem: Membership | undefined = me.memberships[0];
+  const mem: Membership | undefined = currentMembership(me, shopId);
+  const myShops = activeMemberships(me);
+  // صاحب أكتر من محل: اختيار صريح قبل أي قراءة أو كتابة، والخادم يرفض لو مش واضح
+  if (!mem && myShops.length > 1) {
+    return (
+      <Center>
+        <div className="w-full max-w-md space-y-2.5">
+          <p className="font-bold text-stone-600">
+            {lang === 'ar' ? 'عندك أكتر من محل — اختار المحل اللي هتشتغل عليه' : 'You have more than one shop — pick the one to work on'}
+          </p>
+          {myShops.map((m) => (
+            <button
+              key={m.shop_id}
+              onClick={() => {
+                setShop(m.shop_id);
+                window.location.reload();
+              }}
+              className="flex w-full items-center justify-between gap-3 rounded-2xl bg-white p-4 text-start shadow-sm transition hover:shadow-md"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-extrabold text-stone-800">{m.shop.name}</span>
+                <span className="block text-xs text-stone-400" dir="ltr">/{m.shop.slug}</span>
+              </span>
+              <span className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-bold text-stone-600">{m.role}</span>
+            </button>
+          ))}
+          <Btn variant="ghost" onClick={logout}>{t('logout')}</Btn>
+        </div>
+      </Center>
+    );
+  }
   if (!mem) {
     if (me.user.role === 'platform_admin') return <Navigate to="/admin" replace />;
     return (
@@ -133,6 +163,24 @@ export default function DashLayout() {
             </div>
             <span className="hidden sm:inline-flex"><StatusChip status={shop.status} t={t} /></span>
           </div>
+          {/* مبدّل المحل: بيظهر بس لصاحب أكتر من محل، وكل طلب بعده بيحمل x-shop-id */}
+          {myShops.length > 1 && (
+            <select
+              aria-label={lang === 'ar' ? 'المحل' : 'Shop'}
+              value={mem.shop_id}
+              onChange={(e) => {
+                setShop(e.target.value);
+                window.location.reload();
+              }}
+              className="min-h-9 max-w-40 rounded-full bg-fill px-3 py-1.5 text-xs font-bold text-label-2"
+            >
+              {myShops.map((m) => (
+                <option key={m.shop_id} value={m.shop_id}>
+                  {m.shop.name}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
             className="min-h-9 rounded-full bg-fill px-3 py-1.5 text-xs font-bold text-label-2 transition hover:brightness-95"
@@ -247,7 +295,7 @@ function RenewCard({ mem }: { mem: Membership }) {
   const [details, setDetails] = useState<{ monthly_price: number; payment_instructions: string; payment_instructions_en?: string } | null>(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/shop/summary`, { headers: { authorization: `Bearer ${useAuth.getState().token}` } })
+    fetch(`${API_BASE}/api/shop/summary`, { headers: authHeaders() })
       .then((r) => r.json())
       .then((d) => d.subscription && setDetails(d.subscription))
       .catch(() => {});

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { useDashLang } from '../../stores/dashlang';
 import { dashT, money } from '../../lib/i18n';
-import { useAuth } from '../../stores/auth';
+import { useAuth, currentMembership} from '../../stores/auth';
 import { Btn, Err, Input, Modal, Select, Spinner, Textarea } from '../../components/ui';
 import { toast } from '../../lib/toast';
 
@@ -70,7 +70,7 @@ export default function DashInventory() {
   const { lang } = useDashLang();
   const t = dashT(lang);
   const ar = lang === 'ar';
-  const mem = useAuth((st) => st.me?.memberships[0]);
+  const mem = useAuth((st) => currentMembership(st.me, st.shopId));
   const currency = mem?.shop?.currency || 'EGP';
   const canEdit = mem?.role === 'owner' || mem?.perms?.menu === true;
 

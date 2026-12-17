@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { useDashLang } from '../../stores/dashlang';
 import { dashT, money, timeAgo } from '../../lib/i18n';
-import { useAuth } from '../../stores/auth';
+import { useAuth, currentMembership} from '../../stores/auth';
 import { Err, Spinner } from '../../components/ui';
 
 type Rating = {
@@ -45,7 +45,7 @@ export default function DashRatings() {
   const { lang } = useDashLang();
   const t = dashT(lang);
   const ar = lang === 'ar';
-  const currency = useAuth((st) => st.me?.memberships[0]?.shop.currency) || 'EGP';
+  const currency = useAuth((st) => currentMembership(st.me, st.shopId)?.shop.currency) || 'EGP';
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<unknown>(null);
 

@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../../lib/api';
 import { useDashLang } from '../../stores/dashlang';
 import { dashT, money } from '../../lib/i18n';
-import { useAuth } from '../../stores/auth';
+import { useAuth, currentMembership} from '../../stores/auth';
 import { AnimatedCheck, Btn, Err, Input, Modal, MorphActionBtn, OdometerStepper, Select, Spinner } from '../../components/ui';
 import { staggerCards } from '../../lib/anim';
 
@@ -69,7 +69,7 @@ ${r.cash != null ? `<div class="pay"><span>${ar ? 'المدفوع' : 'Cash recei
 
 export default function DashPOS() {
   const { lang } = useDashLang();
-  const shop = useAuth((st) => st.me?.memberships[0]?.shop);
+  const shop = useAuth((st) => currentMembership(st.me, st.shopId)?.shop);
   const currency = shop?.currency || 'EGP';
   const tableCount = Math.max(0, Number(shop?.table_count) || 0);
   const t = dashT(lang);

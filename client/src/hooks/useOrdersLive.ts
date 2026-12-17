@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../stores/auth';
-import { API_BASE } from '../lib/api';
+import { API_BASE, authHeaders} from '../lib/api';
 import { visibleInterval } from '../lib/visiblePoll';
 import { pollMs, useLiveRef, useShopSignal } from '../lib/signal';
 
@@ -90,10 +90,7 @@ export function useOrdersLive() {
     inFlight.current = true;
     try {
       const res = await fetch(`${API_BASE}/api/shop/orders`, {
-        headers: {
-          authorization: `Bearer ${token}`,
-          ...(etag.current ? { 'if-none-match': etag.current } : {}),
-        },
+        headers: authHeaders(etag.current ? { 'if-none-match': etag.current } : undefined),
       });
       if (res.status === 304) {
         setError(null);

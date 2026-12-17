@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { money } from '../../lib/i18n';
-import { useAuth } from '../../stores/auth';
+import { useAuth, currentMembership} from '../../stores/auth';
 import { useDashLang } from '../../stores/dashlang';
 import { AnimIcon, Btn, Card, CardHead, Err, Field, Input, Select, Skeleton } from '../../components/ui';
 
@@ -49,7 +49,7 @@ export default function DashDiscounts() {
   const { lang } = useDashLang();
   const ar = lang === 'ar';
   const [params] = useSearchParams();
-  const currency = useAuth((s) => s.me?.memberships[0]?.shop.currency) || 'EGP';
+  const currency = useAuth((s) => currentMembership(s.me, s.shopId)?.shop.currency) || 'EGP';
 
   const [list, setList] = useState<Discount[] | null>(null);
   const [code, setCode] = useState('');

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { dashT, money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
-import { useAuth } from '../../stores/auth';
+import { useAuth, currentMembership} from '../../stores/auth';
 import { compressImage } from '../../lib/img';
 import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Chip, Err, Field, Input, Label, Modal, Ok, Select, Spinner } from '../../components/ui';
 import { fadeInUp, popIn } from '../../lib/anim';
@@ -36,7 +36,7 @@ type MenuData = { categories: { id: string; name: string; name_en: string | null
 export default function DashMenu() {
   const { lang } = useDashLang();
   const t = dashT(lang);
-  const currency = useAuth((st) => st.me?.memberships[0]?.shop.currency) || 'EGP';
+  const currency = useAuth((st) => currentMembership(st.me, st.shopId)?.shop.currency) || 'EGP';
   const [data, setData] = useState<MenuData | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [selCat, setSelCat] = useState<string | null>(null);
