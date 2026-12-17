@@ -510,6 +510,8 @@ module.exports = function authRoutes(ctx) {
                   menu_language: shop.menu_language,
                   table_count: shop.table_count,
                   currency: shop.currency || 'EGP',
+                  // توقيت المحل: الواجهة بتعرض وقت الطلب المجدول بتوقيت المحل لا بتوقيت المتصفح
+                  timezone: require('../lib/tz').shopTz(shop),
                   logo_url: shop.logo_url,
                   status: shops.statusOf(shop),
                   trial_ends_at: shop.trial_ends_at,

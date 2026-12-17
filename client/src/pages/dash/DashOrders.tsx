@@ -84,6 +84,8 @@ export default function DashOrders() {
       .catch(() => {});
   }, []);
   const shopName = useAuth((s) => currentMembership(s.me, s.shopId)?.shop.name) || '';
+  // توقيت المحل: وقت الطلب المجدول بيتعرض بتوقيته، مش بتوقيت جهاز الكاشير
+  const shopTimezone = useAuth((s) => (currentMembership(s.me, s.shopId)?.shop as { timezone?: string })?.timezone) || undefined;
   const currency = useAuth((s) => currentMembership(s.me, s.shopId)?.shop.currency) || 'EGP';
   const seenStatesRef = useRef<Set<string> | null>(null);
 
@@ -380,6 +382,7 @@ export default function DashOrders() {
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
+        shopTimezone={shopTimezone}
       />
       <Group
         title={
@@ -407,6 +410,7 @@ export default function DashOrders() {
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
+        shopTimezone={shopTimezone}
       />
       <Group
         title={
@@ -435,6 +439,7 @@ export default function DashOrders() {
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
+        shopTimezone={shopTimezone}
       />
       <Group
         title={
@@ -454,6 +459,7 @@ export default function DashOrders() {
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
+        shopTimezone={shopTimezone}
       />
       {visible('done', done).length > 0 && (
         <details className="group-card p-4">
@@ -755,6 +761,7 @@ function Group({
   shopName,
   receiptNote,
   currency = 'EGP',
+  shopTimezone,
 }: {
   title: React.ReactNode;
   orders: Order[];
@@ -770,6 +777,7 @@ function Group({
   shopName: string;
   receiptNote: string;
   currency?: string;
+  shopTimezone?: string;
 }) {
   const seenRef = useRef<Set<string> | null>(null);
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
@@ -791,7 +799,7 @@ function Group({
       </h3>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {orders.map((o) => (
-          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} isNew={freshIds.has(o.id)} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} onCancel={onCancel} onEdit={onEdit} shopName={shopName} receiptNote={receiptNote} currency={currency} />
+          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} isNew={freshIds.has(o.id)} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} onCancel={onCancel} onEdit={onEdit} shopName={shopName} receiptNote={receiptNote} currency={currency} shopTimezone={shopTimezone} />
         ))}
       </div>
     </section>
@@ -812,6 +820,7 @@ function OrderCard({
   shopName,
   receiptNote,
   currency = 'EGP',
+  shopTimezone,
   isNew = false,
 }: {
   o: Order;
@@ -828,6 +837,7 @@ function OrderCard({
   shopName: string;
   receiptNote: string;
   currency?: string;
+  shopTimezone?: string;
 }) {
   return (
     <div data-card className={`group-card p-4 ${tone ? TONES[tone] : ''} ${isNew ? 'qm-new-order' : ''}`}>
@@ -881,10 +891,10 @@ function OrderCard({
             <AnimIcon name="timer" size={12} />
             <span>
               {o.status === 'scheduled'
-                ? `${lang === 'ar' ? 'مجدول' : 'Scheduled'} ${new Date(o.scheduled_for).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}`
+                ? `${lang === 'ar' ? 'مجدول' : 'Scheduled'} ${new Date(o.scheduled_for).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: shopTimezone })}`
                 : o.late
                   ? `${lang === 'ar' ? 'متأخر' : 'Late'} ${o.late_minutes || 0} ${t('min')}`
-                  : `${lang === 'ar' ? 'مجدول' : 'Scheduled'} ${new Date(o.scheduled_for).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}`}
+                  : `${lang === 'ar' ? 'مجدول' : 'Scheduled'} ${new Date(o.scheduled_for).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: shopTimezone })}`}
             </span>
           </span>
         )}
