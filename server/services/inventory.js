@@ -322,6 +322,7 @@ async function applyOrderDeduction(db, shop, orderId, orderItems, opts = {}) {
       const docs = [];
       for (const id of need.keys()) docs.push([id, await tx.get('inventory_items', id)]);
       const now = Date.now();
+      const taken = [];
       for (const [id, doc] of docs) {
         if (!doc || doc.shop_id !== shop.id) continue;
         const delta = -need.get(id);
@@ -336,8 +337,11 @@ async function applyOrderDeduction(db, shop, orderId, orderItems, opts = {}) {
           actor: opts.actor || null,
           orderId,
         }));
+        taken.push({ ingredient_id: id, qty: need.get(id) });
         applied += 1;
       }
+      // إيصال الخصم على الطلب نفسه: الإرجاع بعد كده بيقرأ من هنا، مش من الوصفة
+      if (taken.length) tx.update('orders', orderId, { stock_taken: taken, stock_applied_at: now });
     });
     return { applied };
   } catch (e) {
@@ -346,31 +350,39 @@ async function applyOrderDeduction(db, shop, orderId, orderItems, opts = {}) {
   }
 }
 
-/** رجّع الكميات لو الطلب اتلغى — مرة واحدة بس */
-async function restoreOrderStock(db, shop, orderId, orderItems, opts = {}) {
+/**
+ * رجّع الكميات لو الطلب اتلغى — مرة واحدة بس، وبالظبط اللي اتخصم.
+ * المصدر هو stock_taken اللي اتكتب على الطلب وقت الخصم، مش الوصفة الحالية،
+ * عشان تعديل الوصفة بعد الطلب ميزوّدش الرصيد. طلب قديم بلا سجل: مفيش إرجاع.
+ */
+async function restoreOrderStock(db, shop, order, opts = {}) {
   try {
-    const need = await requirementsFor(db, shop.id, orderItems);
-    if (!need.size) return { restored: 0 };
+    const doc = typeof order === 'string' ? await db.get('orders', order) : order;
+    const orderId = doc && doc.id;
+    if (!orderId) return { restored: 0, reason: 'no_order' };
+    const taken = (Array.isArray(doc.stock_taken) ? doc.stock_taken : []).filter(
+      (l) => l && l.ingredient_id && Number(l.qty) > 0
+    );
+    if (!taken.length) return { restored: 0, reason: 'no_record' };
     const already = await db.query('stock_moves', [
       { field: 'shop_id', value: shop.id },
       { field: 'order_id', value: orderId },
     ]);
     if (already.some((m) => m.reason === 'cancel')) return { restored: 0, duplicate: true };
-    const deducted = already.filter((m) => m.reason === 'order');
-    if (!deducted.length) return { restored: 0 };
+    if (!already.some((m) => m.reason === 'order')) return { restored: 0, reason: 'nothing_taken' };
     let restored = 0;
     await db.runTransaction(async (tx) => {
       const docs = [];
-      for (const id of need.keys()) docs.push([id, await tx.get('inventory_items', id)]);
+      for (const l of taken) docs.push([l, await tx.get('inventory_items', l.ingredient_id)]);
       const now = Date.now();
-      for (const [id, doc] of docs) {
-        if (!doc || doc.shop_id !== shop.id) continue;
-        const delta = need.get(id);
-        const stock = Math.round(((Number(doc.stock) || 0) + delta) * 1000) / 1000;
-        tx.update('inventory_items', id, { shop_id: shop.id, stock, updated_at: now });
+      for (const [l, ing] of docs) {
+        if (!ing || ing.shop_id !== shop.id) continue;
+        const delta = Math.round(Number(l.qty) * 1000) / 1000;
+        const stock = Math.round(((Number(ing.stock) || 0) + delta) * 1000) / 1000;
+        tx.update('inventory_items', ing.id, { shop_id: shop.id, stock, updated_at: now });
         tx.create('stock_moves', `mov_${crypto.randomUUID()}`, moveDoc({
           shopId: shop.id,
-          ingredient: doc,
+          ingredient: ing,
           delta,
           stockAfter: stock,
           reason: 'cancel',

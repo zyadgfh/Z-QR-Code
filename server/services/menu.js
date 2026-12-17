@@ -23,9 +23,13 @@ async function nextSort(db, col, shopId, extraFilters = []) {
 
 // ---------- التصنيفات ----------
 
-function catFields(body) {
-  const name = asStr(body.name, { max: 60, min: 1 });
-  if (!name) throw new HttpError(400, 'INVALID_NAME', 'اسم التصنيف مطلوب');
+function catFields(body, partial = false) {
+  let name;
+  if (partial && body.name === undefined) name = undefined;
+  else {
+    name = asStr(body.name, { max: 60, min: 1 });
+    if (!name) throw new HttpError(400, 'INVALID_NAME', 'اسم التصنيف مطلوب');
+  }
   const name_en = body.name_en === undefined ? undefined : asStr(body.name_en, { max: 60 });
   return { name, name_en: name_en === undefined ? undefined : name_en || null };
 }
@@ -73,10 +77,14 @@ async function createCategory(db, shopId, body) {
 
 async function updateCategory(db, shopId, catId, body) {
   await mustOwn(db, 'categories', catId, shopId);
-  const { name, name_en } = catFields(body);
+  // تعديل جزئي: الاسم اختياري هنا (مطلوب عند الإنشاء بس)، فحقل مش مرسل يفضل زي ما هو
+  const { name, name_en } = catFields(body, true);
   const parent_id = await resolveParent(db, shopId, body.parent_id, { selfId: catId });
-  const patch = { name, name_en: name_en ?? null };
+  const patch = {};
+  if (name !== undefined) patch.name = name;
+  if (name_en !== undefined) patch.name_en = name_en;
   if (parent_id !== undefined) patch.parent_id = parent_id;
+  if (!Object.keys(patch).length) return await mustOwn(db, 'categories', catId, shopId);
   const out = await db.update('categories', catId, patch);
   menuCache.invalidate(db, shopId);
   return out;

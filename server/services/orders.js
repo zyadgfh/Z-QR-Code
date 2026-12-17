@@ -715,7 +715,7 @@ async function cancelOrder(db, shopId, orderId, reason, actor = {}, env = proces
   try {
     const shop = await db.get('shops', shopId);
     if (shop) {
-      await inventory.restoreOrderStock(db, shop, orderId, cancelled.items, {
+      await inventory.restoreOrderStock(db, shop, cancelled, {
         actor: { user_id: actor.user?.id || null, user_name: actor.user?.email || null },
         log: (e) => console.error('[inventory] restore failed:', e && e.message),
       });
