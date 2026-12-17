@@ -27,7 +27,15 @@ export type Membership = {
   role: StaffRole;
   display_name?: string | null;
   branch_id?: string | null;
-  perms?: { orders?: boolean; finance_read?: boolean; finance_manage?: boolean };
+  perms?: {
+    orders?: boolean;
+    menu?: boolean;
+    settings?: boolean;
+    prices?: boolean;
+    payments?: boolean;
+    finance_read?: boolean;
+    finance_manage?: boolean;
+  };
   phone?: string | null;
   active?: boolean;
   /** كلمة مرور مؤقتة (أعادها المالك/الأدمن) — يجب تغييرها قبل استخدام اللوحة */
