@@ -17,6 +17,8 @@ type Service = 'dine_in' | 'takeaway';
 type PayMethod = { id: string; label_ar: string; label_en?: string; kind: string };
 type Receipt = {
   id: string;
+  /** الرقم اليومي للفرع — بيتطبع على الإيصال بدل آخر ٤ حروف */
+  order_no?: number | null;
   total: number;
   service: Service;
   table: number | null;

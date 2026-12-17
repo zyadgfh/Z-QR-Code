@@ -55,6 +55,12 @@ export default function DashOrders() {
   const [eta, setEta] = useState(15);
   const [defaultEta, setDefaultEta] = useState(15);
   const [statusFilter, setStatusFilter] = useState<'all' | Order['status']>('all');
+  // تعديل طلب بعد إرساله: كل ضغطة عملية واحدة على الخادم، والفلوس بتترجع محسوبة منه
+  const [editing, setEditing] = useState<Order | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [menuItems, setMenuItems] = useState<{ id: string; name: string; name_en: string | null; price: number }[]>([]);
+  const [addItemId, setAddItemId] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const lastCount = useRef<number | null>(null);
   const lastMM = useRef<{ revert: () => void } | null>(null);
@@ -197,6 +203,37 @@ export default function DashOrders() {
     setCancelBusy(false);
   };
 
+  /** فتح نافذة التعديل: بنجيب المنيو مرة واحدة لاختيار صنف للإضافة */
+  const openEdit = async (o: Order) => {
+    setEditing(o);
+    setEditError(null);
+    setAddItemId('');
+    if (!menuItems.length) {
+      try {
+        const d = await api<{ items: { id: string; name: string; name_en: string | null; price: number; available?: boolean; sold_out?: boolean }[] }>('/api/shop/menu');
+        setMenuItems((d.items || []).filter((it) => it.available !== false && it.sold_out !== true));
+      } catch {
+        /* بلا منيو: الإضافة مش متاحة، التعديل على الأسطر الحالية شغال */
+      }
+    }
+  };
+
+  /** تنفيذ عملية تعديل واحدة ثم تحديث القائمة والنافذة بالنسخة الراجعة من الخادم */
+  const runEdit = async (o: Order, operations: { op: string; index?: number; qty?: number; item_id?: string; reason?: string }[]) => {
+    setEditBusy(true);
+    setEditError(null);
+    try {
+      const out = await api<Order>(`/api/shop/orders/${o.id}/edit`, { method: 'POST', body: { operations } });
+      setEditing(out);
+      await load();
+      toast(ar ? 'تم تعديل الطلب' : 'Order updated');
+    } catch (e: any) {
+      setEditError(e?.message || (ar ? 'تعذر تعديل الطلب' : 'Could not edit the order'));
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
   if (error) return <div className="p-4"><Err error={error} /></div>;
   if (!orders)
     return (
@@ -207,12 +244,13 @@ export default function DashOrders() {
       </div>
     );
 
+  const scheduled = orders.filter((o) => o.status === 'scheduled');
   const pending = orders.filter((o) => o.status === 'pending');
   const preparing = orders.filter((o) => o.status === 'preparing');
   const ready = orders.filter((o) => o.status === 'ready');
   const done = orders.filter((o) => o.status === 'done').slice(0, 8);
   const cancelled = orders.filter((o) => o.status === 'cancelled').slice(0, 8);
-  const statusCounts = { all: orders.length, pending: pending.length, preparing: preparing.length, ready: ready.length, done: orders.filter((o) => o.status === 'done').length, cancelled: orders.filter((o) => o.status === 'cancelled').length } as const;
+  const statusCounts = { all: orders.length, scheduled: scheduled.length, pending: pending.length, preparing: preparing.length, ready: ready.length, done: orders.filter((o) => o.status === 'done').length, cancelled: orders.filter((o) => o.status === 'cancelled').length } as const;
   const visible = (status: Order['status'], rows: Order[]) => statusFilter === 'all' || statusFilter === status ? rows : [];
 
   return (
@@ -283,11 +321,11 @@ export default function DashOrders() {
           value={statusFilter}
           onChange={setStatusFilter}
           size="md"
-          options={(['all', 'pending', 'preparing', 'ready', 'done', 'cancelled'] as const).map((status) => ({
+          options={(['all', 'scheduled', 'pending', 'preparing', 'ready', 'done', 'cancelled'] as const).map((status) => ({
             value: status,
             label: (
               <>
-                {status === 'cancelled' ? (ar ? 'ملغاة' : 'Cancelled') : t(status === 'all' ? 'allOrders' : status === 'pending' ? 'newOrders' : status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'done')}
+                {status === 'cancelled' ? (ar ? 'ملغاة' : 'Cancelled') : status === 'scheduled' ? (ar ? 'مجدولة' : 'Scheduled') : t(status === 'all' ? 'allOrders' : status === 'pending' ? 'newOrders' : status === 'preparing' ? 'preparing' : status === 'ready' ? 'ready' : 'done')}
                 <span className="ms-1 opacity-65">{statusCounts[status]}</span>
               </>
             ),
@@ -328,6 +366,24 @@ export default function DashOrders() {
       <Group
         title={
           <>
+            <AnimIcon name="timer" size={16} className="text-violet-600" />
+            <span>{ar ? 'طلبات مجدولة' : 'Scheduled orders'}</span>
+          </>
+        }
+        orders={visible('scheduled', scheduled)}
+        tone="sky"
+        now={now}
+        t={t}
+        lang={lang}
+        onEdit={canAccept ? openEdit : undefined}
+        onCancel={cancelOrder}
+        shopName={shopName}
+        receiptNote={receiptNote}
+        currency={currency}
+      />
+      <Group
+        title={
+          <>
             <LivePulseDot tone="red" size={10} />
             <span>{t('newOrders')}</span>
           </>
@@ -347,6 +403,7 @@ export default function DashOrders() {
         }
         onStage={canSetReady ? stageOrder : undefined}
         onCancel={cancelOrder}
+        onEdit={canAccept ? openEdit : undefined}
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
@@ -374,6 +431,7 @@ export default function DashOrders() {
         }
         onStage={canSetReady ? stageOrder : undefined}
         onCancel={cancelOrder}
+        onEdit={canAccept ? openEdit : undefined}
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
@@ -392,6 +450,7 @@ export default function DashOrders() {
         lang={lang}
         onStage={canDeliver ? stageOrder : undefined}
         onCancel={cancelOrder}
+        onEdit={canAccept ? openEdit : undefined}
         shopName={shopName}
         receiptNote={receiptNote}
         currency={currency}
@@ -419,6 +478,117 @@ export default function DashOrders() {
           </div>
         </details>
       )}
+
+      {/* تعديل الطلب بعد إرساله: كل تغيير عملية واحدة على الخادم، والإجمالي بيتحسب هناك */}
+      <Modal open={Boolean(editing)} onClose={() => setEditing(null)} title={ar ? 'تعديل الطلب' : 'Edit order'}>
+        {editing && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-stone-500">
+              <span dir="ltr">#{editing.order_no ?? String(editing.id).slice(-4)}</span>
+              <span>·</span>
+              <span>{t('table')} {editing.table_number ?? '-'}</span>
+              <span>·</span>
+              <span className="font-black text-stone-800">{money(lang, editing.total, currency)}</span>
+            </div>
+            <div className="space-y-2">
+              {editing.items.map((it, index) => {
+                const done = it.status === 'served' || it.status === 'voided';
+                return (
+                  <div key={index} className={`rounded-2xl border p-3 ${done ? 'border-stone-100 bg-stone-50 opacity-70' : 'border-stone-200 bg-white'}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-extrabold text-stone-800">
+                          {lang === 'en' && it.name_en ? it.name_en : it.name} · {money(lang, it.line_total, currency)}
+                        </div>
+                        {it.options.length > 0 && (
+                          <div className="text-xs text-stone-400">{it.options.map((op) => op.option_name).join(' · ')}</div>
+                        )}
+                        {done && (
+                          <div className="mt-1 text-[11px] font-black text-stone-400">
+                            {it.status === 'voided' ? (ar ? 'ملغي — ما ينفعش يتعدل' : 'Voided — locked') : (ar ? 'اتسلّم — ما ينفعش يتعدل' : 'Served — locked')}
+                          </div>
+                        )}
+                      </div>
+                      {!done && (
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={editBusy || it.qty <= 1}
+                            onClick={() => void runEdit(editing, [{ op: 'set_qty', index, qty: it.qty - 1 }])}
+                            className="h-8 w-8 rounded-full bg-stone-100 text-lg font-black text-stone-700 disabled:opacity-40"
+                            aria-label={ar ? 'تقليل الكمية' : 'Decrease quantity'}
+                          >
+                            −
+                          </button>
+                          <span className="min-w-6 text-center text-sm font-black tabular-nums">{it.qty}</span>
+                          <button
+                            type="button"
+                            disabled={editBusy || it.qty >= 10}
+                            onClick={() => void runEdit(editing, [{ op: 'set_qty', index, qty: it.qty + 1 }])}
+                            className="h-8 w-8 rounded-full bg-stone-100 text-lg font-black text-stone-700 disabled:opacity-40"
+                            aria-label={ar ? 'زيادة الكمية' : 'Increase quantity'}
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            disabled={editBusy}
+                            onClick={() => void runEdit(editing, [{ op: 'remove', index, reason: ar ? 'اتشال في تعديل الطلب' : 'Removed in an order edit' }])}
+                            className="ms-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-extrabold text-red-700 disabled:opacity-40"
+                          >
+                            {ar ? 'حذف' : 'Remove'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {menuItems.length > 0 && (
+              <div className="rounded-2xl border border-stone-200 bg-stone-50 p-3">
+                <Label>{ar ? 'إضافة صنف' : 'Add an item'}</Label>
+                <div className="flex gap-2">
+                  <select
+                    value={addItemId}
+                    onChange={(e) => setAddItemId(e.target.value)}
+                    className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-bold"
+                    aria-label={ar ? 'اختر صنفًا لإضافته' : 'Choose an item to add'}
+                  >
+                    <option value="">{ar ? 'اختر صنفًا…' : 'Choose an item…'}</option>
+                    {menuItems.map((it) => (
+                      <option key={it.id} value={it.id}>
+                        {(lang === 'en' && it.name_en ? it.name_en : it.name) + ' · ' + money(lang, it.price, currency)}
+                      </option>
+                    ))}
+                  </select>
+                  <Btn
+                    disabled={editBusy || !addItemId}
+                    onClick={() => void runEdit(editing, [{ op: 'add', item_id: addItemId, qty: 1 }])}
+                  >
+                    {ar ? 'إضافة' : 'Add'}
+                  </Btn>
+                </div>
+              </div>
+            )}
+            <div className="rounded-2xl bg-stone-900 p-3 text-white">
+              <div className="flex items-center justify-between text-sm font-bold">
+                <span>{ar ? 'الإجمالي بعد التعديل' : 'Total after the edit'}</span>
+                <span className="text-lg font-black tabular-nums">{money(lang, editing.total, currency)}</span>
+              </div>
+              {(editing.edit_count || 0) > 0 && (
+                <div className="mt-1 text-[11px] font-bold opacity-70">
+                  {ar ? `عدد التعديلات: ${editing.edit_count}` : `Edits: ${editing.edit_count}`}
+                </div>
+              )}
+            </div>
+            {editError && <p className="text-sm font-bold text-red-600">{editError}</p>}
+            <Btn variant="ghost" className="w-full" onClick={() => setEditing(null)}>
+              {ar ? 'تم' : 'Done'}
+            </Btn>
+          </div>
+        )}
+      </Modal>
 
       {/* إلغاء الطلب + إشعار الزبون */}
       <Modal open={Boolean(cancelling)} onClose={closeCancel} title={ar ? 'إلغاء الطلب' : 'Cancel order'}>
@@ -560,7 +730,7 @@ function printReceipt(o: Order, shopName: string, note: string, currency = 'EGP'
     .note{margin-top:10px;text-align:center;font-size:12px;color:#444;white-space:pre-wrap}
   </style></head><body>
   <h2>${esc(shopName)}</h2>
-  <div class="sub">#${esc(o.id.slice(0, 8))} · ${new Date(o.created_at).toLocaleString('ar-EG')}${o.table_number ? ` · ترابيزة ${o.table_number}` : ''}${o.branch_name ? ` · ${esc(o.branch_name)}` : ''}</div>
+  <div class="sub">#${esc(o.order_no ?? o.id.slice(0, 8))} · ${new Date(o.created_at).toLocaleString('ar-EG')}${o.table_number ? ` · ترابيزة ${o.table_number}` : ''}${o.branch_name ? ` · ${esc(o.branch_name)}` : ''}</div>
   <table>${L}</table><br/>
   <table>${rows}<tr class="total"><td>الإجمالي</td><td style="text-align:left">${o.total} ${currency === 'EGP' ? 'ج.م' : currency}</td></tr></table>
   ${note ? `<div class="note">${esc(note)}</div>` : ''}
@@ -581,6 +751,7 @@ function Group({
   onCallPickup,
   onStage,
   onCancel,
+  onEdit,
   shopName,
   receiptNote,
   currency = 'EGP',
@@ -595,6 +766,7 @@ function Group({
   onCallPickup?: (o: Order) => void;
   onStage?: (o: Order, stage: 'ready' | 'done') => void;
   onCancel?: (o: Order) => void;
+  onEdit?: (o: Order) => void;
   shopName: string;
   receiptNote: string;
   currency?: string;
@@ -619,7 +791,7 @@ function Group({
       </h3>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {orders.map((o) => (
-          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} isNew={freshIds.has(o.id)} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} onCancel={onCancel} shopName={shopName} receiptNote={receiptNote} currency={currency} />
+          <OrderCard key={o.id} o={o} now={now} t={t} lang={lang} tone={tone} isNew={freshIds.has(o.id)} onAccept={onAccept} onCallPickup={onCallPickup} onStage={onStage} onCancel={onCancel} onEdit={onEdit} shopName={shopName} receiptNote={receiptNote} currency={currency} />
         ))}
       </div>
     </section>
@@ -636,6 +808,7 @@ function OrderCard({
   onCallPickup,
   onStage,
   onCancel,
+  onEdit,
   shopName,
   receiptNote,
   currency = 'EGP',
@@ -651,6 +824,7 @@ function OrderCard({
   onCallPickup?: (o: Order) => void;
   onStage?: (o: Order, stage: 'ready' | 'done') => void;
   onCancel?: (o: Order) => void;
+  onEdit?: (o: Order) => void;
   shopName: string;
   receiptNote: string;
   currency?: string;
@@ -699,6 +873,21 @@ function OrderCard({
             <span>−{o.loyalty_discount}</span>
           </span>
         ) : null}
+        <span className="inline-flex items-center rounded-full bg-stone-900 px-2.5 py-1 text-xs font-black text-white" dir="ltr">
+          #{o.order_no ?? String(o.id).slice(-4)}
+        </span>
+        {o.scheduled_for && (
+          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold ${o.late ? 'bg-red-100 text-red-800' : 'bg-violet-100 text-violet-800'}`}>
+            <AnimIcon name="timer" size={12} />
+            <span>
+              {o.status === 'scheduled'
+                ? `${lang === 'ar' ? 'مجدول' : 'Scheduled'} ${new Date(o.scheduled_for).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}`
+                : o.late
+                  ? `${lang === 'ar' ? 'متأخر' : 'Late'} ${o.late_minutes || 0} ${t('min')}`
+                  : `${lang === 'ar' ? 'مجدول' : 'Scheduled'} ${new Date(o.scheduled_for).toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}`}
+            </span>
+          </span>
+        )}
         <span className="text-xs font-bold text-stone-400">{t('minAgo')} {Math.max(1, Math.floor((now - o.created_at) / 60000))} {t('min')}</span>
         {o.status === 'preparing' && o.eta_minutes && (
           <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs font-extrabold text-teal-700">
@@ -825,6 +1014,12 @@ function OrderCard({
                 : lang === 'ar' ? 'إبلاغ الزبون عبر واتساب' : 'Notify via WhatsApp'}
             </span>
           </a>
+        )}
+        {onEdit && o.payment_status !== 'paid' && o.status !== 'cancelled' && o.status !== 'done' && (
+          <Btn variant="ghost" onClick={() => onEdit(o)} aria-label={lang === 'ar' ? 'تعديل الطلب' : 'Edit order'}>
+            <AnimIcon name="pencil" size={14} />
+            <span>{lang === 'ar' ? 'تعديل' : 'Edit'}</span>
+          </Btn>
         )}
         {onCancel && o.payment_status !== 'paid' && (o.status === 'pending' || o.status === 'preparing' || o.status === 'ready') && (
           <Btn variant="ghost" onClick={() => onCancel(o)} aria-label={lang === 'ar' ? 'إلغاء الطلب' : 'Cancel order'}>

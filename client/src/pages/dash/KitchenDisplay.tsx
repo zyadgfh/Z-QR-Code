@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { toast } from '../../lib/toast';
@@ -30,6 +30,26 @@ const LINE_TONE: Record<string, string> = {
 };
 
 /**
+ * تذكرة محطة كما يرجّعها `/api/shop/kitchen/tickets`: تذكرة لكل طلب على المحطة،
+ * بأسطرها ومؤقتها. المؤقت بيبدأ من قبول الطلب (مش من إنشائه)، وبيتحسب على الخادم
+ * وبينعرض هنا حيًا من `timer.started_at`.
+ */
+type TicketLine = { index: number; name: string; name_en: string | null; qty: number; note: string | null; options: string[]; status: string };
+type Ticket = {
+  id: string;
+  order_id: string;
+  order_no: number | null;
+  table_number: number | null;
+  service: string;
+  station: string;
+  station_name: string;
+  lines: TicketLine[];
+  status: 'open' | 'ready' | 'done';
+  target_minutes: number;
+  timer: { started_at: number; elapsed_seconds: number; target_minutes: number; late: boolean; over_seconds: number };
+};
+
+/**
  * شاشة التحضير والباريستا (KDS):
  *  - بطاقات كبيرة بخط واضح وتباين عالٍ وتحديث لحظي + صوت تنبيه تلقائي لكل طلب جديد أو مقبول للتحضير.
  *  - الباريستا يضغط «جاهز» عند انتهاء التحضير: الحالة تصبح جاهزة ويُنبه الويتر تلقائيًا لاستلامها.
@@ -57,6 +77,15 @@ export default function KitchenDisplay() {
       return localStorage.getItem('qm-kds-station') || '';
     } catch {
       return '';
+    }
+  });
+  // تذاكر المحطة: عرض مستقل لكل تذكرة بمؤقتها (تفتح بالقبول، وتقفل مع أسطرها)
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [ticketView, setTicketView] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('qm-kds-tickets') === '1';
+    } catch {
+      return false;
     }
   });
   // إلغاء صنف: بسبب مكتوب، والسبب بيتسجل باسم اللي ألغى
@@ -213,6 +242,78 @@ export default function KitchenDisplay() {
     }
   };
 
+  /** تذاكر المحطة المختارة — بتتقرا عند فتح الشاشة وكل ٣٠ ثانية في وضع التذاكر */
+  const loadTickets = useCallback(async () => {
+    if (!token || !station) {
+      setTickets([]);
+      return;
+    }
+    try {
+      const d = await api<{ tickets: Ticket[] }>(
+        `/api/shop/kitchen/tickets?station=${encodeURIComponent(station)}&status=all`
+      );
+      setTickets(d.tickets || []);
+    } catch {
+      /* تعذرت قراءة التذاكر: الشاشة تفضل على بطاقات الطلبات */
+    }
+  }, [token, station]);
+
+  useEffect(() => {
+    void loadTickets();
+  }, [loadTickets]);
+
+  useEffect(() => {
+    if (!ticketView || !station) return;
+    const iv = setInterval(() => void loadTickets(), 30000);
+    return () => clearInterval(iv);
+  }, [ticketView, station, loadTickets]);
+
+  /** تحريك سطر من داخل التذكرة: نفس مسار الطلب، ثم تحديث الطلبات والتذاكر */
+  const setTicketLine = async (t: Ticket, index: number, status: 'preparing' | 'ready' | 'served') => {
+    ensureAudio();
+    setBusyId(t.order_id);
+    try {
+      await api(`/api/shop/orders/${t.order_id}/lines/${index}/status`, { method: 'POST', body: { status } });
+      await load();
+      await loadTickets();
+    } catch (e: any) {
+      toast(e.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  /** «جاهز» لكل أسطر التذكرة مرة واحدة */
+  const readyTicket = async (t: Ticket) => {
+    const targets = t.lines.filter((l) => l.status === 'pending' || l.status === 'preparing');
+    if (!targets.length) return;
+    ensureAudio();
+    setBusyId(t.order_id);
+    try {
+      for (const l of targets) {
+        await api(`/api/shop/orders/${t.order_id}/lines/${l.index}/status`, { method: 'POST', body: { status: 'ready' } });
+      }
+      await load();
+      await loadTickets();
+    } catch (e: any) {
+      toast(e.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const toggleTicketView = () => {
+    setTicketView((cur) => {
+      const next = !cur;
+      try {
+        localStorage.setItem('qm-kds-tickets', next ? '1' : '0');
+      } catch {
+        /* التخزين محجوب: الاختيار يفضل للجلسة دي */
+      }
+      return next;
+    });
+  };
+
   const confirmVoid = async () => {
     if (!voidTarget) return;
     const why = voidReason.trim();
@@ -245,6 +346,10 @@ export default function KitchenDisplay() {
   );
 
   const pendingCount = useMemo(() => active.filter((o) => o.status === 'pending').length, [active]);
+
+  /** تذاكر المحطة المعروضة: المفتوحة والجاهزة (المقفولة بتختفي) */
+  const openTickets = useMemo(() => tickets.filter((t) => t.status !== 'done' && t.lines.length > 0), [tickets]);
+  const showTickets = ticketView && Boolean(station);
 
   // تنبيه صوتي فوري لأي طلب جديد أو مقبول يدخل شاشة التحضير
   useEffect(() => {
@@ -357,6 +462,19 @@ export default function KitchenDisplay() {
               ))}
             </div>
           )}
+          {station && (
+            <button
+              type="button"
+              aria-pressed={ticketView}
+              onClick={toggleTicketView}
+              title={ar ? 'عرض التذاكر بدل بطاقات الطلبات' : 'Show station tickets instead of order cards'}
+              className={`rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
+                ticketView ? 'bg-sky-600 text-white' : 'bg-white/10 text-zinc-300 hover:bg-white/15'
+              }`}
+            >
+              {ar ? 'تذاكر المحطة' : 'Station tickets'}
+            </button>
+          )}
           <BaristaReportButton dark />
           <button
             onClick={() => setPrinterOpen(true)}
@@ -397,6 +515,129 @@ export default function KitchenDisplay() {
         <div className="grid place-items-center py-32">
           <Spinner />
         </div>
+      ) : showTickets ? (
+        openTickets.length === 0 ? (
+          <div className="grid place-items-center py-36 text-center">
+            <div>
+              <div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15">
+                <AnimatedCheck variant="stroke" tone="emerald" size={34} />
+              </div>
+              <p className="text-xl font-black text-zinc-300">
+                {ar ? 'مفيش تذاكر مفتوحة على المحطة دي' : 'No open tickets on this station'}
+              </p>
+              <p className="mt-1 text-sm text-zinc-500">{stationName(station)}</p>
+            </div>
+          </div>
+        ) : (
+          <main className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            {openTickets.map((tk) => {
+              const elapsed = Math.max(0, Math.floor((now - tk.timer.started_at) / 1000));
+              const mins = Math.floor(elapsed / 60);
+              const secs = elapsed % 60;
+              const lateTicket = tk.status === 'open' && mins >= tk.timer.target_minutes;
+              const where =
+                tk.service === 'takeaway'
+                  ? ar ? 'تيك أواي' : 'Takeaway'
+                  : tk.service === 'delivery'
+                    ? ar ? 'توصيل' : 'Delivery'
+                    : tk.table_number
+                      ? `${ar ? 'ترابيزة' : 'Table'} ${tk.table_number}`
+                      : ar ? 'طلب كاشير' : 'Counter POS';
+              return (
+                <article
+                  key={tk.id}
+                  className={`flex flex-col rounded-3xl border-2 p-5 shadow-2xl transition ${
+                    lateTicket
+                      ? 'border-amber-400/70 bg-amber-950/25'
+                      : tk.status === 'ready'
+                        ? 'border-emerald-500/60 bg-emerald-950/25'
+                        : 'border-sky-500/40 bg-zinc-900'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-xl font-black tracking-tight">{where}</div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs font-bold text-zinc-400">
+                        <span className="font-mono">#{tk.order_no ?? tk.order_id.slice(-4)}</span>
+                        <span>·</span>
+                        <span>{tk.station_name}</span>
+                        {tk.status === 'ready' && (
+                          <span className="rounded-full bg-emerald-500/25 px-2 py-0.5 text-emerald-200">
+                            {ar ? 'جاهزة' : 'Ready'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div
+                      className={`rounded-2xl px-3 py-1.5 text-center ${
+                        lateTicket ? 'bg-amber-400 text-zinc-950' : 'bg-white/10 text-zinc-100'
+                      }`}
+                      aria-label={ar ? 'مؤقت التذكرة' : 'Ticket timer'}
+                    >
+                      <div className="font-mono text-xl font-black tabular-nums">
+                        {mins}:{String(secs).padStart(2, '0')}
+                      </div>
+                      <div className="text-[10px] font-bold opacity-80">
+                        {ar ? `الهدف ${tk.timer.target_minutes} د` : `target ${tk.timer.target_minutes}m`}
+                      </div>
+                    </div>
+                  </div>
+                  <ul className="mt-3 space-y-2">
+                    {tk.lines.map((l) => (
+                      <li key={l.index} className="rounded-2xl bg-white/5 p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-base font-extrabold">
+                              {lang === 'en' && l.name_en ? l.name_en : l.name}{' '}
+                              <span className="text-emerald-300">×{l.qty}</span>
+                            </div>
+                            {l.options.length > 0 && <div className="text-xs text-zinc-400">{l.options.join(' · ')}</div>}
+                            {l.note && <div className="text-xs font-bold text-amber-300">{l.note}</div>}
+                          </div>
+                          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-black">
+                            {lineLabel(l.status)}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex gap-2">
+                          {(l.status === 'pending' || l.status === 'preparing') && (
+                            <button
+                              type="button"
+                              onClick={() => void setTicketLine(tk, l.index, 'ready')}
+                              disabled={busyId === tk.order_id}
+                              className="flex-1 rounded-xl bg-emerald-600 py-1.5 text-xs font-black text-white transition active:scale-[0.98] disabled:opacity-50"
+                            >
+                              {ar ? 'جاهز' : 'Ready'}
+                            </button>
+                          )}
+                          {l.status === 'ready' && canDeliver && (
+                            <button
+                              type="button"
+                              onClick={() => void setTicketLine(tk, l.index, 'served')}
+                              disabled={busyId === tk.order_id}
+                              className="flex-1 rounded-xl bg-sky-600 py-1.5 text-xs font-black text-white transition active:scale-[0.98] disabled:opacity-50"
+                            >
+                              {ar ? 'اتسلّم' : 'Served'}
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  {tk.status === 'open' && (
+                    <button
+                      type="button"
+                      onClick={() => void readyTicket(tk)}
+                      disabled={busyId === tk.order_id}
+                      className="mt-3 w-full rounded-2xl bg-emerald-600 py-2.5 text-sm font-black text-white transition active:scale-[0.98] disabled:opacity-50"
+                    >
+                      {ar ? 'التذكرة كلها جاهزة' : 'Whole ticket ready'}
+                    </button>
+                  )}
+                </article>
+              );
+            })}
+          </main>
+        )
       ) : active.length === 0 ? (
         <div className="grid place-items-center py-36 text-center">
           <div>

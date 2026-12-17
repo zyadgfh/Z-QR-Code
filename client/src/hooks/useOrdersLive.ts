@@ -53,7 +53,12 @@ export type Order = {
   tax_percent?: number;
   tax_total?: number;
   tip?: number;
-  status: 'pending' | 'preparing' | 'ready' | 'done' | 'cancelled';
+  status: 'scheduled' | 'pending' | 'preparing' | 'ready' | 'done' | 'cancelled';
+  /** وقت الطلب المجدول (ms) — الطلب ما بيظهرش للمطبخ قبل وقته */
+  scheduled_for?: number | null;
+  /** طلب مجدول فات وقته: عدد الدقايق اللي عدّت بعد فترة السماح */
+  late?: boolean;
+  late_minutes?: number;
   cancel_reason?: string | null;
   customer_notice?: CustomerNotice | null;
   eta_minutes: number | null;
@@ -63,6 +68,8 @@ export type Order = {
   pickup_called_by?: string | null;
   pickup_call_count?: number;
   items: OrderItem[];
+  /** عدد مرات تعديل الطلب بعد إرساله (كل تعديل مسجَّل باسم صاحبه) */
+  edit_count?: number;
 };
 
 const POLL_MS = 4000;
