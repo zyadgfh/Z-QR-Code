@@ -1138,6 +1138,25 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
+  // تعديل الطلب بعد الإرسال: كميات، إلغاء سطر، أو إضافة صنف.
+  // الفلوس بتتحسب من جديد على الخادم، وكل تعديل بيتسجل على الطلب وفي audit_log.
+  r.post(
+    '/orders/:id/edit',
+    lineLimit,
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية تعديل الطلبات');
+      const out = await ordersService.editOrder(db, req.member.shop_id, req.params.id, req.body, lineActor(req), env);
+      await auditService.log(
+        db,
+        req.member,
+        'order.edit',
+        `${req.params.id}: ${(out.order.edit_count || 1)} edit(s) — total ${out.before.total} -> ${out.after.total}`,
+        { entity: 'order', entity_id: req.params.id, before: out.before, after: out.after }
+      );
+      res.json(out.order);
+    })
+  );
+
   // محطات التحضير: القراءة لأي حد بيعمل طلبات (شاشة التحضير محتاجاها)، والتعديل لصاحب صلاحية الإعدادات
   r.get(
     '/stations',

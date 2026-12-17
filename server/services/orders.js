@@ -34,6 +34,63 @@ function presentSummary(row) {
 }
 
 /**
+ * تسعير سطر واحد من المنيو الحالي — المصدر الوحيد لسعر السطر، بيستخدمه إنشاء الطلب
+ * وتعديله بعد الإرسال. السعر من قاعدة البيانات فقط: سعر الصنف + فروق الخيارات،
+ * والخيارات بتتحقق من مجموعاتها (اختيار واحد/إجباري) قبل الحساب.
+ */
+function priceLine({ shop, item, chosenIds = [], qty, note = '', itemGroups = [], optionsById, groupsById }) {
+  if (!Array.isArray(chosenIds) || chosenIds.length > 12 || new Set(chosenIds).size !== chosenIds.length)
+    throw new HttpError(400, 'INVALID_OPTIONS', 'الخيارات غير صحيحة');
+
+  const chosen = [];
+  const perGroupCount = new Map();
+  for (const oid of chosenIds) {
+    const opt = optionsById.get(oid);
+    if (!opt) throw new HttpError(400, 'INVALID_OPTIONS', 'أحد الخيارات غير صحيح');
+    const grp = groupsById.get(opt.group_id);
+    if (!grp || grp.item_id !== item.id)
+      throw new HttpError(400, 'INVALID_OPTIONS', 'أحد الخيارات لا يتبع الصنف المطلوب');
+    chosen.push({ opt, grp });
+    perGroupCount.set(grp.id, (perGroupCount.get(grp.id) || 0) + 1);
+  }
+
+  for (const grp of itemGroups) {
+    const count = perGroupCount.get(grp.id) || 0;
+    if (grp.selection === 'single' && count > 1)
+      throw new HttpError(400, 'INVALID_OPTIONS', `لا يمكن اختيار أكثر من خيار من «${grp.name}»`);
+    if (grp.required && count !== 1)
+      throw new HttpError(400, 'INVALID_OPTIONS', `«${grp.name}» مطلوبة`);
+  }
+
+  const unit = money.sum([item.price, ...chosen.map((c) => money.orZero(c.opt.price_delta))]);
+  const lineTotal = money.mul(unit, qty);
+  return {
+    lineTotal,
+    line: {
+      item_id: item.id,
+      name: item.name,
+      name_en: item.name_en || null,
+      qty,
+      note: note || null,
+      unit_price: unit,
+      options: chosen.map((c) => ({
+        group_name: c.grp.name,
+        option_name: c.opt.name,
+        price_delta: money.orZero(c.opt.price_delta),
+      })),
+      line_total: lineTotal,
+      // المحطة بتتنسخ على السطر وقت الطلب: تعديل المنيو بعد كده ما يغيّرش تاريخ تذاكر قديمة
+      station: stations.effective(shop, item.station),
+      status: 'pending',
+      served_at: null,
+      voided_at: null,
+      voided_by: null,
+      voided_reason: null,
+    },
+  };
+}
+
+/**
  * إنشاء طلب من العميل — التحقق الكامل يقع على الخادم:
  * المحل مفتوح، رقم الترابيزة صحيح، الأصناف موجودة ومتاحة وتخص هذا المحل،
  * الخيارات صحيحة ومربوطة بالأصناف، والإجمالي يُحسب من قاعدة البيانات فقط،
@@ -129,58 +186,19 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     // ملاحظة على الصنف نفسه («بدون بصل»، «حار زيادة») — منفصلة عن ملاحظة الطلب كله
     const lineNote = asStr(raw && raw.note, { max: 120 }) || '';
 
-    // الخيارات المختارة
-    let chosenIds = raw.option_ids === undefined ? [] : raw.option_ids;
-    if (!Array.isArray(chosenIds) || chosenIds.length > 12 || new Set(chosenIds).size !== chosenIds.length)
-      throw new HttpError(400, 'INVALID_OPTIONS', 'الخيارات غير صحيحة');
-
-    const itemGroups = groupsByItem.get(item.id) || [];
-    const chosen = [];
-    const perGroupCount = new Map();
-
-    for (const oid of chosenIds) {
-      const opt = optionsById.get(oid);
-      if (!opt) throw new HttpError(400, 'INVALID_OPTIONS', 'أحد الخيارات غير صحيح');
-      const grp = groupsById.get(opt.group_id);
-      if (!grp || grp.item_id !== item.id)
-        throw new HttpError(400, 'INVALID_OPTIONS', 'أحد الخيارات لا يتبع الصنف المطلوب');
-      chosen.push({ opt, grp });
-      perGroupCount.set(grp.id, (perGroupCount.get(grp.id) || 0) + 1);
-    }
-
-    for (const grp of itemGroups) {
-      const count = perGroupCount.get(grp.id) || 0;
-      if (grp.selection === 'single' && count > 1)
-        throw new HttpError(400, 'INVALID_OPTIONS', `لا يمكن اختيار أكثر من خيار من «${grp.name}»`);
-      if (grp.required && count !== 1)
-        throw new HttpError(400, 'INVALID_OPTIONS', `«${grp.name}» مطلوبة`);
-    }
-
-    const unit = money.sum([item.price, ...chosen.map((c) => money.orZero(c.opt.price_delta))]);
-    const lineTotal = money.mul(unit, qty);
-    total = money.sum([total, lineTotal]);
-
-    snapshots.push({
-      item_id: item.id,
-      name: item.name,
-      name_en: item.name_en || null,
+    // الخيارات المختارة: التحقق والسعر في دالة واحدة بتستخدمها إنشاء الطلب وتعديله
+    const priced = priceLine({
+      shop,
+      item,
+      chosenIds: raw.option_ids === undefined ? [] : raw.option_ids,
       qty,
-      note: lineNote || null,
-      unit_price: unit,
-      options: chosen.map((c) => ({
-        group_name: c.grp.name,
-        option_name: c.opt.name,
-        price_delta: money.orZero(c.opt.price_delta),
-      })),
-      line_total: lineTotal,
-      // المحطة بتتنسخ على السطر وقت الطلب: تعديل المنيو بعد كده ما يغيّرش تاريخ تذاكر قديمة
-      station: stations.effective(shop, item.station),
-      status: 'pending',
-      served_at: null,
-      voided_at: null,
-      voided_by: null,
-      voided_reason: null,
+      note: lineNote,
+      itemGroups: groupsByItem.get(item.id) || [],
+      optionsById,
+      groupsById,
     });
+    total = money.sum([total, priced.lineTotal]);
+    snapshots.push(priced.line);
   }
 
   if (total <= 0) throw new HttpError(400, 'INVALID_TOTAL', 'إجمالي الطلب غير صحيح');
@@ -1082,6 +1100,245 @@ async function closeOrder(db, shopId, orderId, actor = {}) {
   });
 }
 
+// ---------- تعديل الطلب بعد الإرسال ----------
+
+const EDIT_MAX_OPS = 10;
+const EDIT_ROLES = ['platform_admin', 'owner', 'cashier', 'staff'];
+
+/**
+ * تعديل الطلب بعد إرساله: كميات، إلغاء سطر، أو إضافة صنف من المنيو.
+ * القواعد:
+ *  - طلب مفتوح فقط (مش ملغي ولا مقفول)، وغير مدفوع — التحصيل بعد التعديل يحتاج استردادًا.
+ *  - سطر اتسلّم ما يتعدلش ولا يتشالش؛ المخرج هو الإلغاء بسبب مسجّل.
+ *  - السعر بيتحسب من المنيو الحالي على الخادم، والملخص (المجموع الفرعي، الخصم،
+ *    الضريبة، الإكرامية، الإجمالي) بيتحسب من جديد بالقرش داخل نفس المعاملة.
+ *  - كل تعديل بيتسجل على الطلب (مين، إمتى، إيه اللي اتغيّر، الإجمالي قبل وبعد)
+ *    وفي audit_log من الراوتر، فمافيش تعديل صامت على فلوس.
+ */
+function normalizeEditOps(body) {
+  const ops = body && body.operations;
+  if (!Array.isArray(ops) || ops.length < 1)
+    throw new HttpError(400, 'INVALID_EDIT', 'التعديل لازم يكون فيه عملية واحدة على الأقل');
+  if (ops.length > EDIT_MAX_OPS)
+    throw new HttpError(400, 'INVALID_EDIT', `أقصى عدد عمليات في التعديل الواحد ${EDIT_MAX_OPS}`);
+  return ops.map((raw) => {
+    const kind = String((raw && raw.op) || '');
+    if (kind === 'set_qty') {
+      const index = Number(raw.index);
+      if (!Number.isInteger(index) || index < 0) throw new HttpError(400, 'INVALID_LINE', 'رقم الصنف في الطلب غير صحيح');
+      const qty = asInt(raw.qty, { min: 1, max: 10 });
+      if (!qty) throw new HttpError(400, 'INVALID_QTY', 'الكمية يجب أن تكون بين 1 و10');
+      return { op: 'set_qty', index, qty };
+    }
+    if (kind === 'remove') {
+      const index = Number(raw.index);
+      if (!Number.isInteger(index) || index < 0) throw new HttpError(400, 'INVALID_LINE', 'رقم الصنف في الطلب غير صحيح');
+      const reason = asStr(raw.reason, { max: 120 }) || '';
+      return { op: 'remove', index, reason };
+    }
+    if (kind === 'add') {
+      const item_id = asStr(raw.item_id, { max: 80 });
+      if (!item_id) throw new HttpError(400, 'INVALID_ITEM', 'الصنف المطلوب إضافته غير صحيح');
+      const qty = asInt(raw.qty, { min: 1, max: 10 });
+      if (!qty) throw new HttpError(400, 'INVALID_QTY', 'الكمية يجب أن تكون بين 1 و10');
+      return {
+        op: 'add',
+        item_id,
+        qty,
+        option_ids: raw.option_ids === undefined ? [] : raw.option_ids,
+        note: asStr(raw.note, { max: 120 }) || '',
+      };
+    }
+    throw new HttpError(400, 'INVALID_EDIT_OP', 'نوع التعديل غير معروف (set_qty أو remove أو add)');
+  });
+}
+
+/** وصف قصير للعملية يتخزن على الطلب للعرض */
+function describeEditOp(op) {
+  if (op.op === 'set_qty') return `qty #${op.index} -> ${op.qty}`;
+  if (op.op === 'remove') return `remove #${op.index}${op.reason ? ': ' + op.reason : ''}`;
+  return `add ${op.item_id} x${op.qty}`;
+}
+
+/**
+ * إعادة حساب فلوس الطلب بعد التعديل — قروش صحيحة، ومن غير أي عوم.
+ * الخصم الثابت بيتحافظ على قيمته ما لم يتعدَّ المجموع الفرعي الجديد،
+ * والخصم بالنسبة بيتحسب من جديد على المجموع الجديد، وحد أدنى للطلب بيتفحص.
+ */
+function recomputeTotals(order, lines, discountDoc) {
+  const live = (lines || []).filter((l) => (l.status || 'pending') !== 'voided');
+  const subtotal = money.sum(live.map((l) => money.orZero(l.line_total)));
+  let discountAmount = 0;
+  if (order.discount_id) {
+    if (discountDoc) {
+      const min = discountDoc.min_total === undefined ? null : discountDoc.min_total;
+      if (min !== null && subtotal < money.orZero(min))
+        throw new HttpError(409, 'EDIT_BELOW_DISCOUNT', 'الطلب بعد التعديل أقل من الحد الأدنى لكود الخصم — الغِ الكود أو راجع الكمية');
+      discountAmount = discountDoc.type === 'percent'
+        ? money.percent(subtotal, discountDoc.value)
+        : Math.min(money.orZero(discountDoc.value), subtotal);
+    } else {
+      // الكود نفسه اتشال من المحل: نحافظ على قيمة الخصم اللي اتخصمت فعلًا، بحد المجموع
+      discountAmount = Math.min(money.orZero(order.discount_amount), subtotal);
+    }
+  }
+  const loyaltyDiscount = money.orZero(order.loyalty_discount);
+  if (loyaltyDiscount > subtotal - discountAmount)
+    throw new HttpError(409, 'EDIT_BELOW_LOYALTY', 'نقاط الولاء المستخدمة أكبر من قيمة الطلب بعد التعديل — قلّل التعديل أو ألغِ الطلب');
+  const deliveryFee = money.orZero(order.delivery_fee);
+  const taxPct = Number(order.tax_percent) > 0 ? Number(order.tax_percent) : 0;
+  const taxable = Math.max(0, subtotal - discountAmount - loyaltyDiscount);
+  const taxTotal = taxPct > 0 ? money.percent(taxable, taxPct) : 0;
+  const tip = money.orZero(order.tip);
+  const total = subtotal - discountAmount - loyaltyDiscount + deliveryFee + taxTotal + tip;
+  if (total < 0) throw new HttpError(409, 'INVALID_TOTAL', 'إجمالي الطلب بعد التعديل غير صحيح');
+  return { subtotal, discount_amount: discountAmount, loyalty_discount: loyaltyDiscount, tax_total: taxTotal, total };
+}
+
+async function editOrder(db, shopId, orderId, body, actor = {}, env = process.env) {
+  if (!EDIT_ROLES.includes(actor.role))
+    throw new HttpError(403, 'ROLE_REQUIRED', 'تعديل الطلب يحتاج دور الكاشير');
+  const ops = normalizeEditOps(body);
+  const shop = await db.get('shops', shopId);
+  if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+
+  // بيانات المنيو مرة واحدة للأسطر المضافة فقط
+  let itemsById = new Map();
+  let groupsByItem = new Map();
+  let optionsById = new Map();
+  let groupsById = new Map();
+  if (ops.some((o) => o.op === 'add')) {
+    const [items, groups, menuOptions] = await Promise.all([
+      db.query('items', [{ field: 'shop_id', value: shop.id }]),
+      db.query('option_groups', [{ field: 'shop_id', value: shop.id }]),
+      db.query('options', [{ field: 'shop_id', value: shop.id }]),
+    ]);
+    itemsById = new Map(items.map((i) => [i.id, i]));
+    groupsByItem = new Map();
+    for (const g of groups) {
+      if (!groupsByItem.has(g.item_id)) groupsByItem.set(g.item_id, []);
+      groupsByItem.get(g.item_id).push(g);
+    }
+    optionsById = new Map(menuOptions.map((o) => [o.id, o]));
+    groupsById = new Map(groups.map((g) => [g.id, g]));
+  }
+
+  const pre = await mustShopOrder(db, shopId, orderId, actor.branch_id || null);
+  if (pre.status === 'cancelled') throw new HttpError(409, 'ORDER_CANCELLED', 'هذا الطلب ملغى');
+  if (pre.status === 'done') throw new HttpError(409, 'ORDER_CLOSED', 'هذا الطلب مقفول — التعديل على طلب مفتوح فقط');
+  if (pre.payment_status === 'paid')
+    throw new HttpError(409, 'PAYMENT_LOCKED', 'الطلب مدفوع — استرد المبلغ من شاشة المالية قبل تعديله');
+
+  const out = await db.runTransaction(async (tx) => {
+    const order = await txShopOrder(tx, shopId, orderId, actor.branch_id || null);
+    if (order.status === 'cancelled') throw new HttpError(409, 'ORDER_CANCELLED', 'هذا الطلب ملغى');
+    if (order.status === 'done') throw new HttpError(409, 'ORDER_CLOSED', 'هذا الطلب مقفول — التعديل على طلب مفتوح فقط');
+    if (order.payment_status === 'paid')
+      throw new HttpError(409, 'PAYMENT_LOCKED', 'الطلب مدفوع — استرد المبلغ من شاشة المالية قبل تعديله');
+
+    const discountDoc = order.discount_id ? await tx.get('discounts', order.discount_id) : null;
+    const lines = (order.items || []).map((l) => ({ ...l }));
+    const added = [];
+    const removed = [];
+    const now = Date.now();
+    const by = actorName(actor);
+
+    for (const op of ops) {
+      if (op.op === 'add') {
+        const item = itemsById.get(op.item_id);
+        if (!item) throw new HttpError(400, 'INVALID_ITEM', 'أحد الأصناف غير موجود في هذا المحل');
+        if (item.available === false) throw new HttpError(400, 'ITEM_UNAVAILABLE', `«${item.name}» غير متاح حاليًا`);
+        if (item.sold_out === true) throw new HttpError(400, 'ITEM_SOLD_OUT', `«${item.name}» نفد اليوم`);
+        const priced = priceLine({
+          shop,
+          item,
+          chosenIds: op.option_ids,
+          qty: op.qty,
+          note: op.note,
+          itemGroups: groupsByItem.get(item.id) || [],
+          optionsById,
+          groupsById,
+        });
+        lines.push(priced.line);
+        added.push(priced.line);
+        continue;
+      }
+      const line = lines[op.index];
+      if (!line) throw new HttpError(404, 'NOT_FOUND', 'الصنف غير موجود في هذا الطلب');
+      const status = line.status || 'pending';
+      if (status === 'voided') throw new HttpError(409, 'LINE_VOIDED', `الصنف «${line.name}» ملغى بالفعل`);
+      if (status === 'served') throw new HttpError(409, 'LINE_SERVED', `الصنف «${line.name}» اتسلّم — ما ينفعش يتعدل`);
+      if (op.op === 'set_qty') {
+        const delta = op.qty - (Number(line.qty) || 0);
+        if (delta === 0) continue;
+        line.qty = op.qty;
+        line.line_total = money.mul(money.orZero(line.unit_price), op.qty);
+        if (delta > 0) added.push({ ...line, qty: delta });
+        else removed.push({ ...line, qty: -delta });
+        continue;
+      }
+      // remove: السطر بيتسجل ملغي، مش بيتشال من الطلب
+      line.status = 'voided';
+      line.voided_at = now;
+      line.voided_by = by;
+      line.voided_reason = op.reason || 'اتشال في تعديل الطلب';
+      removed.push({ ...line, qty: Number(line.qty) || 1 });
+    }
+
+    const totals = recomputeTotals(order, lines, discountDoc);
+    const editCount = (Number(order.edit_count) || 0) + 1;
+    const patch = {
+      shop_id: shopId,
+      items: lines,
+      subtotal: totals.subtotal,
+      discount_amount: totals.discount_amount,
+      loyalty_discount: totals.loyalty_discount,
+      tax_total: totals.tax_total,
+      total: totals.total,
+      edit_count: editCount,
+      edited_at: now,
+      edited_by: by,
+      // سجل التعديلات على الطلب نفسه (آخر 20) — audit_log فيه التفصيل الكامل
+      edits: [
+        ...(Array.isArray(order.edits) ? order.edits : []),
+        {
+          seq: editCount,
+          at: now,
+          by,
+          ops: ops.map(describeEditOp),
+          before_total: money.orZero(order.total),
+          after_total: totals.total,
+        },
+      ].slice(-20),
+    };
+    const nextStatus = deriveOrderStatus({ ...order, items: lines });
+    if (nextStatus !== order.status) Object.assign(patch, orderStatusPatch(order, nextStatus, actor, now));
+    tx.update('orders', orderId, patch);
+    return {
+      order: { ...order, ...patch },
+      added,
+      removed,
+      editSeq: editCount,
+      before: { subtotal: money.orZero(order.subtotal), discount_amount: money.orZero(order.discount_amount), tax_total: money.orZero(order.tax_total), total: money.orZero(order.total) },
+      after: totals,
+    };
+  });
+
+  // المخزون: الصافي بين المضاف والملغى/المنقوص، مرة واحدة لكل رقم تعديل
+  await inventory.applyOrderEdit(db, shop, out.order, { added: out.added, removed: out.removed }, {
+    editSeq: out.editSeq,
+    actor: { user_id: actor.user?.id || null, user_name: actorName(actor) },
+    log: (e) => console.error('[inventory] edit failed:', e && e.message),
+  });
+
+  // الفاتورة/التقسيم على الجلسة بتتحسب من جديد بعد تغيّر الإجمالي
+  await splitBills
+    .reconcileOrder(db, shopId, orderId)
+    .catch((e) => console.error('[split] reconcile failed:', e && e.message));
+
+  return { order: moneyView.of('orders', out.order), before: out.before, after: out.after };
+}
+
 async function mustShopOrder(db, shopId, orderId, branchId = null) {
   if (typeof orderId !== 'string' || !orderId) throw new HttpError(404, 'NOT_FOUND', 'الطلب غير موجود');
   const order = await db.get('orders', orderId);
@@ -1115,6 +1372,9 @@ module.exports = {
   setLineStatus,
   voidLine,
   closeOrder,
+  editOrder,
+  normalizeEditOps,
+  recomputeTotals,
   progressOf,
   deriveOrderStatus,
   canTransition,

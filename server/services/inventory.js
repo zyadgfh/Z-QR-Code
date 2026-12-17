@@ -464,6 +464,73 @@ async function restoreOrderStock(db, shop, order, opts = {}) {
 }
 
 /**
+ * تعديل مخزون طلب بعد إرساله: الفرق الصافي بين الأسطر المضافة والملغاة/المنقوصة.
+ * نفس مسار الخصم الواحد: معاملة واحدة، وحركة لكل مادة بسبب `order_edit` ورقم تعديل،
+ * فالحركة بتتكرر مرة واحدة بس مهما أعاد النداء. سطر اتشال بيرجّع مكوناته،
+ * وسطر اتزود بيخصمها، وstock_taken على الطلب بيتحدّث بالصافي عشان الإلغاء بعد كده يرجّع الصح.
+ */
+async function applyOrderEdit(db, shop, order, { added = [], removed = [] } = {}, opts = {}) {
+  try {
+    const orderId = order && order.id;
+    if (!orderId) return { applied: 0, reason: 'no_order' };
+    const editSeq = Math.max(1, Math.floor(Number(opts.editSeq) || 1));
+    const addNeed = await requirementsFor(db, shop.id, added);
+    const removeNeed = await requirementsFor(db, shop.id, removed);
+    const net = new Map();
+    for (const [id, qty] of addNeed) net.set(id, (net.get(id) || 0) + qty);
+    for (const [id, qty] of removeNeed) net.set(id, (net.get(id) || 0) - qty);
+    const live = [...net.entries()].filter(([, qty]) => Math.abs(qty) > 0.0005);
+    if (!live.length) return { applied: 0 };
+
+    const moves = await db.query('stock_moves', [
+      { field: 'shop_id', value: shop.id },
+      { field: 'order_id', value: orderId },
+    ]);
+    if (moves.some((m) => m.reason === 'order_edit' && (m.edit_seq || 0) === editSeq)) {
+      return { applied: 0, duplicate: true };
+    }
+
+    let applied = 0;
+    await db.runTransaction(async (tx) => {
+      const docs = [];
+      for (const [id] of live) docs.push([id, await tx.get('inventory_items', id)]);
+      const now = Date.now();
+      const taken = (Array.isArray(order.stock_taken) ? order.stock_taken : []).map((l) => ({ ...l }));
+      for (const [id, delta] of live) {
+        const doc = docs.find((d) => d[0] === id)[1];
+        if (!doc || doc.shop_id !== shop.id) continue;
+        const stock = round3((Number(doc.stock) || 0) - delta);
+        const value = Math.max(0, stockValue(doc) - money.mulQty(money.orZero(doc.unit_cost), delta));
+        tx.update('inventory_items', id, { shop_id: shop.id, stock, stock_value: value, updated_at: now });
+        tx.create('stock_moves', `mov_${crypto.randomUUID()}`, {
+          ...moveDoc({
+            shopId: shop.id,
+            ingredient: doc,
+            delta: -delta,
+            stockAfter: stock,
+            reason: 'order_edit',
+            actor: opts.actor || null,
+            orderId,
+            note: `edit ${editSeq}`,
+          }),
+          edit_seq: editSeq,
+        });
+        const hit = taken.find((l) => l.ingredient_id === id);
+        if (hit) hit.qty = round3(Number(hit.qty) + delta);
+        else taken.push({ ingredient_id: id, qty: round3(delta) });
+        applied += 1;
+      }
+      const kept = taken.filter((l) => Number(l.qty) > 0.0005);
+      tx.update('orders', orderId, { stock_taken: kept, stock_applied_at: now });
+    });
+    return { applied };
+  } catch (e) {
+    if (typeof opts.log === 'function') opts.log(e);
+    return { applied: 0, error: e && e.message };
+  }
+}
+
+/**
  * سجل التكلفة: كل تغيير في سعر المادة، بكميته وبالسعر اللي اتدفع فعلًا.
  * ده اللي بيخلي «المادة اتشرت بسعرين» مقروءًا بدل ما يكون متوسطًا صامتًا.
  */
@@ -697,6 +764,7 @@ module.exports = {
   summary,
   requirementsFor,
   applyOrderDeduction,
+  applyOrderEdit,
   restoreOrderStock,
   stockValue,
   planReceipt,

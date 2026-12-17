@@ -49,6 +49,8 @@ const SCHEMA = {
         fields: ['unit_price', 'line_total'],
         lists: { options: { fields: ['price_delta'] } },
       },
+      // سجل تعديلات الطلب: الإجمالي قبل وبعد كل تعديل، بالقروش في القاعدة وبالجنيه على الحدود
+      edits: { fields: ['before_total', 'after_total'] },
     },
   },
   finance_events: { fields: ['amount', 'tax', 'tip'] },
