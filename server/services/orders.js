@@ -525,6 +525,37 @@ async function listForShop(db, shopId, branchId = null) {
   return db.queryOrdered('orders', filters, { orderBy: 'created_at', direction: 'desc', limit: 100 });
 }
 
+/** تقييمات الزباين للمحل: آخر التقييمات + المتوسط والتوزيع على آخر 30 يوم */
+async function listRatings(db, shopId, { limit = 100 } = {}) {
+  const rows = await db.queryOrdered('orders', [{ field: 'shop_id', value: shopId }], {
+    orderBy: 'created_at',
+    direction: 'desc',
+    limit: 500,
+  });
+  const rated = rows.filter((o) => o && o.rating && Number.isFinite(Number(o.rating.stars)));
+  const recent = rated.slice(0, Math.max(1, Math.min(200, Number(limit) || 100))).map((o) => ({
+    order_id: o.id,
+    stars: Number(o.rating.stars),
+    comment: o.rating.comment || '',
+    at: o.rating.created_at || o.created_at,
+    table_number: o.table_number || null,
+    service: o.service || null,
+    total: o.total || 0,
+    items: (o.items || []).map((i) => i.name).slice(0, 6),
+  }));
+  const since = Date.now() - 30 * 86400000;
+  const last30 = rated.filter((o) => (o.rating.created_at || o.created_at) >= since);
+  const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  for (const o of last30) {
+    const k = Math.max(1, Math.min(5, Math.round(Number(o.rating.stars))));
+    distribution[k] += 1;
+  }
+  const average = last30.length
+    ? Math.round((last30.reduce((sum, o) => sum + Number(o.rating.stars), 0) / last30.length) * 10) / 10
+    : null;
+  return { count: rated.length, last30_count: last30.length, average, distribution, recent };
+}
+
 /** Orders in a time window (CSV export). Not capped at 100 like the live list. */
 async function listRange(db, shopId, { from = 0, to = Infinity, limit = 10000, branchId = null } = {}) {
   const filters = [{ field: 'shop_id', value: shopId }];
@@ -679,4 +710,4 @@ async function mustShopOrder(db, shopId, orderId, branchId = null) {
   return order;
 }
 
-module.exports = { createPublicOrder, createShopOrder, publicStatus, setPhone, rateOrder, listForShop, listRange, monthStartMs, monthOrderCount, accept, setStage, cancelOrder, canTransition, ORDER_STATUSES };
+module.exports = { createPublicOrder, createShopOrder, publicStatus, setPhone, rateOrder, listForShop, listRange, listRatings, monthStartMs, monthOrderCount, accept, setStage, cancelOrder, canTransition, ORDER_STATUSES };
