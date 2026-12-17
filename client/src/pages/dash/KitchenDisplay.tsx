@@ -9,6 +9,8 @@ import { useAuth } from '../../stores/auth';
 import { useDashLang } from '../../stores/dashlang';
 import { AnimIcon, AnimatedCheck, LivePulseDot, Spinner } from '../../components/ui';
 import { BaristaReportButton, StaffAlertsBanner } from '../../components/StaffAlerts';
+import { Modal } from '../../components/ui';
+import { connectUsbPrinter, loadPrinterConfig, printTicket, savePrinterConfig, usbSupported, type PrinterConfig } from '../../lib/escpos.mjs';
 
 /**
  * شاشة التحضير والباريستا (KDS):
@@ -26,6 +28,11 @@ export default function KitchenDisplay() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
   const seenStatesRef = useRef<Set<string> | null>(null);
+  // طابعة المطبخ: إعدادها على الجهاز ده (localStorage) لأنها تخص الشاشة نفسها
+  const [printer, setPrinter] = useState<PrinterConfig>(() => loadPrinterConfig());
+  const [printerOpen, setPrinterOpen] = useState(false);
+  const [printerBusy, setPrinterBusy] = useState(false);
+  const printedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (token && !me) void loadMe();
@@ -41,6 +48,55 @@ export default function KitchenDisplay() {
     const iv = setInterval(() => setNow(Date.now()), 5000);
     return () => clearInterval(iv);
   }, []);
+
+  const shopName = me?.memberships[0]?.shop.name || '';
+  const currency = me?.memberships[0]?.shop.currency || 'EGP';
+
+  const sendTicket = async (o: Order) => {
+    const out = await printTicket(o, { shopName, currency, width: printer.width, config: printer });
+    if (out.ok) return true;
+    if (out.error === 'browser_fallback') {
+      toast(ar ? 'مفيش طابعة مربوطة — اضبط الطابعة من زر «الطابعة» فوق' : 'No printer connected — set one up from the Printer button');
+      return false;
+    }
+    toast(`${ar ? 'تعذرت الطباعة' : 'Print failed'}: ${out.error}`);
+    return false;
+  };
+
+  const printOne = async (o: Order) => {
+    setPrinterBusy(true);
+    try {
+      await sendTicket(o);
+    } finally {
+      setPrinterBusy(false);
+    }
+  };
+
+  // طباعة تلقائية لأي طلب جديد يظهر على الشاشة (مرة واحدة لكل طلب على الجهاز ده)
+  useEffect(() => {
+    if (!orders || !printer.auto || printer.mode === 'browser') return;
+    const pending = orders.filter((o) => o.status === 'pending' && !printedRef.current.has(o.id));
+    if (!pending.length) return;
+    pending.forEach((o) => printedRef.current.add(o.id));
+    void (async () => {
+      for (const o of pending) await sendTicket(o);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, printer.auto, printer.mode]);
+
+  const connectPrinter = async () => {
+    setPrinterBusy(true);
+    try {
+      const label = await connectUsbPrinter();
+      const next = savePrinterConfig({ mode: 'usb' });
+      setPrinter(next);
+      toast(`${ar ? 'تم ربط الطابعة' : 'Printer connected'}: ${label}`);
+    } catch (e) {
+      toast((e as { message?: string })?.message || (ar ? 'تعذر ربط الطابعة' : 'Could not connect the printer'));
+    } finally {
+      setPrinterBusy(false);
+    }
+  };
 
   const role = me?.memberships[0]?.role || 'barista';
   const isBarista = role === 'barista';
@@ -87,7 +143,6 @@ export default function KitchenDisplay() {
   }, [soundOn, canAccept, pendingCount]);
 
   if (!token) return <Navigate to="/login" replace />;
-  const shopName = me?.memberships[0]?.shop.name || '';
 
   const toggleSound = () => {
     ensureAudio();
@@ -171,6 +226,15 @@ export default function KitchenDisplay() {
         </span>
         <div className="ms-auto flex flex-wrap items-center gap-2">
           <BaristaReportButton dark />
+          <button
+            onClick={() => setPrinterOpen(true)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold transition ${
+              printer.mode === 'browser' ? 'bg-white/10 text-zinc-300 hover:bg-white/15' : 'bg-emerald-600 text-white'
+            }`}
+          >
+            <AnimIcon name="printer" size={15} />
+            <span>{printer.mode === 'browser' ? (ar ? 'الطابعة' : 'Printer') : (ar ? 'طابعة مربوطة' : 'Printer on')}</span>
+          </button>
           <button
             onClick={toggleSound}
             className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold transition ${
@@ -263,6 +327,16 @@ export default function KitchenDisplay() {
                   >
                     {ageMin} {t('min')}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => void printOne(o)}
+                    disabled={printerBusy}
+                    aria-label={ar ? 'طباعة تذكرة المطبخ' : 'Print kitchen ticket'}
+                    title={ar ? 'طباعة تذكرة المطبخ' : 'Print kitchen ticket'}
+                    className="rounded-full bg-white/10 p-2 text-zinc-200 transition hover:bg-white/20 active:scale-95 disabled:opacity-50"
+                  >
+                    <AnimIcon name="printer" size={15} />
+                  </button>
                 </div>
 
                 <ul className="my-4 flex-1 space-y-2 border-y border-white/10 py-3">
@@ -354,6 +428,82 @@ export default function KitchenDisplay() {
           })}
         </main>
       )}
+
+      <Modal open={printerOpen} onClose={() => setPrinterOpen(false)} title={ar ? 'طابعة المطبخ' : 'Kitchen printer'}>
+        <div className="space-y-3 text-sm">
+          <p className="text-xs font-bold text-stone-500">
+            {ar
+              ? 'الإعداد ده بيتحفظ على الشاشة دي بس. لو مفيش طابعة، التذكرة بتتطبع من نافذة المتصفح كخطة بديلة.'
+              : 'This setting is saved on this screen only. With no printer, tickets print through the browser dialog as a fallback.'}
+          </p>
+          <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-stone-100 p-1" role="group" aria-label={ar ? 'طريقة الطباعة' : 'Print method'}>
+            {(['browser', 'usb', 'bridge'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={printer.mode === m}
+                onClick={() => setPrinter(savePrinterConfig({ mode: m }))}
+                className={`rounded-xl px-2 py-2 text-xs font-extrabold transition ${printer.mode === m ? 'bg-white text-teal-800 shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
+              >
+                {m === 'browser' ? (ar ? 'المتصفح' : 'Browser') : m === 'usb' ? 'USB' : (ar ? 'جسر شبكة' : 'Network bridge')}
+              </button>
+            ))}
+          </div>
+
+          {printer.mode === 'usb' && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => void connectPrinter()}
+                disabled={printerBusy || !usbSupported()}
+                className="w-full rounded-2xl bg-teal-700 py-2.5 text-sm font-extrabold text-white disabled:opacity-50"
+              >
+                {usbSupported() ? (ar ? 'اربط طابعة USB' : 'Connect USB printer') : (ar ? 'المتصفح ده مش بيدعم USB' : 'This browser has no WebUSB')}
+              </button>
+              <p className="text-[11px] font-bold text-stone-400">
+                {ar ? 'يشتغل على Chrome أو Edge، والطابعة لازم تكون ESC/POS مباشرة على USB.' : 'Works in Chrome or Edge; the printer must speak ESC/POS over USB.'}
+              </p>
+            </div>
+          )}
+
+          {printer.mode === 'bridge' && (
+            <label className="block text-xs font-extrabold text-stone-500">
+              <span className="mb-1 block">{ar ? 'عنوان الجسر المحلي' : 'Local bridge URL'}</span>
+              <input
+                value={printer.bridgeUrl}
+                onChange={(e) => setPrinter(savePrinterConfig({ bridgeUrl: e.target.value }))}
+                placeholder="http://192.168.1.50:9100/print"
+                dir="ltr"
+                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm font-semibold text-stone-800 outline-none focus:ring-2 focus:ring-teal-500/30"
+              />
+              <span className="mt-1 block text-[11px] font-bold text-stone-400">
+                {ar ? 'خدمة صغيرة على شبكة المحل بتستقبل بايتات ESC/POS وتمررها للطابعة على منفذ 9100.' : 'A small service on the shop network that receives raw ESC/POS bytes and forwards them to the printer on port 9100.'}
+              </span>
+            </label>
+          )}
+
+          <label className="flex items-center gap-2 text-xs font-extrabold text-stone-600">
+            <input
+              type="checkbox"
+              checked={printer.auto}
+              onChange={(e) => setPrinter(savePrinterConfig({ auto: e.target.checked }))}
+              className="h-4 w-4"
+            />
+            <span>{ar ? 'اطبع كل طلب جديد تلقائيًا' : 'Print every new order automatically'}</span>
+          </label>
+
+          {printer.mode !== 'browser' && orders && orders[0] && (
+            <button
+              type="button"
+              onClick={() => void printOne(orders[0])}
+              disabled={printerBusy}
+              className="w-full rounded-2xl bg-stone-900 py-2.5 text-sm font-extrabold text-white disabled:opacity-50"
+            >
+              {ar ? 'طباعة تجريبية لآخر طلب' : 'Test print on the latest order'}
+            </button>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }
