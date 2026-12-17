@@ -77,7 +77,7 @@ exit 0 (strict, no output)
 
 $ npx jest
 Test Suites: 9 passed, 9 total
-Tests:       109 passed, 109 total
+Tests:       123 passed, 123 total
 
 $ node -e "EasJsonUtils.getBuildProfileAsync(accessor, Platform.ANDROID, profile)"
 preview           -> distribution=internal channel=preview        buildType=apk        APP_EDITION=subscriber
@@ -164,7 +164,7 @@ Flutter had no cashier/reservations/reviews/stock screens; these four live in
 | `CashierTab` (الكاشير) | `GET /api/shop/pos/menu` + `GET /api/shop/summary` (currency), `POST /api/shop/orders/pos` (`service`, `payment_method`, `items[{item_id, qty, option_ids}]`, qty 1–10, ≤30 lines), `GET /api/shop/finance/shift`, `POST .../shift/open` (`opening_cash`), `POST .../shift/close` (`counted_cash`), `POST /api/shop/finance/orders/:id/pay` (`method`) | wired to the existing API; demo sessions use the labelled demo menu + an in-memory shift |
 | `ReviewsTab` (التقييمات) | `GET /api/shop/analytics` → `ratings {count, avg, dist[5]}` (needs `finance_read`) + `rating {stars, comment, created_at}` on the raw docs from `GET /api/shop/orders` | wired; demo sessions see a labelled preview built from `demoReviews()` |
 | `ReservationsTab` (الحجوزات) | `GET /api/shop/reservations?date=`, `POST /api/shop/reservations`, `PATCH /api/shop/reservations/:id` | wired to the routes below |
-| `InventoryTab` (المخزون) | `GET /api/shop/inventory`, `POST /api/shop/inventory/:id/stock` | wired to the routes below |
+| `InventoryTab` (المخزون) | `GET /api/shop/inventory`, `POST/PUT/DELETE /api/shop/inventory(/:id)`, `POST /api/shop/inventory/:id/stock`, `GET /api/shop/inventory/moves?limit=`, `GET/PUT/DELETE /api/shop/recipes(/:itemId)` | wired to the routes below; three modes (items / moves / recipes), writes shown only with the `menu` permission (owner) |
 
 ### Reservations and stock contracts (as implemented)
 
@@ -206,8 +206,41 @@ GET  /api/shop/inventory                             perm: orders or menu
 POST /api/shop/inventory/:id/stock                   perm: menu
   ←  { stock (absolute, >= 0), reason: restock|waste|count|manual, note? }
   →  200 item        (the server works out the delta and logs a stock_move)
-GET  /api/shop/inventory/moves?limit=  · POST /api/shop/inventory ·
-PUT /api/shop/inventory/:id · DELETE /api/shop/inventory/:id
+POST /api/shop/inventory                            perm: menu
+  ←  { name(2..60), unit ∈ kg|g|l|ml|piece|box|pack|bottle, stock ≥ 0,
+       par_level ≥ 0, unit_cost 0..100000, name_en? ≤ 60, supplier? ≤ 80,
+       note? ≤ 200 }
+  →  201 item   (400 INVALID_NAME | INVALID_UNIT | INVALID_STOCK |
+                 INVALID_PAR | INVALID_COST)
+PUT  /api/shop/inventory/:id                        perm: menu
+  ←  any subset of the POST fields — merged with the current row server-side
+  →  200 item
+DELETE /api/shop/inventory/:id                      perm: menu
+  →  200 { id, deleted: true }
+     409 INGREDIENT_IN_USE when the item feeds a recipe; the message names
+     the recipe count and is shown to the user as-is.
+GET  /api/shop/inventory/moves?limit=N              perm: orders or menu
+  →  200 { moves: [{ id, ingredient_id, ingredient_name, unit, delta,
+                     stock_after, reason, order_id|null, note|null,
+                     user_id|null, user_name|null, created_at }] }
+     newest first; N defaults to 50 and is clamped to 1..200.
+     reason ∈ restock|waste|count|manual|order|cancel — order/cancel belong
+     to the order flow, the mobile UI only writes the first four.
+
+GET  /api/shop/recipes                              perm: orders or menu
+  →  200 { recipes: [{ item_id, lines: [{ ingredient_id, qty, name|null,
+                     unit|null, unit_label|null, unit_cost, missing,
+                     line_cost }], cost, updated_at|null }] }
+     cost / line_cost come from the server as-is; `missing` marks an
+     ingredient that no longer exists in stock.
+PUT  /api/shop/recipes/:itemId                      perm: menu
+  ←  { lines: [{ ingredient_id, qty(0.001..100000) }] }   ≤ 30, no repeats
+  →  200 recipe row     (an empty array deletes the recipe and comes back
+                         as { item_id, lines: [], cost: 0 })
+     400 INVALID_LINES | INVALID_INGREDIENT | INVALID_QTY,
+     409 DUPLICATE_INGREDIENT, 404 NOT_FOUND for an unknown dish.
+DELETE /api/shop/recipes/:itemId                    perm: menu
+  →  200 { item_id, deleted: true }     (404 when the dish has no recipe)
 ```
 
 ## Screenshots
