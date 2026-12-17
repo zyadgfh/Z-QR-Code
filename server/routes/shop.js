@@ -46,6 +46,7 @@ const telegramLink = require('../services/telegramLink');
 const paymentRequestsService = require('../services/paymentRequests');
 const stationsLib = require('../lib/stations');
 const schedulingService = require('../services/scheduling');
+const kitchenTickets = require('../services/kitchenTickets');
 const throttle = require('../lib/throttle');
 const shopContext = require('../lib/shopContext');
 const { streamOrdersCsv } = require('../lib/csvStream');
@@ -986,6 +987,12 @@ module.exports = function shopRoutes(ctx) {
       const updated = await ordersService.accept(db, req.member.shop_id, req.params.id, req.body && req.body.eta_minutes, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null });
       // واجهة إشعار الزبون متوافقة مع SMS؛ القناة الافتراضية ملغاة.
       const shopDoc = await db.get('shops', req.member.shop_id);
+      // تذاكر المحطات بتفتح بالقبول: المؤقت بيبدأ من هنا مش من لحظة إنشاء الطلب
+      if (shopDoc) {
+        await kitchenTickets
+          .syncForOrder(db, shopDoc, updated)
+          .catch((e) => console.error('[tickets] open failed:', e && e.message));
+      }
       if (shopDoc) ctx.notifier.orderAccepted(shopDoc, updated).catch(() => {}); // دفع الفريق فقط
       // الزبون: Telegram Bot تلقائيًا + رسالة واتساب جاهزة (بلا SMS)
       const notice = shopDoc ? await customerNotify.notifyAndStore('accepted', { db, env, notifier: ctx.notifier, shop: shopDoc, order: updated }) : null;
@@ -1053,6 +1060,8 @@ module.exports = function shopRoutes(ctx) {
       requirePerm(req, 'orders', 'لا تملك صلاحية إلغاء الطلبات');
       const updated = await ordersService.cancelOrder(db, req.member.shop_id, req.params.id, req.body && req.body.reason, { role: req.member.role, user: req.user, branch_id: req.member.branch_id || null }, env);
       await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
+      // تذاكر المحطات بتتقفل مع الإلغاء، فما تفضلش تذكرة مفتوحة على طلب ملغي
+      await kitchenTickets.closeForOrder(db, updated).catch((e) => console.error('[tickets] close failed:', e && e.message));
       await auditService.log(db, req.member, 'order.cancel', `${req.params.id}: ${updated.cancel_reason}`);
       // إشعار الزبون: Telegram Bot تلقائيًا إن ربط رقمه + رسالة واتساب جاهزة للكاشير (بلا SMS)
       const shopDoc = await db.get('shops', req.member.shop_id);
@@ -1075,6 +1084,20 @@ module.exports = function shopRoutes(ctx) {
   // حد معدل: شاشة المطبخ بتدوس كتير، لكن مسار كتابة ما يفضلش بلا سقف
   const lineLimit = rateLimit({ windowMs: 60000, max: 240, keyFn: (req) => 'line:' + (req.user ? req.user.id : req.ip || 'x') });
 
+  /**
+   * مزامنة تذاكر المحطات بعد أي تغيير على الطلب: تذكرة لكل محطة، بأسطرها وحالتها.
+   * الفشل هنا ما بيسقطش العملية الأصلية — التذكرة تنفع تتزامن في النداء اللي بعده.
+   */
+  const syncTickets = async (order) => {
+    try {
+      const shopDoc = await db.get('shops', order.shop_id);
+      if (!shopDoc) return;
+      await kitchenTickets.syncForOrder(db, shopDoc, order);
+    } catch (e) {
+      console.error('[tickets] sync failed:', e && e.message);
+    }
+  };
+
   /** إشعارات بعد تغيير سطر: نداء الويتر عند جاهزية الطلب كله، وإغلاق التنبيهات عند إقفاله */
   const afterLineChange = async (req, before, updated) => {
     const out = {};
@@ -1094,6 +1117,7 @@ module.exports = function shopRoutes(ctx) {
       const shopDoc = await db.get('shops', req.member.shop_id);
       if (shopDoc && ctx.notifier) ctx.notifier.orderDone?.(shopDoc, updated).catch(() => {});
     }
+    await syncTickets(updated);
     return out;
   };
 
@@ -1116,6 +1140,25 @@ module.exports = function shopRoutes(ctx) {
       const extra = await afterLineChange(req, before, updated);
       auditService.log(db, req.member, 'order.line_status', `${req.params.id}#${req.params.index}: ${body.status}`).catch(() => {});
       res.json({ ...updated, ...extra });
+    })
+  );
+
+  // تذاكر المحطات: شاشة التحضير بتقرا تذاكر محطتها بمؤقتها
+  r.get(
+    '/kitchen/tickets',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية عرض تذاكر المحطة');
+      const station = typeof req.query.station === 'string' && req.query.station ? req.query.station : null;
+      if (station && !stationsLib.has(await db.get('shops', req.member.shop_id), station))
+        throw new HttpError(400, 'INVALID_STATION', 'المحطة غير صحيحة — اختر من محطات المحل');
+      const status = ['open', 'ready', 'done', 'all'].includes(String(req.query.status)) ? String(req.query.status) : 'open';
+      const tickets = await kitchenTickets.list(db, req.member.shop_id, {
+        station,
+        status,
+        branchId: req.member.branch_id || null,
+        limit: Math.max(1, Math.min(200, Number(req.query.limit) || 50)),
+      });
+      res.json({ station, status, count: tickets.length, tickets });
     })
   );
 
