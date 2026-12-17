@@ -450,6 +450,34 @@ export default function KitchenDisplay() {
             ))}
           </div>
 
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-stone-100 p-1" role="group" aria-label={ar ? 'شكل التذكرة' : 'Ticket format'}>
+            {(['raster', 'text'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={(printer.format || 'raster') === f}
+                onClick={() => setPrinter(savePrinterConfig({ format: f }))}
+                className={`rounded-xl px-2 py-2 text-xs font-extrabold transition ${(printer.format || 'raster') === f ? 'bg-white text-teal-800 shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
+              >
+                {f === 'raster' ? (ar ? 'صورة (عربي كامل)' : 'Image (full Arabic)') : (ar ? 'نص' : 'Text')}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-stone-100 p-1" role="group" aria-label={ar ? 'عرض الورق' : 'Paper width'}>
+            {[576, 384].map((w) => (
+              <button
+                key={w}
+                type="button"
+                aria-pressed={Number(printer.widthDots) === w}
+                onClick={() => setPrinter(savePrinterConfig({ widthDots: w }))}
+                className={`rounded-xl px-2 py-2 text-xs font-extrabold transition ${Number(printer.widthDots) === w ? 'bg-white text-teal-800 shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
+              >
+                {w === 576 ? (ar ? '80 مم' : '80 mm') : (ar ? '58 مم' : '58 mm')}
+              </button>
+            ))}
+          </div>
+
           {printer.mode === 'usb' && (
             <div className="space-y-2">
               <button
