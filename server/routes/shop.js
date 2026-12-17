@@ -19,6 +19,8 @@ const discountsService = require('../services/discounts');
 const branchesService = require('../services/branches');
 const reservationsService = require('../services/reservations');
 const inventoryService = require('../services/inventory');
+const suppliersService = require('../services/suppliers');
+const purchasingService = require('../services/purchasing');
 const branchPlans = require('../lib/branchPlans');
 const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
@@ -494,7 +496,7 @@ module.exports = function shopRoutes(ctx) {
       res.set('cache-control', 'no-store');
       const money = (v) => moneyView.optional(v);
       res.json({
-        items: rows.map((r) => ({ ...r, unit_cost: money(r.unit_cost), value: money(r.value) })),
+        items: rows.map((r) => ({ ...r, unit_cost: money(r.unit_cost), last_unit_cost: money(r.last_unit_cost), value: money(r.value) })),
         units: inventoryService.UNITS.map((u) => ({ value: u, label: inventoryService.UNIT_LABEL[u] || u })),
         summary: canSeeCost(req)
           ? { ...inventoryService.summary(rows), value: money(inventoryService.summary(rows).value) }
@@ -516,7 +518,7 @@ module.exports = function shopRoutes(ctx) {
       requirePerm(req, 'menu', 'تعديل المخزون يحتاج صلاحية المنيو');
       const shop = await shopsService.byId(db, req.member.shop_id);
       const created = await inventoryService.create(db, shop, req.body || {}, financeActor(req));
-      const row = { ...created, unit_cost: moneyView.optional(created.unit_cost), value: moneyView.optional(created.value) };
+      const row = { ...created, unit_cost: moneyView.optional(created.unit_cost), last_unit_cost: moneyView.optional(created.last_unit_cost), value: moneyView.optional(created.value) };
       auditService.log(db, req.member, 'inventory.create', `${row.id}:${row.name}`).catch(() => {});
       res.status(201).json(row);
     })
@@ -527,7 +529,7 @@ module.exports = function shopRoutes(ctx) {
       requirePerm(req, 'menu', 'تعديل المخزون يحتاج صلاحية المنيو');
       const shop = await shopsService.byId(db, req.member.shop_id);
       const updated = await inventoryService.update(db, shop, req.params.id, req.body || {}, financeActor(req));
-      const row = { ...updated, unit_cost: moneyView.optional(updated.unit_cost), value: moneyView.optional(updated.value) };
+      const row = { ...updated, unit_cost: moneyView.optional(updated.unit_cost), last_unit_cost: moneyView.optional(updated.last_unit_cost), value: moneyView.optional(updated.value) };
       auditService.log(db, req.member, 'inventory.update', row.id).catch(() => {});
       res.json(row);
     })
@@ -538,7 +540,7 @@ module.exports = function shopRoutes(ctx) {
       requirePerm(req, 'menu', 'تعديل الرصيد يحتاج صلاحية المنيو');
       const shop = await shopsService.byId(db, req.member.shop_id);
       const stocked = await inventoryService.setStock(db, shop, req.params.id, req.body || {}, financeActor(req));
-      const row = { ...stocked, unit_cost: moneyView.optional(stocked.unit_cost), value: moneyView.optional(stocked.value) };
+      const row = { ...stocked, unit_cost: moneyView.optional(stocked.unit_cost), last_unit_cost: moneyView.optional(stocked.last_unit_cost), value: moneyView.optional(stocked.value) };
       auditService.log(db, req.member, 'inventory.stock', `${row.id}:${row.stock}`).catch(() => {});
       res.json(row);
     })
@@ -558,13 +560,28 @@ module.exports = function shopRoutes(ctx) {
     h(async (req, res) => {
       if (!hasPerm(req, 'orders') && !hasPerm(req, 'menu')) requirePerm(req, 'orders', 'لا تملك صلاحية عرض الوصفات');
       res.set('cache-control', 'no-store');
-      const recipes = await inventoryService.listRecipes(db, req.member.shop_id);
+      const [recipes, menu] = await Promise.all([
+        inventoryService.listRecipes(db, req.member.shop_id),
+        menuService.listFull(db, req.member.shop_id),
+      ]);
+      // listFull بيقدّم السعر بالجنيه على الحدود؛ الحساب هنا بالقروش
+      const priceById = new Map(
+        (menu.items || []).map((i) => [i.id, money.parse(i.price) ?? 0])
+      );
       res.json({
-        recipes: recipes.map((r) => ({
-          ...r,
-          cost: moneyView.optional(r.cost),
-          lines: (r.lines || []).map((l) => ({ ...l, unit_cost: moneyView.optional(l.unit_cost), line_cost: moneyView.optional(l.line_cost) })),
-        })),
+        recipes: recipes.map((r) => {
+          // هامش الطبق بيتحسب من تكلفة الوصفة (اللي بتتحرك مع سعر الشراء الفعلي)
+          // وسعر البيع — بقروش صحيحة، والنسبة بنقاط أساس عشان تفضل عددًا صحيحًا
+          const price = priceById.has(r.item_id) ? priceById.get(r.item_id) : null;
+          const margin_bp = price && price > 0 ? Math.round(((price - r.cost) * 10000) / price) : null;
+          return {
+            ...r,
+            price: price === null ? null : moneyView.optional(price),
+            margin_bp,
+            cost: moneyView.optional(r.cost),
+            lines: (r.lines || []).map((l) => ({ ...l, unit_cost: moneyView.optional(l.unit_cost), line_cost: moneyView.optional(l.line_cost) })),
+          };
+        }),
       });
     })
   );
@@ -591,6 +608,196 @@ module.exports = function shopRoutes(ctx) {
       const out = await inventoryService.removeRecipe(db, shop, req.params.itemId);
       auditService.log(db, req.member, 'recipe.delete', out.item_id).catch(() => {});
       res.json(out);
+    })
+  );
+
+  // ---------- المورّدون وأوامر الشراء ----------
+  // القراءة لمن بيعمل طلبات أو بيدير المنيو، والكتابة تحتاج صلاحية المنيو.
+  // الأسعار بتظهر لصاحب صلاحية المنيو/الأسعار فقط، زي المخزون بالظبط.
+  const canSeePurchaseCost = (req) => hasPerm(req, 'menu') || hasPerm(req, 'prices');
+  const purchaseRead = (req) => {
+    if (!hasPerm(req, 'orders') && !hasPerm(req, 'menu')) requirePerm(req, 'orders', 'لا تملك صلاحية عرض المشتريات');
+  };
+  // أمر الشراء كله بالقروش جوّه؛ العرض بالجنيه على الحدود زي باقي الواجهة
+  const withPurchaseMoney = (row) => ({
+    ...row,
+    total: moneyView.optional(row.total),
+    received_value: moneyView.optional(row.received_value),
+    lines: (row.lines || []).map((l) => ({
+      ...l,
+      unit_cost: moneyView.optional(l.unit_cost),
+      line_total: moneyView.optional(l.line_total),
+      value_received: moneyView.optional(l.value_received),
+    })),
+    receipts: (row.receipts || []).map((r) => ({
+      ...r,
+      lines: (r.lines || []).map((l) => ({ ...l, unit_cost: moneyView.optional(l.unit_cost), value: moneyView.optional(l.value) })),
+    })),
+  });
+  // موظف بلا صلاحية منيو/أسعار بيشوف الكميات والحالة، مش الأسعار
+  const withoutPurchaseMoney = (row) => ({
+    ...row,
+    total: null,
+    received_value: null,
+    receipts: [],
+    lines: (row.lines || []).map((l) => ({ ...l, unit_cost: null, line_total: null, value_received: null })),
+  });
+
+  r.get(
+    '/suppliers',
+    h(async (req, res) => {
+      purchaseRead(req);
+      res.set('cache-control', 'no-store');
+      res.json({ suppliers: await suppliersService.list(db, req.member.shop_id) });
+    })
+  );
+  r.post(
+    '/suppliers',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'تعديل المورّدين يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await suppliersService.create(db, shop, req.body || {}, financeActor(req));
+      auditService.log(db, req.member, 'supplier.create', `${row.id}:${row.name}`).catch(() => {});
+      res.status(201).json(row);
+    })
+  );
+  r.put(
+    '/suppliers/:id',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'تعديل المورّدين يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await suppliersService.update(db, shop, req.params.id, req.body || {}, financeActor(req));
+      auditService.log(db, req.member, 'supplier.update', row.id).catch(() => {});
+      res.json(row);
+    })
+  );
+  r.delete(
+    '/suppliers/:id',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'حذف مورّد يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const out = await suppliersService.remove(db, shop, req.params.id);
+      auditService.log(db, req.member, 'supplier.delete', out.id).catch(() => {});
+      res.json(out);
+    })
+  );
+
+  r.get(
+    '/purchase-orders',
+    h(async (req, res) => {
+      purchaseRead(req);
+      res.set('cache-control', 'no-store');
+      const rows = await purchasingService.list(db, req.member.shop_id, { status: req.query.status, limit: req.query.limit });
+      const showCost = canSeePurchaseCost(req);
+      const summary = purchasingService.summary(rows);
+      // نفس قاعدة الصفحة: القروش جوّه، والجنيه على الحدود — الملخص كمان
+      const summaryOut = showCost
+        ? {
+            ...summary,
+            ordered_value: moneyView.optional(summary.ordered_value),
+            received_value: moneyView.optional(summary.received_value),
+          }
+        : { open: summary.open, draft: summary.draft, partial: summary.partial };
+      res.json({
+        orders: rows.map((row) => (showCost ? withPurchaseMoney(row) : withoutPurchaseMoney(row))),
+        statuses: purchasingService.STATUSES.map((v) => ({ value: v, label: purchasingService.STATUS_LABEL[v] })),
+        summary: summaryOut,
+      });
+    })
+  );
+  r.post(
+    '/purchase-orders',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'إنشاء أمر شراء يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await purchasingService.create(db, shop, req.body || {}, financeActor(req));
+      auditService.log(db, req.member, 'purchase.create', `${row.id}:${row.number}`).catch(() => {});
+      res.status(201).json(withPurchaseMoney(row));
+    })
+  );
+  r.get(
+    '/purchase-orders/:id',
+    h(async (req, res) => {
+      purchaseRead(req);
+      res.set('cache-control', 'no-store');
+      const row = await purchasingService.detail(db, req.member.shop_id, req.params.id);
+      res.json(canSeePurchaseCost(req) ? withPurchaseMoney(row) : withoutPurchaseMoney(row));
+    })
+  );
+  r.put(
+    '/purchase-orders/:id',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'تعديل أمر شراء يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await purchasingService.update(db, shop, req.params.id, req.body || {}, financeActor(req));
+      auditService.log(db, req.member, 'purchase.update', row.id).catch(() => {});
+      res.json(withPurchaseMoney(row));
+    })
+  );
+  r.post(
+    '/purchase-orders/:id/send',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'إرسال أمر شراء يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await purchasingService.send(db, shop, req.params.id, financeActor(req));
+      auditService.log(db, req.member, 'purchase.send', `${row.id}:${row.number}`).catch(() => {});
+      res.json(withPurchaseMoney(row));
+    })
+  );
+  r.post(
+    '/purchase-orders/:id/receive',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'استلام أمر شراء يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await purchasingService.receive(db, shop, req.params.id, req.body || {}, financeActor(req));
+      const received = row.receipts[row.receipts.length - 1];
+      auditService.log(
+        db,
+        req.member,
+        'purchase.receive',
+        `${row.id}:${row.number}:${(received ? received.lines.length : 0)}`
+      ).catch(() => {});
+      res.json(withPurchaseMoney(row));
+    })
+  );
+  r.post(
+    '/purchase-orders/:id/cancel',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'إلغاء أمر شراء يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const row = await purchasingService.cancel(db, shop, req.params.id, req.body || {}, financeActor(req));
+      auditService.log(db, req.member, 'purchase.cancel', `${row.id}:${row.number}:${row.stock_reversed ? 'reversed' : 'empty'}`).catch(() => {});
+      res.json(withPurchaseMoney(row));
+    })
+  );
+  r.delete(
+    '/purchase-orders/:id',
+    h(async (req, res) => {
+      requirePerm(req, 'menu', 'حذف مسودة أمر شراء يحتاج صلاحية المنيو');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      const out = await purchasingService.remove(db, shop, req.params.id);
+      auditService.log(db, req.member, 'purchase.delete', out.id).catch(() => {});
+      res.json(out);
+    })
+  );
+
+  // سجل تكلفة مادة: ليه السعر بقى كده، وبكام اشتريت كل مرة
+  r.get(
+    '/inventory/:id/costs',
+    h(async (req, res) => {
+      if (!canSeeCost(req)) requirePerm(req, 'menu', 'تكلفة المواد تحتاج صلاحية المنيو');
+      const row = await inventoryService.byId(db, req.member.shop_id, req.params.id);
+      res.set('cache-control', 'no-store');
+      const rows = await inventoryService.listCosts(db, req.member.shop_id, row.id, { limit: req.query.limit });
+      res.json({
+        ingredient: { id: row.id, name: row.name, unit: row.unit, unit_cost: moneyView.optional(money.orZero(row.unit_cost)), last_unit_cost: moneyView.optional(row.last_unit_cost) },
+        costs: rows.map((c) => ({
+          ...c,
+          unit_cost: moneyView.optional(c.unit_cost),
+          value: moneyView.optional(c.value),
+          cost_after: moneyView.optional(c.cost_after),
+        })),
+      });
     })
   );
 

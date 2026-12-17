@@ -27,7 +27,19 @@ const SCHEMA = {
   },
   items: { fields: ['price'] },
   options: { fields: ['price_delta'] },
-  inventory_items: { fields: ['unit_cost'] },
+  // تكلفة المادة: متوسط مرجّح (unit_cost) وآخر سعر مدفوع فعلًا (last_unit_cost)
+  // وقيمة الرصيد بالقروش (stock_value) اللي المتوسط بيتحسب منها
+  inventory_items: { fields: ['unit_cost', 'last_unit_cost', 'stock_value'] },
+  // سجل التكلفة: كل استلام وكل تعديل يدوي وكل إلغاء استلام
+  ingredient_costs: { fields: ['unit_cost', 'value', 'cost_after'] },
+  // أمر الشراء: سعر الوحدة وتكلفة السطر وقيمة المستلم منه
+  purchase_orders: {
+    fields: ['total'],
+    lists: {
+      lines: { fields: ['unit_cost', 'line_total', 'value_received'] },
+      receipts: { lists: { lines: { fields: ['unit_cost', 'value'] } } },
+    },
+  },
   recipes: { fields: ['cost'] },
   discounts: { fields: [{ name: 'value', when: (doc) => doc.type === 'fixed' }, 'min_total'] },
   orders: {

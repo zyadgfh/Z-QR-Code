@@ -99,6 +99,50 @@ function mul(unitMinor, qty) {
   return assertMinor(unitMinor) * n;
 }
 
+/**
+ * قسمة نصف لفوق على أعداد صحيحة كبيرة. الكميات العشرية × المبالغ بالقروش
+ * بتخرج عن مدى `Number` الآمن (10^16)، فالحساب هنا بـBigInt والناتج بيرجع رقمًا.
+ */
+function roundDivBig(n, d) {
+  if (d === 0n) return 0n;
+  const q = n / d;
+  const r = n % d;
+  if (r === 0n) return q;
+  const absR = r < 0n ? -r : r;
+  const absD = d < 0n ? -d : d;
+  const away = (r > 0n) === (d > 0n);
+  return away && absR * 2n >= absD ? q + (d > 0n ? 1n : -1n) : q;
+}
+
+/** كمية بثلاث خانات عشرية ← أجزاء من الألف (عدد صحيح)، وإلا خطأ صريح */
+function qtyThousandths(qty) {
+  const n = typeof qty === 'string' && qty.trim() !== '' ? Number(qty) : qty;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) throw notInteger(qty, 'qty');
+  const t = Math.round(n * 1000);
+  if (!Number.isSafeInteger(t)) throw notInteger(qty, 'qty');
+  return BigInt(t);
+}
+
+/**
+ * سعر وحدة × كمية عشرية ← قرش كامل، بتقريب نصف لفوق.
+ * `mulQty(320, 0.5)` = 160 قرش. الكمية بتتقرأ بثلاث خانات عشرية زي المخزون.
+ */
+function mulQty(unitMinor, qty) {
+  const total = roundDivBig(BigInt(assertMinor(unitMinor)) * qtyThousandths(qty), 1000n);
+  return assertMinor(Number(total), 'qty total');
+}
+
+/**
+ * متوسط تكلفة الوحدة من قيمة رصيد وكميته: `averageCost(3500, 10)` = 350 قرش.
+ * كل المدخلات أعداد صحيحة (قروش وأجزاء من الألف) فمفيش فاصلة عائمة في الطريق.
+ */
+function averageCost(totalMinor, qty) {
+  const q = qtyThousandths(qty);
+  if (q === 0n) return 0;
+  const unit = roundDivBig(BigInt(assertMinor(totalMinor)) * 1000n, q);
+  return assertMinor(Number(unit), 'unit cost');
+}
+
 /** قسمة صحيحة مع تقريب نصف لفوق (للمتوسطات) */
 function divRound(numerator, denominator) {
   const d = Math.trunc(Number(denominator));
@@ -158,6 +202,9 @@ module.exports = {
   format,
   sum,
   mul,
+  mulQty,
+  averageCost,
+  qtyThousandths,
   divRound,
   divFloor,
   percent,

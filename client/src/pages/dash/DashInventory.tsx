@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useDashLang } from '../../stores/dashlang';
 import { dashT, money } from '../../lib/i18n';
@@ -15,8 +16,11 @@ type Item = {
   stock: number;
   par_level: number;
   unit_cost?: number;
+  last_unit_cost?: number | null;
   value?: number;
   supplier: string | null;
+  supplier_id: string | null;
+  supplier_name?: string | null;
   note: string | null;
   active: boolean;
   low: boolean;
@@ -38,7 +42,15 @@ type RecipeLine = {
   missing: boolean;
   line_cost: number;
 };
-type Recipe = { item_id: string; lines: RecipeLine[]; cost: number; updated_at: number | null };
+type Recipe = {
+  item_id: string;
+  lines: RecipeLine[];
+  cost: number;
+  price?: number | null;
+  margin_bp?: number | null;
+  updated_at: number | null;
+};
+type Supplier = { id: string; name: string; phone: string | null; ingredients: { id: string; name: string; is_default: boolean }[] };
 type MenuItem = { id: string; name: string; name_en: string | null; price: number };
 type Move = {
   id: string;
@@ -53,7 +65,7 @@ type Move = {
   created_at: number;
 };
 
-const emptyForm = { name: '', name_en: '', unit: 'kg', stock: '0', par_level: '0', unit_cost: '0', supplier: '', note: '' };
+const emptyForm = { name: '', name_en: '', unit: 'kg', stock: '0', par_level: '0', unit_cost: '0', supplier: '', supplier_id: '', note: '' };
 type Form = typeof emptyForm;
 
 const reasonLabel = (ar: boolean, r: string) =>
@@ -79,21 +91,24 @@ export default function DashInventory() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [moves, setMoves] = useState<Move[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [inv, rec, pos, mv] = await Promise.all([
+      const [inv, rec, pos, mv, sup] = await Promise.all([
         api<InvData>('/api/shop/inventory'),
         api<{ recipes: Recipe[] }>('/api/shop/recipes'),
         api<{ items: MenuItem[] }>('/api/shop/pos/menu'),
         api<{ moves: Move[] }>('/api/shop/inventory/moves?limit=40'),
+        api<{ suppliers: Supplier[] }>('/api/shop/suppliers'),
       ]);
       setData(inv);
       setRecipes(rec.recipes || []);
       setMenu(pos.items || []);
       setMoves(mv.moves || []);
+      setSuppliers(sup.suppliers || []);
       setError(null);
     } catch (e) {
       setError(e);
@@ -142,6 +157,7 @@ export default function DashInventory() {
       par_level: String(it.par_level),
       unit_cost: String(it.unit_cost ?? 0),
       supplier: it.supplier || '',
+      supplier_id: it.supplier_id || '',
       note: it.note || '',
     });
     setFormError(null);
@@ -159,6 +175,7 @@ export default function DashInventory() {
       par_level: Number(form.par_level) || 0,
       unit_cost: Number(form.unit_cost) || 0,
       supplier: form.supplier || null,
+      supplier_id: form.supplier_id || null,
       note: form.note || null,
     };
     try {
@@ -286,11 +303,25 @@ export default function DashInventory() {
             {ar ? 'كل مادة خام برصيدها، والوصفة بتخصم من الرصيد مع كل طلب' : 'Every ingredient with its stock; recipes take it down with each order'}
           </p>
         </div>
-        {canEdit && tab === 'stock' && (
-          <Btn type="button" onClick={openNew}>
-            {ar ? 'مادة جديدة' : 'New ingredient'}
-          </Btn>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/dash/purchase-orders"
+            className="inline-flex min-h-[44px] items-center rounded-full bg-stone-100 px-4 text-sm font-extrabold text-stone-600 transition hover:bg-stone-200"
+          >
+            {ar ? 'أوامر الشراء' : 'Purchase orders'}
+          </Link>
+          <Link
+            to="/dash/suppliers"
+            className="inline-flex min-h-[44px] items-center rounded-full bg-stone-100 px-4 text-sm font-extrabold text-stone-600 transition hover:bg-stone-200"
+          >
+            {ar ? 'المورّدون' : 'Suppliers'}
+          </Link>
+          {canEdit && tab === 'stock' && (
+            <Btn type="button" onClick={openNew} className="min-h-[44px]">
+              {ar ? 'مادة جديدة' : 'New ingredient'}
+            </Btn>
+          )}
+        </div>
       </div>
 
       {error != null && <Err error={error} />}
@@ -352,8 +383,11 @@ export default function DashInventory() {
                       <td className="px-3 py-2.5">
                         <div className="font-extrabold text-stone-800">{it.name}</div>
                         <div className="text-[11px] font-bold text-stone-400">
-                          {it.name_en || ''}
+                          {[it.name_en, it.supplier_name].filter(Boolean).join(' · ')}
                           {it.unit_cost != null ? ` · ${money(lang, it.unit_cost, currency)}/${it.unit_label}` : ''}
+                          {it.last_unit_cost != null && it.last_unit_cost !== it.unit_cost
+                            ? ` · ${ar ? 'آخر شراء' : 'last paid'} ${money(lang, it.last_unit_cost, currency)}`
+                            : ''}
                         </div>
                       </td>
                       <td className="px-3 py-2.5">
@@ -457,6 +491,8 @@ export default function DashInventory() {
                       {ar ? 'سعر البيع' : 'Price'} {money(lang, pickMenuItem.price, currency)}
                       {draft.length > 0 && ` · ${ar ? 'تكلفة المكونات' : 'cost'} ${money(lang, draftCost, currency)}`}
                       {draft.length > 0 && pickMenuItem.price > 0 && ` · ${ar ? 'هامش' : 'margin'} ${Math.round(((pickMenuItem.price - draftCost) / pickMenuItem.price) * 100)}%`}
+                      {recipeByItem.get(pickMenuItem.id)?.margin_bp != null &&
+                        ` · ${ar ? 'الهامش المسجّل' : 'saved margin'} ${(Number(recipeByItem.get(pickMenuItem.id)?.margin_bp) / 100).toFixed(1)}%`}
                     </p>
                   </div>
                   {canEdit && (
@@ -592,8 +628,16 @@ export default function DashInventory() {
             </div>
           </div>
           <div>
-            <label htmlFor="inv-supplier" className="mb-1 block text-xs font-extrabold text-stone-500">{ar ? 'المورّد (اختياري)' : 'Supplier (optional)'}</label>
-            <Input id="inv-supplier" value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} />
+            <label htmlFor="inv-supplier" className="mb-1 block text-xs font-extrabold text-stone-500">{ar ? 'المورّد الافتراضي (اختياري)' : 'Default supplier (optional)'}</label>
+            <Select id="inv-supplier" value={form.supplier_id} onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}>
+              <option value="">{ar ? 'بدون مورّد' : 'No supplier'}</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </Select>
+            <p className="mt-1 text-[11px] font-bold text-stone-400">
+              {ar ? 'الأسعار بتيجي من أوامر الشراء المستلمة.' : 'Costs come from received purchase orders.'}
+            </p>
           </div>
           <div>
             <label htmlFor="inv-note" className="mb-1 block text-xs font-extrabold text-stone-500">{ar ? 'ملاحظة (اختياري)' : 'Note (optional)'}</label>
