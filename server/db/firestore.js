@@ -169,15 +169,21 @@ class FirestoreDB {
   async queryOrdered(c, filters = [], { orderBy, direction = 'desc', limit, after } = {}) {
     let q = this._col(c);
     for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
-    if (orderBy) {
-      q = q.orderBy(orderBy, direction);
-      // كسر تعادل بمعرّف المستند (تصاعديًا، زي ذيل كل فهرس في Firestore):
-      // من غيره صفحتان ممكن تكرّران أو تضيّعان صفًا لما يتساوى created_at
-      const { FieldPath } = require('firebase-admin/firestore');
-      q = q.orderBy(FieldPath.documentId(), 'asc');
-    }
+    if (orderBy) q = q.orderBy(orderBy, direction);
     const cursor = normalizeCursor(after);
-    if (cursor && orderBy) q = q.startAfter(cursor.value, cursor.id);
+    if (cursor && orderBy) {
+      // نبدأ بعد وثيقة المؤشر نفسها (DocumentSnapshot) بدل قيمة الحقل وحدها:
+      // ده اللي بيضمن عدم تكرار أو ضياع صف لما تتساوى created_at، بلا أي
+      // افتراض عن اتجاه __name__ في الفهرس. تكلفته قراءة واحدة للوثيقة.
+      const anchor = await this._col(c).doc(cursor.id).get().catch(() => null);
+      if (anchor && anchor.exists) {
+        readStats.record(1);
+        q = q.startAfter(anchor);
+      } else {
+        // الوثيقة اتشالت أثناء الترقيم: نكمل من قيمة الحقل (أقرب موقع ممكن)
+        q = q.startAfter(cursor.value);
+      }
+    }
     if (Number.isFinite(limit) && limit > 0) q = q.limit(limit);
     let snap;
     try {

@@ -39,9 +39,22 @@ async function log(db, member, action, detail, extra = null) {
   }
 }
 
+/**
+ * آخر أحداث التدقيق للمحل. كان بيقرا سجل التدقيق كله (بيكبر بلا حد) ويرتّب في
+ * الذاكرة لكل فتحة صفحة؛ بقى استعلامًا مرتّبًا بحد أقصى 200 وثيقة.
+ * محتاج فهرس (shop_id, created_at DESC) في firestore.indexes.json.
+ */
 async function listForShop(db, shopId, limit = 100) {
+  const size = Math.max(1, Math.min(200, limit));
+  if (typeof db.queryOrdered === 'function') {
+    return db.queryOrdered('audit_log', [{ field: 'shop_id', value: shopId }], {
+      orderBy: 'created_at',
+      direction: 'desc',
+      limit: size,
+    });
+  }
   const rows = await db.query('audit_log', [{ field: 'shop_id', value: shopId }]);
-  return rows.sort((a, b) => b.created_at - a.created_at).slice(0, Math.max(1, Math.min(200, limit)));
+  return rows.sort((a, b) => b.created_at - a.created_at).slice(0, size);
 }
 
 module.exports = { log, listForShop };

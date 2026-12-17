@@ -9,6 +9,7 @@ import { startServer, api, raw, login, ADMIN, NILE_OWNER } from './helpers.mjs';
 const require = createRequire(import.meta.url);
 const { MemoryDB } = require('../server/db/memory.js');
 const { encodeCursor, decodeCursor, cursorFromRows } = require('../server/lib/cursor.js');
+const { FirestoreDB } = require('../server/db/firestore.js');
 
 const loaderModule = await import('../client/src/pages/admin/shopWorkspaceLoad.mjs');
 
@@ -126,6 +127,43 @@ test('لوحة المنصة: ترقيم طلبات المحل بالمؤشر، �
   assert.equal(legacy.status, 200);
   assert.equal(legacy.json.items.length, 50);
   assert.equal(legacy.json.offset, 50);
+});
+
+test('محوّل Firestore: المؤشر بيبدأ بعد وثيقة المؤشر نفسها، بلا ترتيب إضافي على __name__', async () => {
+  const chain = [];
+  const anchor = { id: 'ord_50', exists: true };
+  const db = Object.create(FirestoreDB.prototype);
+  db.kind = 'firestore';
+  db._col = () => {
+    const q = {
+      where: () => q,
+      orderBy: (field, dir) => { chain.push(`orderBy ${field} ${dir}`); return q; },
+      limit: (n) => { chain.push(`limit ${n}`); return q; },
+      startAfter: (arg) => { chain.push(arg === anchor ? 'startAfter doc' : `startAfter ${JSON.stringify(arg)}`); return q; },
+      get: async () => ({ size: 0, docs: [] }),
+      doc: (id) => ({ get: async () => (id === 'ord_50' ? anchor : { exists: false }) }),
+    };
+    return q;
+  };
+  await db.queryOrdered('orders', [{ field: 'shop_id', value: 's1' }], {
+    orderBy: 'created_at',
+    direction: 'desc',
+    limit: 50,
+    after: { value: 1700000000000, id: 'ord_50' },
+  });
+  assert.ok(chain.includes('startAfter doc'), 'البداية من وثيقة المؤشر');
+  assert.ok(!chain.some((c) => c.includes('__name__')), 'مفيش ترتيب على __name__ (مايحتاجش فهرس جديد)');
+  assert.ok(chain.includes('orderBy created_at desc'));
+
+  // الوثيقة اختفت أثناء الترقيم: نكمل من قيمة الحقل بدل ما نفشل
+  chain.length = 0;
+  await db.queryOrdered('orders', [{ field: 'shop_id', value: 's1' }], {
+    orderBy: 'created_at',
+    direction: 'desc',
+    limit: 50,
+    after: { value: 1700000000000, id: 'ord_gone' },
+  });
+  assert.ok(chain.includes('startAfter 1700000000000'), 'مسار احتياطي لما وثيقة المؤشر تكون اتمسحت');
 });
 
 test('واجهة المنصة: مساعد الصفحات يبني الاستعلام بالمؤشر ويحفظ مؤشرات الصفحات', () => {
