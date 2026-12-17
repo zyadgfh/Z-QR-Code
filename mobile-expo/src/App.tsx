@@ -12,6 +12,7 @@ import { ThemeProvider, useTheme } from './theme/ThemeProvider';
 import { LangProvider, useLang } from './i18n/LangProvider';
 import { ApiProvider } from './api/ApiProvider';
 import { CartProvider } from './state/CartContext';
+import { ShopProvider } from './state/ShopContext';
 import { IS_ADMIN_EDITION } from './api/config';
 import type { RootStackParamList } from './navigation/types';
 import { linking } from './navigation/linking';
@@ -134,9 +135,11 @@ export default function App(): React.ReactElement {
       <LangProvider initialLang="ar">
         <ThemeProvider initialMode="system">
           <ApiProvider>
-            <CartProvider>
-              <Navigation />
-            </CartProvider>
+            <ShopProvider>
+              <CartProvider>
+                <Navigation />
+              </CartProvider>
+            </ShopProvider>
           </ApiProvider>
         </ThemeProvider>
       </LangProvider>
