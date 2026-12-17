@@ -4,6 +4,7 @@ import { api } from '../../lib/api';
 import { money } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { AnimIcon } from '../../components/ui';
+import SessionSplit from '../../components/SessionSplit';
 import type { StaffRole } from '../../stores/auth';
 
 /**
@@ -21,6 +22,7 @@ type SessionRow = {
   orders_count: number;
   open_orders: number;
   total: number;
+  split?: { mode: 'items' | 'persons'; status: string; total: number; paid: number; outstanding: number } | null;
 };
 
 export default function DashSessions() {
@@ -35,6 +37,8 @@ export default function DashSessions() {
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  // الفاتورة والتقسيم: صف واحد مفتوح في المرة — عشان الشاشة تفضل مقروءة
+  const [billId, setBillId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -143,10 +147,8 @@ export default function DashSessions() {
       ) : (
         <div className="mt-5 space-y-3" key={tick}>
           {rows.map((row) => (
-            <div
-              key={row.id}
-              className="flex flex-wrap items-center gap-3 rounded-[22px] border border-[var(--border)] bg-cell p-4 shadow-apple sm:flex-nowrap"
-            >
+            <div key={row.id} className="rounded-[22px] border border-[var(--border)] bg-cell p-4 shadow-apple">
+              <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-soft)]">
                   <AnimIcon name={row.table_number ? 'table' : 'takeaway'} size={18} />
@@ -170,6 +172,21 @@ export default function DashSessions() {
                         {ar ? `${row.open_orders} شغال` : `${row.open_orders} live`}
                       </span>
                     )}
+                    {row.split && (
+                      <span
+                        className={`ms-1 rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+                          Number(row.split.outstanding) > 0 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        {Number(row.split.outstanding) > 0
+                          ? ar
+                            ? `متبقي ${money(lang, row.split.outstanding, currency)}`
+                            : `${money(lang, row.split.outstanding, currency)} due`
+                          : ar
+                            ? 'متسددة'
+                            : 'settled'}
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
@@ -179,6 +196,13 @@ export default function DashSessions() {
                   <p className="text-[10px] font-bold text-[var(--label-3)]">{ar ? 'الإجمالي' : 'Total'}</p>
                   <p className="qm-price text-base font-black text-[var(--label)]">{money(lang, row.total, currency)}</p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setBillId(billId === row.id ? null : row.id)}
+                  className="rounded-xl bg-[var(--surface-2)] px-3 py-2 text-xs font-extrabold text-[var(--label-2)] transition active:scale-95"
+                >
+                  {billId === row.id ? (ar ? 'قفل الفاتورة' : 'Hide bill') : ar ? 'الفاتورة والتقسيم' : 'Bill & split'}
+                </button>
                 {confirmId === row.id ? (
                   <div className="flex items-center gap-1.5">
                     <button
@@ -208,6 +232,16 @@ export default function DashSessions() {
                   </button>
                 )}
               </div>
+              </div>
+              {billId === row.id && (
+                <SessionSplit
+                  sessionId={row.id}
+                  currency={currency}
+                  lang={lang}
+                  canRefund={mem.role === 'owner'}
+                  onChanged={load}
+                />
+              )}
             </div>
           ))}
         </div>
