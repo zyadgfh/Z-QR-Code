@@ -35,8 +35,6 @@ const waiterService = require('../services/waiter');
 const staffAlertsService = require('../services/staffAlerts');
 const telegramLink = require('../services/telegramLink');
 const paymentRequestsService = require('../services/paymentRequests');
-const stationsLib = require('../lib/stations');
-const shopContext = require('../lib/shopContext');
 const { ordersCsv } = require('../lib/csv');
 
 module.exports = function shopRoutes(ctx) {
@@ -52,13 +50,20 @@ module.exports = function shopRoutes(ctx) {
   r.use(
     h(async (req, res, next) => {
       const { user } = await authenticate(ctx, req, { enforceMfa: true });
-      // SEC-02 + عزل المستأجرين: المحل من العضوية النشطة في x-shop-id، أو الوحيدة لو عنده محل واحد.
-      // صاحب أكتر من محل لازم يختار (SHOP_REQUIRED) — مفيش رجوع صامت لأول عضوية.
-      const member = await shopContext.resolveMember(db, req, user);
-      const blocked = await shopBlocked(member.shop_id);
+      let { value: mems, cached } = await authCache.getMemberships(db, user.id);
+      if (!mems.length && cached) mems = (await authCache.getMemberships(db, user.id, { fresh: true })).value;
+      if (!mems.length) throw new HttpError(403, 'NO_SHOP', 'لا يوجد محل مرتبط بهذا الحساب');
+      // SEC-02: العضوية المعطلة لا تفتح اللوحة، والاختيار صريح لو المستخدم عنده أكثر من عضوية
+      const active = mems.filter((m) => m && m.active !== false);
+      if (!active.length) throw new HttpError(403, 'MEMBERSHIP_INACTIVE', 'العضوية موقوفة — تواصل مع مالك المحل');
+      const wanted = String(req.get('x-shop-id') || '').trim();
+      const chosen = (wanted && active.find((m) => m.shop_id === wanted)) || active[0];
+      if (wanted && chosen.shop_id !== wanted)
+        throw new HttpError(403, 'NO_ACCESS_TO_SHOP', 'لا تملك عضوية في هذا المحل');
+      const blocked = await shopBlocked(chosen.shop_id);
       if (blocked) throw new HttpError(403, 'SHOP_UNAVAILABLE', 'المحل غير متاح حاليًا');
       req.user = user;
-      req.member = member;
+      req.member = chosen;
       next();
     })
   );
@@ -565,141 +570,34 @@ module.exports = function shopRoutes(ctx) {
       await auditService.log(db, req.member, 'order.cancel', `${req.params.id}: ${updated.cancel_reason}`);
       // إشعار الزبون: Telegram Bot تلقائيًا إن ربط رقمه + رسالة واتساب جاهزة للكاشير (بلا SMS)
       const shopDoc = await db.get('shops', req.member.shop_id);
+      // إشعار موبايل التاجر بالإلغاء (المالك/الكاشير) — fire and forget
+      ctx.merchantNotifications.orderCancelled(shopDoc, updated).catch(() => {});
       const notice = await customerNotify.notifyAndStore('cancelled', { db, env, notifier: ctx.notifier, shop: shopDoc, order: updated });
       res.json({ ...updated, customer_notice: notice, notice });
     })
   );
 
-  // ---------- حالة الأصناف داخل الطلب + محطات التحضير (المرحلة ١) ----------
-  // الكاشير أو المطبخ بيحرّك سطر واحد، والطلب بيتحرّك مع أسطره (جاهز لما كلها جاهزة،
-  // ومقفول لما كلها اتسلّمت أو اتلغت). كل نداء معاملة واحدة على الخادم.
-  const lineActor = (req) => ({
-    role: req.member.role,
-    display_name: req.member.display_name || null,
-    user: req.user,
-    branch_id: req.member.branch_id || null,
-  });
-  // حد معدل: شاشة المطبخ بتدوس كتير، لكن مسار كتابة ما يفضلش بلا سقف
-  const lineLimit = rateLimit({ windowMs: 60000, max: 240, keyFn: (req) => 'line:' + (req.user ? req.user.id : req.ip || 'x') });
-
-  /** إشعارات بعد تغيير سطر: نداء الويتر عند جاهزية الطلب كله، وإغلاق التنبيهات عند إقفاله */
-  const afterLineChange = async (req, before, updated) => {
-    const out = {};
-    const wasStatus = before ? before.status : null;
-    if (updated.status === 'ready' && wasStatus !== 'ready') {
-      await staffAlertsService.createPickupAlert(db, req.member.shop_id, updated, lineActor(req)).catch(() => {});
-      const shopDoc = await db.get('shops', req.member.shop_id);
-      if (shopDoc) {
-        if (ctx.notifier) ctx.notifier.orderReady(shopDoc, updated).catch(() => {}); // دفع الفريق فقط
-        const notice = await customerNotify.notifyAndStore('ready', { db, env, notifier: ctx.notifier, shop: shopDoc, order: updated });
-        out.customer_notice = notice;
-        out.notice = notice;
-      }
-    }
-    if (updated.status === 'done' && wasStatus !== 'done') {
-      await staffAlertsService.resolveForOrder(db, req.member.shop_id, req.params.id).catch(() => {});
-      const shopDoc = await db.get('shops', req.member.shop_id);
-      if (shopDoc && ctx.notifier) ctx.notifier.orderDone?.(shopDoc, updated).catch(() => {});
-    }
-    return out;
-  };
-
+  // ---------- توكن FCM لتطبيق التاجر: المالك والكاشير فقط، ومربوط بالمحل ----------
+  // التسجيل عند تسجيل الدخول على الموبايل، والإلغاء عند تسجيل الخروج.
   r.post(
-    '/orders/:id/lines/:index/status',
-    lineLimit,
+    '/notifications/fcm-token',
     h(async (req, res) => {
-      requirePerm(req, 'orders', 'لا تملك صلاحية تغيير حالة الأصناف');
-      const before = await db.get('orders', req.params.id);
-      const body = req.body || {};
-      const updated = await ordersService.setLineStatus(
-        db,
-        req.member.shop_id,
-        req.params.id,
-        req.params.index,
-        body.status,
-        lineActor(req),
-        body.reason
-      );
-      const extra = await afterLineChange(req, before, updated);
-      auditService.log(db, req.member, 'order.line_status', `${req.params.id}#${req.params.index}: ${body.status}`).catch(() => {});
-      res.json({ ...updated, ...extra });
-    })
-  );
-
-  // إلغاء صنف بسبب مكتوب: السطر بيتسجل ملغي (مين ولية) ومش بيتشال من الطلب
-  r.post(
-    '/orders/:id/lines/:index/void',
-    lineLimit,
-    h(async (req, res) => {
-      requirePerm(req, 'orders', 'لا تملك صلاحية إلغاء الأصناف');
-      const before = await db.get('orders', req.params.id);
-      const why = req.body && req.body.reason;
-      const updated = await ordersService.voidLine(db, req.member.shop_id, req.params.id, req.params.index, why, lineActor(req));
-      const extra = await afterLineChange(req, before, updated);
-      await auditService.log(db, req.member, 'order.line_void', `${req.params.id}#${req.params.index}: ${String(why || '').slice(0, 120)}`);
-      res.json({ ...updated, ...extra });
-    })
-  );
-
-  // إقفال الطلب: يرفض ما دام فيه سطر مش مسلَّم ولا ملغي
-  r.post(
-    '/orders/:id/close',
-    lineLimit,
-    h(async (req, res) => {
-      requirePerm(req, 'orders', 'لا تملك صلاحية إقفال الطلبات');
-      const before = await db.get('orders', req.params.id);
-      const updated = await ordersService.closeOrder(db, req.member.shop_id, req.params.id, lineActor(req));
-      const extra = await afterLineChange(req, before, updated);
-      auditService.log(db, req.member, 'order.close', req.params.id).catch(() => {});
-      res.json({ ...updated, ...extra });
-    })
-  );
-
-  // محطات التحضير: القراءة لأي حد بيعمل طلبات (شاشة التحضير محتاجاها)، والتعديل لصاحب صلاحية الإعدادات
-  r.get(
-    '/stations',
-    h(async (req, res) => {
-      requirePerm(req, 'orders');
-      const shop = await shopsService.byId(db, req.member.shop_id);
-      const items = await db.query('items', [{ field: 'shop_id', value: req.member.shop_id }]);
-      const counts = new Map();
-      for (const it of items) {
-        const id = stationsLib.effective(shop, it.station);
-        counts.set(id, (counts.get(id) || 0) + 1);
-      }
-      res.set('cache-control', 'no-store');
-      res.json({
-        stations: stationsLib.listOf(shop).map((s) => ({ ...s, items: counts.get(s.id) || 0 })),
-        default_station: stationsLib.defaultId(shop),
-        can_edit: hasPerm(req, 'settings'),
+      const saved = await ctx.merchantNotifications.registerToken(req.member.shop_id, {
+        userId: req.user.id,
+        role: req.member.role,
+        branchId: req.member.branch_id || null,
+        token: req.body && req.body.token,
+        platform: (req.body && req.body.platform) || 'android',
       });
+      res.status(201).json(saved);
     })
   );
 
-  r.put(
-    '/stations',
+  r.delete(
+    '/notifications/fcm-token',
     h(async (req, res) => {
-      requirePerm(req, 'settings');
-      const shop = await shopsService.byId(db, req.member.shop_id);
-      const list = stationsLib.normalize(req.body && req.body.stations);
-      const items = await db.query('items', [{ field: 'shop_id', value: req.member.shop_id }]);
-      const kept = new Set(list.map((s) => s.id));
-      const blocked = [...new Set(items.map((it) => stationsLib.effective(shop, it.station)))].filter((id) => !kept.has(id));
-      if (blocked.length)
-        throw new HttpError(409, 'STATION_IN_USE', `فيه أصناف على محطة «${stationsLib.label(shop, blocked[0])}» — انقلها لمحطة تانية الأول`);
-      await db.update('shops', req.member.shop_id, { stations: list });
-      await auditService.log(db, req.member, 'stations.update', list.map((s) => s.id).join(','));
-      const after = { ...shop, stations: list };
-      const counts = new Map();
-      for (const it of items) {
-        const id = stationsLib.effective(after, it.station);
-        counts.set(id, (counts.get(id) || 0) + 1);
-      }
-      res.json({
-        stations: stationsLib.listOf(after).map((s) => ({ ...s, items: counts.get(s.id) || 0 })),
-        default_station: stationsLib.defaultId(after),
-        can_edit: true,
-      });
+      const token = (req.body && req.body.token) || req.query.token;
+      res.json(await ctx.merchantNotifications.unregisterToken(req.member.shop_id, token));
     })
   );
 

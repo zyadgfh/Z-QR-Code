@@ -61,7 +61,11 @@ module.exports = function publicRoutes(ctx) {
       // إشعار المالك عبر القنوات المتاحة (NOTIF-01/02/04) — fire and forget
       try {
         const shops = await db.query('shops', [{ field: 'slug', value: req.params.slug }]);
-        if (shops[0]) notifier.orderCreated(shops[0], result).catch(() => {});
+        if (shops[0]) {
+          notifier.orderCreated(shops[0], result).catch(() => {});
+          // إشعار موبايل التاجر (المالك/الكاشير) عبر FCM — fire and forget كذلك
+          ctx.merchantNotifications.orderCreated(shops[0], result).catch(() => {});
+        }
       } catch { /* الإشعار لا يُسقط الطلب */ }
       res.status(201).json(result);
     })
