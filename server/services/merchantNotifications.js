@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { HttpError } = require('../lib/errors');
+const orderNumbers = require('../lib/orderNumbers');
 
 /**
  * إشعارات الموبايل (FCM) لتطبيق التاجر: الطلبات الجديدة وإلغاء الطلب.
@@ -21,7 +22,7 @@ function orderTitle(kind) {
 }
 
 function orderBody(shop, order, kind) {
-  const no = String((order && order.id) || '').slice(-4);
+  const no = orderNumbers.labelOf(order);
   const place = order && order.table_number
     ? `ترابيزة ${order.table_number}`
     : order && order.service === 'delivery'

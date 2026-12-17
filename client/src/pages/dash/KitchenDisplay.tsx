@@ -441,7 +441,7 @@ export default function KitchenDisplay() {
                   <div>
                     <div className="text-2xl font-black tracking-tight">{badge}</div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs font-bold text-zinc-400">
-                      <span className="font-mono">#{o.id.slice(-4)}</span>
+                      <span className="font-mono">#{o.order_no ?? o.id.slice(-4)}</span>
                       <span>·</span>
                       <span>{timeAgo(lang, o.created_at, now)}</span>
                       {o.branch_name && <span className="rounded-full bg-white/10 px-2 py-0.5">{o.branch_name}</span>}

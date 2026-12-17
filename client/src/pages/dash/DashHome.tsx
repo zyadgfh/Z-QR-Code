@@ -188,7 +188,7 @@ export default function DashHome() {
                     <AnimIcon name="receipt" size={12} />
                   </span>
                   <span className="truncate text-stone-800">
-                    #{String(o.id).slice(-4)} · {o.table_number ? `${ar ? 'طاولة' : 'Table'} ${o.table_number}` : o.service === 'takeaway' ? (ar ? 'تيك أواي' : 'Takeaway') : ar ? 'توصيل' : 'Delivery'}
+                    #{o.order_no ?? String(o.id).slice(-4)} · {o.table_number ? `${ar ? 'طاولة' : 'Table'} ${o.table_number}` : o.service === 'takeaway' ? (ar ? 'تيك أواي' : 'Takeaway') : ar ? 'توصيل' : 'Delivery'}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-3 whitespace-nowrap">

@@ -79,7 +79,7 @@ export default function CustomerDisplay() {
         </p>
         {ageChip(now - o.created_at, lang)}
       </div>
-      <p className="text-sm font-black opacity-70">#{String(o.id).slice(-4)}</p>
+      <p className="text-sm font-black opacity-70">#{o.order_no ?? String(o.id).slice(-4)}</p>
       <p className="mt-1 inline-flex items-center gap-2 text-lg font-black">{title}</p>
       {o.status === 'preparing' && o.eta_minutes ? (
         <p className="inline-flex items-center gap-2 text-3xl font-black">

@@ -20,6 +20,7 @@ const inventory = require('./inventory');
 const pmMethods = require('./paymentMethods');
 const stations = require('../lib/stations');
 const idempotency = require('../lib/idempotency');
+const orderNumbers = require('../lib/orderNumbers');
 const splitBills = require('./splitBills');
 const { cursorFromRows } = require('../lib/cursor');
 const guestSessions = require('./sessions');
@@ -265,6 +266,12 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     const activeShift = options.actor && paymentStatus === 'paid'
       ? await finance.readActive(tx, shop.id, options.actor) : null;
 
+    // رقم الطلب اليومي: عدّاد (محل + فرع + يوم المحل) بيتقرا مع باقي القراءات
+    // وبيتكتب في نفس المعاملة، فطلبين متزامنين ما ياخدوش نفس الرقم
+    const orderDay = orderNumbers.dayFor(shop, now);
+    const counterKey = orderNumbers.counterId(shop.id, branchId, orderDay);
+    const counter = await tx.get(orderNumbers.COLLECTION, counterKey);
+
     // 2) التحقق والحسابات النقية
     const discount = discountCandidate ? discounts.validateDoc(freshDiscount, total, now, customerPhone) : null;
     let grandTotal = Math.max(0, total - (discount ? discount.amount : 0)) + deliveryFee;
@@ -360,7 +367,17 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       finance.writeEvent(tx, activeShift, { shop_id: shop.id, branch_id: branchId, user_id: options.actor.user_id, user_name: options.actor.user_name, type: 'payment', order_id: id, amount: grandTotal, tax: taxTotal, tip, method: paymentMethod, method_kind: paymentKind || 'other', method_snapshot: paymentSnapshot, created_at: now });
     }
     if (floorTarget) order.guest_session_id = floorTarget.session.id;
+    const seq = orderNumbers.nextSeq(counter);
+    order.order_no = seq;
+    order.order_day = orderDay;
     tx.create('orders', id, order);
+    tx.set(orderNumbers.COLLECTION, counterKey, {
+      shop_id: shop.id,
+      branch_id: branchId || null,
+      day: orderDay,
+      next_seq: seq + 1,
+      updated_at: now,
+    });
     if (floorTarget) guestSessions.appendOrder(tx, floorTarget, id, now);
 
     if (freshDiscount) {
@@ -386,6 +403,8 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
 
     const result = {
       id,
+      order_no: seq,
+      order_day: orderDay,
       client_token: clientToken,
       total: grandTotal,
       subtotal: total,
@@ -468,6 +487,8 @@ async function publicStatus(db, orderId) {
   const stage = { pending: 'waiting', preparing: 'preparing', ready: 'ready', done: 'done', cancelled: 'cancelled' }[order.status] || 'preparing';
   return moneyView.of('orders', {
     id: order.id,
+    order_no: order.order_no || null,
+    order_day: order.order_day || null,
     state,
     stage,
     cancel_reason: state === 'cancelled' ? order.cancel_reason || null : null,

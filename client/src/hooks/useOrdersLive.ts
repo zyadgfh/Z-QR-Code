@@ -31,6 +31,9 @@ export type CustomerNotice = { kind: 'accepted' | 'ready' | 'cancelled'; text: s
 
 export type Order = {
   id: string;
+  /** الرقم اليومي لكل فرع — بيتصفّر كل يوم، وهو اللي بيتطبع على التذكرة */
+  order_no?: number | null;
+  order_day?: string | null;
   table_number: number | null;
   service?: 'dine_in' | 'takeaway' | 'delivery' | 'pos';
   source?: 'qr' | 'pos';

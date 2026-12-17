@@ -8,13 +8,14 @@
  */
 
 const loyalty = require('./loyalty');
+const orderNumbers = require('../lib/orderNumbers');
 const { toE164 } = require('../lib/sms');
 
 const TELEGRAM_TIMEOUT_MS = 5000;
 const KINDS = ['accepted', 'ready', 'cancelled'];
 
 function noticeText(kind, shop, order) {
-  const no = String(order.id).slice(-4);
+  const no = orderNumbers.labelOf(order);
   const en = shop && shop.menu_language === 'en';
   const name = (shop && shop.name) || '';
   const phone = shop && shop.phone ? (en ? `\nFor questions: ${shop.phone}` : `\nللاستفسار: ${shop.phone}`) : '';

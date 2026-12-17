@@ -7,6 +7,8 @@
  * - Telegram: بوت — الربط عبر رمز مؤقت يصدره مالك المحل أو لتأكيد نقاط الولاء.
  * قناة WhatsApp Cloud API ملغاة حتى عند وجود مفاتيحها القديمة.
  */
+const orderNumbers = require('./orderNumbers');
+
 // قناة SMS ملغاة بقرار المالك (DEAD-08): لا بوابة ولا إرسال؛ الوسيط الثالث يُتجاهل للتوافق
 function createNotifier(env, db, _unused = null, fetchImpl = null) {
   const telegramToken = env.TELEGRAM_BOT_TOKEN || '';
@@ -38,7 +40,7 @@ function createNotifier(env, db, _unused = null, fetchImpl = null) {
   if (pushKeys) loadVapid();
 
   function orderText(shop, order) {
-    return `[${shop.name}] طلب جديد #${String(order.id).slice(-4)} — طاولة ${order.table_number} — ${order.total} ج.م`;
+    return `[${shop.name}] طلب جديد #${orderNumbers.labelOf(order)} — طاولة ${order.table_number} — ${order.total} ج.م`;
   }
 
   /** يعيد true فقط عند قبول تيليجرام للرسالة (res.ok) — المستدعون القدامى يتجاهلون القيمة */
@@ -115,13 +117,13 @@ function createNotifier(env, db, _unused = null, fetchImpl = null) {
   /** «تم قبول طلبك بالوقت المتوقع» — تستدعى بعد قبول الكاشير للطلب */
   async function orderAccepted(shop, order) {
     await Promise.allSettled([
-      sendPush(shop.id, { title: shop.name, body: `طلب #${String(order.id).slice(-4)} مقبول — ابدأ التحضير`, tag: `order:${order.id}:accepted`, event: 'accepted', role: 'barista', url: '/dash/kds' }, { role: eventRole('accepted'), fallback: fallbackRoles('accepted') }),
+      sendPush(shop.id, { title: shop.name, body: `طلب #${orderNumbers.labelOf(order)} مقبول — ابدأ التحضير`, tag: `order:${order.id}:accepted`, event: 'accepted', role: 'barista', url: '/dash/kds' }, { role: eventRole('accepted'), fallback: fallbackRoles('accepted') }),
     ]);
   }
 
   /** نداء الباريستا للويتر والكاشير لاستلام الطلب المجهز فورًا */
   async function baristaPickupCall(shop, order) {
-    const no = String(order.id).slice(-4);
+    const no = orderNumbers.labelOf(order);
     const place = order.table_number ? `ترابيزة ${order.table_number}` : order.service === 'delivery' ? 'توصيل' : 'تيك أواي';
     const text = `[${shop.name}] نداء استلام فوري من الباريستا — طلب #${no} (${place}) جاهز للاستلام والتقديم`;
     await Promise.allSettled([
@@ -165,12 +167,12 @@ function createNotifier(env, db, _unused = null, fetchImpl = null) {
   /** «طلبك جاهز» — تستدعى عند تحويل المرحلة إلى جاهز */
   async function orderReady(shop, order) {
     await Promise.allSettled([
-      sendPush(shop.id, { title: shop.name, body: `طلب #${String(order.id).slice(-4)} جاهز عند البار — استلمه للتسليم`, tag: `order:${order.id}:ready`, event: 'ready', role: 'waiter', url: '/dash' }, { role: eventRole('ready'), fallback: fallbackRoles('ready') }),
+      sendPush(shop.id, { title: shop.name, body: `طلب #${orderNumbers.labelOf(order)} جاهز عند البار — استلمه للتسليم`, tag: `order:${order.id}:ready`, event: 'ready', role: 'waiter', url: '/dash' }, { role: eventRole('ready'), fallback: fallbackRoles('ready') }),
     ]);
   }
 
   async function orderDone(shop, order) {
-    await sendPush(shop.id, { title: shop.name, body: `تم تسليم الطلب #${String(order.id).slice(-4)}`, tag: `order:${order.id}:done`, event: 'done', role: 'cashier', url: '/dash' }, { role: eventRole('done'), fallback: fallbackRoles('done') });
+    await sendPush(shop.id, { title: shop.name, body: `تم تسليم الطلب #${orderNumbers.labelOf(order)}`, tag: `order:${order.id}:done`, event: 'done', role: 'cashier', url: '/dash' }, { role: eventRole('done'), fallback: fallbackRoles('done') });
   }
 
   return {

@@ -40,7 +40,7 @@ function printPosReceipt(r: Receipt, shopName: string, currency: string, lang: '
   const where = r.table ? `${ar ? 'ترابيزة' : 'Table'} ${r.table}` : r.service === 'takeaway' ? (ar ? 'تيك أواي' : 'Takeaway') : ar ? 'صالة' : 'Dine-in';
   const w = window.open('', '_blank', 'width=380,height=600');
   if (!w) return;
-  w.document.write(`<!doctype html><html dir="${ar ? 'rtl' : 'ltr'}" lang="${lang}"><head><meta charset="utf-8"><title>${esc(shopName)} — ${esc(r.id.slice(-4))}</title>
+  w.document.write(`<!doctype html><html dir="${ar ? 'rtl' : 'ltr'}" lang="${lang}"><head><meta charset="utf-8"><title>${esc(shopName)} — ${esc(r.order_no || r.id.slice(-4))}</title>
 <style>
   @page { margin: 6mm; }
   body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; padding: 8px 10px; color: #111; width: 72mm; }
@@ -55,7 +55,7 @@ function printPosReceipt(r: Receipt, shopName: string, currency: string, lang: '
   .foot { margin-top: 10px; text-align: center; font-size: 10px; color: #666; }
 </style></head><body>
 <h1>${esc(shopName)}</h1>
-<div class="meta">${esc(where)} · #${esc(r.id.slice(-4))} · ${esc(new Date(r.at).toLocaleString(ar ? 'ar-EG' : 'en-GB'))}</div>
+<div class="meta">${esc(where)} · #${esc(r.order_no || r.id.slice(-4))} · ${esc(new Date(r.at).toLocaleString(ar ? 'ar-EG' : 'en-GB'))}</div>
 <table>${rows}</table>
 <div class="tot"><span>${ar ? 'الإجمالي' : 'Total'}</span><span>${esc(m(r.total))}</span></div>
 <div class="pay"><span>${esc(r.paymentLabel)}</span><span>${esc(m(r.total))}</span></div>
@@ -391,7 +391,7 @@ export default function DashPOS() {
           <div className="space-y-3">
             <div className="rounded-2xl bg-[#f5f5f7] p-4 text-sm">
               <div className="flex items-center justify-between font-black">
-                <span>{ar ? `طلب #${receipt.id.slice(-4)}` : `Order #${receipt.id.slice(-4)}`}</span>
+                <span>{ar ? `طلب #${receipt.order_no || receipt.id.slice(-4)}` : `Order #${receipt.order_no || receipt.id.slice(-4)}`}</span>
                 <span className="tabular-nums">{money(lang, receipt.total, currency)}</span>
               </div>
               <div className="mt-1 text-xs font-bold text-stone-500">

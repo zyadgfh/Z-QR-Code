@@ -77,7 +77,7 @@ export function ticketLines(order, opts = {}) {
   const at = order.created_at ? new Date(order.created_at) : new Date();
   const hh = String(at.getHours()).padStart(2, '0');
   const mm = String(at.getMinutes()).padStart(2, '0');
-  out.push(`${where}  #${String(order.id || '').slice(-4)}  ${hh}:${mm}`);
+  out.push(`${where}  #${order.order_no || String(order.id || '').slice(-4)}  ${hh}:${mm}`);
   out.push('-'.repeat(width));
   for (const it of itemsForStation(order, opts.station, opts.defaultStation)) {
     out.push(`${it.qty}x ${name(it)}`);
@@ -155,7 +155,7 @@ export function ticketBlocks(order, opts = {}) {
   const mm = String(at.getMinutes()).padStart(2, '0');
   // العربي واللاتيني في سطر واحد بيتقلبوا في الـ bidi، فبنفصلهم سطرين
   blocks.push({ text: where, center: true, bold: true, scale: 1.05 });
-  blocks.push({ text: `#${String(order.id || '').slice(-4)} - ${hh}:${mm}`, center: true, scale: 0.95 });
+  blocks.push({ text: `#${order.order_no || String(order.id || '').slice(-4)} - ${hh}:${mm}`, center: true, scale: 0.95 });
   blocks.push({ rule: true });
   for (const it of itemsForStation(order, opts.station, opts.defaultStation)) {
     // الكمية رقم لوحدها في عمود، والاسم عربي خالص — مفيش سطر بيخلط اتجاهين

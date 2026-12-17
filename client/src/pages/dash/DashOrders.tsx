@@ -425,7 +425,7 @@ export default function DashOrders() {
         {cancelling && !cancelResult && (
           <div className="space-y-3">
             <p className="text-sm text-stone-500">
-              #{cancelling.id.slice(-4)} · {t('table')} {cancelling.table_number ?? '-'} · {money(lang, cancelling.total, currency)}
+              #{cancelling.order_no ?? cancelling.id.slice(-4)} · {t('table')} {cancelling.table_number ?? '-'} · {money(lang, cancelling.total, currency)}
             </p>
             <Label>{ar ? 'سبب الإلغاء (يظهر للزبون)' : 'Reason (shown to the customer)'}</Label>
             <div className="flex flex-wrap gap-1.5">
