@@ -23,6 +23,7 @@ const DashAnalytics = lazy(() => import('./pages/dash/DashAnalytics'));
 const DashFinance = lazy(() => import('./pages/dash/DashFinance'));
 const DashPOS = lazy(() => import('./pages/dash/DashPOS'));
 const DashReservations = lazy(() => import('./pages/dash/DashReservations'));
+const DashRatings = lazy(() => import('./pages/dash/DashRatings'));
 const KitchenDisplay = lazy(() => import('./pages/dash/KitchenDisplay'));
 const AdminPanel = lazy(() => import('./pages/admin/AdminPanel'));
 import { useAuth } from './stores/auth';
@@ -69,6 +70,7 @@ export default function App() {
         <Route path="finance" element={<DashFinance />} />
         <Route path="pos" element={<DashPOS />} />
         <Route path="reservations" element={<DashReservations />} />
+        <Route path="ratings" element={<DashRatings />} />
         <Route path="menu" element={<DashMenu />} />
         <Route path="tables" element={<DashTables />} />
         <Route path="settings" element={<DashSettings />} />
