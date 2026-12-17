@@ -7,11 +7,17 @@
  */
 import type {
   CartLine,
+  InventoryItem,
+  InventorySnapshot,
+  InventoryUnit,
+  InventoryUnitOption,
   OrderTicket,
   PlatformNotification,
   PlatformOverview,
   PlatformSettings,
   PlatformShop,
+  Reservation,
+  ReservationDay,
   ShopMenu,
 } from './types';
 
@@ -280,6 +286,198 @@ export function demoMenu(slug: string): ShopMenu {
       },
     ],
   };
+}
+
+/** Shop-local day string (`YYYY-MM-DD`), the format the reservations routes use. */
+function isoDay(offsetDays: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * Preview reservations for a demo session — clearly labelled in the UI, never
+ * sent anywhere. Same shape as a `reservations` row: shop-local `date`/`time`
+ * strings, the server's four statuses, epoch-ms stamps.
+ */
+export function demoReservations(): Reservation[] {
+  const t = Date.now();
+  return [
+    {
+      id: 'rsv_1',
+      customerName: 'محمود عبدالعزيز',
+      phone: '01001234567',
+      date: isoDay(0),
+      time: '20:30',
+      partySize: 4,
+      tableNumber: 5,
+      status: 'booked',
+      note: 'طاولة قرب الشباك',
+      createdAtMs: t - 3 * 60 * 60 * 1000,
+      updatedAtMs: t - 3 * 60 * 60 * 1000,
+    },
+    {
+      id: 'rsv_2',
+      customerName: 'سارة فؤاد',
+      phone: '01122334455',
+      date: isoDay(0),
+      time: '21:15',
+      partySize: 2,
+      status: 'booked',
+      createdAtMs: t - 40 * 60 * 1000,
+      updatedAtMs: t - 40 * 60 * 1000,
+    },
+    {
+      id: 'rsv_3',
+      customerName: 'فريق العمل — اجتماع شهري',
+      date: isoDay(0),
+      time: '18:00',
+      partySize: 8,
+      status: 'arrived',
+      note: 'عرض على الشاشة',
+      createdAtMs: t - 26 * 60 * 60 * 1000,
+      updatedAtMs: t - 2 * 60 * 60 * 1000,
+    },
+    {
+      id: 'rsv_4',
+      customerName: 'كريم منصور',
+      phone: '01098765432',
+      date: isoDay(1),
+      time: '19:00',
+      partySize: 3,
+      status: 'booked',
+      createdAtMs: t - 20 * 60 * 60 * 1000,
+      updatedAtMs: t - 20 * 60 * 60 * 1000,
+    },
+  ];
+}
+
+/** One day of preview bookings, summarised the way `GET /reservations` does. */
+export function demoReservationDay(rows: Reservation[], date: string): ReservationDay {
+  const day = rows.filter((row) => row.date === date);
+  const live = day.filter((row) => row.status !== 'cancelled');
+  return {
+    date,
+    reservations: [...day].sort((a, b) => a.time.localeCompare(b.time) || a.createdAtMs - b.createdAtMs),
+    summary: {
+      bookings: live.length,
+      covers: live.reduce((sum, row) => sum + row.partySize, 0),
+      arrived: day.filter((row) => row.status === 'arrived').length,
+      no_show: day.filter((row) => row.status === 'no_show').length,
+    },
+    tableCount: 12,
+  };
+}
+
+/** The unit enum `GET /api/shop/inventory` sends, with the server's Arabic labels. */
+export const DEMO_INVENTORY_UNITS: InventoryUnitOption[] = [
+  { value: 'kg', label: 'كجم' },
+  { value: 'g', label: 'جم' },
+  { value: 'l', label: 'لتر' },
+  { value: 'ml', label: 'مل' },
+  { value: 'piece', label: 'قطعة' },
+  { value: 'box', label: 'علبة' },
+  { value: 'pack', label: 'باكت' },
+  { value: 'bottle', label: 'إزازة' },
+];
+
+function demoStockItem(input: {
+  id: string;
+  name: string;
+  nameEn: string;
+  unit: InventoryUnit;
+  stock: number;
+  parLevel: number;
+  unitCost: number;
+  updatedAtMs: number;
+}): InventoryItem {
+  const label = DEMO_INVENTORY_UNITS.find((u) => u.value === input.unit)?.label ?? input.unit;
+  return {
+    id: input.id,
+    name: input.name,
+    nameEn: input.nameEn,
+    unit: input.unit,
+    unitLabel: label,
+    stock: input.stock,
+    parLevel: input.parLevel,
+    active: true,
+    low: input.parLevel > 0 && input.stock <= input.parLevel,
+    updatedAtMs: input.updatedAtMs,
+    unitCost: input.unitCost,
+    value: Math.round(input.stock * input.unitCost * 100) / 100,
+  };
+}
+
+/** Preview stock rows for a demo session — labelled as preview in the UI. */
+export function demoInventory(): InventoryItem[] {
+  const t = Date.now();
+  return [
+    demoStockItem({ id: 'inv_beans', name: 'بن إثيوبي محمص', nameEn: 'Ethiopian roasted beans', unit: 'kg', stock: 12.5, parLevel: 5, unitCost: 420, updatedAtMs: t - 2 * 60 * 60 * 1000 }),
+    demoStockItem({ id: 'inv_milk', name: 'حليب طازج', nameEn: 'Fresh milk', unit: 'l', stock: 8, parLevel: 10, unitCost: 32, updatedAtMs: t - 5 * 60 * 60 * 1000 }),
+    demoStockItem({ id: 'inv_cups', name: 'أكواب ورقية 12 أونص', nameEn: '12oz paper cups', unit: 'box', stock: 3, parLevel: 4, unitCost: 180, updatedAtMs: t - 26 * 60 * 60 * 1000 }),
+    demoStockItem({ id: 'inv_choc', name: 'صوص شوكولاتة', nameEn: 'Chocolate sauce', unit: 'bottle', stock: 15, parLevel: 4, unitCost: 95, updatedAtMs: t - 3 * 24 * 60 * 60 * 1000 }),
+    demoStockItem({ id: 'inv_matcha', name: 'ماتشا يابانية', nameEn: 'Japanese matcha', unit: 'pack', stock: 6, parLevel: 2, unitCost: 640, updatedAtMs: t - 4 * 24 * 60 * 60 * 1000 }),
+  ];
+}
+
+/** The snapshot shape `GET /api/shop/inventory` returns, built from preview rows. */
+export function demoInventorySnapshot(items: InventoryItem[]): InventorySnapshot {
+  const low = items.filter((item) => item.low);
+  return {
+    items: [...items].sort((a, b) => Number(b.low) - Number(a.low) || a.name.localeCompare(b.name, 'ar')),
+    units: DEMO_INVENTORY_UNITS,
+    summary: {
+      items: items.length,
+      low: low.length,
+      out: items.filter((item) => item.stock <= 0).length,
+      value: Math.round(items.reduce((sum, item) => sum + item.stock * (item.unitCost ?? 0), 0) * 100) / 100,
+      lowNames: low.slice(0, 5).map((item) => item.name),
+    },
+  };
+}
+
+/** Preview rated orders for the reviews tab in a demo session. */
+export function demoReviews(): OrderTicket[] {
+  const t = Date.now();
+  return [
+    {
+      id: 'ORD-4087',
+      status: 'done',
+      tableNumber: 3,
+      total: 160,
+      createdAtMs: t - 50 * 60 * 1000,
+      note: '',
+      linesSummary: ['1 × لاتيه مثلج كراميل'],
+      rating: { stars: 5, comment: 'اللاتيه ممتاز والخدمة سريعة', createdAtMs: t - 45 * 60 * 1000 },
+      paymentStatus: 'paid',
+      paymentMethod: 'cash',
+    },
+    {
+      id: 'ORD-4085',
+      status: 'done',
+      tableNumber: 7,
+      total: 95,
+      createdAtMs: t - 3 * 60 * 60 * 1000,
+      note: '',
+      linesSummary: ['1 × ماتشا لاتيه'],
+      rating: { stars: 4, comment: 'كويس جدًا بس استنينا شوية', createdAtMs: t - 2.7 * 60 * 60 * 1000 },
+      paymentStatus: 'paid',
+      paymentMethod: 'wallet',
+    },
+    {
+      id: 'ORD-4080',
+      status: 'done',
+      tableNumber: 0,
+      total: 140,
+      createdAtMs: t - 26 * 60 * 60 * 1000,
+      note: '',
+      linesSummary: ['2 × كرواسون زبدة'],
+      rating: { stars: 5, comment: '', createdAtMs: t - 25.5 * 60 * 60 * 1000 },
+      paymentStatus: 'paid',
+      paymentMethod: 'card',
+    },
+  ];
 }
 
 export function demoWaitTicket(lines: CartLine[], tableNumber: number | null, note = ''): OrderTicket {

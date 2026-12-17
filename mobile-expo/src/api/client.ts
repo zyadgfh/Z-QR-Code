@@ -16,41 +16,65 @@ import {
   DEMO_ADMIN_TOKEN,
   DEMO_MERCHANT_TOKEN,
   demoFallbackAllowed,
+  demoInventory,
+  demoInventorySnapshot,
   demoMenu,
   demoMerchantOrders,
   demoNotifications,
   demoOverview,
   demoPlatformSettings,
   demoPlatformShops,
+  demoReservationDay,
+  demoReservations,
   demoWaitTicket,
   isDemoToken,
   matchBuiltInDemoAccount,
 } from './demo';
 import type {
   CartLine,
+  InventoryItem,
+  InventorySnapshot,
   OrderTicket,
   PaymentRequest,
   PlatformNotification,
   PlatformOverview,
   PlatformSettings,
   PlatformShop,
+  PosMenu,
+  Reservation,
+  ReservationDay,
+  ReservationStatus,
   ShopMenu,
+  ShiftCloseResult,
+  ShiftState,
+  ShopAnalytics,
   SignupRequest,
+  StockReason,
 } from './types';
 import {
   asArray,
   asObject,
   isObject,
+  mapCategory,
+  mapInventoryItem,
+  mapInventorySnapshot,
+  mapMenuItem,
   mapOrderTicket,
   mapPaymentRequest,
   mapPlatformNotification,
   mapPlatformOverview,
   mapPlatformSettings,
   mapPlatformShop,
+  mapReservation,
+  mapReservationDay,
+  mapShift,
+  mapShiftClose,
+  mapShopAnalytics,
   mapShopMenu,
   mapSignupRequest,
   normalizeStatus,
   optStr,
+  RESERVATION_TRANSITIONS,
   str,
 } from './types';
 
@@ -177,6 +201,9 @@ export class ApiClient {
   private demoShops: PlatformShop[] = demoPlatformShops.map((s) => ({ ...s }));
   private demoSettings: PlatformSettings = { ...demoPlatformSettings };
   private demoOrders: OrderTicket[] = [];
+  private demoShift: ShiftState | null = null;
+  private demoReservations: Reservation[] | null = null;
+  private demoInventory: InventoryItem[] | null = null;
 
   constructor(options: ApiClientOptions) {
     this.store = options.store;
@@ -1416,6 +1443,388 @@ export class ApiClient {
     } catch {
       return { ok: false, error: this.t('تعذر الاتصال بالخادم', 'Cannot reach the server') };
     }
+  }
+
+  // --- cashier (POS + shift + collection) ---------------------------------
+
+  /** 404/501 on a contract endpoint means the server build lacks the route. */
+  private unsupported(status: number, payload: unknown, fallback: string): ApiError {
+    const code = str(asObject(asObject(payload).error).code);
+    if ((status === 404 && code !== 'NOT_FOUND') || status === 501) {
+      return new ApiError(status, 'NOT_SUPPORTED', this.t('هذه الميزة غير مدعومة على الخادم الحالي', 'The current server does not support this feature yet'));
+    }
+    return new ApiError(status, code || 'REQUEST_FAILED', pickMessage(payload, fallback));
+  }
+
+  async fetchPosMenu(): Promise<PosMenu> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const headers = await this.authHeader();
+        const [menuRes, summaryRes] = await Promise.all([
+          this.request('/api/shop/pos/menu', { headers, timeout: TIMEOUTS.menu }),
+          this.request('/api/shop/summary', { headers, timeout: TIMEOUTS.menu }).catch(() => null),
+        ]);
+        if (menuRes.status === 200) {
+          const body = asObject(menuRes.payload);
+          const shop = asObject(asObject(summaryRes?.payload).shop);
+          return {
+            currency: str(shop.currency, 'EGP'),
+            categories: asArray(body.categories).map(mapCategory),
+            items: asArray(body.items).map(mapMenuItem),
+          };
+        }
+        throw this.unsupported(menuRes.status, menuRes.payload, this.t('تعذّر تحميل منيو الكاشير', 'Could not load the cashier menu'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        // network: fall through to the demo menu only when demo is allowed
+      }
+    }
+    if (!this.allowed(null)) {
+      throw new ApiOfflineError(this.t('تعذّر تحميل منيو الكاشير — تحقّق من الاتصال', 'Could not load the cashier menu — check your connection'));
+    }
+    const menu = demoMenu(DEMO_SHOP_SLUG);
+    return { currency: menu.currency, categories: menu.categories, items: menu.items };
+  }
+
+  async submitPosOrder(input: {
+    lines: { itemId: string; qty: number; optionIds: string[]; name: string; unitPrice: number }[];
+    service: 'pos' | 'takeaway';
+    /** `unpaid` defers collection to the pay sheet; anything else charges at creation */
+    paymentMethod: string;
+    note?: string;
+  }): Promise<OrderTicket> {
+    const token = await this.readToken();
+    const body = {
+      service: input.service,
+      payment_method: input.paymentMethod,
+      note: input.note ?? '',
+      items: input.lines.map((l) => ({ item_id: l.itemId, qty: l.qty, option_ids: l.optionIds })),
+    };
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request('/api/shop/orders/pos', {
+          method: 'POST',
+          headers: await this.authHeader(),
+          body,
+          timeout: TIMEOUTS.orderSubmit,
+        });
+        if (status >= 200 && status < 300) return mapOrderTicket(payload);
+        throw this.unsupported(status, payload, this.t('تعذّر إنشاء طلب الكاشير', 'Could not create the cashier order'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        // network: fall through
+      }
+    }
+    if (!this.allowed(null)) {
+      throw new ApiOfflineError(this.t('لم يصل الطلب — تحقّق من الاتصال وأعد المحاولة', 'The order did not arrive — check your connection and try again'));
+    }
+    const total = input.lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
+    const ticket: OrderTicket = {
+      id: `POS-${Math.floor(Math.random() * 900) + 100}`,
+      status: 'pending',
+      tableNumber: 0,
+      total,
+      createdAtMs: Date.now(),
+      note: input.note ?? '',
+      linesSummary: input.lines.map((l) => `${l.qty} × ${l.name}`),
+      rating: null,
+      paymentStatus: input.paymentMethod === 'unpaid' ? 'unpaid' : 'paid',
+      paymentMethod: input.paymentMethod === 'unpaid' ? null : input.paymentMethod,
+    };
+    this.demoOrders = [ticket, ...this.demoOrders];
+    return ticket;
+  }
+
+  async fetchShift(): Promise<ShiftState | null> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request('/api/shop/finance/shift', {
+          headers: await this.authHeader(),
+          timeout: TIMEOUTS.adminRead,
+        });
+        if (status === 200) return mapShift(payload);
+        throw this.unsupported(status, payload, this.t('تعذّر تحميل الوردية', 'Could not load the shift'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    return this.demoShift;
+  }
+
+  async openShift(openingCash: number): Promise<ShiftState> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request('/api/shop/finance/shift/open', {
+          method: 'POST',
+          headers: await this.authHeader(),
+          body: { opening_cash: openingCash },
+          timeout: TIMEOUTS.adminWrite,
+        });
+        if (status >= 200 && status < 300) {
+          const shift = mapShift(payload);
+          if (shift) return shift;
+        }
+        throw this.unsupported(status, payload, this.t('تعذّر فتح الوردية', 'Could not open the shift'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (this.demoShift) throw new ApiError(409, 'SHIFT_ALREADY_OPEN', this.t('لديك وردية مفتوحة بالفعل', 'You already have an open shift'));
+    this.demoShift = {
+      id: `shift_${Date.now()}`,
+      openedAtMs: Date.now(),
+      openingCash,
+      totals: { cash: 0, card: 0, instapay: 0, wallet: 0, other: 0 },
+      cashExpenses: 0,
+    };
+    return this.demoShift;
+  }
+
+  async closeShift(countedCash: number): Promise<ShiftCloseResult> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request('/api/shop/finance/shift/close', {
+          method: 'POST',
+          headers: await this.authHeader(),
+          body: { counted_cash: countedCash },
+          timeout: TIMEOUTS.adminWrite,
+        });
+        if (status >= 200 && status < 300) return mapShiftClose(payload);
+        throw this.unsupported(status, payload, this.t('تعذّر إغلاق الوردية', 'Could not close the shift'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    const shift = this.demoShift;
+    if (!shift) throw new ApiError(409, 'NO_OPEN_SHIFT', this.t('لا توجد وردية مفتوحة', 'No open shift'));
+    const expected = Math.round((shift.openingCash + shift.totals.cash - shift.cashExpenses) * 100) / 100;
+    this.demoShift = null;
+    return { ...shift, expectedCash: expected, countedCash, difference: Math.round((countedCash - expected) * 100) / 100 };
+  }
+
+  async payOrder(orderId: string, method: string): Promise<void> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request(`/api/shop/finance/orders/${encodeURIComponent(orderId)}/pay`, {
+          method: 'POST',
+          headers: await this.authHeader(),
+          body: { method },
+          timeout: TIMEOUTS.adminWrite,
+        });
+        if (status >= 200 && status < 300) return;
+        throw this.unsupported(status, payload, this.t('تعذّر تحصيل الطلب', 'Could not collect the order'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    const match = this.demoOrders.find((o) => o.id === orderId);
+    if (!match) throw new ApiError(404, 'NOT_FOUND', this.t('الطلب غير موجود', 'Order not found'));
+    this.demoOrders = this.demoOrders.map((o) =>
+      o.id === orderId ? { ...o, paymentStatus: 'paid', paymentMethod: method } : o,
+    );
+  }
+
+  /** null only for a demo session — the reviews tab then shows its labelled preview. */
+  async fetchShopAnalytics(): Promise<ShopAnalytics | null> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request('/api/shop/analytics', {
+          headers: await this.authHeader(),
+          timeout: TIMEOUTS.adminRead,
+        });
+        if (status === 200) return mapShopAnalytics(payload);
+        throw this.unsupported(status, payload, this.t('تعذّر تحميل التقييمات', 'Could not load the ratings'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    return null;
+  }
+
+  // --- reservations (server/routes/shop.js, server/services/reservations.js) --
+
+  /**
+   * One shop-local day of bookings. The server lists a single day per call and
+   * sends its own `summary` (cancelled rows excluded) and `table_count`.
+   */
+  async fetchReservations(date: string): Promise<ReservationDay> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request(
+          `/api/shop/reservations?date=${encodeURIComponent(date)}`,
+          { headers: await this.authHeader(), timeout: TIMEOUTS.adminRead },
+        );
+        if (status === 200) return mapReservationDay(payload);
+        throw this.unsupported(status, payload, this.t('تعذّر تحميل الحجوزات', 'Could not load the reservations'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (!this.demoReservations) this.demoReservations = demoReservations();
+    return demoReservationDay(this.demoReservations, date);
+  }
+
+  async createReservation(input: {
+    customerName: string;
+    phone?: string;
+    date: string;
+    time: string;
+    partySize: number;
+    tableNumber?: number;
+    note?: string;
+  }): Promise<Reservation> {
+    const token = await this.readToken();
+    const body = {
+      customer_name: input.customerName,
+      phone: input.phone || undefined,
+      date: input.date,
+      time: input.time,
+      party_size: input.partySize,
+      table_number: input.tableNumber,
+      note: input.note || undefined,
+    };
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request('/api/shop/reservations', {
+          method: 'POST',
+          headers: await this.authHeader(),
+          body,
+          timeout: TIMEOUTS.adminWrite,
+        });
+        if (status >= 200 && status < 300) return mapReservation(payload);
+        throw this.unsupported(status, payload, this.t('تعذّر إنشاء الحجز', 'Could not create the reservation'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (!this.demoReservations) this.demoReservations = demoReservations();
+    const now = Date.now();
+    const created: Reservation = {
+      id: `rsv_${now}`,
+      customerName: input.customerName,
+      phone: input.phone || undefined,
+      date: input.date,
+      time: input.time,
+      partySize: input.partySize,
+      tableNumber: input.tableNumber,
+      status: 'booked',
+      note: input.note || undefined,
+      createdAtMs: now,
+      updatedAtMs: now,
+    };
+    this.demoReservations = [...this.demoReservations, created];
+    return created;
+  }
+
+  /** PATCH /reservations/:id — the server's NEXT map decides what is allowed. */
+  async setReservationStatus(id: string, status: ReservationStatus): Promise<Reservation> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const res = await this.request(`/api/shop/reservations/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: await this.authHeader(),
+          body: { status },
+          timeout: TIMEOUTS.adminWrite,
+        });
+        if (res.status >= 200 && res.status < 300) return mapReservation(res.payload);
+        throw this.unsupported(res.status, res.payload, this.t('تعذّر تحديث الحجز', 'Could not update the reservation'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (!this.demoReservations) this.demoReservations = demoReservations();
+    const found = this.demoReservations.find((r) => r.id === id);
+    if (!found) throw new ApiError(404, 'NOT_FOUND', this.t('الحجز غير موجود', 'Reservation not found'));
+    if (found.status !== status && !RESERVATION_TRANSITIONS[found.status].includes(status)) {
+      throw new ApiError(
+        409,
+        'BAD_TRANSITION',
+        this.t('لا يمكن تغيير حالة الحجز من هذه الحالة إلى تلك', 'That status change is not allowed'),
+      );
+    }
+    const updated: Reservation = { ...found, status, updatedAtMs: Date.now() };
+    this.demoReservations = this.demoReservations.map((r) => (r.id === id ? updated : r));
+    return updated;
+  }
+
+  // --- inventory (server/routes/shop.js, server/services/inventory.js) ------
+
+  /** Rows, the unit enum the server accepts, and the shop's counters. */
+  async fetchInventory(): Promise<InventorySnapshot> {
+    const token = await this.readToken();
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request('/api/shop/inventory', {
+          headers: await this.authHeader(),
+          timeout: TIMEOUTS.adminRead,
+        });
+        if (status === 200) return mapInventorySnapshot(payload);
+        throw this.unsupported(status, payload, this.t('تعذّر تحميل المخزون', 'Could not load the inventory'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (!this.demoInventory) this.demoInventory = demoInventory();
+    return demoInventorySnapshot(this.demoInventory);
+  }
+
+  /**
+   * POST /inventory/:id/stock takes the counted absolute stock and works out
+   * the delta itself, so the body carries `stock`, never a delta. The reason
+   * has to be one of restock | waste | count | manual.
+   */
+  async setInventoryStock(
+    id: string,
+    input: { stock: number; reason: StockReason; note?: string },
+  ): Promise<InventoryItem> {
+    const token = await this.readToken();
+    const body = { stock: input.stock, reason: input.reason, note: input.note || null };
+    if (token && !isDemoToken(token)) {
+      try {
+        const { status, payload } = await this.request(`/api/shop/inventory/${encodeURIComponent(id)}/stock`, {
+          method: 'POST',
+          headers: await this.authHeader(),
+          body,
+          timeout: TIMEOUTS.adminWrite,
+        });
+        if (status >= 200 && status < 300) return mapInventoryItem(payload);
+        throw this.unsupported(status, payload, this.t('تعذّر تعديل المخزون', 'Could not update the stock'));
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+      }
+    }
+    if (!this.allowed(null)) throw new ApiOfflineError();
+    if (!this.demoInventory) this.demoInventory = demoInventory();
+    const found = this.demoInventory.find((row) => row.id === id);
+    if (!found) throw new ApiError(404, 'NOT_FOUND', this.t('صنف المخزون غير موجود', 'Inventory item not found'));
+    if (!Number.isFinite(input.stock) || input.stock < 0) {
+      throw new ApiError(400, 'INVALID_STOCK', this.t('الرصيد لازم يكون رقمًا موجبًا', 'Stock must be zero or more'));
+    }
+    const updated: InventoryItem = {
+      ...found,
+      stock: input.stock,
+      low: found.parLevel > 0 && input.stock <= found.parLevel,
+      updatedAtMs: Date.now(),
+    };
+    this.demoInventory = this.demoInventory.map((row) => (row.id === id ? updated : row));
+    return updated;
   }
 }
 

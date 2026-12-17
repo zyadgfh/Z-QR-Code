@@ -75,6 +75,143 @@ export interface OrderTicket {
   note: string;
   linesSummary: string[];
   clientToken?: string;
+  /** raw order docs carry the customer rating; the public status shape does not */
+  rating?: { stars: number; comment: string; createdAtMs: number } | null;
+  paymentStatus?: 'unpaid' | 'paid' | 'refunded';
+  paymentMethod?: string | null;
+}
+
+/** Open cashier shift (`GET /api/shop/finance/shift`), or null when none is open. */
+export interface ShiftState {
+  id: string;
+  openedAtMs: number;
+  openingCash: number;
+  totals: { cash: number; card: number; instapay: number; wallet: number; other?: number };
+  cashExpenses: number;
+  userName?: string;
+}
+
+export interface ShiftCloseResult extends ShiftState {
+  expectedCash: number;
+  countedCash: number;
+  difference: number;
+}
+
+/** Aggregates from `GET /api/shop/analytics` — only the fields the mobile tabs use. */
+export interface ShopAnalytics {
+  currency: string;
+  ordersCount: number;
+  revenue: number;
+  avgBasket: number;
+  ratings: { count: number; avg: number | null; dist: number[] };
+  topItems: { name: string; qty: number; revenue: number }[];
+}
+
+/** Internal POS menu (`GET /api/shop/pos/menu`): no shop wrapper, currency defaults to EGP. */
+export interface PosMenu {
+  currency: string;
+  categories: MenuCategory[];
+  items: MenuItem[];
+}
+
+/**
+ * `reservations` rows — server/services/reservations.js. The day and the time
+ * stay shop-local strings (`YYYY-MM-DD`, `HH:MM`); the server stores them that
+ * way and compares `time` as minutes since midnight.
+ */
+export type ReservationStatus = 'booked' | 'arrived' | 'no_show' | 'cancelled';
+
+export const RESERVATION_STATUSES: ReservationStatus[] = ['booked', 'arrived', 'no_show', 'cancelled'];
+
+/** The server's NEXT map: the only moves PATCH /reservations/:id accepts. */
+export const RESERVATION_TRANSITIONS: Record<ReservationStatus, ReservationStatus[]> = {
+  booked: ['arrived', 'no_show', 'cancelled'],
+  arrived: ['cancelled'],
+  no_show: [],
+  cancelled: [],
+};
+
+export interface Reservation {
+  id: string;
+  customerName: string;
+  phone?: string;
+  /** Shop-local day, `YYYY-MM-DD`. */
+  date: string;
+  /** Shop-local time, `HH:MM`. */
+  time: string;
+  partySize: number;
+  tableNumber?: number;
+  status: ReservationStatus;
+  note?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+/** `summary` on GET /api/shop/reservations — cancelled bookings are left out. */
+export interface ReservationSummary {
+  bookings: number;
+  covers: number;
+  arrived: number;
+  no_show: number;
+}
+
+export interface ReservationDay {
+  date: string;
+  reservations: Reservation[];
+  summary: ReservationSummary;
+  tableCount: number;
+}
+
+/** server/services/inventory.js UNITS — the server rejects any other value. */
+export type InventoryUnit = 'kg' | 'g' | 'l' | 'ml' | 'piece' | 'box' | 'pack' | 'bottle';
+
+export const INVENTORY_UNITS: InventoryUnit[] = ['kg', 'g', 'l', 'ml', 'piece', 'box', 'pack', 'bottle'];
+
+/** The reasons POST /inventory/:id/stock accepts; `order`/`cancel` belong to the order flow. */
+export type StockReason = 'restock' | 'waste' | 'count' | 'manual';
+
+export const STOCK_REASONS: StockReason[] = ['restock', 'waste', 'count', 'manual'];
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  nameEn?: string;
+  unit: InventoryUnit;
+  /** Localised unit name from the server (`unit_label`). */
+  unitLabel: string;
+  /** Absolute on-hand quantity. Can be negative: order deductions are not clamped. */
+  stock: number;
+  /** `par_level` — the reorder floor. `low` is true at or below it. */
+  parLevel: number;
+  supplier?: string;
+  note?: string;
+  active: boolean;
+  /** Server-computed: par_level > 0 && stock <= par_level. */
+  low: boolean;
+  updatedAtMs: number;
+  /** Only present when the member may see cost (menu or prices permission). */
+  unitCost?: number;
+  value?: number;
+}
+
+export interface InventoryUnitOption {
+  value: InventoryUnit;
+  label: string;
+}
+
+export interface InventorySummary {
+  items: number;
+  low: number;
+  out: number;
+  value?: number;
+  lowNames?: string[];
+}
+
+/** `GET /api/shop/inventory` body: rows, the unit enum, and the shop's counters. */
+export interface InventorySnapshot {
+  items: InventoryItem[];
+  units: InventoryUnitOption[];
+  summary: InventorySummary;
 }
 
 export interface PlatformOverview {
@@ -290,6 +427,8 @@ export function mapOrderTicket(json: unknown): OrderTicket {
     const item = asObject(it);
     return `${num(item.qty, 1)}x ${str(item.name)}`;
   });
+  const rawRating = isObject(j.rating) ? j.rating : null;
+  const paymentStatus = str(j.payment_status, 'unpaid');
   return {
     id: str(j.id),
     status: normalizeStatus(j.status ?? j.state),
@@ -300,6 +439,158 @@ export function mapOrderTicket(json: unknown): OrderTicket {
     note: str(j.note),
     linesSummary: summary,
     clientToken: optStr(j.client_token),
+    rating: rawRating
+      ? {
+          stars: num(rawRating.stars, 0),
+          comment: str(rawRating.comment),
+          createdAtMs: num(rawRating.created_at, 0),
+        }
+      : null,
+    paymentStatus: paymentStatus === 'paid' || paymentStatus === 'refunded' ? paymentStatus : 'unpaid',
+    paymentMethod: optStr(j.payment_method),
+  };
+}
+
+export function mapShift(json: unknown): ShiftState | null {
+  if (!isObject(json)) return null;
+  const j = json;
+  const id = str(j.id);
+  if (!id) return null;
+  const totalsRaw = asObject(j.totals);
+  return {
+    id,
+    openedAtMs: num(j.opened_at, 0),
+    openingCash: num(j.opening_cash, 0),
+    totals: {
+      cash: num(totalsRaw.cash, 0),
+      card: num(totalsRaw.card, 0),
+      instapay: num(totalsRaw.instapay, 0),
+      wallet: num(totalsRaw.wallet, 0),
+      other: num(totalsRaw.other, 0),
+    },
+    cashExpenses: num(j.cash_expenses, 0),
+    userName: optStr(j.user_name),
+  };
+}
+
+export function mapShiftClose(json: unknown): ShiftCloseResult {
+  const base = mapShift(json) ?? { id: '', openedAtMs: 0, openingCash: 0, totals: { cash: 0, card: 0, instapay: 0, wallet: 0 }, cashExpenses: 0 };
+  const j = asObject(json);
+  return {
+    ...base,
+    expectedCash: num(j.expected_cash, 0),
+    countedCash: num(j.counted_cash, 0),
+    difference: num(j.difference, 0),
+  };
+}
+
+export function mapShopAnalytics(json: unknown): ShopAnalytics {
+  const j = asObject(json);
+  const ratings = asObject(j.ratings);
+  return {
+    currency: str(j.currency, 'EGP'),
+    ordersCount: num(j.orders_count, 0),
+    revenue: num(j.revenue, 0),
+    avgBasket: num(j.avg_basket, 0),
+    ratings: {
+      count: num(ratings.count, 0),
+      avg: typeof ratings.avg === 'number' && Number.isFinite(ratings.avg) ? ratings.avg : null,
+      dist: asArray(ratings.dist).map((d) => num(d, 0)),
+    },
+    topItems: asArray(j.top_items).map((raw) => {
+      const item = asObject(raw);
+      return { name: str(item.name), qty: num(item.qty, 0), revenue: num(item.revenue, 0) };
+    }),
+  };
+}
+
+function asReservationStatus(value: string): ReservationStatus {
+  return (RESERVATION_STATUSES as string[]).includes(value) ? (value as ReservationStatus) : 'booked';
+}
+
+export function mapReservation(json: unknown): Reservation {
+  const j = asObject(json);
+  const createdAtMs = num(j.created_at, 0);
+  return {
+    id: str(j.id),
+    customerName: str(j.customer_name),
+    phone: optStr(j.phone),
+    date: str(j.date),
+    time: str(j.time),
+    partySize: num(j.party_size, 1),
+    tableNumber: optNum(j.table_number),
+    status: asReservationStatus(str(j.status, 'booked')),
+    note: optStr(j.note),
+    createdAtMs,
+    updatedAtMs: num(j.updated_at, createdAtMs),
+  };
+}
+
+export function mapReservationDay(json: unknown): ReservationDay {
+  const j = asObject(json);
+  const summary = asObject(j.summary);
+  return {
+    date: str(j.date),
+    reservations: asArray(j.reservations).map(mapReservation),
+    summary: {
+      bookings: num(summary.bookings, 0),
+      covers: num(summary.covers, 0),
+      arrived: num(summary.arrived, 0),
+      no_show: num(summary.no_show, 0),
+    },
+    tableCount: num(j.table_count, 0),
+  };
+}
+
+function asUnit(value: unknown): InventoryUnit {
+  const raw = str(value);
+  return (INVENTORY_UNITS as string[]).includes(raw) ? (raw as InventoryUnit) : 'piece';
+}
+
+export function mapInventoryItem(json: unknown): InventoryItem {
+  const j = asObject(json);
+  const unit = asUnit(j.unit);
+  const stock = num(j.stock, 0);
+  const parLevel = num(j.par_level, 0);
+  const unitCost = optNum(j.unit_cost);
+  const value = optNum(j.value);
+  return {
+    id: str(j.id),
+    name: str(j.name),
+    nameEn: optStr(j.name_en),
+    unit,
+    unitLabel: str(j.unit_label, unit),
+    stock,
+    parLevel,
+    supplier: optStr(j.supplier),
+    note: optStr(j.note),
+    active: j.active !== false,
+    low: typeof j.low === 'boolean' ? j.low : parLevel > 0 && stock <= parLevel,
+    updatedAtMs: num(j.updated_at, 0),
+    ...(unitCost === undefined ? {} : { unitCost }),
+    ...(value === undefined ? {} : { value }),
+  };
+}
+
+export function mapInventorySnapshot(json: unknown): InventorySnapshot {
+  const j = asObject(json);
+  const summary = asObject(j.summary);
+  const value = optNum(summary.value);
+  return {
+    items: asArray(j.items).map(mapInventoryItem),
+    units: asArray(j.units).map((raw) => {
+      const option = asObject(raw);
+      return { value: asUnit(option.value), label: str(option.label, str(option.value)) };
+    }),
+    summary: {
+      items: num(summary.items, 0),
+      low: num(summary.low, 0),
+      out: num(summary.out, 0),
+      ...(value === undefined ? {} : { value }),
+      ...(Array.isArray(summary.low_names)
+        ? { lowNames: asArray(summary.low_names).map((name) => str(name)) }
+        : {}),
+    },
   };
 }
 

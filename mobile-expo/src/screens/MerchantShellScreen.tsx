@@ -10,23 +10,25 @@ import { useApi } from '../api/ApiProvider';
 import type { RootScreen } from '../navigation/types';
 import type { OrderTicket } from '../api/types';
 import { hasTable, nextTransition, visibleOrdersForRole } from '../api/types';
-import { demoMenu } from '../api/demo';
 import { AppText, Muted } from '../components/typography';
 import { GroupCard, SectionLabel } from '../components/GroupCard';
 import { Segmented } from '../components/Segmented';
 import { SwipeConfirm } from '../components/SwipeConfirm';
 import { BtnPlain, BtnTint, IconButton } from '../components/buttons';
-import { Stepper } from '../components/Stepper';
 import { Chip } from '../components/Chip';
-import { Meter, Toast, KineticCheck } from '../components/feedback';
+import { Meter, Toast } from '../components/feedback';
 import { RollingNumber } from '../components/RollingNumber';
 import { Sheet } from '../components/Sheet';
 import { Field } from '../components/Field';
 import { AppHeader } from '../components/AppHeader';
+import { CashierTab } from './merchant/CashierTab';
+import { ReservationsTab } from './merchant/ReservationsTab';
+import { ReviewsTab } from './merchant/ReviewsTab';
+import { InventoryTab } from './merchant/InventoryTab';
 
 type Props = RootScreen<'MerchantShell'>;
 
-type Tab = 'orders' | 'kds' | 'pos' | 'analytics' | 'settings';
+type Tab = 'orders' | 'kds' | 'pos' | 'reservations' | 'reviews' | 'analytics' | 'inventory' | 'settings';
 
 export default function MerchantShellScreen({ navigation, route }: Props): React.ReactElement {
   const role = route.params?.role ?? 'owner';
@@ -42,9 +44,7 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
   const [soundAlerts, setSoundAlerts] = useState(true);
   const [onlineOrdering, setOnlineOrdering] = useState(true);
   const [autoPrint, setAutoPrint] = useState(true);
-  const [posCart, setPosCart] = useState<Record<string, number>>({});
   const [calledIds, setCalledIds] = useState<string[]>([]);
-  const [posSent, setPosSent] = useState(false);
   const [alertOpen, setAlertOpen] = useState(false);
   const [alertTarget, setAlertTarget] = useState<'both' | 'owner' | 'cashier'>('both');
   const [alertMessage, setAlertMessage] = useState('');
@@ -138,16 +138,33 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
             ? 'مالك المحل'
             : 'Owner';
 
-  const tabs: { value: Tab; label: string; icon: 'receipt-outline' | 'flame-outline' | 'calculator-outline' | 'bar-chart-outline' | 'settings-outline' }[] = [
+  const tabs: {
+    value: Tab;
+    label: string;
+    icon:
+      | 'receipt-outline'
+      | 'flame-outline'
+      | 'calculator-outline'
+      | 'calendar-outline'
+      | 'star-outline'
+      | 'bar-chart-outline'
+      | 'cube-outline'
+      | 'settings-outline';
+  }[] = [
     { value: 'orders', label: strings.liveOrders, icon: 'receipt-outline' },
     ...(isOwner || isBarista ? [{ value: 'kds' as Tab, label: strings.kitchenKds, icon: 'flame-outline' as const }] : []),
     ...(isOwner || isCashier ? [{ value: 'pos' as Tab, label: strings.posCounter, icon: 'calculator-outline' as const }] : []),
+    ...(isOwner || isCashier
+      ? [{ value: 'reservations' as Tab, label: ar ? 'الحجوزات' : 'Bookings', icon: 'calendar-outline' as const }]
+      : []),
+    ...(isOwner ? [{ value: 'reviews' as Tab, label: ar ? 'التقييمات' : 'Reviews', icon: 'star-outline' as const }] : []),
     ...(isOwner ? [{ value: 'analytics' as Tab, label: strings.analytics, icon: 'bar-chart-outline' as const }] : []),
+    ...(isOwner || isCashier
+      ? [{ value: 'inventory' as Tab, label: ar ? 'المخزون' : 'Stock', icon: 'cube-outline' as const }]
+      : []),
     ...(isOwner ? [{ value: 'settings' as Tab, label: strings.settings, icon: 'settings-outline' as const }] : []),
   ];
 
-  const menu = useMemo(() => demoMenu('nile-cafe'), []);
-  const posTotal = menu.items.reduce((sum, item) => sum + (posCart[item.id] ?? 0) * item.price, 0);
   const realRevenue = useMemo(
     () => orders.filter((o) => o.status !== 'pending' && o.status !== 'cancelled').reduce((s, o) => s + o.total, 0),
     [orders],
@@ -309,67 +326,11 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
           )}
         </ScrollView>
       ) : tab === 'pos' ? (
-        <View style={styles.flex}>
-          <ScrollView contentContainerStyle={[styles.list, { paddingBottom: 120 }]}>
-            <View style={[styles.demoBadge, { backgroundColor: tokens.warningSoft }]}>
-              <Ionicons name="flask-outline" size={14} color={tokens.warning} />
-              <AppText weight="semibold" size={11.5} color={tokens.warning}>
-                {ar ? 'قائمة تجريبية للمعاينة — ليست منيو المحل الحقيقي' : 'Demo menu for preview — not the live shop menu'}
-              </AppText>
-            </View>
-            {menu.items.map((item) => (
-              <GroupCard key={item.id} padded>
-                <View style={styles.rowBetween}>
-                  <View style={styles.flex}>
-                    <AppText weight="semibold" size={14}>
-                      {lang === 'en' && item.nameEn ? item.nameEn : item.name}
-                    </AppText>
-                    <AppText weight="bold" size={13} color={tokens.price}>
-                      {strings.money(item.price, menu.currency)}
-                    </AppText>
-                  </View>
-                  <Stepper
-                    value={posCart[item.id] ?? 0}
-                    min={0}
-                    max={20}
-                    size="sm"
-                    onChanged={(qty) => setPosCart((current) => ({ ...current, [item.id]: qty }))}
-                  />
-                </View>
-              </GroupCard>
-            ))}
-          </ScrollView>
-          {posTotal > 0 ? (
-            <View style={[styles.posBar, { paddingBottom: insets.bottom + 12 }]}>
-              <BtnTint
-                label={`${ar ? 'تحصيل وإرسال للمطبخ' : 'Charge & Send'} · ${strings.money(posTotal, menu.currency)}`}
-                done={posSent}
-                doneLabel={ar ? 'تم الإرسال' : 'Sent'}
-                onPress={() => {
-                  const summary = menu.items
-                    .filter((item) => (posCart[item.id] ?? 0) > 0)
-                    .map((item) => `${posCart[item.id]} × ${lang === 'en' && item.nameEn ? item.nameEn : item.name}`);
-                  setOrders((current) => [
-                    {
-                      id: `POS-${Math.floor(Math.random() * 900) + 100}`,
-                      status: 'accepted',
-                      tableNumber: 0,
-                      etaMinutes: 10,
-                      total: posTotal,
-                      createdAtMs: Date.now(),
-                      note: '',
-                      linesSummary: summary,
-                    },
-                    ...current,
-                  ]);
-                  setPosCart({});
-                  setPosSent(true);
-                  setTimeout(() => setPosSent(false), 900);
-                }}
-              />
-            </View>
-          ) : null}
-        </View>
+        <CashierTab orders={orders} onOrdersChanged={setOrders} />
+      ) : tab === 'reservations' ? (
+        <ReservationsTab />
+      ) : tab === 'reviews' ? (
+        <ReviewsTab orders={orders} />
       ) : tab === 'analytics' ? (
         <ScrollView contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 32 }]}>
           <View style={styles.row}>
@@ -421,6 +382,8 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
             ))}
           </GroupCard>
         </ScrollView>
+      ) : tab === 'inventory' ? (
+        <InventoryTab />
       ) : (
         <ScrollView contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 32 }]}>
           <GroupCard>

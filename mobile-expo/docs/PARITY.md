@@ -76,8 +76,8 @@ $ npx tsc --noEmit
 exit 0 (strict, no output)
 
 $ npx jest
-Test Suites: 7 passed, 7 total
-Tests:       72 passed, 72 total
+Test Suites: 9 passed, 9 total
+Tests:       109 passed, 109 total
 
 $ node -e "EasJsonUtils.getBuildProfileAsync(accessor, Platform.ANDROID, profile)"
 preview           -> distribution=internal channel=preview        buildType=apk        APP_EDITION=subscriber
@@ -152,6 +152,63 @@ config takes `EAS_PROJECT_ID` and `EAS_OWNER` from the environment and emits
 attached only when the git-ignored `google-services.json` exists. First cloud
 build also needs `npx eas-cli login` and either EAS-managed `remote` credentials
 (default) or a local `credentials.json`.
+
+## Merchant tabs added beyond Flutter
+
+Flutter had no cashier/reservations/reviews/stock screens; these four live in
+`src/screens/merchant/` and were verified with `tsc`, jest (see below) and
+`expo export`. No device/browser render was possible in this environment.
+
+| Tab | Endpoint(s) | Status |
+| --- | --- | --- |
+| `CashierTab` (الكاشير) | `GET /api/shop/pos/menu` + `GET /api/shop/summary` (currency), `POST /api/shop/orders/pos` (`service`, `payment_method`, `items[{item_id, qty, option_ids}]`, qty 1–10, ≤30 lines), `GET /api/shop/finance/shift`, `POST .../shift/open` (`opening_cash`), `POST .../shift/close` (`counted_cash`), `POST /api/shop/finance/orders/:id/pay` (`method`) | wired to the existing API; demo sessions use the labelled demo menu + an in-memory shift |
+| `ReviewsTab` (التقييمات) | `GET /api/shop/analytics` → `ratings {count, avg, dist[5]}` (needs `finance_read`) + `rating {stars, comment, created_at}` on the raw docs from `GET /api/shop/orders` | wired; demo sessions see a labelled preview built from `demoReviews()` |
+| `ReservationsTab` (الحجوزات) | `GET /api/shop/reservations?date=`, `POST /api/shop/reservations`, `PATCH /api/shop/reservations/:id` | wired to the routes below |
+| `InventoryTab` (المخزون) | `GET /api/shop/inventory`, `POST /api/shop/inventory/:id/stock` | wired to the routes below |
+
+### Reservations and stock contracts (as implemented)
+
+Taken from `server/routes/shop.js`, `server/services/reservations.js` and
+`server/services/inventory.js` — the mobile client mirrors them field for field.
+Mounted under `/api/shop`, Bearer session, `requirePerm`, `{ error: { code,
+message } }` failures, unknown ids → `404 NOT_FOUND`.
+
+```
+GET  /api/shop/reservations?date=YYYY-MM-DD          perm: orders
+  → 200 { date, reservations: [{ id, shop_id, branch_id, customer_name,
+                                 phone|null, party_size, date, time, table_number|null,
+                                 note, status, created_at, created_by, updated_at,
+                                 arrived_at? , no_show_at?, cancelled_at? }],
+          summary: { bookings, covers, arrived, no_show }, table_count }
+     date/time are shop-local strings; created_at/updated_at are epoch ms.
+     status ∈ booked | arrived | no_show | cancelled
+     summary.bookings/covers skip cancelled rows; table_count comes from the shop.
+POST /api/shop/reservations                          perm: orders
+  ←  { customer_name(2..60), phone(6..20), party_size(1..50), date(YYYY-MM-DD),
+       time(HH:MM), table_number?(1..table_count), note?(..200), branch_id? }
+  →  201 reservation      (409 TABLE_TAKEN when the table clashes within 90 min)
+PUT  /api/shop/reservations/:id                      perm: orders
+  ←  any of the POST fields      → 200 reservation   (409 NOT_EDITABLE once started)
+PATCH /api/shop/reservations/:id                     perm: orders
+  ←  { status }           → 200 reservation
+     booked → arrived | no_show | cancelled ; arrived → cancelled ;
+     no_show and cancelled are terminal ; 409 BAD_TRANSITION otherwise
+
+GET  /api/shop/inventory                             perm: orders or menu
+  → 200 { items: [{ id, name, name_en|null, unit, unit_label, stock, par_level,
+                    supplier|null, note|null, active, low, updated_at,
+                    unit_cost?, value? }],
+          units: [{ value, label }],                   // kg|g|l|ml|piece|box|pack|bottle
+          summary: { items, low, out, value?, low_names? } }
+     stock is the absolute on-hand quantity and may be negative (order deductions
+     are not clamped); low = par_level > 0 && stock <= par_level; out = stock <= 0.
+     unit_cost/value only for members with menu or prices permission.
+POST /api/shop/inventory/:id/stock                   perm: menu
+  ←  { stock (absolute, >= 0), reason: restock|waste|count|manual, note? }
+  →  200 item        (the server works out the delta and logs a stock_move)
+GET  /api/shop/inventory/moves?limit=  · POST /api/shop/inventory ·
+PUT /api/shop/inventory/:id · DELETE /api/shop/inventory/:id
+```
 
 ## Screenshots
 
