@@ -25,8 +25,12 @@ type Item = {
   allergens?: string[] | null;
   calories?: number | null;
   weight_g?: number | null;
+  /** محطة التحضير: مطبخ/بار/محطة من محطات المحل */
+  station?: string | null;
   groups: Group[];
 };
+
+type Station = { id: string; name: string; name_en: string | null; items: number };
 type MenuData = { categories: { id: string; name: string; name_en: string | null; parent_id?: string | null; sort_order: number }[]; items: Item[] };
 
 export default function DashMenu() {
@@ -44,6 +48,8 @@ export default function DashMenu() {
   // الأصناف اللي صورتها بتتعمل دلوقتي في الخلفية
   // حدود الخطة المجانية (BIZ-02) للعرض
   const [usage, setUsage] = useState<{ plan: string; items_used: number; item_limit: number; orders_this_month: number; order_limit: number } | null>(null);
+  // محطات التحضير: كل صنف بيتنسب لمحطة، وشاشة المطبخ بتتفلتر بيها
+  const [stations, setStations] = useState<Station[]>([]);
 
   const usageRef = useRef<HTMLDivElement | null>(null);
   const wizardRef = useRef<HTMLDivElement | null>(null);
@@ -51,6 +57,9 @@ export default function DashMenu() {
   useEffect(() => {
     api<any>('/api/shop/usage')
       .then(setUsage)
+      .catch(() => {});
+    api<{ stations: Station[] }>('/api/shop/stations')
+      .then((d) => setStations(d.stations || []))
       .catch(() => {});
   }, []);
 
@@ -257,7 +266,17 @@ export default function DashMenu() {
                   {it.available && it.sold_out && <Chip color="amber">{t('soldOut')}</Chip>}
                 </p>
                 {it.name_en && <p className="truncate text-xs text-stone-400" dir="ltr">{it.name_en}</p>}
-                <p className="text-sm font-extrabold text-teal-700">{money(lang, it.price, currency)}</p>
+                <p className="flex items-center gap-2 text-sm font-extrabold text-teal-700">
+                  <span>{money(lang, it.price, currency)}</span>
+                  {stations.length > 1 && (
+                    <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-extrabold text-stone-600">
+                      {((): string => {
+                        const hit = stations.find((x) => x.id === (it.station || stations[0]?.id));
+                        return hit ? (lang === 'en' ? hit.name_en || hit.name : hit.name) : '';
+                      })()}
+                    </span>
+                  )}
+                </p>
               </div>
               <Btn
                 variant="ghost"
@@ -283,6 +302,7 @@ export default function DashMenu() {
 
       {editing.open && (
         <ItemEditor
+          stations={stations}
           item={editing.item}
           categoryId={selCat}
           onClose={() => setEditing({ item: null, open: false })}
@@ -300,7 +320,19 @@ export default function DashMenu() {
 
 type GroupDraft = { id: string | null; name: string; name_en: string; selection: 'single' | 'multi'; required: boolean; options: { name: string; name_en: string; price_delta: number }[] };
 
-function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null; categoryId: string | null; onClose: () => void; onSaved: () => Promise<void> }) {
+function ItemEditor({
+  item,
+  categoryId,
+  stations,
+  onClose,
+  onSaved,
+}: {
+  item: Item | null;
+  categoryId: string | null;
+  stations: Station[];
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
   const { lang } = useDashLang();
   const t = dashT(lang);
   const [name, setName] = useState(item?.name || '');
@@ -310,6 +342,7 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
   const [price, setPrice] = useState(item?.price ?? 0);
   const [available, setAvailable] = useState(item?.available !== false);
   const [soldOut, setSoldOut] = useState(item?.sold_out === true);
+  const [station, setStation] = useState(item?.station || stations[0]?.id || 'kitchen');
   const [allergensText, setAllergensText] = useState((item?.allergens || []).join('، '));
   const [calories, setCalories] = useState(item?.calories ?? '');
   const [weightG, setWeightG] = useState(item?.weight_g ?? '');
@@ -372,6 +405,7 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
       price,
       available,
       sold_out: soldOut,
+      station,
       allergens,
       calories: calories === '' ? null : Number(calories),
       weight_g: weightG === '' ? null : Number(weightG),
@@ -487,6 +521,17 @@ function ItemEditor({ item, categoryId, onClose, onSaved }: { item: Item | null;
             </>
           )}
         </button>
+        {stations.length > 0 && (
+          <Field label={t('kdsStation')}>
+            <Select value={station} onChange={(e) => setStation(e.target.value)}>
+              {stations.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {lang === 'en' ? st.name_en || st.name : st.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <Field label={t('description')}><Input value={desc} onChange={(e) => setDesc(e.target.value)} /></Field>
         <Field label={t('descEn')}><Input dir="ltr" value={descEn} onChange={(e) => setDescEn(e.target.value)} /></Field>
         <div className="grid gap-3 sm:grid-cols-3">

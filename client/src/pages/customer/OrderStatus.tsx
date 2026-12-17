@@ -44,7 +44,18 @@ type Status = {
   rating: { stars: number; comment: string } | null;
   total: number;
   payment_status?: 'paid' | 'unpaid' | 'refunded';
-  items: { name: string; name_en: string | null; qty: number; unit_price: number; note?: string | null; options: { group_name: string; option_name: string; price_delta: number }[]; line_total: number }[];
+  items: {
+    name: string;
+    name_en: string | null;
+    qty: number;
+    unit_price: number;
+    note?: string | null;
+    options: { group_name: string; option_name: string; price_delta: number }[];
+    line_total: number;
+    /** حالة الصنف نفسه: بيتحضّر/جاهز/اتقدم — الطلب بيتسلّم صنف صنف */
+    status?: 'pending' | 'preparing' | 'ready' | 'served' | 'voided';
+  }[];
+  progress?: { total: number; pending: number; preparing: number; ready: number; served: number; voided: number };
   note: string;
   shop: { name: string; phone: string; menu_language: Lang; currency?: string } | null;
 };
@@ -242,12 +253,20 @@ export default function OrderStatus() {
 
         {/* ملخص الطلب */}
         <div className="mt-4 rounded-[22px] border border-black/[0.04] bg-white p-4 shadow-apple">
-          <h2 className="mb-2 text-sm font-extrabold text-stone-500">{t('yourOrder')}</h2>
+          <h2 className="mb-2 flex items-center justify-between gap-2 text-sm font-extrabold text-stone-500">
+            <span>{t('yourOrder')}</span>
+            {/* العدّاد dir=ltr عشان «1 / 2» ما يتقلبش في RTL */}
+            {st.progress && st.progress.total > 1 && st.state !== 'cancelled' && (
+              <span dir="ltr" className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-stone-600">
+                {st.progress.served + st.progress.voided} / {st.progress.total}
+              </span>
+            )}
+          </h2>
           <div className="space-y-1.5">
             {st.items.map((it, i) => (
               <div key={i} className="flex items-start justify-between gap-2 text-sm">
                 <span className="min-w-0">
-                  <span className="font-bold text-stone-800">
+                  <span className={`font-bold ${it.status === 'voided' ? 'text-stone-400 line-through' : 'text-stone-800'}`}>
                     {it.qty} × {lang === 'en' && it.name_en ? it.name_en : it.name}
                   </span>
                   {it.options.length > 0 && (
@@ -261,7 +280,30 @@ export default function OrderStatus() {
                     </span>
                   )}
                 </span>
-                <span className="qm-price shrink-0 text-sm">{money(lang, it.line_total, st.shop?.currency)}</span>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  <span className="qm-price text-sm">{money(lang, it.line_total, st.shop?.currency)}</span>
+                  {it.status && it.status !== 'pending' && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                        it.status === 'served'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : it.status === 'ready'
+                            ? 'bg-teal-100 text-teal-800'
+                            : it.status === 'voided'
+                              ? 'bg-stone-200 text-stone-600'
+                              : 'bg-sky-100 text-sky-800'
+                      }`}
+                    >
+                      {it.status === 'served'
+                        ? t('lineServed')
+                        : it.status === 'ready'
+                          ? t('lineReady')
+                          : it.status === 'voided'
+                            ? t('lineVoided')
+                            : t('linePreparing')}
+                    </span>
+                  )}
+                </span>
               </div>
             ))}
           </div>

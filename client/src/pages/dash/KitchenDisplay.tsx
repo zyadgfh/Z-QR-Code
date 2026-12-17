@@ -12,6 +12,23 @@ import { BaristaReportButton, StaffAlertsBanner } from '../../components/StaffAl
 import { Modal } from '../../components/ui';
 import { connectUsbPrinter, loadPrinterConfig, printTicket, savePrinterConfig, usbSupported, type PrinterConfig } from '../../lib/escpos.mjs';
 
+/** ألوان شارة حالة السطر على الشاشة */
+const LINE_LABEL_KEY: Record<string, 'lineStatusPending' | 'lineStatusPreparing' | 'lineStatusReady' | 'lineStatusServed' | 'lineStatusVoided'> = {
+  pending: 'lineStatusPending',
+  preparing: 'lineStatusPreparing',
+  ready: 'lineStatusReady',
+  served: 'lineStatusServed',
+  voided: 'lineStatusVoided',
+};
+
+const LINE_TONE: Record<string, string> = {
+  pending: 'bg-amber-400/20 text-amber-200',
+  preparing: 'bg-sky-400/20 text-sky-200',
+  ready: 'bg-emerald-400/25 text-emerald-200',
+  served: 'bg-white/10 text-zinc-300',
+  voided: 'bg-red-500/20 text-red-200',
+};
+
 /**
  * شاشة التحضير والباريستا (KDS):
  *  - بطاقات كبيرة بخط واضح وتباين عالٍ وتحديث لحظي + صوت تنبيه تلقائي لكل طلب جديد أو مقبول للتحضير.
@@ -33,10 +50,36 @@ export default function KitchenDisplay() {
   const [printerOpen, setPrinterOpen] = useState(false);
   const [printerBusy, setPrinterBusy] = useState(false);
   const printedRef = useRef<Set<string>>(new Set());
+  // المحطات: الشاشة دي بتشتغل على محطة واحدة (مطبخ/بار/محطة المحل)، والتذكرة بتطبع أسطرها بس
+  const [stations, setStations] = useState<{ id: string; name: string; name_en: string | null; items: number }[]>([]);
+  const [station, setStation] = useState<string>(() => {
+    try {
+      return localStorage.getItem('qm-kds-station') || '';
+    } catch {
+      return '';
+    }
+  });
+  // إلغاء صنف: بسبب مكتوب، والسبب بيتسجل باسم اللي ألغى
+  const [voidTarget, setVoidTarget] = useState<{ order: Order; index: number; name: string } | null>(null);
+  const [voidReason, setVoidReason] = useState('');
 
   useEffect(() => {
     if (token && !me) void loadMe();
   }, [token, me, loadMe]);
+
+  useEffect(() => {
+    if (!token) return;
+    api<{ stations: { id: string; name: string; name_en: string | null; items: number }[] }>('/api/shop/stations')
+      .then((d) => {
+        const list = d.stations || [];
+        setStations(list);
+        // أول فتح: نبدأ بمحطة فيها أصناف فعلًا بدل محطة فاضية
+        setStation((cur) =>
+          cur && list.some((x) => x.id === cur) ? cur : list.find((x) => x.items > 0)?.id || list[0]?.id || ''
+        );
+      })
+      .catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     const sync = () => setSoundOn(isSoundEnabled());
@@ -52,8 +95,34 @@ export default function KitchenDisplay() {
   const shopName = me?.memberships[0]?.shop.name || '';
   const currency = me?.memberships[0]?.shop.currency || 'EGP';
 
+  const stationName = (id: string) => {
+    const hit = stations.find((x) => x.id === id);
+    if (!hit) return id;
+    return lang === 'en' ? hit.name_en || hit.name : hit.name;
+  };
+  const pickStation = (id: string) => {
+    setStation(id);
+    try {
+      localStorage.setItem('qm-kds-station', id);
+    } catch {
+      /* التخزين محجوب: الاختيار يفضل للجلسة دي */
+    }
+  };
+  /** أسطر الطلب اللي على المحطة المختارة، بفهرسها في الطلب (الـAPI بياخد الفهرس) */
+  const myLines = (o: Order) =>
+    o.items.map((it, index) => ({ it, index })).filter(({ it }) => !station || (it.station || 'kitchen') === station);
+  const lineLabel = (st: string) => t(LINE_LABEL_KEY[st] || 'lineStatusPending');
+
   const sendTicket = async (o: Order) => {
-    const out = await printTicket(o, { shopName, currency, width: printer.width, config: printer });
+    // تذكرة المحطة: الشاي بيطبع على طابعة البار، ومايجيش ناحية طابعة المطبخ
+    const out = await printTicket(o, {
+      shopName,
+      currency,
+      width: printer.width,
+      config: printer,
+      station: station || undefined,
+      stationName: station ? stationName(station) : undefined,
+    });
     if (out.ok) return true;
     if (out.error === 'browser_fallback') {
       toast(ar ? 'مفيش طابعة مربوطة — اضبط الطابعة من زر «الطابعة» فوق' : 'No printer connected — set one up from the Printer button');
@@ -103,6 +172,58 @@ export default function KitchenDisplay() {
   const canAccept = role === 'owner' || role === 'cashier' || role === 'staff';
   const canSetReady = role !== 'waiter';
   const canDeliver = !isBarista;
+  // إلغاء صنف قرار كاشير/مالك: الباريستا والويتر بيحركوا الحالة بس
+  const canVoid = role === 'owner' || role === 'cashier';
+
+  const setLine = async (o: Order, index: number, status: 'preparing' | 'ready' | 'served' | 'voided', reason?: string) => {
+    ensureAudio();
+    setBusyId(o.id);
+    try {
+      await api(`/api/shop/orders/${o.id}/lines/${index}/status`, {
+        method: 'POST',
+        body: reason ? { status, reason } : { status },
+      });
+      await load();
+    } catch (e: any) {
+      toast(e.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  /** تحريك كل أسطر المحطة مرة واحدة (جاهز/سلّم) — النداءات سطر سطر على الخادم */
+  const setMany = async (o: Order, status: 'ready' | 'served') => {
+    const targets = myLines(o).filter(({ it }) => {
+      const st = it.status || 'pending';
+      return status === 'ready' ? st === 'pending' || st === 'preparing' : st === 'ready';
+    });
+    if (!targets.length) return;
+    ensureAudio();
+    setBusyId(o.id);
+    try {
+      for (const { index } of targets) {
+        await api(`/api/shop/orders/${o.id}/lines/${index}/status`, { method: 'POST', body: { status } });
+      }
+      await load();
+    } catch (e: any) {
+      toast(e.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const confirmVoid = async () => {
+    if (!voidTarget) return;
+    const why = voidReason.trim();
+    if (why.length < 2) {
+      toast(ar ? 'اكتب سبب الإلغاء' : 'Type a reason for the void');
+      return;
+    }
+    const target = voidTarget;
+    setVoidTarget(null);
+    setVoidReason('');
+    await setLine(target.order, target.index, 'voided', why);
+  };
   const canCallPickup = role === 'barista' || role === 'owner' || role === 'cashier' || role === 'staff';
 
   const active = useMemo(
@@ -111,9 +232,15 @@ export default function KitchenDisplay() {
         if (o.status === 'done' || o.status === 'cancelled') return false;
         // الباريستا يركز على الطلبات المقبولة قيد التحضير والطلبات الجاهزة بالبار
         if (isBarista && o.status === 'pending') return false;
+        // محطة مختارة: الطلب يظهر بس لو فيه سطر عليها لسه محتاج شغل
+        if (station)
+          return o.items.some((it) => {
+            const st = it.status || 'pending';
+            return (it.station || 'kitchen') === station && st !== 'served' && st !== 'voided';
+          });
         return true;
       }),
-    [orders, isBarista]
+    [orders, isBarista, station]
   );
 
   const pendingCount = useMemo(() => active.filter((o) => o.status === 'pending').length, [active]);
@@ -179,19 +306,6 @@ export default function KitchenDisplay() {
     }
   };
 
-  const stage = async (o: Order, s: 'ready' | 'done') => {
-    ensureAudio();
-    setBusyId(o.id);
-    try {
-      await api(`/api/shop/orders/${o.id}/stage`, { method: 'POST', body: { stage: s } });
-      await load();
-    } catch (e: any) {
-      toast(e.message);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const ringButton = (o: Order) => (
     <button
       disabled={busyId === o.id}
@@ -225,6 +339,23 @@ export default function KitchenDisplay() {
           {active.length} {ar ? 'طلب نشط' : 'active'}
         </span>
         <div className="ms-auto flex flex-wrap items-center gap-2">
+          {stations.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 rounded-full bg-white/5 p-1" role="group" aria-label={t('kdsStation')}>
+              {stations.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  aria-pressed={station === st.id}
+                  onClick={() => pickStation(st.id)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
+                    station === st.id ? 'bg-emerald-600 text-white' : 'text-zinc-300 hover:bg-white/10'
+                  }`}
+                >
+                  {lang === 'en' ? st.name_en || st.name : st.name}
+                </button>
+              ))}
+            </div>
+          )}
           <BaristaReportButton dark />
           <button
             onClick={() => setPrinterOpen(true)}
@@ -280,6 +411,7 @@ export default function KitchenDisplay() {
       ) : (
         <main className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {active.map((o) => {
+            const mine = myLines(o);
             const ageMin = Math.floor((now - o.created_at) / 60000);
             const late = o.status !== 'ready' && ageMin >= (o.eta_minutes || 15);
             const ring =
@@ -340,26 +472,85 @@ export default function KitchenDisplay() {
                 </div>
 
                 <ul className="my-4 flex-1 space-y-2 border-y border-white/10 py-3">
-                  {o.items.map((it, i) => (
-                    <li key={i} className="flex items-baseline gap-2.5 text-lg font-extrabold leading-snug">
-                      <span className="inline-grid min-w-[2.1rem] place-items-center rounded-xl bg-white/15 px-2 py-0.5 font-black tabular-nums text-amber-300">
-                        {it.qty}×
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div>{lang === 'en' && it.name_en ? it.name_en : it.name}</div>
-                        {it.options.length > 0 && (
-                          <div className="text-xs font-bold text-zinc-400">
-                            {it.options.map((op) => op.option_name).join('، ')}
+                  {mine.map(({ it, index }) => {
+                    const st = it.status || 'pending';
+                    const dim = st === 'served' ? 'text-emerald-200/70 line-through' : st === 'voided' ? 'text-zinc-500 line-through' : '';
+                    return (
+                      <li key={index} className="rounded-2xl bg-white/[0.04] px-2.5 py-2">
+                        <div className="flex items-baseline gap-2.5 text-lg font-extrabold leading-snug">
+                          <span className="inline-grid min-w-[2.1rem] place-items-center rounded-xl bg-white/15 px-2 py-0.5 font-black tabular-nums text-amber-300">
+                            {it.qty}×
+                          </span>
+                          <div className={`min-w-0 flex-1 ${dim}`}>
+                            <div>{lang === 'en' && it.name_en ? it.name_en : it.name}</div>
+                            {it.options.length > 0 && (
+                              <div className="text-xs font-bold text-zinc-400">
+                                {it.options.map((op) => op.option_name).join('، ')}
+                              </div>
+                            )}
+                            {it.note && (
+                              <div className="mt-1 inline-flex items-start gap-1 rounded-lg bg-amber-400/20 px-2 py-0.5 text-xs font-black text-amber-200">
+                                <span>{it.note}</span>
+                              </div>
+                            )}
+                            {st === 'voided' && it.voided_reason && (
+                              <div className="mt-1 text-xs font-bold text-zinc-500">{it.voided_reason}</div>
+                            )}
+                          </div>
+                          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${LINE_TONE[st] || 'bg-white/10 text-zinc-300'}`}>
+                            {lineLabel(st)}
+                          </span>
+                        </div>
+                        {st !== 'served' && st !== 'voided' && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {st === 'pending' && canSetReady && (
+                              <button
+                                type="button"
+                                disabled={busyId === o.id}
+                                onClick={() => setLine(o, index, 'preparing')}
+                                className="rounded-xl bg-white/10 px-3 py-1.5 text-xs font-extrabold text-zinc-100 transition hover:bg-white/20 disabled:opacity-50"
+                              >
+                                {t('kdsLineStart')}
+                              </button>
+                            )}
+                            {(st === 'pending' || st === 'preparing') && canSetReady && (
+                              <button
+                                type="button"
+                                disabled={busyId === o.id}
+                                onClick={() => setLine(o, index, 'ready')}
+                                className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                              >
+                                {t('kdsLineReady')}
+                              </button>
+                            )}
+                            {st === 'ready' && canDeliver && (
+                              <button
+                                type="button"
+                                disabled={busyId === o.id}
+                                onClick={() => setLine(o, index, 'served')}
+                                className="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-sky-500 disabled:opacity-50"
+                              >
+                                {t('kdsLineServe')}
+                              </button>
+                            )}
+                            {canVoid && (
+                              <button
+                                type="button"
+                                disabled={busyId === o.id}
+                                onClick={() => {
+                                  setVoidReason('');
+                                  setVoidTarget({ order: o, index, name: it.name });
+                                }}
+                                className="rounded-xl bg-red-600/20 px-3 py-1.5 text-xs font-extrabold text-red-200 transition hover:bg-red-600/30 disabled:opacity-50"
+                              >
+                                {t('kdsLineVoid')}
+                              </button>
+                            )}
                           </div>
                         )}
-                        {it.note && (
-                          <div className="mt-1 inline-flex items-start gap-1 rounded-lg bg-amber-400/20 px-2 py-0.5 text-xs font-black text-amber-200">
-                            <span>{it.note}</span>
-                          </div>
-                        )}
-                      </div>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ul>
 
                 {o.note && (
@@ -388,39 +579,34 @@ export default function KitchenDisplay() {
                   </div>
                 )}
 
-                {o.status === 'preparing' && (
+                {o.status !== 'pending' && (
                   <div className="space-y-2">
-                    {canSetReady && (
+                    {canSetReady && mine.some(({ it }) => ['pending', 'preparing'].includes(it.status || 'pending')) && (
                       <button
                         disabled={busyId === o.id}
-                        onClick={() => stage(o, 'ready')}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-4 text-lg font-black text-white shadow-lg transition active:scale-[0.98] disabled:opacity-50"
+                        onClick={() => setMany(o, 'ready')}
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-base font-black text-white shadow-lg transition active:scale-[0.98] disabled:opacity-50"
                       >
-                        <AnimatedCheck variant="stroke" tone="white" size={22} />
-                        <span>{ar ? 'جاهز — نادِّ الويتر' : 'Ready — call the waiter'}</span>
+                        <AnimatedCheck variant="stroke" tone="white" size={20} />
+                        <span>{t('kdsReadyAll')}</span>
                       </button>
                     )}
-                    {canCallPickup && ringButton(o)}
-                  </div>
-                )}
-
-                {o.status === 'ready' && (
-                  <div className="space-y-2">
-                    {canDeliver ? (
+                    {canDeliver && mine.some(({ it }) => (it.status || 'pending') === 'ready') && (
                       <button
                         disabled={busyId === o.id}
-                        onClick={() => stage(o, 'done')}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 py-4 text-lg font-black text-white shadow-lg transition active:scale-[0.98] disabled:opacity-50"
+                        onClick={() => setMany(o, 'served')}
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 py-3.5 text-base font-black text-white shadow-lg transition active:scale-[0.98] disabled:opacity-50"
                       >
-                        <AnimatedCheck variant="stroke" tone="white" size={22} />
-                        <span>{t('delivered')}</span>
+                        <AnimatedCheck variant="stroke" tone="white" size={20} />
+                        <span>{t('kdsServeAll')}</span>
                       </button>
-                    ) : (
+                    )}
+                    {!canDeliver && mine.every(({ it }) => ['ready', 'served', 'voided'].includes(it.status || 'pending')) && (
                       <div className="rounded-2xl bg-emerald-500/15 py-3 text-center text-sm font-extrabold text-emerald-300">
                         {ar ? 'جاهز — في انتظار الويتر يستلمه' : 'Ready — waiting for the waiter'}
                       </div>
                     )}
-                    {!canDeliver && canCallPickup && ringButton(o)}
+                    {canCallPickup && ringButton(o)}
                   </div>
                 )}
               </article>
@@ -429,12 +615,55 @@ export default function KitchenDisplay() {
         </main>
       )}
 
+      <Modal
+        open={Boolean(voidTarget)}
+        onClose={() => {
+          setVoidTarget(null);
+          setVoidReason('');
+        }}
+        title={`${t('kdsVoidTitle')}${voidTarget ? ` · ${voidTarget.name}` : ''}`}
+      >
+        <div className="space-y-3">
+          <label className="block text-xs font-extrabold text-stone-500">
+            <span className="mb-1 block">{t('kdsVoidWhy')}</span>
+            <input
+              value={voidReason}
+              onChange={(e) => setVoidReason(e.target.value)}
+              maxLength={200}
+              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm font-semibold text-stone-800 outline-none focus:ring-2 focus:ring-red-500/30"
+            />
+          </label>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => void confirmVoid()}
+              className="flex-1 rounded-2xl bg-red-600 py-2.5 text-sm font-extrabold text-white"
+            >
+              {t('kdsVoidConfirm')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setVoidTarget(null);
+                setVoidReason('');
+              }}
+              className="rounded-2xl bg-stone-100 px-4 py-2.5 text-sm font-extrabold text-stone-600"
+            >
+              {ar ? 'رجوع' : 'Cancel'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
       <Modal open={printerOpen} onClose={() => setPrinterOpen(false)} title={ar ? 'طابعة المطبخ' : 'Kitchen printer'}>
         <div className="space-y-3 text-sm">
           <p className="text-xs font-bold text-stone-500">
             {ar
               ? 'الإعداد ده بيتحفظ على الشاشة دي بس. لو مفيش طابعة، التذكرة بتتطبع من نافذة المتصفح كخطة بديلة.'
               : 'This setting is saved on this screen only. With no printer, tickets print through the browser dialog as a fallback.'}
+          </p>
+          <p className="rounded-xl bg-teal-50 px-3 py-2 text-xs font-extrabold text-teal-800">
+            {t('kdsPrintsFor')}: {station ? stationName(station) : t('kdsAllStations')}
           </p>
           <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-stone-100 p-1" role="group" aria-label={ar ? 'طريقة الطباعة' : 'Print method'}>
             {(['browser', 'usb', 'bridge'] as const).map((m) => (

@@ -4,6 +4,9 @@ import { API_BASE } from '../lib/api';
 import { visibleInterval } from '../lib/visiblePoll';
 import { pollMs, useLiveRef, useShopSignal } from '../lib/signal';
 
+/** حالة السطر الواحد داخل الطلب — بتتحرك للأمام فقط، والمسلَّم/الملغي نهائي */
+export type LineStatus = 'pending' | 'preparing' | 'ready' | 'served' | 'voided';
+
 export type OrderItem = {
   item_id: string;
   name: string;
@@ -13,6 +16,13 @@ export type OrderItem = {
   note?: string | null;
   options: { group_name: string; option_name: string; price_delta: number }[];
   line_total: number;
+  /** محطة التحضير اللي الصنف بيتحضر فيها (مطبخ/بار/محطة المحل) */
+  station?: string | null;
+  status?: LineStatus;
+  served_at?: number | null;
+  voided_at?: number | null;
+  voided_by?: string | null;
+  voided_reason?: string | null;
 };
 
 export type TelegramNoticeStatus = 'sent' | 'failed' | 'not_linked' | 'no_phone' | 'not_configured';
