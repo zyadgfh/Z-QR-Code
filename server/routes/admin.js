@@ -12,6 +12,8 @@ const paymentRequestsService = require('../services/paymentRequests');
 const analyticsService = require('../services/analytics');
 const financeService = require('../services/finance');
 const signupRequestsService = require('../services/signupRequests');
+const money = require('../lib/money');
+const moneyView = require('../lib/moneyView');
 
 module.exports = function adminRoutes(ctx) {
   const { db, env } = ctx;
@@ -147,11 +149,17 @@ module.exports = function adminRoutes(ctx) {
       const shopDoc = await db.get('shops', req.params.id);
       const monthly = require('../lib/branchPlans').shopMonthlyPrice(shopDoc, settings);
       if (!monthly) throw new HttpError(400, 'PRICE_NOT_SET', 'الباقة ملهاش سعر محدد — اضبط أسعار الباقات أو سعر مخصص للمحل الأول');
-      const amount = Math.round(monthly * months);
-      const invoice = await ctx.payments.createInvoice({ amount, description: `اشتراك ${months} شهر` });
+      const monthlyMinor = money.parse(monthly);
+      if (monthlyMinor === null) throw new HttpError(400, 'PRICE_NOT_SET', 'سعر الباقة غير صحيح');
+      const invoice = await ctx.payments.createInvoice({
+        tenant_id: req.params.id,
+        amount_minor: monthlyMinor * months,
+        months,
+        description: `اشتراك ${months} شهر`,
+      });
       const out = await adminService.markPaid(db, req.params.id, { months, invoice });
       auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'shop.mark_paid', `${months} شهر — فاتورة ${invoice.invoice_no || ''}`).catch(() => {});
-      res.json(out);
+      res.json({ ...out, invoice: moneyView.of('invoices', out.invoice) });
     })
   );
 
@@ -331,7 +339,14 @@ module.exports = function adminRoutes(ctx) {
     const out = await paymentRequestsService.reviewPaymentRequest(db, req.params.id, decision, req.user.id, req.body?.reason);
     if (decision === 'approved') {
       const tier = Number(out.branch_limit) || 0;
-      const invoice = await ctx.payments.createInvoice({ amount: out.amount, description: tier > 1 ? `اشتراك شهر — باقة ${tier} فروع` : 'اشتراك شهر' });
+      const paidMinor = money.parse(out.amount);
+      if (paidMinor === null) throw new HttpError(409, 'PRICE_NOT_SET', 'سعر الباقة غير صحيح');
+      const invoice = await ctx.payments.createInvoice({
+        tenant_id: out.shop_id,
+        amount_minor: paidMinor,
+        months: 1,
+        description: tier > 1 ? `اشتراك شهر — باقة ${tier} فروع` : 'اشتراك شهر',
+      });
       await adminService.markPaid(db, out.shop_id, { months: 1, invoice });
       // paying for a different package switches the cafe to it
       if (tier >= 1) {
@@ -341,7 +356,7 @@ module.exports = function adminRoutes(ctx) {
       }
     }
     ctx.platformNotifications.notifyAdmins('payment_reviewed', out).catch(() => {});
-    res.json(out);
+    res.json({ ...out, invoice: out.invoice ? moneyView.of('invoices', out.invoice) : undefined });
   }));
 
   r.get('/payment-requests/:id/proof', h(async (req, res) => {

@@ -178,7 +178,7 @@ function createApp(opts = {}) {
     next();
   });
 
-  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, null, opts.fetchImpl), payments: createPaymentProvider(env), fetchImpl: opts.fetchImpl || null };
+  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, null, opts.fetchImpl), payments: createPaymentProvider(env, db), fetchImpl: opts.fetchImpl || null };
   ctx.platformNotifications = createPlatformNotifications({ db, env, notifier: ctx.notifier });
   ctx.merchantNotifications = createMerchantNotifications({ db, env });
   app.set('qm_redis', ctx.redis);
