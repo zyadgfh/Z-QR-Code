@@ -1,21 +1,71 @@
 'use strict';
 
-const { applyQuery, newRev } = require('./filters');
+const { newRev } = require('./filters');
 const imageStore = require('./imageStore');
 const signals = require('../lib/signals');
 const authCache = require('../lib/authCache');
 const readStats = require('../lib/readStats');
+const { HttpError } = require('../lib/errors');
 
-const warnedIndexes = new Set();
+const reportedIndexes = new Set();
 /** Firestore code 9 = FAILED_PRECONDITION (composite index missing or still building) */
 function isMissingIndex(err) {
   return Boolean(err && (err.code === 9 || /FAILED_PRECONDITION|requires an index/i.test(String(err.message || ''))));
 }
-function warnIndex(c, err) {
-  const key = c + ':' + String(err && err.message).slice(0, 80);
-  if (warnedIndexes.has(key)) return;
-  warnedIndexes.add(key);
-  console.warn(`[firestore] missing index for ${c}, using slower fallback. Deploy firestore.indexes.json. ${String(err && err.message).slice(0, 300)}`);
+
+/**
+ * شكل الفهرس المركّب الذي يحتاجه استعلام: حقول المساواة أولًا (أي ترتيب)،
+ * ثم حقل الترتيب/المدى بنفس ترتيب الاستعلام — نفس قاعدة Firestore للفهارس.
+ * الاتجاه هنا للعرض في رسالة الخطأ وفي firestore.indexes.json؛ Firestore نفسه
+ * بيرجع رابط إنشاء الفهرس الجاهز داخل نص خطئه.
+ */
+function indexFieldsFor(filters = [], { orderBy, direction = 'desc' } = {}) {
+  const eq = [];
+  const tail = [];
+  for (const f of filters) {
+    const op = f.op || '==';
+    if (op === '==' || op === 'in') eq.push(f.field);
+    else tail.push(f.field);
+  }
+  if (orderBy) tail.unshift(orderBy);
+  const dir = direction === 'asc' ? 'ASCENDING' : 'DESCENDING';
+  return [
+    ...eq.map((fieldPath) => ({ fieldPath, order: 'ASCENDING' })),
+    ...[...new Set(tail)].map((fieldPath) => ({ fieldPath, order: dir })),
+  ];
+}
+
+/**
+ * فهرس مركّب ناقص = خطأ صريح، لا قراءة صامتة للمجموعة كلها.
+ * السقوط القديم كان يقرأ كل وثائق المجموعة ويصفّي في الذاكرة: الاستعلام «ينجح»
+ * باستهلاك حصة القراءات اليومية، وده اللي حرق الحصة فعلًا في 8 ديسمبر.
+ */
+class MissingIndexError extends HttpError {
+  constructor(collection, filters = [], opts = {}, cause = null) {
+    const fields = indexFieldsFor(filters, opts);
+    const shape = fields.map((f) => `${f.fieldPath} ${f.order === 'ASCENDING' ? 'ASC' : 'DESC'}`).join(', ');
+    super(
+      500,
+      'MISSING_INDEX',
+      `الاستعلام على «${collection}» محتاج فهرس مركّب مش منشور (${shape}). ` +
+        'ضيفه في firestore.indexes.json وانشره — من غيره كان الاستعلام بيقرا المجموعة كلها بصمت.'
+    );
+    this.collection = collection;
+    this.index = { collectionGroup: collection, queryScope: 'COLLECTION', fields };
+    this.hint = String((cause && cause.message) || '').slice(0, 400) || null;
+    this.details = { collection, index: this.index, hint: this.hint };
+  }
+}
+
+/** يسجّل كل شكل فهرس مرة واحدة في اللوج ويرمي خطأ صريحًا */
+function reportMissingIndex(collection, filters, opts, err) {
+  const shape = indexFieldsFor(filters, opts).map((f) => `${f.fieldPath}:${f.order.slice(0, 3)}`).join(',');
+  const key = `${collection}(${shape})`;
+  if (!reportedIndexes.has(key)) {
+    reportedIndexes.add(key);
+    console.error(`[firestore] MISSING INDEX ${key} — deploy firestore.indexes.json (no full-collection fallback)`);
+  }
+  return new MissingIndexError(collection, filters, opts, err);
 }
 
 /**
@@ -82,7 +132,13 @@ class FirestoreDB {
   async query(c, filters = []) {
     let q = this._col(c);
     for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
-    const snap = await q.get();
+    let snap;
+    try {
+      snap = await q.get();
+    } catch (err) {
+      if (!isMissingIndex(err)) throw err;
+      throw reportMissingIndex(c, filters, {}, err);
+    }
     readStats.record(Math.max(1, snap.size));
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
@@ -90,44 +146,51 @@ class FirestoreDB {
   async queryPaged(c, filters = [], { limit = 50, offset = 0, orderBy, direction = 'desc' } = {}) {
     let q = this._col(c);
     for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
-    const countSnap = await q.count().get();
-    if (orderBy) q = q.orderBy(orderBy, direction);
-    const snap = await q.offset(offset).limit(limit).get();
-    readStats.record(Math.max(1, snap.size) + 1); // الصفحة + استعلام العدّ
-    return { items: snap.docs.map((d) => ({ id: d.id, ...d.data() })), total: countSnap.data().count };
-  }
-
-  /** filtered + ordered + limited read; falls back to an in-memory pass if the index is missing */
-  async queryOrdered(c, filters = [], { orderBy, direction = 'desc', limit } = {}) {
+    let countSnap;
     try {
-      let q = this._col(c);
-      for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
+      countSnap = await q.count().get();
       if (orderBy) q = q.orderBy(orderBy, direction);
-      if (Number.isFinite(limit) && limit > 0) q = q.limit(limit);
-      const snap = await q.get();
-      readStats.record(Math.max(1, snap.size));
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const snap = await q.offset(offset).limit(limit).get();
+      readStats.record(Math.max(1, snap.size) + 1); // الصفحة + استعلام العدّ
+      return { items: snap.docs.map((d) => ({ id: d.id, ...d.data() })), total: countSnap.data().count };
     } catch (err) {
       if (!isMissingIndex(err)) throw err;
-      warnIndex(c, err);
-      const eq = filters.filter((f) => (f.op || '==') === '==');
-      return applyQuery(await this.query(c, eq), filters, { orderBy, direction, limit });
+      throw reportMissingIndex(c, filters, { orderBy, direction }, err);
     }
+  }
+
+  /**
+   * filtered + ordered + limited read. A missing composite index is an error,
+   * never a full-collection scan: see MissingIndexError above.
+   */
+  async queryOrdered(c, filters = [], { orderBy, direction = 'desc', limit } = {}) {
+    let q = this._col(c);
+    for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
+    if (orderBy) q = q.orderBy(orderBy, direction);
+    if (Number.isFinite(limit) && limit > 0) q = q.limit(limit);
+    let snap;
+    try {
+      snap = await q.get();
+    } catch (err) {
+      if (!isMissingIndex(err)) throw err;
+      throw reportMissingIndex(c, filters, { orderBy, direction }, err);
+    }
+    readStats.record(Math.max(1, snap.size));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
 
   async count(c, filters = []) {
+    let q = this._col(c);
+    for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
+    let snap;
     try {
-      let q = this._col(c);
-      for (const f of filters) q = q.where(f.field, f.op || '==', f.value);
-      const snap = await q.count().get();
-      readStats.record(1); // العدّ بيتحسب قراية لكل 1000 مدخل فهرس (نحسبها 1 كحد أدنى)
-      return snap.data().count;
+      snap = await q.count().get();
     } catch (err) {
       if (!isMissingIndex(err)) throw err;
-      warnIndex(c, err);
-      const eq = filters.filter((f) => (f.op || '==') === '==');
-      return applyQuery(await this.query(c, eq), filters).length;
+      throw reportMissingIndex(c, filters, {}, err);
     }
+    readStats.record(1); // العدّ بيتحسب قراية لكل 1000 مدخل فهرس (نحسبها 1 كحد أدنى)
+    return snap.data().count;
   }
 
   /** change marker per key (e.g. orders:<shopId>): an unguessable signals/<hmac> doc the browser listens to */
@@ -417,4 +480,4 @@ function resolveCollectionPrefix(env = process.env) {
   return prefix;
 }
 
-module.exports = { FirestoreDB, resolveCollectionPrefix };
+module.exports = { FirestoreDB, resolveCollectionPrefix, MissingIndexError, indexFieldsFor, isMissingIndex };

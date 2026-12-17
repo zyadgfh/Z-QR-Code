@@ -346,7 +346,10 @@ function createApp(opts = {}) {
   // eslint-disable-next-line no-unused-vars
   app.use(async (err, req, res, next) => {
     if (err instanceof HttpError) {
-      return res.status(err.status).json({ error: { code: err.code, message: err.message } });
+      // details بيوصل مع MISSING_INDEX (شكل الفهرس المطلوب) وباقي الأخطاء اللي عندها تفاصيل
+      const body = { code: err.code, message: err.message };
+      if (err.details) body.details = err.details;
+      return res.status(err.status).json({ error: body });
     }
     if (err && (err.type === 'entity.too.large' || err.statusCode === 413)) {
       return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'الملف أكبر من المسموح. الصور لحد 3MB، وصورة التحويل لحد 700KB' } });
