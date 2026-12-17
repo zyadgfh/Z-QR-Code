@@ -9,7 +9,7 @@
       "channel": "preview",
       "android": {
         "buildType": "apk",
-        "image": "default"
+        "image": "sdk-58"
       },
       "env": {
         "APP_EDITION": "subscriber"
@@ -21,7 +21,7 @@
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle",
-        "image": "default"
+        "image": "sdk-58"
       },
       "env": {
         "APP_EDITION": "subscriber"
@@ -32,7 +32,7 @@
       "channel": "preview-admin",
       "android": {
         "buildType": "apk",
-        "image": "default"
+        "image": "sdk-58"
       },
       "env": {
         "APP_EDITION": "superadmin"
@@ -44,7 +44,7 @@
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle",
-        "image": "default"
+        "image": "sdk-58"
       },
       "env": {
         "APP_EDITION": "superadmin"
