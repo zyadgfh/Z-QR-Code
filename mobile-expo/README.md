@@ -66,7 +66,7 @@ Cross-cutting: deep links (`https://<host>/<slug>/t/<table>`, `/<slug>/o/<order>
 
 | Command | Purpose |
 | --- | --- |
-| `npm test` | Jest (`jest-expo`) — 7 suites / 72 tests over money+strings, deep links, models/cart/role matrix, `ApiClient`, reduce-motion timings, the shipped app config, and `eas.json` against Expo's own schema |
+| `npm test` | Jest (`jest-expo`) — 9 suites / 109 tests over money+strings, deep links, models/cart/role matrix, `ApiClient` (incl. cashier shift/POS and the reservations/inventory server contract), reduce-motion timings, the shipped app config, and `eas.json` against Expo's own schema |
 | `npm run typecheck` | `tsc --noEmit` (strict) |
 | `npm run doctor` | `expo-doctor` |
 | `npm run export:android` / `export:web` | Production exports into `dist/` |
@@ -111,6 +111,27 @@ Two things to know:
 The first Android build with `credentialsSource: "remote"` (the default) asks
 EAS to generate and store the keystore. To sign locally instead, set
 `"credentialsSource": "local"` on the profile and supply `credentials.json`.
+
+## Merchant tabs beyond Flutter parity
+
+The merchant shell carries four tabs the Flutter app does not have, all inside
+`src/screens/merchant/`:
+
+| Tab | Backend | State |
+| --- | --- | --- |
+| **الكاشير (Cashier)** — replaces the old demo POS | `GET /api/shop/pos/menu`, `POST /api/shop/orders/pos`, `GET/POST /api/shop/finance/shift*`, `POST /api/shop/finance/orders/:id/pay` | live against the real API; demo sessions get the labelled demo menu and a local shift |
+| **التقييمات (Reviews)** | `GET /api/shop/analytics` (`ratings`) + the `rating` field on `/api/shop/orders` | live; demo sessions see a labelled preview |
+| **الحجوزات (Reservations)** | `GET /api/shop/reservations?date=YYYY-MM-DD` (day + `summary` + `table_count`), `POST /api/shop/reservations`, `PATCH /api/shop/reservations/:id` (`{status}`, server-side `NEXT` map) | live against the routes in `server/routes/shop.js`; demo sessions get labelled preview bookings |
+| **المخزون (Stock)** | `GET /api/shop/inventory` (`items` + `units` + `summary`), `POST /api/shop/inventory/:id/stock` (absolute `{stock, reason}`) | live; demo sessions get labelled preview rows |
+
+Both tabs speak the contract the server actually implements (see
+`docs/PARITY.md`): shop-local `date`/`time` strings, the `booked → arrived |
+no_show | cancelled` status graph, absolute `stock` with `par_level`, the
+`kg|g|l|ml|piece|box|pack|bottle` unit enum, and epoch-ms stamps. Stock is
+displayed as-is, including negative counts left by order deductions.
+
+Role gating: cashier + owner see الكاشير/الحجوزات/المخزون; owner alone sees
+التقييمات (it needs `finance_read`, same as the analytics tab).
 
 ## Human follow-ups before shipping
 
