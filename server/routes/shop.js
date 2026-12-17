@@ -27,6 +27,7 @@ const financeService = require('../services/finance');
 const auditService = require('../services/audit');
 const customerNotify = require('../services/customerNotify');
 const sessionsService = require('../services/sessions');
+const splitBillsService = require('../services/splitBills');
 const domainsService = require('../services/domains');
 const chatService = require('../services/chat');
 const signals = require('../lib/signals');
@@ -250,8 +251,8 @@ module.exports = function shopRoutes(ctx) {
       ]);
       const all = await ordersService.listForShop(db, req.member.shop_id, req.member.branch_id || null);
       const byId = new Map((all || []).map((o) => [o.id, o]));
-      const list = open
-        .map((s) => {
+      const list = await Promise.all(
+        open.map(async (s) => {
           const orders = (Array.isArray(s.order_ids) ? s.order_ids : []).map((id) => byId.get(id)).filter(Boolean);
           const live = orders.filter((o) => o.status !== 'cancelled');
           return {
@@ -264,9 +265,12 @@ module.exports = function shopRoutes(ctx) {
             orders_count: live.length,
             open_orders: live.filter((o) => o.status !== 'done').length,
             total: live.reduce((sum, o) => sum + Number(o.total || 0), 0),
+            // التقسيم الحالي (لو فيه) بملخصه: مدفوع ومتبقي — للعرض في القائمة
+            split: await splitBillsService.summary(db, req.member.shop_id, s),
           };
         })
-        .sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0));
+      );
+      list.sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0));
       res.set('cache-control', 'no-store');
       res.json(list);
     })
@@ -280,6 +284,82 @@ module.exports = function shopRoutes(ctx) {
       const closed = await sessionsService.closeSession(db, req.member.shop_id, req.params.id, { reason: 'cashier' });
       auditService.log(db, req.member, 'session.close', req.params.id).catch(() => {});
       res.json(sessionsService.publicShape(closed));
+    })
+  );
+
+  // ---------- تقسيم الفاتورة والدفع الجزئي (طلب المالك 2026-12-17) ----------
+  // الكاشير بيشوف الفاتورة الحية وتقسيمها ومدفوعها ومتبقيها، وياخد الدفعة
+  // الجديدة. المنطق كله في services/splitBills.js، والمسار بيوصّل الصلاحية بس.
+  const billActor = (req) => ({
+    ...financeActor(req),
+    role: req.member.role,
+    display_name: req.member.display_name || null,
+    user: req.user,
+  });
+  const billLimit = rateLimit({
+    windowMs: 60000,
+    max: 120,
+    keyFn: (req) => `split:${(req.user && req.user.id) || req.ip || 'x'}`,
+  });
+
+  r.get(
+    '/sessions/:id/bill',
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'لا تملك صلاحية عرض فاتورة الجلسة');
+      res.set('cache-control', 'no-store');
+      res.json(await splitBillsService.view(db, req.member.shop_id, req.params.id));
+    })
+  );
+
+  r.post(
+    '/sessions/:id/split',
+    billLimit,
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'تقسيم الفاتورة يحتاج صلاحية الطلبات');
+      const out = await splitBillsService.createSplit(db, req.member.shop_id, req.params.id, req.body || {}, billActor(req));
+      await financeLog(req, 'split.create', `${req.params.id}:${out.split ? out.split.id : ''}`);
+      res.status(201).json(out);
+    })
+  );
+
+  r.post(
+    '/sessions/:id/split/cancel',
+    billLimit,
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'إلغاء التقسيم يحتاج صلاحية الطلبات');
+      const out = await splitBillsService.cancelSplit(db, req.member.shop_id, req.params.id, billActor(req));
+      await financeLog(req, 'split.cancel', req.params.id);
+      res.json(out);
+    })
+  );
+
+  r.post(
+    '/sessions/:id/split/payments',
+    billLimit,
+    h(async (req, res) => {
+      requirePerm(req, 'orders', 'تحصيل دفعة يحتاج صلاحية الطلبات');
+      const body = { ...(req.body || {}), idempotency_key: req.get('idempotency-key') || (req.body && req.body.idempotency_key) };
+      const out = await splitBillsService.pay(db, req.member.shop_id, req.params.id, body, billActor(req));
+      await financeLog(req, 'split.payment', `${req.params.id}:${out.payment_id || ''}`);
+      res.json(out);
+    })
+  );
+
+  r.post(
+    '/sessions/:id/split/payments/:paymentId/refund',
+    billLimit,
+    h(async (req, res) => {
+      requirePerm(req, 'finance_manage', 'استرداد دفعة يحتاج صلاحية المالية');
+      const out = await splitBillsService.refundPayment(
+        db,
+        req.member.shop_id,
+        req.params.id,
+        req.params.paymentId,
+        req.body || {},
+        billActor(req)
+      );
+      await financeLog(req, 'split.refund', `${req.params.id}:${req.params.paymentId}`);
+      res.json(out);
     })
   );
 

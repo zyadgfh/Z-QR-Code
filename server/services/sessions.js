@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
 const { asStr } = require('../lib/validate');
+const splitBills = require('./splitBills');
 
 /**
  * كود الجلسة للزبون (طلب المالك 2026-12-07):
@@ -171,6 +172,9 @@ async function closeSession(db, shopId, sessionId, { reason = 'settled' } = {}) 
   const session = await getSession(db, shopId, sessionId);
   if (!session) throw new HttpError(404, 'SESSION_NOT_FOUND', 'الجلسة غير موجودة');
   if (session.status === 'closed') return session;
+  // حارس التقسيم: ترابيزة عليها جزء غير مدفوع ما تتقفلش (SPLIT_UNPAID).
+  // الجلسة اللي من غير تقسيم بتمر زي ما هي — سلوك الإقفال القديم ما اتغيرش.
+  await splitBills.assertClosable(db, shopId, sessionId);
   const now = Date.now();
   await db.update('customer_sessions', sessionId, { status: 'closed', closed_at: now, close_reason: reason });
   return { ...session, status: 'closed', closed_at: now };

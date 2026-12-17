@@ -19,6 +19,7 @@ const inventory = require('./inventory');
 const pmMethods = require('./paymentMethods');
 const stations = require('../lib/stations');
 const idempotency = require('../lib/idempotency');
+const splitBills = require('./splitBills');
 
 /** حقول المال في ملخص الطلب (الرد المختصر) — العرض على الحدود فقط */
 const ORDER_MONEY_FIELDS = ['subtotal', 'discount_amount', 'loyalty_discount', 'delivery_fee', 'tax_total', 'tip', 'total'];
@@ -775,6 +776,11 @@ async function cancelOrder(db, shopId, orderId, reason, actor = {}, env = proces
     console.error('[inventory] restore failed:', e && e.message);
   }
 
+  // الطلب الملغي بيخرج من فاتورة الجلسة: أي تقسيم عليها بيتحسب من جديد
+  await splitBills
+    .reconcileOrder(db, shopId, orderId)
+    .catch((e) => console.error('[split] reconcile failed:', e && e.message));
+
   return cancelled;
 }
 
@@ -897,7 +903,7 @@ async function setLineStatus(db, shopId, orderId, lineIndex, status, actor = {},
     if (why.length < 2) throw new HttpError(400, 'REASON_REQUIRED', 'اكتب سبب إلغاء الصنف (حرفان على الأقل)');
   }
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const order = await txShopOrder(tx, shopId, orderId, actor.branch_id || null);
     if (order.status === 'cancelled') throw new HttpError(409, 'ORDER_CANCELLED', 'هذا الطلب ملغى');
     if (order.status === 'done') throw new HttpError(409, 'ORDER_CLOSED', 'هذا الطلب مقفول — التعديل على طلب مفتوح فقط');
@@ -929,6 +935,14 @@ async function setLineStatus(db, shopId, orderId, lineIndex, status, actor = {},
     tx.update('orders', orderId, patch);
     return moneyView.of('orders', { ...order, ...patch });
   });
+  // السطر الملغي بيخرج من أي تقسيم على الجلسة: الأجزاء بتتحسب من جديد فورًا
+  // عشان الفاتورة ما تفضلش بأرقام قديمة (ولو الحساب فشل، التحصيل والإقفال بيعيدوا الحساب بنفسهم)
+  if (target === 'voided') {
+    await splitBills
+      .reconcileOrder(db, shopId, orderId)
+      .catch((e) => console.error('[split] reconcile failed:', e && e.message));
+  }
+  return result;
 }
 
 /** إلغاء سطر بسبب مكتوب — اختصار لـsetLineStatus بحالة voided */

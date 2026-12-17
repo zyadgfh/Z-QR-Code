@@ -40,6 +40,14 @@ const SCHEMA = {
     },
   },
   finance_events: { fields: ['amount', 'tax', 'tip'] },
+  // تقسيم الفاتورة: مبلغ كل جزء، ومبلغ كل دفعة واستردادها — كله قروش صحيحة
+  session_splits: {
+    fields: ['bill_total'],
+    lists: {
+      shares: { fields: ['amount'] },
+      payments: { fields: ['amount', 'refunded'], lists: { refunds: { fields: ['amount'] } } },
+    },
+  },
   finance_shifts: {
     fields: ['opening_cash', 'counted_cash', 'expected_cash', 'difference', 'cash_expenses'],
     maps: { totals: ['cash', 'card', 'instapay', 'wallet', 'other'] },
