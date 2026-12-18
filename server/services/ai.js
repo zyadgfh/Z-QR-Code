@@ -385,6 +385,84 @@ async function askMenu({ question, menuContext, apiKey, model, fallbacks: allFal
 }
 
 /**
+ * اقتراح تعديل واحد على صنف (سعر / وصف / اسم إنجليزي) — **مش بيكتب في المنيو**.
+ * بيرجع قيمة مقترحة + سبب مختصر، والخدمة اللي بتنادي بتحوّلها لمقترح بانتظار موافقة بشرية.
+ */
+async function suggestMenuEdit({
+  item,
+  kind,
+  category,
+  currency = 'EGP',
+  apiKey,
+  model,
+  fallbacks: allFallbacks,
+  share,
+  random,
+  fetchImpl,
+} = {}) {
+  const fallbacks = usable(allFallbacks);
+  if (!apiKey && !fallbacks.length) {
+    throw new HttpError(503, 'AI_NOT_CONFIGURED', 'اقتراحات المنيو بالـAI محتاجة GEMINI_API_KEY');
+  }
+  const name = item && typeof item.name === 'string' ? item.name.trim().slice(0, 120) : '';
+  if (!name) throw new HttpError(400, 'NAME_REQUIRED', 'الصنف مالوش اسم');
+  if (!['price', 'description', 'name_en'].includes(kind))
+    throw new HttpError(400, 'INVALID_KIND', 'النوع المدعوم: سعر، وصف، اسم إنجليزي');
+
+  const facts = [
+    `name_ar: ${name}`,
+    `name_en: ${item.name_en || '-'}`,
+    `description: ${item.description || '-'}`,
+    `price: ${typeof item.price === 'number' ? Math.round(item.price) / 100 : 0} ${currency}`,
+    `category: ${category || '-'}`,
+  ].join('\n');
+
+  const ask = {
+    price: 'اقترح سعرًا جديدًا معقولًا للسوق المصري بنفس وحدة العملة (رقم فقط).',
+    description: 'اقترح وصفًا عربيًا قصيرًا وجذابًا (٣٠ كلمة كحد أقصى) بلا مبالغات وبلا إيموجي.',
+    name_en: 'اقترح اسمًا إنجليزيًا قصيرًا وواضحًا (٣ كلمات كحد أقصى).',
+  }[kind];
+
+  const prompt =
+    'You improve a café menu in Egypt. Suggest ONE change only, and reply with strict JSON ' +
+    '{"value": <the suggested value>, "reason": "<max 20 words in Arabic>"}. No markdown, no extra keys.\n' +
+    `Task: ${ask}\n\n--- ITEM ---\n${facts}`;
+
+  const msgs = {
+    unreachable: 'ماقدرناش نوصل لخدمة الذكاء الاصطناعي. جرّب كمان شوية',
+    error: () => 'ماقدرناش نقترح دلوقتي. جرّب تاني',
+    bad: 'خدمة الذكاء الاصطناعي رجّعت رد غريب. جرّب تاني',
+  };
+
+  const text = (
+    await withFallback(
+      { apiKey, fallbacks, share, random },
+      () =>
+        callGemini({
+          apiKey,
+          model,
+          parts: [{ text: prompt }],
+          generationConfig: { temperature: 0.5, maxOutputTokens: 200 },
+          fetchImpl,
+          msgs,
+        }),
+      (provider) => callOpenAICompat({ provider, content: prompt, temperature: 0.5, maxTokens: 200, fetchImpl, msgs })
+    )
+  ).trim();
+
+  let parsed = null;
+  try {
+    parsed = JSON.parse(stripFences(text));
+  } catch {
+    throw new HttpError(502, 'AI_BAD_JSON', 'الاقتراح رجع بصيغة غير مفهومة — جرّب تاني');
+  }
+  const value = parsed && parsed.value;
+  const reason = s(parsed && parsed.reason).slice(0, 160) || null;
+  if (value === undefined || value === null || value === '') throw new HttpError(502, 'AI_EMPTY', 'مفيش اقتراح. جرّب تاني');
+  return { value, reason };
+}
+
+/**
  * توليد صورة صنف بالذكاء الاصطناعي من اسمه (D7): نداء خادمي لنموذج الصور عبر generateContent
  * مع responseModalities ['IMAGE']؛ الصورة ترجع base64 وتتحفظ في تخزين المحل وتتربط بـ photo_url.
  * نماذج الصور عند جوجل مالهاش نسخة مجانية، فالتوليد شغال بس على مفتاح مفعّل عليه فوترة.
@@ -428,6 +506,7 @@ module.exports = {
   extractMenu,
   translateMenu,
   askMenu,
+  suggestMenuEdit,
   generateItemImage,
   itemImagePrompt,
   normalizeDraft,

@@ -7,6 +7,7 @@ import { compressImage } from '../../lib/img';
 import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Chip, Err, Field, Input, Label, Modal, Ok, Select, Spinner } from '../../components/ui';
 import { fadeInUp, popIn } from '../../lib/anim';
 import ImportCsv from './ImportCsv';
+import ProposalsCard from '../../components/ProposalsCard';
 import { toast } from '../../lib/toast';
 
 type Opt = { id: string; name: string; name_en: string | null; price_delta: number };
@@ -154,6 +155,9 @@ export default function DashMenu() {
           <span>{t('addCategory')}</span>
         </Btn>
       </div>
+
+      {/* مقترحات تعديل المنيو: موافقة بشرية قبل أي تغيير حقيقي */}
+      <ProposalsCard lang={lang} currency={currency} />
 
       {/* حدود الخطة المجانية (BIZ-02) */}
       {usage && usage.plan !== 'pro' && (

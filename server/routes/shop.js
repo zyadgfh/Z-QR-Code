@@ -8,6 +8,7 @@ const { authenticate } = require('../lib/session');
 const authCache = require('../lib/authCache');
 const { sendWithEtag } = require('../lib/etag');
 const menuService = require('../services/menu');
+const menuProposals = require('../services/menuProposals');
 const ordersService = require('../services/orders');
 const shopsService = require('../services/shops');
 const adminService = require('../services/admin');
@@ -2052,6 +2053,112 @@ module.exports = function shopRoutes(ctx) {
         { skip: !aiService.isConfigured(env, { vision: true }) }
       );
       res.json(draft);
+    })
+  );
+
+  // ---------- تعديلات المنيو بالذكاء الاصطناعي: مقترحات بانتظار موافقة بشرية ----------
+  // أي اقتراح بيتكتب في menu_proposals بحالة pending ومش بيلمس المنيو؛ التغيير الحقيقي
+  // بيحصل في لحظة الموافقة بس، ومعاه صف في approval_log (مين، إمتى، قبل وبعد).
+  const proposalActor = (req) => ({ user_id: req.user.id, user_name: req.member.display_name || req.user.email });
+
+  r.get(
+    '/ai/proposals',
+    h(async (req, res) => {
+      requirePerm(req, 'menu');
+      const status = typeof req.query.status === 'string' && req.query.status ? req.query.status : 'pending';
+      res.json({ items: await menuProposals.list(db, req.member.shop_id, { status }) });
+    })
+  );
+
+  // سجل الموافقات والرفض — قراءة فقط، مالوش حذف من الواجهة
+  r.get(
+    '/ai/approvals',
+    h(async (req, res) => {
+      requirePerm(req, 'menu');
+      res.json({ items: await menuProposals.approvals(db, req.member.shop_id) });
+    })
+  );
+
+  // اقتراح من الذكاء الاصطناعي: بيتحول لمقترح معلّق، ما بيكتبش في المنيو
+  r.post(
+    '/ai/suggest',
+    rateLimit({ windowMs: 60000, max: 20, keyFn: (req) => 'suggest:' + req.member.shop_id }),
+    h(async (req, res) => {
+      const body = req.body || {};
+      requirePerm(req, 'menu');
+      if (body.kind === 'price') requirePerm(req, 'prices');
+      const itemId = typeof body.item_id === 'string' ? body.item_id : '';
+      const item = itemId ? await db.get('items', itemId) : null;
+      if (!item || item.shop_id !== req.member.shop_id) throw new HttpError(404, 'NOT_FOUND', 'الصنف غير موجود');
+      const category = item.category_id ? await db.get('categories', item.category_id) : null;
+      const shop = await db.get('shops', req.member.shop_id);
+      const suggestion = await aiQuota.withQuota(
+        db,
+        aiQuota.scopesFor.translate(env, req.member.shop_id),
+        () =>
+          aiService.suggestMenuEdit({
+            item,
+            kind: body.kind,
+            category: category ? category.name : null,
+            currency: (shop && shop.currency) || 'EGP',
+            ...aiService.providersFromEnv(env),
+          }),
+        { skip: !aiService.isConfigured(env) }
+      );
+      const proposal = await menuProposals.propose(
+        db,
+        req.member.shop_id,
+        { item_id: item.id, kind: body.kind, after: suggestion.value },
+        { actor: proposalActor(req), source: 'ai', note: suggestion.reason }
+      );
+      auditService.log(db, req.member, 'menu.proposal.suggest', `${proposal.kind}:${proposal.item_id}`).catch(() => {});
+      res.status(201).json(proposal);
+    })
+  );
+
+  // اقتراح يدوي (من المالك أو وكيل) — نفس بوابة الموافقة، مفيش طريق مختصر للمنيو
+  r.post(
+    '/ai/proposals',
+    rateLimit({ windowMs: 60000, max: 60, keyFn: (req) => 'propose:' + req.member.shop_id }),
+    h(async (req, res) => {
+      const body = req.body || {};
+      requirePerm(req, 'menu');
+      if (body.kind === 'price') requirePerm(req, 'prices');
+      const proposal = await menuProposals.propose(db, req.member.shop_id, body, {
+        actor: proposalActor(req),
+        source: 'manual',
+      });
+      auditService.log(db, req.member, 'menu.proposal.create', `${proposal.kind}:${proposal.item_id}`).catch(() => {});
+      res.status(201).json(proposal);
+    })
+  );
+
+  r.post(
+    '/ai/proposals/:id/approve',
+    h(async (req, res) => {
+      requirePerm(req, 'menu');
+      const proposal = await db.get(menuProposals.PROPOSALS, req.params.id);
+      if (!proposal || proposal.shop_id !== req.member.shop_id) throw new HttpError(404, 'NOT_FOUND', 'الاقتراح غير موجود');
+      if (proposal.kind === 'price') requirePerm(req, 'prices');
+      const out = await menuProposals.decide(db, req.member.shop_id, req.params.id, 'approve', proposalActor(req), {
+        note: (req.body || {}).note,
+      });
+      auditService.log(db, req.member, 'menu.proposal.approve', `${proposal.kind}:${proposal.item_id}`).catch(() => {});
+      res.json(out);
+    })
+  );
+
+  r.post(
+    '/ai/proposals/:id/reject',
+    h(async (req, res) => {
+      requirePerm(req, 'menu');
+      const proposal = await db.get(menuProposals.PROPOSALS, req.params.id);
+      if (!proposal || proposal.shop_id !== req.member.shop_id) throw new HttpError(404, 'NOT_FOUND', 'الاقتراح غير موجود');
+      const out = await menuProposals.decide(db, req.member.shop_id, req.params.id, 'reject', proposalActor(req), {
+        note: (req.body || {}).note,
+      });
+      auditService.log(db, req.member, 'menu.proposal.reject', `${proposal.kind}:${proposal.item_id}`).catch(() => {});
+      res.json(out);
     })
   );
 
