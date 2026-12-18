@@ -1,92 +1,38 @@
 'use strict';
 
 /**
- * خطط الاشتراك: تعريف واحد في مكان واحد، وكل حد بيتفرض من هنا على الخادم.
+ * خطط الاشتراك: واجهة متزامنة فوق كتالوج الباقات (lib/planCatalog).
  *
  * القاعدة اللي بتحكم الملف ده: الحدود والوحدات ما بتييجيش أبدًا من جسم الطلب.
- * الخطة بتتقرأ من وثيقة المحل في القاعدة، والحدود بتتحسب من الجدول ده، وأي مسار
- * بيطلب حاجة مش في الخطة بيرجع 402 بكود مفهوم + تفاصيل الواجهة ترسمها كدعوة ترقية.
+ * الخطة بتتقرأ من وثيقة المحل في القاعدة، والحدود بتتحسب من الكتالوج (اللي بقى
+ * بيانات في Firestore بدل ثابت في الكود)، وأي مسار بيطلب حاجة مش في الخطة
+ * بيرجع 402 بكود مفهوم + تفاصيل الواجهة ترسمها كدعوة ترقية.
+ *
+ * الكتالوج بيتحدّث من لوحة المنصة بلا نشر؛ القراءة هنا متزامنة من الكاش
+ * القصير في planCatalog، فالوظائف اللي بتنادي planOf/limits مش محتاجة await.
  *
  * التجربة (`free`) بتفتح كل الوحدات عشان صاحب الكافيه يجرّب المنتج كله 7 أيام،
- * بس بحدود عددية ضيقة (فرع واحد، موظفين 2، أصناف 50، 200 طلب/شهر).
+ * بس بحدود عددية ضيقة (فرع واحد، موظفين 5، وأصناف/طلبات من إعدادات المنصة).
  */
 
-const MODULES = ['reports', 'split_bill', 'floor_map', 'purchasing'];
+const catalog = require('./planCatalog');
 
-const MODULE_LABELS = {
-  reports: { ar: 'تقارير الفترات', en: 'Period reports' },
-  split_bill: { ar: 'تقسيم الفاتورة', en: 'Split bill' },
-  floor_map: { ar: 'خريطة الصالة', en: 'Floor plan' },
-  purchasing: { ar: 'أوامر الشراء', en: 'Purchase orders' },
-};
-
-/**
- * الحدود: `null` معناه بلا حد.
- * `items` و`orders_per_month` في خطة التجربة بيتقروا من إعدادات المنصة
- * (`free_item_limit` / `free_order_limit`) — نفس الأرقام اللي كانت شغالة قبل الخطط.
- */
-const PLANS = {
-  free: {
-    id: 'free',
-    name_ar: 'تجربة مجانية',
-    name_en: 'Free trial',
-    branches: 1,
-    staff: 5,
-    items: null,
-    orders_per_month: null,
-    modules: MODULES.slice(),
-  },
-  starter: {
-    id: 'starter',
-    name_ar: 'باقة البداية',
-    name_en: 'Starter',
-    branches: 1,
-    staff: 5,
-    items: 300,
-    orders_per_month: 1000,
-    modules: ['reports'],
-  },
-  growth: {
-    id: 'growth',
-    name_ar: 'باقة النمو',
-    name_en: 'Growth',
-    branches: 2,
-    staff: 10,
-    items: 1000,
-    orders_per_month: 4000,
-    modules: ['reports', 'split_bill', 'floor_map'],
-  },
-  pro: {
-    id: 'pro',
-    name_ar: 'باقة الاحتراف',
-    name_en: 'Pro',
-    branches: 3,
-    staff: 20,
-    items: null,
-    orders_per_month: null,
-    modules: MODULES.slice(),
-  },
-};
-
-const PLAN_IDS = Object.keys(PLANS);
-const DEFAULT_PLAN = 'free';
-/** أسماء قديمة كانت في الكود/الوثائق — بتتحول للخطة المقابلة بدل ما ترفض */
-const LEGACY_IDS = { basic: 'starter', business: 'pro', trial: 'free', paid: 'pro' };
+const MODULES = catalog.MODULES;
+const MODULE_LABELS = catalog.MODULE_LABELS;
+const PLAN_IDS = catalog.PLAN_IDS;
+const DEFAULT_PLAN = catalog.DEFAULT_PLAN;
 
 function normalizePlan(id) {
-  const key = String(id || '').trim().toLowerCase();
-  if (PLANS[key]) return key;
-  if (LEGACY_IDS[key]) return LEGACY_IDS[key];
-  return DEFAULT_PLAN;
+  return catalog.normalizePlanId(id);
 }
 
 function planOf(shop) {
-  return PLANS[normalizePlan(shop && shop.plan)];
+  return catalog.plan(shop && shop.plan);
 }
 
 function isValidPlan(id) {
   const key = String(id || '').trim().toLowerCase();
-  return Boolean(PLANS[key] || LEGACY_IDS[key]);
+  return PLAN_IDS.includes(key) || Boolean(catalog.LEGACY_IDS[key]);
 }
 
 /**
@@ -94,7 +40,7 @@ function isValidPlan(id) {
  * خطة التجربة مستبعدة: صاحب المحل عليها بالفعل، فاقتراحها مش ترقية.
  */
 function plansWith(module) {
-  return PLAN_IDS.filter((id) => id !== DEFAULT_PLAN && PLANS[id].modules.includes(module));
+  return PLAN_IDS.filter((id) => id !== DEFAULT_PLAN && planOf({ plan: id }).modules.includes(module));
 }
 
 /**
@@ -105,7 +51,7 @@ function limits(shop, settings = {}) {
   const plan = planOf(shop);
   const explicitBranches = Math.floor(Number(shop && shop.branch_limit));
   const branches = Number.isInteger(explicitBranches) && explicitBranches >= 1 ? explicitBranches : plan.branches;
-  // خطة التجربة بتاخد حدودها العددية من إعدادات المنصة؛ الخطط المدفوعة من الجدول فوق
+  // خطة التجربة بتاخد حدودها العددية من إعدادات المنصة؛ الخطط المدفوعة من الكتالوج
   const fromSettings = plan.id === 'free';
   const items = plan.items === null && fromSettings
     ? Math.max(1, Math.floor(Number(settings.free_item_limit) || 50))
@@ -133,8 +79,9 @@ function limits(shop, settings = {}) {
   };
 }
 
+/** الوحدة مفتوحة؟ خطة المحل + مفتاح الميزة العام + استثناء المحل (planCatalog) */
 function hasModule(shop, module) {
-  return planOf(shop).modules.includes(module);
+  return catalog.moduleEnabled(shop, module);
 }
 
 function moduleLabel(module, lang = 'ar') {
@@ -153,14 +100,19 @@ function assertModule(shop, module) {
   if (hasModule(shop, module)) return;
   const plan = planOf(shop);
   const label = moduleLabel(module, 'ar');
+  const flag = catalog.flagFor(module);
+  const offByFlag = Boolean(flag && flag.enabled === false) || Boolean(shop && shop.id && flag && flag.shops_disabled.includes(shop.id));
   throw upgradeError(
     'FEATURE_LOCKED',
-    `${label} مش متاحة في ${plan.name_ar} — ترقّي الخطة عشان تفتحها`,
+    offByFlag
+      ? `${label} متوقفة مؤقتًا على المنصة — كلّم الدعم لو محتاجها`
+      : `${label} مش متاحة في ${plan.name_ar} — ترقّي الخطة عشان تفتحها`,
     {
       feature: module,
       feature_label: label,
       plan: plan.id,
       plans: plansWith(module),
+      ...(offByFlag ? { disabled_by_platform: true } : {}),
     }
   );
 }
@@ -192,7 +144,6 @@ function limitError(shop, settings, key, used) {
 module.exports = {
   MODULES,
   MODULE_LABELS,
-  PLANS,
   PLAN_IDS,
   DEFAULT_PLAN,
   normalizePlan,
@@ -207,3 +158,9 @@ module.exports = {
   assertShopModule,
   limitError,
 };
+
+// `PLANS` بيفضل متاحًا للتوافق، لكنه قراءة حيّة من الكتالوج مش ثابت في الكود
+Object.defineProperty(module.exports, 'PLANS', {
+  enumerable: true,
+  get: () => catalog.plans(),
+});
