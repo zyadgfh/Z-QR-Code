@@ -47,6 +47,7 @@ import {
 } from './shopWorkspaceLoad.mjs';
 import { tierLabel } from '../../lib/branchPlan';
 import PlanCatalogEditor from './PlanCatalogEditor';
+import SupportQueue from './SupportQueue';
 import { visibleInterval } from '../../lib/visiblePoll';
 
 type AdminShop = {
@@ -334,7 +335,7 @@ export default function AdminPanel() {
   useDocDir(lang);
 
   const [ready, setReady] = useState(false);
-  const [tab, setTab] = useState<'overview' | 'signups' | 'shops' | 'payments' | 'settings' | 'shop'>('overview');
+  const [tab, setTab] = useState<'overview' | 'signups' | 'shops' | 'payments' | 'support' | 'settings' | 'shop'>('overview');
   const [shops, setShops] = useState<AdminShop[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [q, setQ] = useState('');
@@ -343,6 +344,7 @@ export default function AdminPanel() {
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [paymentRequests, setPaymentRequests] = useState<PaymentRequest[]>([]);
   const [signupRequests, setSignupRequests] = useState<SignupRequest[]>([]);
+  const [supportOpen, setSupportOpen] = useState(0);
   const [notifications, setNotifications] = useState<PlatformNotification[]>([]);
   const [slugOverrides, setSlugOverrides] = useState<Record<string, string>>({});
   const [tgLinkInfo, setTgLinkInfo] = useState<{ code: string; deep_link: string | null } | null>(null);
@@ -412,6 +414,10 @@ export default function AdminPanel() {
         api<{ items: SignupRequest[] }>('/api/admin/signup-requests').catch(() => ({ items: [] })),
         api<{ items: PlatformNotification[] }>('/api/admin/notifications?limit=30').catch(() => ({ items: [] })),
       ]);
+      // شارة تذاكر الدعم المفتوحة — قراءة واحدة، وبلا استطلاع إضافي
+      api<{ open: number; awaiting_platform: number }>('/api/admin/support/summary')
+        .then((c) => setSupportOpen(Number(c.open) || 0))
+        .catch(() => {});
       const items = payments.items || [];
       const signupItems = signups.items || [];
       const notifItems = notifs.items || [];
@@ -771,6 +777,11 @@ export default function AdminPanel() {
       id: 'payments',
       label: `${lang === 'ar' ? 'طلبات الدفع' : 'Payments'}${pendingPaymentsCount > 0 ? ` (${pendingPaymentsCount})` : ''}`,
       icon: 'credit-card',
+    },
+    {
+      id: 'support',
+      label: `${lang === 'ar' ? 'الدعم' : 'Support'}${supportOpen > 0 ? ` (${supportOpen})` : ''}`,
+      icon: 'chat',
     },
     { id: 'settings', label: t('tabSettings'), icon: 'settings' },
     ...(shopWorkspace ? [{ id: 'shop' as const, label: lang === 'ar' ? `إدارة: ${shopWorkspace.name}` : `Manage: ${shopWorkspace.name}`, icon: 'shield' as AnimIconName }] : []),
@@ -1163,6 +1174,8 @@ export default function AdminPanel() {
         )}
 
         {/* ---------- الإعدادات ---------- */}
+        {tab === 'support' && <SupportQueue lang={lang} />}
+
         {tab === 'settings' && (
           <div className="space-y-4">
             {settings && (
@@ -1371,7 +1384,7 @@ export default function AdminPanel() {
 
 function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar' | 'en'; onBack: () => void }) {
   const ar = lang === 'ar';
-  const [section, setSection] = useState<'details' | 'staff' | 'orders' | 'subscription'>('details');
+  const [section, setSection] = useState<'details' | 'staff' | 'orders' | 'subscription' | 'support'>('details');
   const [details, setDetails] = useState<AdminShopDetails | null>(null);
   const [staff, setStaff] = useState<AdminStaff[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
@@ -1500,6 +1513,7 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
     { id: 'staff' as const, label: ar ? 'الفريق والصلاحيات' : 'Team & permissions', icon: 'users' as AnimIconName },
     { id: 'orders' as const, label: ar ? 'الطلبات' : 'Orders', icon: 'receipt' as AnimIconName },
     { id: 'subscription' as const, label: ar ? 'الاشتراك والدفع' : 'Subscription & billing', icon: 'credit-card' as AnimIconName },
+    { id: 'support' as const, label: ar ? 'دخول الدعم' : 'Support access', icon: 'shield' as AnimIconName },
   ];
 
   const workspaceState = { details, detailsLoading, detailsError, staffLoading, staffError, ordersLoading, ordersError };
@@ -1529,7 +1543,9 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
         options={sectionTabs.map((x) => ({ value: x.id, label: <span className="inline-flex items-center gap-1.5"><AnimIcon name={x.icon} size={14} /><span>{x.label}</span></span> }))}
       />
       {error && <Err error={error} />}
-      {section === 'details' ? (
+      {section === 'support' ? (
+        <ImpersonationPanel shop={shop} lang={lang} />
+      ) : section === 'details' ? (
         detailsView.kind === 'loading' ? (
           <Spinner label={ar ? 'بنحمّل الكافيه' : 'Loading café'} />
         ) : detailsView.kind === 'retry' ? (
@@ -1961,4 +1977,116 @@ function AdminFinanceReport({ shopId, lang }: { shopId: string; lang: 'ar' | 'en
     {error != null && <Err error={error} />}
     {data && <><div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">{[['payments', ar ? 'التحصيل' : 'Payments'], ['refunds', ar ? 'الاسترداد' : 'Refunds'], ['expenses', ar ? 'المصروفات' : 'Expenses'], ['operating_result', ar ? 'النتيجة' : 'Result'], ['tax', ar ? 'الضريبة' : 'Tax'], ['tips', ar ? 'الإكرامية' : 'Tips'], ['unassigned_payments', ar ? 'بلا وردية' : 'No shift']].map(([key, label]) => <div key={key} className="rounded-xl bg-stone-50 p-3"><p className="text-xs">{label}</p><strong>{data.totals[key]} {data.currency}</strong></div>)}</div><h3 className="mt-4 font-bold">{ar ? 'الورديات' : 'Shifts'}</h3>{data.shifts.map(s => <p key={s.id} className="text-sm">{s.user_name} · {s.status === 'open' ? (ar ? 'مفتوحة' : 'Open') : `${ar ? 'فرق الإغلاق' : 'Difference'}: ${s.difference ?? 0} ${data.currency}`}</p>)}</>}
   </Card>;
+}
+
+type ImpersonationRow = {
+  id: string;
+  admin_email: string;
+  reason: string;
+  started_at: number;
+  expires_at: number;
+  ended_at: number | null;
+  active: boolean;
+  duration_ms: number;
+};
+
+/**
+ * جلسة دعم مسجَّلة (المرحلة 3): بتفتح لوحة الكافيه في تاب جديد للقراءة فقط،
+ * والبداية والنهاية بيتسجلوا في سجل تدقيق المحل نفسه، فالمالك بيشوف مين دخل.
+ */
+function ImpersonationPanel({ shop, lang }: { shop: AdminShop; lang: 'ar' | 'en' }) {
+  const ar = lang === 'ar';
+  const [minutes, setMinutes] = useState(20);
+  const [reason, setReason] = useState('');
+  const [rows, setRows] = useState<ImpersonationRow[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = () => {
+    api<ImpersonationRow[]>(`/api/admin/impersonation?shop_id=${shop.id}`)
+      .then(setRows)
+      .catch((e) => setError(e.message));
+  };
+  useEffect(load, [shop.id]);
+
+  const start = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await api<{ token: string; session: ImpersonationRow }>(`/api/admin/shops/${shop.id}/impersonate`, {
+        method: 'POST',
+        body: { minutes, reason },
+      });
+      // التوكن بيسافر للتاب الجديد في sessionStorage (نسخة بتتاخد لحظة الفتح)،
+      // وبعدها بنمسحه من التاب الحالي عشان جلسة الأدمن تفضل زي ما هي.
+      sessionStorage.setItem('qm-imp-token', out.token);
+      sessionStorage.setItem(
+        'qm-imp-meta',
+        JSON.stringify({ id: out.session.id, shop_id: shop.id, shop_name: shop.name, admin_email: 'support', started_at: Date.now(), expires_at: Date.now() + minutes * 60000 })
+      );
+      const tab = window.open('/dash', '_blank');
+      sessionStorage.removeItem('qm-imp-token');
+      sessionStorage.removeItem('qm-imp-meta');
+      if (!tab) setError(ar ? 'المتصفح منع فتح التاب — اسمح بالنوافذ المنبثقة وجرب تاني' : 'Popup blocked — allow popups and retry');
+      load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+    setBusy(false);
+  };
+
+  const end = async (id: string) => {
+    setBusy(true);
+    try {
+      await api(`/api/admin/impersonation/${id}/end`, { method: 'POST', body: {} });
+      load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Card>
+      <CardHead
+        icon="shield"
+        title={ar ? 'الدخول للوحة الكافيه كدعم' : 'Open this café as support'}
+        desc={ar ? 'جلسة للقراءة فقط، مربوطة بالمحل ده، وبتنتهي لوحدها. البداية والنهاية بيتسجلوا في سجل تدقيق الكافيه.' : 'Read-only, scoped to this café, and it expires on its own. Start and end are written to the café audit log.'}
+      />
+      {error && <Err error={error} />}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label={ar ? 'المدة (دقيقة)' : 'Minutes'}>
+          <Input type="number" min={1} max={60} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} />
+        </Field>
+        <Field label={ar ? 'السبب (اختياري)' : 'Reason (optional)'}>
+          <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder={ar ? 'مثال: مساعدة في إعداد المنيو' : 'e.g. help with menu setup'} />
+        </Field>
+        <div className="flex items-end">
+          <Btn onClick={() => void start()} disabled={busy}>{ar ? 'افتح اللوحة في تاب جديد' : 'Open dashboard in a new tab'}</Btn>
+        </div>
+      </div>
+      <div className="mt-4">
+        {!rows && !error && <Spinner label={ar ? 'بنحمّل الجلسات' : 'Loading sessions'} />}
+        {rows && rows.length === 0 && <p className="text-xs font-bold text-stone-400">{ar ? 'مفيش جلسات دعم على الكافيه ده.' : 'No support sessions on this café yet.'}</p>}
+        {rows && rows.length > 0 && (
+          <ul className="space-y-1.5">
+            {rows.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#f5f5f7] px-3 py-2 text-xs">
+                <span className="font-mono font-bold text-stone-600" dir="ltr">{r.admin_email}</span>
+                <span className="font-bold text-stone-500">{new Date(r.started_at).toLocaleString(ar ? 'ar-EG' : 'en-GB')}</span>
+                <span className="font-bold text-stone-500">{Math.max(1, Math.round(r.duration_ms / 60000))} {ar ? 'دقيقة' : 'min'}</span>
+                {r.reason && <span className="truncate font-bold text-stone-400">{r.reason}</span>}
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${r.active ? 'bg-amber-50 text-amber-700' : 'bg-stone-100 text-stone-500'}`}>
+                  {r.active ? (ar ? 'مفتوحة' : 'Active') : ar ? 'انتهت' : 'Ended'}
+                </span>
+                {r.active && (
+                  <Btn variant="soft" onClick={() => void end(r.id)} disabled={busy}>{ar ? 'إنهاء' : 'End'}</Btn>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Card>
+  );
 }
