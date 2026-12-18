@@ -151,6 +151,10 @@ async function recordPayment(db, shopId, body = {}, actor = {}, ctx = {}) {
   await db.update('shops', shopId, { paid_until: periodEnd, locked: false });
   shopStatus.invalidate(shopId);
   require('../lib/menuCache').invalidate(db, shopId);
+  // إشعار التفعيل (تيليجرام + FCM) — بلا انتظار وبلا ما يسقط تسجيل الدفعة
+  require('./subscriptionLifecycle')
+    .paymentRecorded(ctx, shopId, { paidUntil: periodEnd, months })
+    .catch(() => {});
   return shape(row);
 }
 
@@ -200,8 +204,10 @@ async function subscriptionSummary(db, shop, settings, { withPayments = true } =
   const state = shops.subscriptionState.stateOf(shop);
   const used = await usage(db, shop);
   const branchPlans = require('../lib/branchPlans');
+  const planCatalog = require('../lib/planCatalog');
   return {
     ...state,
+    module_access: planCatalog.shopModules(shop),
     plan: lim.plan,
     plan_name: { ar: lim.plan_name_ar, en: lim.plan_name_en },
     limits: {

@@ -84,6 +84,22 @@ function createMerchantNotifications({ db, env = {}, getMessaging = null }) {
       .filter((row) => !branchId || !row.branch_id || row.branch_id === branchId);
   }
 
+  /**
+   * إشعار عام لكل توكنات المحل (اشتراك، سماح، تعطيل…). نفس مسار الطلبات بالظبط:
+   * بلا اعتمادية Firebase بيرجع {sent:0} بلا فشل، والتوكن الميت بيتنضف.
+   */
+  async function sendShopNotice(shop, { title, body, data = {}, branchId = null } = {}) {
+    if (!env.FIREBASE_SERVICE_ACCOUNT_B64 || !shop || !shop.id) return { sent: 0 };
+    if (!title || !body) return { sent: 0 };
+    const tokens = await tokensFor(shop.id, branchId);
+    if (!tokens.length) return { sent: 0 };
+    return sendToTokens(tokens, {
+      title: String(title).slice(0, 120),
+      body: String(body).slice(0, 400),
+      data: { shop_id: String(shop.id), ...Object.fromEntries(Object.entries(data || {}).map(([k, v]) => [k, String(v)])) },
+    });
+  }
+
   async function sendToShop(shop, order, kind) {
     if (!env.FIREBASE_SERVICE_ACCOUNT_B64 || !shop || !shop.id) return { sent: 0 };
     const tokens = await tokensFor(shop.id, (order && order.branch_id) || null);
@@ -96,6 +112,10 @@ function createMerchantNotifications({ db, env = {}, getMessaging = null }) {
       order_id: String((order && order.id) || ''),
     };
     if (order && order.branch_id) data.branch_id = String(order.branch_id);
+    return sendToTokens(tokens, { title, body, data });
+  }
+
+  async function sendToTokens(tokens, { title, body, data }) {
     try {
       // getMessaging قابل للحقن حتى يمكن اختبار مسار الإرسال بلا اعتماد على Firebase حقيقي
       const resolveMessaging = getMessaging || require('firebase-admin/messaging').getMessaging;
@@ -138,7 +158,7 @@ function createMerchantNotifications({ db, env = {}, getMessaging = null }) {
     return sendToShop(shop, order, 'order_cancelled').catch(() => ({ sent: 0 }));
   }
 
-  return { registerToken, unregisterToken, tokensFor, orderCreated, orderCancelled };
+  return { registerToken, unregisterToken, tokensFor, sendShopNotice, orderCreated, orderCancelled };
 }
 
 module.exports = { createMerchantNotifications, MERCHANT_PUSH_ROLES, CHANNEL_ID };

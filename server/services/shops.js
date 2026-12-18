@@ -22,7 +22,7 @@ const statusOf = subscriptionState.statusOf;
 const daysLeft = subscriptionState.daysLeft;
 
 function isOpen(shop, now = Date.now()) {
-  return statusOf(shop, now) !== 'locked';
+  return !subscriptionState.isBlocked(statusOf(shop, now));
 }
 
 async function byId(db, id) {

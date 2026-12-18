@@ -57,6 +57,8 @@ async function listShops(db, { q, archived } = {}) {
       paid_until: s.paid_until,
       trial_days_left: subscriptionState.daysLeft(s),
       days_left: subscriptionState.daysLeft(s),
+      grace_until: subscriptionState.graceUntil(s),
+      grace_days_left: subscriptionState.stateOf(s).grace_days_left,
       read_only: subscriptionState.stateOf(s).read_only,
       locked: s.locked,
       archived: s.archived === true,
@@ -283,10 +285,11 @@ async function overview(db) {
     getSettings(db),
   ]);
   const live = rows.filter((s) => s.archived !== true);
-  const counts = { free: 0, starter: 0, growth: 0, pro: 0, trial: 0, active: 0, locked: 0 };
+  const counts = { free: 0, starter: 0, growth: 0, pro: 0, trial: 0, active: 0, grace: 0, suspended: 0 };
   for (const s of live) {
     counts[plans.planOf(s).id] += 1;
-    counts[shops.statusOf(s)] += 1;
+    const st = shops.statusOf(s);
+    counts[st] = (counts[st] || 0) + 1;
   }
   return {
     shops_total: live.length,
@@ -296,7 +299,10 @@ async function overview(db) {
     shops_pro: counts.pro,
     shops_trial: counts.trial,
     shops_active: counts.active,
-    shops_locked: counts.locked,
+    shops_grace: counts.grace,
+    shops_suspended: counts.suspended,
+    // اسم قديم محفوظ للتوافق: الموقوفون = suspended
+    shops_locked: counts.suspended,
     shops_archived: rows.length - live.length,
     orders_today: ordersToday,
     orders_month: ordersMonth,

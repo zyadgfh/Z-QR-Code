@@ -422,8 +422,9 @@ async function buildPublicMenu(db, slug) {
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   if (shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   const shopStatus = shops.statusOf(shop);
-  if (shopStatus === 'locked') {
-    return { shopId: shop.id, body: { open: false, reason: shopStatus, shop: { slug: shop.slug, name: shop.name, logo_url: shop.logo_url } } };
+  if (require('../lib/subscriptionState').isBlocked(shopStatus)) {
+    // سبب عام للزبون («المنيو مش متاح دلوقتي») — مش تفاصيل اشتراك المحل
+    return { shopId: shop.id, body: { open: false, reason: 'locked', shop: { slug: shop.slug, name: shop.name, logo_url: shop.logo_url } } };
   }
   // مواعيد العمل (F-05): خارج الدوام → منيو يظهر لكن الطلبات مغلقة
   const openNow = shops.isOpenNow(shop);

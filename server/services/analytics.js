@@ -179,20 +179,26 @@ async function computePlatformAnalytics(rawDb, days) {
   // BUG-05: نفس مصدر الحالة اللي شاشة الأدمن بتستخدمه (shops.statusOf) بدل نسخة تانية هنا
   const statusOf = (s) => shopsSvc.statusOf(s, now);
 
-  const counts = { total: live.length, active: 0, trial: 0, locked: 0 };
+  // الحالات بقت أربعة (trial/active/grace/suspended)؛ `locked` بيفضل في الرد
+  // كاسم قديم لنفس رقم الموقوفين حتى لا تنكسر لوحة قديمة.
+  const counts = { total: live.length, active: 0, trial: 0, grace: 0, suspended: 0, locked: 0 };
   const createdSeries = new Map();
   for (let i = windowDays - 1; i >= 0; i -= 1) {
     const ts = now - i * DAY;
     createdSeries.set(dayKey(ts), { date: dayKey(ts), ts, shops: 0 });
   }
   for (const s of live) {
-    counts[statusOf(s)] += 1;
+    const st = statusOf(s);
+    if (st === 'suspended') counts.suspended += 1;
+    else if (st === 'grace') counts.grace += 1;
+    else counts[st] = (counts[st] || 0) + 1;
     if (s.created_at) {
       const dk = createdSeries.get(dayKey(s.created_at));
       if (dk) dk.shops += 1;
     }
   }
 
+  counts.locked = counts.suspended; // اسم قديم لنفس الرقم
   const windowOrders = orders.filter((o) => o.created_at >= since && o.status !== 'cancelled');
   let revenue = 0;
   const orderSeries = new Map();
