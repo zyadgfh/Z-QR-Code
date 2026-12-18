@@ -48,6 +48,7 @@ import {
 import { tierLabel } from '../../lib/branchPlan';
 import PlanCatalogEditor from './PlanCatalogEditor';
 import SupportQueue from './SupportQueue';
+import HealthPanel from '../../components/HealthAndWebhooks';
 import { visibleInterval } from '../../lib/visiblePoll';
 
 type AdminShop = {
@@ -1384,7 +1385,7 @@ export default function AdminPanel() {
 
 function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar' | 'en'; onBack: () => void }) {
   const ar = lang === 'ar';
-  const [section, setSection] = useState<'details' | 'staff' | 'orders' | 'subscription' | 'support'>('details');
+  const [section, setSection] = useState<'details' | 'staff' | 'orders' | 'subscription' | 'support' | 'health'>('details');
   const [details, setDetails] = useState<AdminShopDetails | null>(null);
   const [staff, setStaff] = useState<AdminStaff[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
@@ -1513,6 +1514,7 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
     { id: 'staff' as const, label: ar ? 'الفريق والصلاحيات' : 'Team & permissions', icon: 'users' as AnimIconName },
     { id: 'orders' as const, label: ar ? 'الطلبات' : 'Orders', icon: 'receipt' as AnimIconName },
     { id: 'subscription' as const, label: ar ? 'الاشتراك والدفع' : 'Subscription & billing', icon: 'credit-card' as AnimIconName },
+    { id: 'health' as const, label: ar ? 'الصحة' : 'Health', icon: 'chart' as AnimIconName },
     { id: 'support' as const, label: ar ? 'دخول الدعم' : 'Support access', icon: 'shield' as AnimIconName },
   ];
 
@@ -1543,7 +1545,9 @@ function ShopAdminWorkspace({ shop, lang, onBack }: { shop: AdminShop; lang: 'ar
         options={sectionTabs.map((x) => ({ value: x.id, label: <span className="inline-flex items-center gap-1.5"><AnimIcon name={x.icon} size={14} /><span>{x.label}</span></span> }))}
       />
       {error && <Err error={error} />}
-      {section === 'support' ? (
+      {section === 'health' ? (
+        <HealthPanel shopId={shop.id} lang={lang} />
+      ) : section === 'support' ? (
         <ImpersonationPanel shop={shop} lang={lang} />
       ) : section === 'details' ? (
         detailsView.kind === 'loading' ? (
