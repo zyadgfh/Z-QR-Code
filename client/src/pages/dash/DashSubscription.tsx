@@ -44,11 +44,15 @@ type Payment = {
 };
 
 type Subscription = {
-  status: 'trial' | 'active' | 'locked';
+  status: 'trial' | 'active' | 'grace' | 'suspended';
   days_left: number;
   read_only: boolean;
   trial_ends_at: number | null;
   paid_until: number | null;
+  grace_days: number;
+  grace_until: number | null;
+  grace_days_left: number;
+  locked_by_admin: boolean;
   plan: string;
   plan_name: { ar: string; en: string };
   limits: {
@@ -112,10 +116,24 @@ export default function DashSubscription() {
             <strong className="text-stone-700">{planName}</strong>
             {data.status === 'trial' ? (ar ? ` · فاضل ${data.days_left} يوم تجربة` : ` · ${data.days_left} trial days left`) : null}
             {data.status === 'active' ? (ar ? ` · مدفوع لحد ${fmtDate(lang, data.paid_until)}` : ` · paid until ${fmtDate(lang, data.paid_until)}`) : null}
+            {data.status === 'grace' ? (ar ? ` · فترة سماح لحد ${fmtDate(lang, data.grace_until)}` : ` · grace until ${fmtDate(lang, data.grace_until)}`) : null}
           </p>
         </div>
-        <StatusChip status={data.status} t={(k: string) => (ar ? { statusTrial: 'تجربة', statusActive: 'مفعّل', statusLocked: 'منتهي' }[k] ?? k : { statusTrial: 'Trial', statusActive: 'Active', statusLocked: 'Ended' }[k] ?? k)} />
+        <StatusChip status={data.status} t={(k: string) => (ar ? { statusTrial: 'تجربة', statusActive: 'مفعّل', statusGrace: 'فترة سماح', statusLocked: 'منتهي' }[k] ?? k : { statusTrial: 'Trial', statusActive: 'Active', statusGrace: 'Grace period', statusLocked: 'Suspended' }[k] ?? k)} />
       </div>
+
+      {data.status === 'grace' && (
+        <div role="status" className="mb-3 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm font-bold text-orange-900">
+          <p className="flex items-start gap-2">
+            <AnimIcon name="hourglass" size={16} live />
+            <span>
+              {ar
+                ? `انتهت الفترة المدفوعة. عندك ${data.grace_days_left} ${data.grace_days_left === 1 ? 'يوم' : 'أيام'} سماح لحد ${fmtDate(lang, data.grace_until)} — المحل شغال بالكامل، وبعد التاريخ ده اللوحة تتحول للقراءة فقط.`
+                : `Your paid period ended. You have ${data.grace_days_left} grace ${data.grace_days_left === 1 ? 'day' : 'days'} until ${fmtDate(lang, data.grace_until)} — the shop keeps working; after that the dashboard goes read-only.`}
+            </span>
+          </p>
+        </div>
+      )}
 
       {data.read_only && (
         <div role="alert" className="mb-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-800">
@@ -188,6 +206,12 @@ export default function DashSubscription() {
               <span className="font-bold text-stone-500">{ar ? 'نهاية الفترة الحالية' : 'Current period ends'}</span>
               <strong className="text-stone-800">{fmtDate(lang, data.paid_until || data.trial_ends_at)}</strong>
             </p>
+            {data.status === 'grace' && (
+              <p className="flex items-center justify-between">
+                <span className="font-bold text-stone-500">{ar ? 'نهاية فترة السماح' : 'Grace ends'}</span>
+                <strong className="text-orange-700">{fmtDate(lang, data.grace_until)}</strong>
+              </p>
+            )}
             <Link to="/dash/settings" className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--tint)] px-3 py-2.5 text-xs font-extrabold text-[var(--on-tint)]">
               <AnimIcon name="rocket" size={13} />
               {ar ? 'حوّل وارفع الإثبات' : 'Transfer & upload proof'}

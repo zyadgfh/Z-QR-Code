@@ -5,7 +5,7 @@ import { AnimIcon, Btn, Segmented, Spinner, StatusChip, type AnimIconName } from
 import { toast } from '../../lib/toast';
 import { useAuth, currentMembership, activeMemberships, type Membership } from '../../stores/auth';
 import { useDashLang, useDocDir } from '../../stores/dashlang';
-import { dashT } from '../../lib/i18n';
+import { dashT, fmtDate } from '../../lib/i18n';
 import { fadeInUp } from '../../lib/anim';
 import MfaGate from '../../components/MfaGate';
 import { useIdleLogout } from '../../components/useIdleLogout';
@@ -121,8 +121,12 @@ export default function DashLayout() {
   }
 
   const { shop, role } = mem;
-  const locked = shop.status === 'locked';
-  const warnDays = shop.days_left <= 3 && !locked;
+  const locked = shop.status === 'suspended';
+  // فترة السماح: المحل شغال بالكامل، والشريط بيعدّ تنازليًا لحد ما يقفل
+  const inGrace = shop.status === 'grace';
+  const graceDays = shop.grace_days_left ?? shop.days_left;
+  const graceText = graceDays <= 1 ? t('graceLastDay') : t('graceBanner', { n: graceDays, date: fmtDate(lang, shop.grace_until ?? null) });
+  const warnDays = !locked && !inGrace && shop.days_left <= 3;
   const warnText =
     shop.status === 'trial' ? t('trialBanner', { n: shop.days_left }) : t('paidBanner', { n: shop.days_left });
 
@@ -268,6 +272,20 @@ export default function DashLayout() {
             <div className="mb-3 inline-flex w-full items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800">
               <AnimIcon name="hourglass" size={16} live />
               <span>{warnText}</span>
+            </div>
+          )}
+
+          {/* فترة السماح: الاشتراك خلص بس المحل لسه شغال — عدّاد واضح بالتاريخ */}
+          {inGrace && (
+            <div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm font-bold text-orange-900">
+              <AnimIcon name="hourglass" size={16} live />
+              <span className="min-w-0 flex-1">{graceText}</span>
+              {role === 'owner' && (
+                <Link to="/dash/subscription" className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-3 py-1.5 text-[11px] font-extrabold text-white">
+                  <AnimIcon name="credit-card" size={12} />
+                  {lang === 'ar' ? 'جدّد دلوقتي' : 'Renew now'}
+                </Link>
+              )}
             </div>
           )}
 
