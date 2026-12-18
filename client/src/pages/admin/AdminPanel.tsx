@@ -27,6 +27,7 @@ import {
 import ShopSubscriptionPanel from './ShopSubscriptionPanel';
 import { useTheme, type Theme } from '../../lib/theme';
 import ChangePasswordCard from '../../components/ChangePassword';
+import { useDialogFocus } from '../../lib/dialogFocus';
 import SecurityCard from '../../components/SecurityCard';
 import RecoveryTelegramCard from '../../components/RecoveryTelegramCard';
 import MfaGate from '../../components/MfaGate';
@@ -362,6 +363,7 @@ export default function AdminPanel() {
   const cardsRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(menuOpen, () => setMenuOpen(false), sheetRef);
   const sheetMM = useRef<{ revert: () => void } | null>(null);
 
   // دخول الدرج الجوال بنعومة زنبركية — تنظيف حتمي عند الإغلاق (gsap.matchMedia)

@@ -9,6 +9,7 @@ import { dashT, fmtDate } from '../../lib/i18n';
 import { fadeInUp } from '../../lib/anim';
 import MfaGate from '../../components/MfaGate';
 import { useIdleLogout } from '../../components/useIdleLogout';
+import { useDialogFocus } from '../../lib/dialogFocus';
 import { StaffAlertsBanner } from '../../components/StaffAlerts';
 import ChangePasswordCard from '../../components/ChangePassword';
 import RecoveryTelegramCard from '../../components/RecoveryTelegramCard';
@@ -26,6 +27,8 @@ export default function DashLayout() {
   const [ready, setReady] = useState(false);
   // «حسابي» لغير المالك (المالك يجدها في الإعدادات): كلمة السر + طرق الاستعادة
   const [accountOpen, setAccountOpen] = useState(false);
+  const accountRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(accountOpen, () => setAccountOpen(false), accountRef);
 
   useEffect(() => {
     if (!token) {
@@ -161,6 +164,13 @@ export default function DashLayout() {
 
   return (
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="dashboard-shell min-h-dvh">
+      {/* رابط تخطي: أول تبويبة في الكيبورد تنط لمحتوى الصفحة بدل ما تعدّي كل تنقلات اللوحة */}
+      <a
+        href="#dash-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[90] focus:rounded-full focus:bg-[var(--tint)] focus:px-4 focus:py-2 focus:text-sm focus:font-extrabold focus:text-[var(--on-tint)]"
+      >
+        {lang === 'ar' ? 'تخطَّ إلى المحتوى' : 'Skip to content'}
+      </a>
       {/* شريط علوي زجاجي */}
       <header className="dashboard-header glass no-print sticky top-0 z-30">
         <div className="mx-auto flex w-full max-w-[1680px] items-center gap-2 px-4 py-3 sm:px-6 lg:px-8">
@@ -211,6 +221,7 @@ export default function DashLayout() {
       </header>
       {accountOpen && (
         <div role="dialog" aria-modal="true" aria-label={lang === 'ar' ? 'حسابي' : 'My account'}
+          ref={accountRef} tabIndex={-1}
           className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4" onClick={() => setAccountOpen(false)}>
           <div className="mx-auto mt-10 max-w-lg space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-end">
@@ -260,7 +271,7 @@ export default function DashLayout() {
           ))}
         </nav>
 
-        <main ref={mainRef} className="dashboard-content min-w-0 flex-1">
+        <main id="dash-main" ref={mainRef} tabIndex={-1} className="dashboard-content min-w-0 flex-1">
           {/* تنقل سفلي (موبايل) */}
           <nav aria-label={lang === 'ar' ? 'تنقل سريع' : 'Quick navigation'} className="dashboard-mobile-tabs glass-float no-print fixed inset-x-3 bottom-3 z-40 flex gap-0.5 overflow-x-auto rounded-[28px] p-1.5 shadow-apple sm:hidden safe-bottom">
             {navItems.map((n) => (

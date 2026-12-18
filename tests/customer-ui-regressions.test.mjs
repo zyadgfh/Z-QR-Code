@@ -47,10 +47,13 @@ test('كود QR غلط: صفحة واضحة فيها رجوع للرئيسية �
 });
 
 test('الشيت السفلي يلتقط التركيز ويرجّعه (كيبورد)', () => {
+  // منطق التركيز اتنقل لهوك مشترك (client/src/lib/dialogFocus.ts) وبيستخدمه الشيت والدرج والنوافذ
+  const FOCUS = read('client/src/lib/dialogFocus.ts');
   assert.match(MOMENTS, /role="dialog"[\s\S]{0,200}tabIndex=\{-1\}/);
-  assert.match(MOMENTS, /restoreRef\.current = \(document\.activeElement/);
-  assert.match(MOMENTS, /if \(e\.key !== 'Tab'\) return;/);
-  assert.match(MOMENTS, /back\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(MOMENTS, /useDialogFocus\(open, onClose, panelRef\)/);
+  assert.match(FOCUS, /const previous = \(document\.activeElement/);
+  assert.match(FOCUS, /if \(e\.key !== 'Tab'\) return;/);
+  assert.match(FOCUS, /previous\.focus\(\{ preventScroll: true \}\)/);
 });
 
 test('شريط الحالة: تباين AA للخطوات غير المكتملة', () => {

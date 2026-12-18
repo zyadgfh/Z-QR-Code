@@ -136,6 +136,22 @@ export default function OrderStatus() {
   const elapsedSec = Math.floor((now - (st?.created_at || now)) / 1000);
   const showBusy = st?.state === 'waiting' && elapsedSec >= 180;
 
+  // جملة الحالة اللي تتقال لقارئ الشاشة لما الطلب يتغيّر (بلا أي تغيير بصري)
+  const stage = st ? stageOf(st) : null;
+  const stateAnnouncement = !st
+    ? ''
+    : st.state === 'cancelled'
+      ? lang === 'ar' ? 'تم إلغاء الطلب' : 'Your order was cancelled'
+      : stage === 'ready'
+        ? lang === 'ar' ? 'طلبك جاهز' : 'Your order is ready'
+        : stage === 'done'
+          ? lang === 'ar' ? 'تم تسليم الطلب — بالهنا والشفا' : 'Order delivered — enjoy'
+          : stage === 'preparing'
+            ? lang === 'ar' ? 'المحل قبل طلبك وبدأ التحضير' : 'The café accepted your order and started preparing it'
+            : showBusy
+              ? lang === 'ar' ? 'المحل لسه مشغول — لو اتأخر كلمهم من زر واتساب' : 'The café is still busy — call them from the WhatsApp button if it takes long'
+              : lang === 'ar' ? 'تم إرسال طلبك — في انتظار قبول المحل' : 'Order sent — waiting for the café to accept it';
+
   // نبضة هالة على بطاقة الانشغال + نبضة مرنة لأيقونة النجاح
   useEffect(() => {
     if (showBusy && !pulsedBusy.current) {
@@ -160,6 +176,12 @@ export default function OrderStatus() {
 
   return (
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="tint-scope mx-auto min-h-dvh w-full max-w-lg bg-grouped sm:max-w-xl lg:max-w-2xl pb-10" style={brandStyle(slug)}>
+      <a
+        href="#order-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[90] focus:rounded-full focus:bg-teal-700 focus:px-4 focus:py-2 focus:text-sm focus:font-extrabold focus:text-white"
+      >
+        {lang === 'ar' ? 'تخطَّ إلى حالة الطلب' : 'Skip to order status'}
+      </a>
       <header className="glass sticky top-0 z-30 flex items-center gap-3 px-4 py-3">
         <Link to={`/${slug}${st.table_number ? `/t/${st.table_number}` : ''}`} className="rounded-full bg-white/80 px-3 py-1.5 text-sm font-bold text-stone-600 shadow-sm backdrop-blur">
           ‹ {t('back')}
@@ -184,7 +206,11 @@ export default function OrderStatus() {
         </span>
       </header>
 
-      <div className="p-4">
+      <main id="order-main" className="p-4">
+        {/* إعلان حالة الطلب: الحالة بتتغير تلقائيًا من السيرفر، فبننطقها بدل ما تتغير في صمت */}
+        <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {stateAnnouncement}
+        </p>
         <div
           ref={busyRef}
           className={`rounded-[28px] border p-6 text-center shadow-apple ${
@@ -485,7 +511,7 @@ export default function OrderStatus() {
             <span>{t('rateThanks')}</span>
           </p>
         )}
-      </div>
+      </main>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import NumberFlow, { type Format } from '@number-flow/react';
 import clsx from 'clsx';
 import { AnimatedCheck, AnimatedStar, AnimIcon } from './anim-icons';
+import { useDialogFocus } from '../lib/dialogFocus';
 import {
   APPLE_SPRINGS,
   MomentSpring,
@@ -397,6 +398,7 @@ export function SwipeConfirmTrack({
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLButtonElement>(null);
+  const hintId = useId();
   const fillRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLSpanElement>(null);
 
@@ -558,7 +560,8 @@ export function SwipeConfirmTrack({
         }}
         style={{ touchAction: 'pan-y' }}
         className="relative z-10 flex h-12 w-12 shrink-0 cursor-grab items-center justify-center rounded-[18px] bg-teal-700 text-lg font-black text-white shadow-apple active:cursor-grabbing"
-        aria-label={typeof label === 'string' ? label : 'confirm'}
+        aria-label={typeof label === 'string' ? label : 'تأكيد'}
+        aria-describedby={hintId}
       >
         {busy ? (
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/35 border-t-white" />
@@ -572,6 +575,10 @@ export function SwipeConfirmTrack({
         className="pointer-events-none line-clamp-2 flex-1 px-1 text-center text-[13px] font-extrabold leading-tight text-teal-900 sm:text-base dark:text-teal-200"
       >
         {busy ? busyLabel || label : label}
+      </span>
+      {/* بديل الكيبورد: المقبض زر حقيقي، Enter أو Space يؤكد — الجملة دي بتوصل لقارئ الشاشة */}
+      <span id={hintId} className="sr-only">
+        اسحب المقبض، أو اضغط Enter أو المسافة للتأكيد
       </span>
     </div>
   );
@@ -747,72 +754,9 @@ export function FluidSheet({
   const rafRef = useRef<number>(0);
   const dragRef = useRef<{ active: boolean; pointerId: number; startY: number } | null>(null);
 
-  // إدارة التركيز: ينتقل للشيت عند الفتح، ويُحتجز بداخله (Tab)، ثم يرجع لمكانه عند الإغلاق.
-  // بدونها كان الكيبورد يفضل على الزر اللي ورا الحجاب، فيفضل مستخدم الكيبورد خارج النافذة.
-  const restoreRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    restoreRef.current = (document.activeElement as HTMLElement | null) || null;
-
-    const focusables = () => {
-      const panel = panelRef.current;
-      if (!panel) return [] as HTMLElement[];
-      return Array.from(
-        panel.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      ).filter((el) => el.offsetWidth > 0 || el.offsetHeight > 0 || el === document.activeElement);
-    };
-
-    const raf = requestAnimationFrame(() => {
-      const panel = panelRef.current;
-      if (!panel) return;
-      const first = focusables()[0];
-      (first || panel).focus({ preventScroll: true });
-    });
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      const panel = panelRef.current;
-      if (!panel) return;
-      const list = focusables();
-      if (list.length === 0) {
-        e.preventDefault();
-        panel.focus({ preventScroll: true });
-        return;
-      }
-      const first = list[0];
-      const last = list[list.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      const inside = active ? panel.contains(active) : false;
-      if (!inside) {
-        e.preventDefault();
-        first.focus({ preventScroll: true });
-        return;
-      }
-      if (e.shiftKey && (active === first || active === panel)) {
-        e.preventDefault();
-        last.focus({ preventScroll: true });
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus({ preventScroll: true });
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('keydown', onKey);
-      cancelAnimationFrame(rafRef.current);
-      const back = restoreRef.current;
-      if (back && typeof back.focus === 'function' && document.contains(back)) {
-        back.focus({ preventScroll: true });
-      }
-    };
-  }, [open, onClose]);
+  // إدارة التركيز (كيبورد + قارئ شاشة): الهوك المشترك بيفتح التركيز جوه الشيت،
+  // بيحتجزه بـTab، بيقفل بـEscape، ويرجّعه للزر اللي فتحه.
+  useDialogFocus(open, onClose, panelRef);
 
   const applyOffset = (y: number) => {
     const panel = panelRef.current;

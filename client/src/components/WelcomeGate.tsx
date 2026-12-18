@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { Lang } from '../lib/i18n';
 import { saveCustomerPhone, saveWelcomeState } from '../lib/customerPhone';
 import { readLoyaltyToken, saveLoyaltyToken, type LoyaltyInfo } from './LoyaltyVerifyCard';
 import { AnimIcon, AnimatedCheck } from './ui';
+import { useDialogFocus } from '../lib/dialogFocus';
 
 /**
  * شاشة الترحيب عند مسح QR: الرقم أولًا.
@@ -198,8 +199,12 @@ export default function WelcomeGate({
 
   const digits = (v: string) => v.replace(/[^0-9]/g, '').slice(0, 6);
 
+  // شاشة الترحيب حوار على مستوى الصفحة: التركيز يدخل جواها وما يفضلش على أي عنصر وراها
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(true, () => finish('later'), panelRef, { restoreFocus: false });
+
   return (
-    <div className="fixed inset-0 z-[60] overflow-y-auto bg-grouped" dir={ar ? 'rtl' : 'ltr'} role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div ref={panelRef} tabIndex={-1} className="fixed inset-0 z-[60] overflow-y-auto bg-grouped" dir={ar ? 'rtl' : 'ltr'} role="dialog" aria-modal="true" aria-labelledby="welcome-title">
       <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pb-8 pt-10">
         {/* الهوية */}
         <div className="flex flex-col items-center text-center">

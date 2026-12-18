@@ -214,6 +214,12 @@ export default function CartPage() {
 
   return (
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="tint-scope mx-auto min-h-dvh w-full max-w-lg bg-grouped sm:max-w-xl lg:max-w-2xl pb-32" style={brandStyle(slug)}>
+      <a
+        href="#cart-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[90] focus:rounded-full focus:bg-teal-700 focus:px-4 focus:py-2 focus:text-sm focus:font-extrabold focus:text-white"
+      >
+        {lang === 'ar' ? 'تخطَّ إلى السلة' : 'Skip to the cart'}
+      </a>
       <header className="glass sticky top-0 z-30 flex items-center gap-3 px-4 py-3">
         <Link to={`/${slug}${table ? `/t/${table}` : ''}`} className="rounded-full bg-white/80 px-3 py-1.5 text-sm font-bold text-stone-600 shadow-sm backdrop-blur">
           ‹ {t('back')}
@@ -225,7 +231,7 @@ export default function CartPage() {
         {table && <span className="shrink-0 whitespace-nowrap rounded-full bg-teal-700 px-2.5 py-1 text-xs font-extrabold text-white sm:px-3">{t('table')} {table}</span>}
       </header>
 
-      <div ref={listRef} className="space-y-3 p-4">
+      <main id="cart-main" ref={listRef} className="space-y-3 p-4">
         {!lines.length && <p className="rounded-[22px] bg-white p-6 text-center text-sm font-bold text-stone-400 shadow-apple">{t('emptyCart')}</p>}
         <AnimatePresence mode="popLayout" initial={false}>
         {lines.map((l) => (
@@ -490,7 +496,10 @@ export default function CartPage() {
               )}
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-stone-900">{t('total')}</span>
-                <span className="qm-price text-lg">{money(lang, shownTotal, currency)}</span>
+                {/* الإجمالي بيتغيّر مع الكمية والخصم — قارئ الشاشة لازم يسمعه */}
+                <span role="status" aria-live="polite" aria-atomic="true" className="qm-price text-lg">
+                  {money(lang, shownTotal, currency)}
+                </span>
               </div>
               {quote && quote.points_earned > 0 && (
                 <p className="mt-1 text-[11px] font-bold text-amber-700">
@@ -502,7 +511,7 @@ export default function CartPage() {
             {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{error}</p>}
           </>
         )}
-      </div>
+      </main>
 
       {lines.length > 0 && canSend && (
         <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-lg sm:max-w-xl lg:max-w-2xl px-3 pt-3">

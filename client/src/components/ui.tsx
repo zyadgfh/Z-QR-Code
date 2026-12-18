@@ -199,7 +199,7 @@ export function Modal({
     >
       <div className="mb-4 flex items-center justify-between">
         <h3 id={titleId} className="text-lg font-bold text-label">{title}</h3>
-        <button onClick={onClose} className="rounded-full bg-stone-100 p-2 text-stone-500 transition hover:bg-stone-200 active:scale-90" aria-label="close">
+        <button onClick={onClose} className="rounded-full bg-stone-100 p-2 text-stone-500 transition hover:bg-stone-200 active:scale-90" aria-label="إغلاق">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
             <path d="M18 6 6 18M6 6l12 12" />
           </svg>

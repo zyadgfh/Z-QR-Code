@@ -438,6 +438,14 @@ export default function CustomerMenu() {
       className={`tint-scope qm-grain relative isolate min-h-dvh bg-grouped pb-64 md:pb-32 text-label ${theme ? `menu-theme menu-theme-${theme}` : ''}`}
       style={brandStyle(slug, brandColor)}
     >
+      {/* رابط تخطي: أول حاجة بيوصلها الكيبورد — ينط للقائمة مباشرة */}
+      <a
+        href="#menu-explore"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-[90] focus:rounded-full focus:bg-[var(--tint)] focus:px-4 focus:py-2 focus:text-sm focus:font-extrabold focus:text-[var(--on-tint)] focus:shadow-apple"
+      >
+        {lang === 'ar' ? 'تخطَّ إلى المنيو' : 'Skip to the menu'}
+      </a>
+
       {/* خلفيات المنيو (عينات ٧ و٨ و١٠): تدرّج أزرق/تيل + أرضية نقط + أورورا بطيئة */}
       <div aria-hidden="true" className="qm-mesh pointer-events-none absolute inset-x-0 top-0 -z-10 h-[620px] overflow-hidden">
         <div className="qm-dots absolute inset-0 opacity-60" />
@@ -619,7 +627,7 @@ export default function CustomerMenu() {
                 <button
                   type="button"
                   onClick={() => scrollToMenu()}
-                  className="btn-tint inline-flex min-h-11 flex-1 items-center justify-center gap-2 px-5 py-2.5 text-sm font-extrabold shadow-sm sm:flex-none"
+                  className="btn-tint inline-flex min-h-11 w-full items-center justify-center gap-2 px-5 py-2.5 text-center text-sm font-extrabold shadow-sm sm:w-auto"
                 >
                   <AnimIcon name="utensils" size={16} />
                   <span>{lang === 'ar' ? 'استعرض المنيو واطلب الآن' : 'Explore Menu & Order'}</span>
@@ -980,7 +988,7 @@ export default function CustomerMenu() {
                   <button
                     type="button"
                     onClick={() => setQ('')}
-                    aria-label="clear search"
+                    aria-label={lang === 'ar' ? 'مسح البحث' : 'Clear search'}
                     className="absolute inset-y-0 end-2 my-auto inline-flex h-6 w-6 items-center justify-center rounded-full bg-cell text-label-3 after:absolute after:-inset-2.5 after:content-['']"
                   >
                     <AnimatedCross size={12} />
@@ -1025,18 +1033,10 @@ export default function CustomerMenu() {
                       return (
                         <div
                           key={it.id}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => setSelected(it)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setSelected(it);
-                            }
-                          }}
-                          className={`m-item group flex w-full cursor-pointer items-center gap-4 rounded-[20px] border border-[var(--separator)] bg-cell p-4 text-start shadow-apple transition hover:border-[var(--tint)] active:scale-[0.99] ${
+                          className={`m-item group flex w-full min-w-0 cursor-pointer items-center gap-4 rounded-[20px] border border-[var(--separator)] bg-cell p-4 text-start shadow-apple transition hover:border-[var(--tint)] active:scale-[0.99] ${
                             sold ? 'opacity-55 saturate-50' : ''
                           }`}
+                          onClick={() => setSelected(it)}
                         >
                           {it.photo_url ? (
                             <img
@@ -1051,28 +1051,36 @@ export default function CustomerMenu() {
                             </div>
                           )}
 
-                          <div className="min-w-0 flex-1">
+                          {/* نص الصنف زر حقيقي: الكيبورد وقارئ الشاشة يوصلوه من غير ما يبقى فيه زر جوه زر */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelected(it);
+                            }}
+                            className="min-w-0 flex-1 text-start"
+                          >
                             <span className="qm-index mb-1 block">{String(itIdx + 1).padStart(2, '0')}</span>
-                            <div className="flex items-center gap-1.5">
-                              <p className="truncate text-[16px] font-extrabold text-label">
+                            <span className="flex items-center gap-1.5">
+                              <span className="line-clamp-2 min-w-0 text-[16px] font-extrabold text-label">
                                 {lang === 'en' && it.name_en ? it.name_en : it.name}
-                              </p>
+                              </span>
                               {sold && (
                                 <span className="shrink-0 rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-black text-red-600">
                                   {t('soldOut')}
                                 </span>
                               )}
-                            </div>
-                            {desc && <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-label-3">{desc}</p>}
-                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                            </span>
+                            {desc && <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-label-3">{desc}</span>}
+                            <span className="mt-2 flex flex-wrap items-center gap-2">
                               <span className="qm-price text-[15px]">{money(lang, it.price, currency)}</span>
                               {Boolean(it.calories) && (
                                 <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[10px] font-bold text-label-3">
                                   {it.calories} kcal
                                 </span>
                               )}
-                            </div>
-                          </div>
+                            </span>
+                          </button>
 
                           {inCartQty > 0 && !sold ? (
                             <div className="qm-stepper flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--surface-2)] p-0.5 shadow-apple">
@@ -1184,7 +1192,7 @@ export default function CustomerMenu() {
       )}
 
       {/* ورقة تخصيص الصنف */}
-      <FluidSheet open={Boolean(selected)} onClose={() => setSelected(null)} dir={dir} maxWidthClass="max-w-lg">
+      <FluidSheet open={Boolean(selected)} onClose={() => setSelected(null)} dir={dir} ariaLabelledBy="qm-item-sheet-title" maxWidthClass="max-w-lg">
         {selected && (
           <ItemSheet
             key={selected.id}
@@ -1200,16 +1208,16 @@ export default function CustomerMenu() {
       </FluidSheet>
 
       {/* ورقة اختيار الطاولة أو الطلب الخارجي */}
-      <FluidSheet open={tableSheetOpen} onClose={() => setTableSheetOpen(false)} dir={dir} maxWidthClass="sm:max-w-md">
+      <FluidSheet open={tableSheetOpen} onClose={() => setTableSheetOpen(false)} dir={dir} ariaLabelledBy="qm-table-sheet-title" maxWidthClass="sm:max-w-md">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-base font-black text-stone-900">
+          <h3 id="qm-table-sheet-title" className="flex items-center gap-2 text-base font-black text-stone-900">
             <AnimIcon name="table" size={18} className="text-tint" />
             <span>{lang === 'ar' ? 'اختر طريقة الطلب أو رقم طاولتك' : 'Choose Order Mode or Table'}</span>
           </h3>
           <button
             type="button"
             onClick={() => setTableSheetOpen(false)}
-            aria-label="close"
+            aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
             className="relative inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-stone-500 after:absolute after:-inset-2 after:content-['']"
           >
             <AnimatedCross size={14} />
@@ -1258,16 +1266,16 @@ export default function CustomerMenu() {
 
       {/* ورقة مواعيد العمل الأسبوعية */}
       {hasHours && (
-        <FluidSheet open={hoursOpen} onClose={() => setHoursOpen(false)} dir={dir} maxWidthClass="sm:max-w-md">
+        <FluidSheet open={hoursOpen} onClose={() => setHoursOpen(false)} dir={dir} ariaLabelledBy="qm-hours-sheet-title" maxWidthClass="sm:max-w-md">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-base font-black text-stone-900">
+            <h3 id="qm-hours-sheet-title" className="flex items-center gap-2 text-base font-black text-stone-900">
               <AnimIcon name="clock" size={18} className="text-tint" />
               <span>{lang === 'ar' ? 'مواعيد العمل الأسبوعية' : 'Weekly Opening Hours'}</span>
             </h3>
             <button
               type="button"
               onClick={() => setHoursOpen(false)}
-              aria-label="close"
+              aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
               className="relative inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-stone-500 after:absolute after:-inset-2 after:content-['']"
             >
               <AnimatedCross size={14} />
@@ -1478,17 +1486,17 @@ function CartBar({
         disabled={!canOrderNow}
         className="glass-float flex w-full items-center justify-between rounded-[22px] border border-white/60 px-5 py-3.5 font-extrabold text-stone-900 shadow-apple transition hover:bg-white active:scale-[0.98] disabled:opacity-50"
       >
-        <span className="flex items-center gap-2">
-          <AnimIcon name="cart" size={18} className="text-teal-700" />
-          <span>
+        <span className="flex min-w-0 items-center gap-2">
+          <AnimIcon name="cart" size={18} className="shrink-0 text-teal-700" />
+          <span className="min-w-0 truncate">
             {custT(lang)('viewCart')}
             {!table ? (lang === 'ar' ? ' · تيك أواي / توصيل' : ' · Takeaway / Delivery') : ''}
           </span>
-          <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs text-white">
+          <span className="shrink-0 rounded-full bg-teal-700 px-2.5 py-0.5 text-xs text-white">
             <RollingNumber value={count} />
           </span>
         </span>
-        <span>{money(lang, Math.round(total * 100) / 100, currency)}</span>
+        <span className="shrink-0 whitespace-nowrap ps-2">{money(lang, Math.round(total * 100) / 100, currency)}</span>
       </button>
     </div>
   );
@@ -1561,7 +1569,7 @@ function ItemSheet({
   return (
     <div>
       {item.photo_url && <img src={item.photo_url} alt="" className="mb-3 h-48 w-full rounded-[22px] object-cover" />}
-      <h3 className="text-[21px] font-extrabold tracking-tight text-stone-900">{lang === 'en' && item.name_en ? item.name_en : item.name}</h3>
+      <h3 id="qm-item-sheet-title" className="text-[21px] font-extrabold tracking-tight text-stone-900">{lang === 'en' && item.name_en ? item.name_en : item.name}</h3>
       {(lang === 'en' ? item.description_en || item.description : item.description) && (
         <p className="mt-1 text-sm text-stone-500">{lang === 'en' ? item.description_en || item.description : item.description}</p>
       )}
@@ -1733,17 +1741,17 @@ function AskMenu({
         <AnimIcon name="chat" size={18} className="text-[var(--tint,#007aff)]" />
       </button>
 
-      <FluidSheet open={open} onClose={() => onOpenChange(false)} dir={dir} maxWidthClass="sm:max-w-md">
+      <FluidSheet open={open} onClose={() => onOpenChange(false)} dir={dir} ariaLabelledBy="qm-ask-sheet-title" maxWidthClass="sm:max-w-md">
         <div className="mb-1 flex items-center gap-2">
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
             <AnimIcon name="bot" size={16} />
           </span>
-          <h3 className="flex-1 text-base font-black text-stone-900">{t('askMenu')}</h3>
+          <h3 id="qm-ask-sheet-title" className="flex-1 text-base font-black text-stone-900">{t('askMenu')}</h3>
           <button
             type="button"
             onClick={() => onOpenChange(false)}
             className="relative inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-xs font-black text-stone-500 after:absolute after:-inset-2 after:content-['']"
-            aria-label="close"
+            aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
           >
             <AnimatedCross size={14} />
           </button>
