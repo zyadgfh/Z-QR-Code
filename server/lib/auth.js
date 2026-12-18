@@ -46,10 +46,18 @@ function b64url(buf) {
   return Buffer.from(buf).toString('base64url');
 }
 
-function signToken(userId, secret, { expiresMs = 14 * 24 * 60 * 60 * 1000, tv = 0, jti, kind } = {}) {
+function signToken(userId, secret, { expiresMs = 14 * 24 * 60 * 60 * 1000, tv = 0, jti, kind, extra } = {}) {
   const header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const now = Date.now();
-  const body = { sub: userId, iat: now, exp: now + expiresMs, tv };
+  // الحقول الأساسية بتتكتب بعد `extra` دايمًا، فمفيش مطالبة إضافية تقدر
+  // تدّعي `sub` أو `exp` أو `kind` تاني (جلسة الانتحال بتستخدم ده لمحل واحد بس)
+  const body = {
+    ...(extra && typeof extra === 'object' ? extra : {}),
+    sub: userId,
+    iat: now,
+    exp: now + expiresMs,
+    tv,
+  };
   if (jti) body.jti = jti;
   if (kind) body.kind = kind;
   const payload = b64url(JSON.stringify(body));
