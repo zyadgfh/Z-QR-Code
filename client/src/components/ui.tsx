@@ -231,9 +231,10 @@ export function Spinner({ label }: { label?: string }) {
   );
 }
 
-export function StatusChip({ status, t }: { status: 'trial' | 'active' | 'locked'; t: (k: any) => string }) {
+export function StatusChip({ status, t }: { status: 'trial' | 'active' | 'grace' | 'suspended' | 'locked'; t: (k: any) => string }) {
   if (status === 'trial') return <Chip color="amber">{t('statusTrial')}</Chip>;
   if (status === 'active') return <Chip color="green">{t('statusActive')}</Chip>;
+  if (status === 'grace') return <Chip color="amber">{t('statusGrace')}</Chip>;
   return <Chip color="red">{t('statusLocked')}</Chip>;
 }
 
