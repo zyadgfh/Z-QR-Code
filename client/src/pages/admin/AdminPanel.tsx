@@ -46,6 +46,7 @@ import {
   type ShopWorkspaceResource,
 } from './shopWorkspaceLoad.mjs';
 import { tierLabel } from '../../lib/branchPlan';
+import PlanCatalogEditor from './PlanCatalogEditor';
 import { visibleInterval } from '../../lib/visiblePoll';
 
 type AdminShop = {
@@ -57,7 +58,7 @@ type AdminShop = {
   created_at: number;
   trial_ends_at: number;
   paid_until: number | null;
-  status: 'trial' | 'active' | 'locked';
+  status: 'trial' | 'active' | 'grace' | 'suspended';
   table_count: number;
   plan?: 'free' | 'starter' | 'growth' | 'pro';
   plan_id?: 'free' | 'starter' | 'growth' | 'pro';
@@ -714,7 +715,7 @@ export default function AdminPanel() {
                 <AnimIcon name="credit-card" size={14} />
                 <span>{t('markPaid')}</span>
               </Btn>
-              {r.status === 'locked' ? (
+              {r.status === 'suspended' ? (
                 <Btn onClick={() => act(() => api(`/api/admin/shops/${r.id}/lock`, { method: 'POST', body: { locked: false } }))}>
                   <AnimIcon name="unlock" size={14} />
                   <span>{t('unlock')}</span>
@@ -1276,6 +1277,8 @@ export default function AdminPanel() {
                     {secSaved === 'limits' && <Ok>{t('saved')}</Ok>}
                   </div>
                 </Card>
+
+                <PlanCatalogEditor lang={lang} />
 
                 <Card data-card>
                   <CardHead

@@ -40,11 +40,15 @@ type Payment = {
 };
 
 export type ShopSubscription = {
-  status: 'trial' | 'active' | 'locked';
+  status: 'trial' | 'active' | 'grace' | 'suspended';
   days_left: number;
   read_only: boolean;
   trial_ends_at: number | null;
   paid_until: number | null;
+  grace_days: number;
+  grace_until: number | null;
+  grace_days_left: number;
+  locked_by_admin: boolean;
   plan: string;
   plan_name: { ar: string; en: string };
   limits: { branches: number; staff: number | null; items: number | null; orders_per_month: number | null };
@@ -53,6 +57,16 @@ export type ShopSubscription = {
   plans: PlanSummary[];
   monthly_price: number | null;
   payments: Payment[];
+};
+
+type FlagModule = { in_plan: boolean; enabled: boolean; override: boolean | null; flag_enabled: boolean };
+type LifecycleEvent = { id: string; kind: string; from: string | null; to: string | null; created_at: number; note?: string };
+
+const MODULE_NAMES: Record<string, { ar: string; en: string }> = {
+  reports: { ar: 'تقارير الفترات', en: 'Period reports' },
+  split_bill: { ar: 'تقسيم الفاتورة', en: 'Split bill' },
+  floor_map: { ar: 'خريطة الصالة', en: 'Floor plan' },
+  purchasing: { ar: 'أوامر الشراء', en: 'Purchase orders' },
 };
 
 const METHODS = [
@@ -71,6 +85,9 @@ export default function ShopSubscriptionPanel({ shopId, lang, onChanged }: { sho
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ amount: '', method: 'instapay', reference: '', months: '1', note: '' });
   const [extend, setExtend] = useState({ months: '1', note: '' });
+  // أعلام الميزات لهذا المحل + سجل انتقالات الاشتراك (trial → grace → suspended)
+  const [flags, setFlags] = useState<Record<string, FlagModule> | null>(null);
+  const [events, setEvents] = useState<LifecycleEvent[]>([]);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -81,9 +98,36 @@ export default function ShopSubscriptionPanel({ shopId, lang, onChanged }: { sho
       .finally(() => setLoading(false));
   }, [shopId]);
 
+  const loadFlags = useCallback(() => {
+    api<{ modules: Record<string, FlagModule> }>(`/api/admin/shops/${shopId}/feature-flags`)
+      .then((out) => setFlags(out.modules))
+      .catch(() => setFlags(null));
+    api<{ items: LifecycleEvent[] }>(`/api/admin/shops/${shopId}/subscription-events`)
+      .then((out) => setEvents(out.items || []))
+      .catch(() => setEvents([]));
+  }, [shopId]);
+
   useEffect(() => {
     load();
-  }, [load]);
+    loadFlags();
+  }, [load, loadFlags]);
+
+  const setModuleMode = async (module: string, mode: 'on' | 'off' | 'inherit') => {
+    setBusy(true);
+    setError(null);
+    setOkMsg(null);
+    try {
+      const out = await api<{ modules: Record<string, FlagModule> }>(`/api/admin/shops/${shopId}/feature-flags`, {
+        method: 'PUT',
+        body: { modules: { [module]: mode } },
+      });
+      setFlags(out.modules);
+      setOkMsg(ar ? 'اتحفظ — الفحص على الخادم بقى بالوضع الجديد' : 'Saved — server-side checks use the new mode');
+    } catch (e: any) {
+      setError(e.message);
+    }
+    setBusy(false);
+  };
 
   const changePlan = async (plan: string) => {
     setBusy(true);
@@ -175,7 +219,7 @@ export default function ShopSubscriptionPanel({ shopId, lang, onChanged }: { sho
           </div>
           <div className="rounded-2xl bg-stone-50 p-3">
             <p className="text-[11px] font-bold text-label-3">{ar ? 'الحالة' : 'Status'}</p>
-            <div className="mt-1"><StatusChip status={data.status} t={(k: string) => (ar ? { statusTrial: 'تجربة', statusActive: 'مفعّل', statusLocked: 'منتهي' }[k] ?? k : { statusTrial: 'Trial', statusActive: 'Active', statusLocked: 'Ended' }[k] ?? k)} /></div>
+            <div className="mt-1"><StatusChip status={data.status} t={(k: string) => (ar ? { statusTrial: 'تجربة', statusActive: 'مفعّل', statusGrace: 'فترة سماح', statusLocked: 'منتهي' }[k] ?? k : { statusTrial: 'Trial', statusActive: 'Active', statusGrace: 'Grace period', statusLocked: 'Suspended' }[k] ?? k)} /></div>
             <p className="mt-1 text-[11px] font-bold text-label-3">{data.read_only ? (ar ? 'قراءة فقط' : 'Read-only') : (ar ? 'الكتابة مفتوحة' : 'Writable')}</p>
           </div>
           <div className="rounded-2xl bg-stone-50 p-3">
@@ -207,6 +251,17 @@ export default function ShopSubscriptionPanel({ shopId, lang, onChanged }: { sho
           </div>
         </div>
 
+        {data.status === 'grace' && (
+          <div className="border-t border-stone-100 bg-orange-50/60 p-4">
+            <p className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-orange-900">
+              <AnimIcon name="hourglass" size={14} live />
+              {ar
+                ? `فترة سماح: ${data.grace_days_left} يوم متبقي لحد ${fmtDate(lang, data.grace_until)} — المحل شغال، وبعدها قراءة فقط (${data.grace_days} يوم سماح في الكتالوج).`
+                : `Grace: ${data.grace_days_left} day(s) left until ${fmtDate(lang, data.grace_until)} — the shop works, then read-only (${data.grace_days} grace days in the catalog).`}
+            </p>
+          </div>
+        )}
+
         <div className="border-t border-stone-100 p-4">
           <p className="mb-2 text-xs font-extrabold text-stone-700">{ar ? 'تغيير الخطة' : 'Change plan'}</p>
           <div className="flex flex-wrap gap-2">
@@ -227,6 +282,64 @@ export default function ShopSubscriptionPanel({ shopId, lang, onChanged }: { sho
             {ar ? 'الباقات: ' : 'Plans: '}
             {data.plans.map((p) => `${ar ? p.name_ar : p.name_en} (${p.branches} ${ar ? 'فرع' : 'br'} · ${p.staff === null ? noLimit : p.staff} ${ar ? 'موظف' : 'staff'} · ${p.orders_per_month === null ? noLimit : p.orders_per_month} ${ar ? 'طلب/شهر' : 'orders/mo'})`).join(' | ')}
           </p>
+        </div>
+      </Card>
+
+      <Card>
+        <CardHead
+          icon="lock"
+          title={ar ? 'ميزات هذا المحل ودورة حياة الاشتراك' : 'This shop’s modules & subscription lifecycle'}
+          desc={
+            ar
+              ? 'الوحدة بتتفتح لو خطتها فيها ومفتاح المنصة مفتوح. هنا تقدر تفتحها أو تقفلها لهذا المحل وحده، وتشوف كل انتقال في اشتراكه.'
+              : 'A module opens when the plan includes it and the platform flag is on. Here you can open or close it for this shop only, and see every subscription transition.'
+          }
+        />
+        <div className="grid gap-2 p-4 sm:grid-cols-2">
+          {flags
+            ? Object.entries(flags).map(([key, f]) => (
+                <div key={key} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-stone-50 px-3 py-2">
+                  <span className="text-xs font-extrabold text-stone-700">
+                    {MODULE_NAMES[key] ? (ar ? MODULE_NAMES[key].ar : MODULE_NAMES[key].en) : key}
+                    <span className="ms-2 text-[10px] font-bold text-label-3">
+                      {f.in_plan ? (ar ? 'في الخطة' : 'in plan') : ar ? 'مش في الخطة' : 'not in plan'}
+                      {f.flag_enabled ? '' : ar ? ' · مفتاح المنصة مقفول' : ' · platform flag off'}
+                    </span>
+                  </span>
+                  <Select
+                    className="max-w-32"
+                    value={f.override === true ? 'on' : f.override === false ? 'off' : 'inherit'}
+                    onChange={(e) => setModuleMode(key, e.target.value as 'on' | 'off' | 'inherit')}
+                    disabled={busy}
+                  >
+                    <option value="inherit">{ar ? 'حسب الخطة' : 'Follow plan'}</option>
+                    <option value="on">{ar ? 'مفتوحة' : 'On'}</option>
+                    <option value="off">{ar ? 'مقفولة' : 'Off'}</option>
+                  </Select>
+                  <span className={`w-full text-[10px] font-bold ${f.enabled ? 'text-emerald-700' : 'text-red-700'}`}>
+                    {f.enabled ? (ar ? 'مفتوحة الآن' : 'open now') : ar ? 'مقفولة الآن' : 'closed now'}
+                  </span>
+                </div>
+              ))
+            : <p className="text-xs font-bold text-label-3">{ar ? 'بنقرأ الميزات…' : 'Loading modules…'}</p>}
+        </div>
+        <div className="border-t border-stone-100 p-4">
+          <p className="mb-2 text-xs font-extrabold text-stone-700">{ar ? 'آخر انتقالات الاشتراك' : 'Recent subscription transitions'}</p>
+          {events.length === 0 ? (
+            <p className="text-xs font-bold text-label-3">{ar ? 'مفيش انتقالات مسجلة بعد — الكرون اليومي بيسجلها.' : 'No transitions recorded yet — the daily sweep records them.'}</p>
+          ) : (
+            <ul className="space-y-1 text-xs font-bold text-stone-600">
+              {events.slice(0, 6).map((e) => (
+                <li key={e.id} className="flex flex-wrap items-center gap-2">
+                  <span dir="ltr" className="font-mono text-[11px] text-label-3">{new Date(e.created_at).toLocaleString(ar ? 'ar-EG' : 'en-GB')}</span>
+                  <Chip color={e.to === 'suspended' ? 'red' : e.to === 'grace' ? 'amber' : e.to === 'active' ? 'green' : 'stone'}>
+                    {e.from ? `${e.from} → ${e.to}` : String(e.to)}
+                  </Chip>
+                  {e.note ? <span className="text-[10px] text-label-3">{e.note}</span> : null}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </Card>
 
