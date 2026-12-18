@@ -474,8 +474,9 @@ export default function CartPage() {
                   {quote.delivery_fee > 0 && (
                     <BreakdownRow
                       label={
+                        // سطر واحد بس: اللي الزبون اختاره فعلًا — المنطقة المكتوبة لو موجودة، وإلا اسم منطقة التوصيل
                         quote.delivery_zone
-                          ? `${lang === 'ar' ? 'التوصيل' : 'Delivery'} · ${quote.delivery_zone.name}${quote.delivery_zone.area ? ` · ${quote.delivery_zone.area}` : ''}`
+                          ? `${lang === 'ar' ? 'التوصيل' : 'Delivery'} · ${quote.delivery_zone.area || quote.delivery_zone.name}`
                           : lang === 'ar'
                             ? 'التوصيل'
                             : 'Delivery'
