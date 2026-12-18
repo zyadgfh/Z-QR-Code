@@ -33,6 +33,12 @@ async function log(db, member, action, detail, extra = null) {
       if (extra.before !== undefined) entry.before = String(typeof extra.before === 'string' ? extra.before : JSON.stringify(extra.before)).slice(0, 1200);
       if (extra.after !== undefined) entry.after = String(typeof extra.after === 'string' ? extra.after : JSON.stringify(extra.after)).slice(0, 1200);
     }
+    // أي حدث بيحصل أثناء جلسة دعم منتحلة بياخد علامة عليها: مين كان بيعمل الإجراء
+    // (الطلب نفسه مش بيتسجل — الجلسة وبدايتها/نهايتها هي المسجلة، راجع services/impersonation.js)
+    if (member && member.impersonated_by) {
+      entry.impersonated_by = String(member.impersonated_by).slice(0, 160);
+      if (member.imp_id) entry.imp_id = String(member.imp_id).slice(0, 80);
+    }
     await db.set('audit_log', 'aud_' + crypto.randomUUID(), entry);
   } catch {
     /* التدقيق لا يُسقط الإجراء الأصلي أبدًا */
