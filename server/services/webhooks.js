@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
+const urlSafety = require('../lib/urlSafety');
 
 /**
  * ويب هوكس المستأجر (المرحلة 3، البند 6).
@@ -27,19 +28,15 @@ function newId(prefix) {
   return prefix + crypto.randomUUID();
 }
 
-function normalizeUrl(raw) {
-  const s = typeof raw === 'string' ? raw.trim() : '';
-  if (!s || s.length > 500) throw new HttpError(400, 'BAD_URL', 'اكتب رابط ويب هوك صحيح');
-  let url;
-  try {
-    url = new URL(s);
-  } catch {
-    throw new HttpError(400, 'BAD_URL', 'الرابط مش صحيح — لازم يبدأ بـhttps://');
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:')
-    throw new HttpError(400, 'BAD_URL', 'الرابط لازم يكون https (أو http للتجربة المحلية)');
-  if (url.username || url.password) throw new HttpError(400, 'BAD_URL', 'الرابط ما يحتويش بيانات دخول');
-  return url.toString();
+/**
+ * تطبيع الرابط مع رفض أي عنوان داخلي (SSRF): النص أولًا، ثم تحليل DNS لكل
+ * العناوين الناتجة. التفاصيل في server/lib/urlSafety.js.
+ */
+async function normalizeUrl(raw, { env = process.env, resolve } = {}) {
+  return urlSafety.assertSafeUrl(raw, {
+    allowInsecure: String(env.ALLOW_INSECURE_WEBHOOKS || '') === '1',
+    resolve,
+  });
 }
 
 function sign(secret, timestamp, body) {
@@ -52,8 +49,8 @@ async function getEndpoint(db, shopId) {
 }
 
 /** حفظ/تعديل الرابط: سر واحد لكل محل، بيتولد أول مرة وبيفضل ثابت */
-async function saveEndpoint(db, shopId, { url, active = true }) {
-  const clean = normalizeUrl(url);
+async function saveEndpoint(db, shopId, { url, active = true }, { env = process.env, resolve } = {}) {
+  const clean = await normalizeUrl(url, { env, resolve });
   const existing = await getEndpoint(db, shopId);
   const now = Date.now();
   if (existing) {
@@ -130,9 +127,15 @@ async function postOnce(fetchImpl, url, body, headers) {
       method: 'POST',
       headers,
       body,
+      // ممنوع اتباع التحويلات: تحويل إلى نطاق آخر بيسمح بتجاوز فحص العنوان
+      redirect: 'manual',
       signal: controller ? controller.signal : undefined,
     });
-    return { ok: Boolean(res && res.ok), status: res ? res.status : null };
+    return {
+      ok: Boolean(res && res.ok),
+      status: res ? res.status : null,
+      location: res && res.headers && typeof res.headers.get === 'function' ? res.headers.get('location') : null,
+    };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -147,6 +150,32 @@ async function emit(db, env, { shop, event, payload, fetchImpl }) {
     if (!shop || !EVENTS.includes(event)) return null;
     const endpoint = await getEndpoint(db, shop.id);
     if (!endpoint || endpoint.active === false) return null;
+
+    // فحص العنوان وقت الإرسال (DNS حقيقي): النطاق ممكن يحل لعنوان داخلي بعد التسجيل
+    try {
+      await urlSafety.assertSafeUrl(endpoint.url, {
+        allowInsecure: String(env.ALLOW_INSECURE_WEBHOOKS || '') === '1',
+        strictDns: true,
+      });
+    } catch (blocked) {
+      const blockedId = newId('whd_');
+      const blockedNow = Date.now();
+      const blockedDoc = {
+        id: blockedId,
+        endpoint_id: endpoint.id,
+        shop_id: shop.id,
+        event,
+        status: 'failed',
+        http_status: null,
+        attempts: 0,
+        error: 'blocked_url',
+        duration_ms: 0,
+        created_at: blockedNow,
+      };
+      await db.set(DELIVERIES, blockedId, blockedDoc).catch(() => {});
+      await db.update(ENDPOINTS, endpoint.id, { last_failure_at: blockedNow }).catch(() => {});
+      return blockedDoc;
+    }
 
     const deliveryId = newId('whd_');
     const timestamp = Math.floor(Date.now() / 1000);
@@ -181,6 +210,11 @@ async function emit(db, env, { shop, event, payload, fetchImpl }) {
         status = out.status;
         if (out.ok) {
           error = null;
+          break;
+        }
+        if (out.status >= 300 && out.status < 400) {
+          // تحويل: ما بنتبعهوش (كان ممكن يودّينا لعنوان داخلي)
+          error = 'redirect_blocked';
           break;
         }
         error = `HTTP ${out.status}`;

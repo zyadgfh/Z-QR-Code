@@ -1783,7 +1783,7 @@ module.exports = function shopRoutes(ctx) {
     const out = await webhooksService.saveEndpoint(db, req.member.shop_id, {
       url: req.body && req.body.url,
       active: !req.body || req.body.active !== false,
-    });
+    }, { env });
     await auditService.log(db, req.member, 'webhook.save', out.url).catch(() => {});
     res.json(await webhooksService.viewForShop(db, req.member.shop_id));
   }));
