@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
-import { startServer, api, login, NILE_OWNER } from './helpers.mjs';
+import { startServer, api, login, loyaltySession, NILE_OWNER } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const totp = require('../server/lib/totp');
@@ -304,9 +304,11 @@ test('3) الذرية الكاملة للطلبات المتزامنة: لا ت�
   assert.equal(balAfterEarn.points, 90); // 6 × 15 = 90 بالضبط
 
   // توثيق الرقم ثم إطلاق 5 طلبات متزامنة يحاول كل منها استرداد 60 نقطة من أصل 90 -> ينجح طلب واحد فقط!
+  // SEC-09: إعداد TOTP يحتاج جلسة مثبتة الملكية
+  const proven = await loyaltySession(srv.db, '01077776666');
   const setup = await api(srv.base, '/api/public/shops/nile-cafe/loyalty/totp/setup', {
     method: 'POST',
-    body: { phone: '01077776666' },
+    body: { phone: '01077776666', loyalty_token: proven },
   });
   const ver = await api(srv.base, '/api/public/shops/nile-cafe/loyalty/verify', {
     method: 'POST',

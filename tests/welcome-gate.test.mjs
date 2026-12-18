@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { startServer, api, login, NILE_OWNER } from './helpers.mjs';
+import { startServer, api, login, loyaltySession, NILE_OWNER } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const totp = require('../server/lib/totp.js');
@@ -61,10 +61,15 @@ test('التسجيل يرفض الرقم غير الصحيح والمحل غير
 });
 
 test('مسار الشاشة الكامل: تسجيل ← إعداد Google Authenticator ← تحقق ← الرقم محمي ولا يُعاد إعداده بلا جلسة', async () => {
-  const { base } = await startServer();
+  const { base, db } = await startServer();
   await enableLoyalty(base);
   await api(base, REG, { method: 'POST', body: { phone: PHONE } });
-  const setup = await api(base, '/api/public/shops/nile-cafe/loyalty/totp/setup', { method: 'POST', body: { phone: PHONE } });
+  // SEC-09: السرّ لا يصدر إلا لجلسة أثبتت ملكية الرقم (كود تيليجرام في الإنتاج)
+  const proven = await loyaltySession(db, PHONE);
+  const setup = await api(base, '/api/public/shops/nile-cafe/loyalty/totp/setup', {
+    method: 'POST',
+    body: { phone: PHONE, loyalty_token: proven },
+  });
   assert.equal(setup.status, 200);
   const code = totp.generate(setup.json.secret);
   const v = await api(base, '/api/public/shops/nile-cafe/loyalty/verify', { method: 'POST', body: { phone: PHONE, method: 'totp', code } });

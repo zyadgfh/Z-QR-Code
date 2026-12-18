@@ -19,6 +19,7 @@ const DEFAULTS = { enabled: false, points_per_unit: 0.5, redeem_value: 100, max_
 const SESSION_TTL_MS = 15 * 60 * 1000; // جلسة استرداد موثقة صالحة 15 دقيقة
 const OTP_TTL_MS = 5 * 60 * 1000; // رمز تيليجرام صالح 5 دقائق
 const TG_LINK_TTL_MS = 10 * 60 * 1000; // رمز ربط تيليجرام صالح 10 دقائق
+const TOTP_PENDING_TTL_MS = 15 * 60 * 1000; // سرّ TOTP المعلّق صالح 15 دقيقة فقط (SEC-09)
 const LOCKOUT_MS = 5 * 60 * 1000; // قفل مؤقت بعد 5 محاولات خاطئة
 const MAX_FAILED_ATTEMPTS = 5;
 
@@ -302,7 +303,8 @@ async function publicBalance(db, shop, phone, { env = process.env, loyaltyToken 
     reward_threshold: cfg.reward_threshold,
     verified,
     auth: {
-      totp_enabled: Boolean(identity && identity.totp_enabled),
+      // SEC-09: لا يُعدّ الرقم محميًا بـTOTP إلا إذا أُثبتت الملكية عند التفعيل
+      totp_enabled: Boolean(identity && identity.totp_enabled && identity.totp_enrollment_proven === true),
       telegram_linked: Boolean(identity && identity.telegram_verified && identity.telegram_chat_id),
       telegram_available: telegramConfigured,
       bot_username: botUsername,
@@ -330,19 +332,24 @@ async function registerCustomer(db, shop, rawPhone, { env = process.env, loyalty
 }
 
 /**
- * بدء إعداد Google Authenticator (TOTP) لرقم هاتف:
- * - متاح مباشرة إن لم يكن للرقم أي وسيلة مفعلة بعد.
- * - إن كان للرقم وسيلة مفعلة مسبقًا (TOTP أو تيليجرام) يلزم loyalty_token صالح لمنع الاستيلاء.
+ * بدء إعداد Google Authenticator (TOTP) لرقم هاتف.
+ * SEC-09: إصدار السرّ لأي طالب يعرف الرقم وحده كان يسمح بالاستيلاء على حساب الولاء
+ * (إعداد TOTP ثم التحقق ثم استرداد نقاط الضحية). لذلك لا يصدر السرّ إلا لمن أثبت
+ * ملكية الرقم بجلسة موثقة (رمز تيليجرام على المحادثة المربوطة بالرقم).
+ * الترتيب: تيليجرام أولًا ثم Google Authenticator.
  */
 async function setupTotp(db, env, rawPhone, loyaltyToken = null) {
   const phone = validPhoneOrThrow(rawPhone);
   const e164 = phoneKey(phone, env);
+  if (!(await isSessionValid(db, phone, loyaltyToken, env))) {
+    throw new HttpError(
+      401,
+      'LOYALTY_AUTH_REQUIRED',
+      'قبل تفعيل Google Authenticator أكّد ملكية رقمك: اربط الرقم ببوت تيليجرام واستلم كود التحقق، ثم أعد المحاولة في نفس الجلسة'
+    );
+  }
   const id = identityId(e164);
   const existing = await db.get('loyalty_identities', id);
-  const alreadyProtected = Boolean(existing && (existing.totp_enabled === true || existing.telegram_verified === true));
-  if (alreadyProtected) {
-    await requireVerifiedSession(db, phone, loyaltyToken, env);
-  }
   const secret = totp.generateSecret();
   const otpauth = totp.otpauthUri(e164, secret);
   const now = Date.now();
@@ -350,6 +357,7 @@ async function setupTotp(db, env, rawPhone, loyaltyToken = null) {
     ...(existing || { phone_e164: e164, totp_enabled: false, telegram_verified: false, failed_attempts: 0, created_at: now }),
     phone_e164: e164,
     totp_pending_secret: secret,
+    totp_pending_expires_at: now + TOTP_PENDING_TTL_MS,
     updated_at: now,
   });
   return { secret, otpauth, otpauth_url: otpauth, phone: e164 };
@@ -550,8 +558,18 @@ async function verifyCode(db, env, rawPhone, body = {}) {
     }
 
     if (method === 'totp') {
-      const secret = identity.totp_enabled ? identity.totp_secret : identity.totp_pending_secret;
-      if (!secret) return { status: 'NOT_SETUP' };
+      // SEC-09: لا يُقبل إلا سرّ فعّلته جلسة موثقة (totp_enrollment_proven)، أو سرّ معلّق لم تنتهِ صلاحيته.
+      // أي سرّ قديم زُرع في الرقم بلا إثبات ملكية يبقى بلا أثر.
+      const pendingFresh = Number.isFinite(identity.totp_pending_expires_at) && identity.totp_pending_expires_at > now;
+      const enabledProven = identity.totp_enabled === true && identity.totp_enrollment_proven === true;
+      const secret = enabledProven
+        ? identity.totp_secret
+        : pendingFresh
+          ? identity.totp_pending_secret
+          : null;
+      if (!secret) {
+        return { status: identity.totp_pending_secret ? 'PENDING_EXPIRED' : 'NOT_SETUP' };
+      }
 
       const stepSize = 30000;
       const curStep = Math.floor(now / stepSize);
@@ -582,6 +600,8 @@ async function verifyCode(db, env, rawPhone, body = {}) {
         totp_enabled: true,
         totp_secret: secret,
         totp_pending_secret: null,
+        totp_pending_expires_at: null,
+        totp_enrollment_proven: true,
         last_totp_step: matchedStep,
         failed_attempts: 0,
         locked_until: null,
@@ -622,6 +642,13 @@ async function verifyCode(db, env, rawPhone, body = {}) {
   }
   if (checkResult.status === 'NOT_SETUP') {
     throw new HttpError(400, 'LOYALTY_AUTH_NOT_SETUP', 'فعّل وسيلة التحقق لهذا الرقم أولًا ثم أدخل الرمز');
+  }
+  if (checkResult.status === 'PENDING_EXPIRED') {
+    throw new HttpError(
+      400,
+      'LOYALTY_SETUP_EXPIRED',
+      'انتهت صلاحية إعداد Google Authenticator — أكّد ملكية الرقم من جديد ثم أعد الإعداد'
+    );
   }
   if (checkResult.status === 'EXPIRED_OR_MISSING_OTP') {
     throw new HttpError(400, 'OTP_EXPIRED', 'انتهت صلاحية رمز تيليجرام أو لم يُطلب بعد — اطلب رمزًا جديدًا');

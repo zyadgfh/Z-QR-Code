@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { startServer, api, NILE_OWNER, NILE_STAFF } from './helpers.mjs';
+import { startServer, api, loyaltySession, NILE_OWNER, NILE_STAFF } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const totp = require('../server/lib/totp');
@@ -156,7 +156,7 @@ test('F-17: كسب النقاط من الإجمالي النهائي وتراك�
 });
 
 test('F-17: الاسترداد — خصم فوري من الرصيد وسقف النسبة، والتجاوز مرفوض (دورة مضادة للتلاعب)', async () => {
-  const { base } = await startServer();
+  const { base, db } = await startServer();
   const t = await owner(base);
   await api(base, '/api/shop/settings', { token: t, method: 'PUT', body: { loyalty: { enabled: true, earn_per: 50, redeem_value: 1, max_percent: 50 } } });
   // ترصيد: 4 شاي ×15 = 60 → نقطة واحدة… نجمع 5 نقاط بخمسة طلبات
@@ -174,10 +174,12 @@ test('F-17: الاسترداد — خصم فوري من الرصيد وسقف ا
   assert.equal(unauth.status, 401);
   assert.equal(unauth.json.error.code, 'LOYALTY_AUTH_REQUIRED');
 
-  // توثيق ملكية الرقم عبر Google Authenticator ثم استلام loyalty_token
+  // SEC-09: إعداد Google Authenticator لا يصدر سرًّا إلا لجلسة أثبتت ملكية الرقم
+  // (في الإنتاج: كود تيليجرام على المحادثة المربوطة بالرقم). نمنح الجلسة هنا كما يمنحها ذلك المسار.
+  const proven = await loyaltySession(db, '01222222222');
   const setup = await api(base, '/api/public/shops/nile-cafe/loyalty/totp/setup', {
     method: 'POST',
-    body: { phone: '01222222222' },
+    body: { phone: '01222222222', loyalty_token: proven },
   });
   assert.equal(setup.status, 200);
   const verified = await api(base, '/api/public/shops/nile-cafe/loyalty/verify', {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { startServer, api, login, NILE_OWNER } from './helpers.mjs';
+import { startServer, api, login, loyaltySession, NILE_OWNER } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const totp = require('../server/lib/totp');
@@ -34,7 +34,7 @@ test('الولاء 2.0: القاعدة الافتراضية — كل جنيه ن
 });
 
 test('الولاء 2.0: صاحب المحل يغير المعدل (نقطة لكل جنيه) والاسترداد يعمل على النقاط الجديدة', async () => {
-  const { base } = await startServer();
+  const { base, db } = await startServer();
   const t = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const on = await api(base, '/api/shop/settings', { token: t, method: 'PUT', body: { loyalty: { enabled: true, points_per_unit: 1, redeem_value: 1, max_percent: 50 } } });
   assert.equal(on.status, 200);
@@ -47,10 +47,11 @@ test('الولاء 2.0: صاحب المحل يغير المعدل (نقطة لك
   });
   assert.equal(o.json.points_earned, 30);
 
-  // توثيق ملكية الهاتف قبل الاسترداد
+  // توثيق ملكية الهاتف قبل الاسترداد (SEC-09: إعداد TOTP يحتاج جلسة مثبتة الملكية)
+  const proven = await loyaltySession(db, '01150000002');
   const setup = await api(base, '/api/public/shops/nile-cafe/loyalty/totp/setup', {
     method: 'POST',
-    body: { phone: '01150000002' },
+    body: { phone: '01150000002', loyalty_token: proven },
   });
   const verified = await api(base, '/api/public/shops/nile-cafe/loyalty/verify', {
     method: 'POST',

@@ -102,6 +102,16 @@ export async function login(base, email, password) {
   return json.token;
 }
 
+/**
+ * SEC-09: جلسة ولاء موثقة (إثبات ملكية الرقم) للاختبارات التي تحتاج هذا الإثبات.
+ * في الإنتاج تُصدر هذه الجلسة عبر كود تيليجرام على المحادثة المربوطة بالرقم نفسه.
+ */
+export async function loyaltySession(db, phone) {
+  const loyalty = require('../server/services/loyalty');
+  const session = await loyalty.issueSession(db, phone, 'telegram', { DEFAULT_COUNTRY_CODE: '20' });
+  return session.loyalty_token;
+}
+
 export const ADMIN = { email: 'admin@qrmenu.app', password: 'admin123' };
 export const NILE_OWNER = { email: 'owner@nile.app', password: 'owner123' };
 export const NILE_STAFF = { email: 'staff@nile.app', password: 'staff123' };
