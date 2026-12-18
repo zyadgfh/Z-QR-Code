@@ -29,6 +29,7 @@ import TaxCard from '../../components/TaxCard';
 import ReceiptCard from '../../components/ReceiptCard';
 import DomainCard from '../../components/DomainCard';
 import AuditCard from '../../components/AuditCard';
+import SupportCard, { SupportAccessCard } from '../../components/SupportCard';
 import BranchesCard from '../../components/BranchesCard';
 import LoyaltyCard from '../../components/LoyaltyCard';
 import ProximityCard from '../../components/ProximityCard';
@@ -919,7 +920,9 @@ export default function DashSettings() {
       {summary.my_role === 'owner' && <TelegramLinkCard />}
       <BackupCard />
       {summary.my_role === 'owner' && <DriveBackupCard />}
+      <SupportCard />
       <AuditCard />
+      <SupportAccessCard />
       <ChangePasswordCard />
       <RecoveryTelegramCard />
       <DiscountsCard />

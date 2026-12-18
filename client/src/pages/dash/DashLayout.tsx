@@ -17,7 +17,7 @@ import StaffTelegramLinkCard from '../../components/StaffTelegramLinkCard';
 
 /** هيكل لوحة الكافيه بأسلوب ميزان: خلفية رمادية مجمّعة، شريط جانبي كبطاقة، وشريط تبويب عائم على الموبايل */
 export default function DashLayout() {
-  const { token, me, loadMe, logout, shopId, setShop } = useAuth();
+  const { token, me, loadMe, logout, shopId, setShop, impersonating } = useAuth();
   const { lang, set: setLang } = useDashLang();
   const t = dashT(lang);
   useDocDir(lang);
@@ -223,6 +223,21 @@ export default function DashLayout() {
         </div>
       )}
 
+      {impersonating && (
+        <div className="mx-auto w-full max-w-[1680px] px-4 pt-3 sm:px-6 lg:px-8">
+          <div role="status" className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-extrabold text-amber-800">
+            <AnimIcon name="shield" size={14} />
+            <span>
+              {lang === 'ar'
+                ? `أنت بتشوف لوحة ${impersonating.shop_name || ''} كدعم من المنصة — قراءة فقط، وبتنتهي ${new Date(impersonating.expires_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`
+                : `You are viewing ${impersonating.shop_name || 'this café'} as platform support — read only, ends ${new Date(impersonating.expires_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`}
+            </span>
+            <button onClick={() => { logout(); navigate('/dash/login'); }} className="ms-auto rounded-full bg-white px-3 py-1 text-[11px] font-black text-amber-800 shadow-2xs">
+              {lang === 'ar' ? 'خروج' : 'Exit'}
+            </button>
+          </div>
+        </div>
+      )}
       <div className="dashboard-frame mx-auto flex w-full max-w-[1680px] gap-5 p-4 sm:p-6 lg:gap-6 lg:px-8">
         {/* تنقل جانبي بأسلوب macOS */}
         <nav aria-label={lang === 'ar' ? 'تنقل لوحة التحكم' : 'Dashboard navigation'} className="dashboard-sidebar no-print sticky top-24 hidden h-fit w-56 shrink-0 flex-col gap-0.5 rounded-[22px] p-2 sm:flex xl:w-64">
