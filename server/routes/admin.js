@@ -44,6 +44,43 @@ module.exports = function adminRoutes(ctx) {
     })
   );
 
+  // ---------- مقاييس التشغيل (المرحلة 6، البند 4) ----------
+  // كل الأرقام من المتخزَّن: طلبات النافذة، أحداث الاشتراك، حالة النسخ، الدفعات المعلّقة،
+  // وعدّادات HTTP في الذاكرة. لا خدمة مراقبة مدفوعة ولا كرون إضافي.
+  r.get('/ops/live', h(async (req, res) => {
+    const opsMetrics = require('../services/opsMetrics');
+    res.set('cache-control', 'no-store');
+    const metrics = await opsMetrics.collect(db, {
+      opsCounters: require('../lib/opsCounters'),
+      windowMs: Math.min(Math.max(Number(req.query.hours) || 24, 1), 168) * 3600_000,
+    });
+    res.json({ metrics, alerts: opsMetrics.alertsOf(metrics) });
+  }));
+
+  r.get('/ops/daily', h(async (req, res) => {
+    const opsMetrics = require('../services/opsMetrics');
+    res.set('cache-control', 'no-store');
+    res.json({ items: await opsMetrics.recent(db, { limit: Math.min(Number(req.query.days) || 14, 60) }) });
+  }));
+
+  // تشغيل يدوي (إثبات أن السطر والتنبيهات بيوصلوا فعلًا) — مسجَّل في التدقيق
+  r.post('/ops/run', h(async (req, res) => {
+    const opsMetrics = require('../services/opsMetrics');
+    const out = await opsMetrics.runDaily({
+      db,
+      env,
+      platformNotifications: ctx.platformNotifications,
+      notify: !req.body || req.body.notify !== false,
+    });
+    await auditService.log(
+      db,
+      { shop_id: null, user_id: req.user.id, email: req.user.email, role: 'platform_admin' },
+      'platform.ops_run',
+      `orders ${out.metrics.orders.created}, alerts ${out.alerts.length}, sent ${out.sent}`
+    );
+    res.json(out);
+  }));
+
   r.get(
     '/overview',
     h(async (req, res) => {

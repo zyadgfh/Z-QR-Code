@@ -73,11 +73,18 @@ function createPlatformNotifications({ db, env = {}, notifier = null }) {
     return [...ids].filter(Boolean);
   }
 
-  async function notifyAdmins(type, entity) {
+  /**
+   * إشعار كل أدمن المنصة (تيليجرام + ويب بوش + FCM + شريط الإشعارات).
+   * override اختياري: {title, body} لنص جاهز (سطر اليوم وتنبيهات التشغيل) بدل
+   * النص المشتق من نوع الحدث.
+   */
+  async function notifyAdmins(type, entity, override = null) {
     const admins = await db.query('users', [{ field: 'role', value: 'platform_admin' }]);
-    const title = safeTitle(type);
-    const body = safeMessage(entity || {}, type);
-    const notifications = await Promise.all(admins.map((admin) => record(admin.id, type, entity)));
+    const title = (override && override.title) || safeTitle(type);
+    const body = (override && override.body) || safeMessage(entity || {}, type);
+    const notifications = await Promise.all(
+      admins.map((admin) => record(admin.id, type, entity, override ? { title, body } : {}))
+    );
 
     // 1) إشعار تيليجرام فوري للسوبر أدمن (إن وُجد ربط أو ADMIN_TELEGRAM_CHAT_ID)
     if (notifier && typeof notifier.sendTelegram === 'function') {

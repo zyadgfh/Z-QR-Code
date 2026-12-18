@@ -189,7 +189,16 @@ async function runDrill(opts = {}) {
     }
     checks.push(`الأعداد مطابقة: ${COLLECTIONS.map((c) => `${c}=${targetCounts[c]}`).join(' · ')}`);
   } else {
-    checks.push(`أعداد المسترجَع: ${COLLECTIONS.map((c) => `${c}=${targetCounts[c]}`).join(' · ')}`);
+    // نسخة جاهزة: المرجع هو أعداد النسخة نفسها (meta.counts) — لو الاسترجاع أسقط
+    // مجموعة كاملة، الفرق يظهر هنا.
+    const meta = (decoded.meta && decoded.meta.counts) || {};
+    for (const col of COLLECTIONS) {
+      if (meta[col] === undefined) continue;
+      if (Number(meta[col]) !== Number(targetCounts[col] || 0)) {
+        failures.push(`عدد ${col}: النسخة تقول ${meta[col]} والمسترجَع ${targetCounts[col] || 0}`);
+      }
+    }
+    checks.push(`أعداد المسترجَع مطابقة لِما في النسخة: ${COLLECTIONS.map((c) => `${c}=${targetCounts[c]}`).join(' · ')}`);
   }
 
   if (sourcePrint) {

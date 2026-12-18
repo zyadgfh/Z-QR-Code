@@ -118,6 +118,8 @@ function createApp(opts = {}) {
   app.use(require('./lib/monitor').requestId());
   // عدّاد قرايات Firestore لكل مسار (بيتعرض للأدمن على /api/admin/read-stats)
   app.use(require('./lib/readStats').middleware());
+  // عدّادات HTTP (طلبات / 5xx / 4xx) لسطر اليوم في opsMetrics — ذاكرة النسخة، وليست بديلًا عن Sentry
+  app.use(require('./lib/opsCounters').middleware());
   // بوابة جاهزية: أول الطلبات تنتظر اكتمال البذر والفهارس قبل المتابعة
   // تيليجرام خارج بوابة الجاهزية عمدًا: لا يؤخر أول طلب في الإقلاع البارد؛ النتيجة محفوظة والفشل يُعاد من /api/health
   void telegramReady;
@@ -336,7 +338,11 @@ function createApp(opts = {}) {
       // باثنين كرون فقط، فبنستخدم الموجود بدل ما نضيف ثالثًا ونكسر النشر.
       const lifecycle = require('./services/subscriptionLifecycle');
       const subscriptions = await lifecycle.sweep(ctx, { notify: true }).catch((e) => ({ error: String((e && e.message) || e).slice(0, 160) }));
-      res.json({ ok: true, results, subscriptions });
+      // مقاييس التشغيل وسطر اليوم: على نفس الكرون (مفيش كرون ثالث). فشلها لا يُسقط الاحتفاظ.
+      const ops = await require('./services/opsMetrics')
+        .runDaily({ db, env, platformNotifications: ctx.platformNotifications })
+        .catch((e) => ({ error: String((e && e.message) || e).slice(0, 160) }));
+      res.json({ ok: true, results, subscriptions, ops });
     } catch (err) {
       res.status(500).json({ error: { code: 'RETENTION_FAILED', message: String((err && err.message) || err).slice(0, 160) } });
     }
