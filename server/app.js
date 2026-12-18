@@ -185,6 +185,15 @@ function createApp(opts = {}) {
   ctx.merchantNotifications = createMerchantNotifications({ db, env });
   app.set('qm_redis', ctx.redis);
 
+  // كتالوج الباقات وأعلام الميزات: قراءة واحدة كل نافذة كاش لكل نسخة، مش لكل طلب.
+  // أي فشل بيرجع آخر كتالوج صالح (أو الافتراضي) فالطلب بيكمل عادي.
+  app.use('/api', (req, res, next) => {
+    require('./lib/planCatalog')
+      .ensure(db, env)
+      .then(() => next())
+      .catch(() => next());
+  });
+
   app.get(
     '/api/health',
     h(async (req, res) => {
@@ -322,7 +331,12 @@ function createApp(opts = {}) {
     if (!retention.cronAuthorized(req, env)) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'غير مصرح' } });
     try {
       res.set('cache-control', 'no-store');
-      res.json({ ok: true, results: await retention.runRetention(db, { env }) });
+      const results = await retention.runRetention(db, { env });
+      // نفس الكرون اليومي بيشغّل دورة حياة الاشتراك كمان: Vercel Hobby بيسمح
+      // باثنين كرون فقط، فبنستخدم الموجود بدل ما نضيف ثالثًا ونكسر النشر.
+      const lifecycle = require('./services/subscriptionLifecycle');
+      const subscriptions = await lifecycle.sweep(ctx, { notify: true }).catch((e) => ({ error: String((e && e.message) || e).slice(0, 160) }));
+      res.json({ ok: true, results, subscriptions });
     } catch (err) {
       res.status(500).json({ error: { code: 'RETENTION_FAILED', message: String((err && err.message) || err).slice(0, 160) } });
     }
