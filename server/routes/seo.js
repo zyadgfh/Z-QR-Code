@@ -42,7 +42,7 @@ module.exports = function seoRoutes(ctx) {
       const entries = await memo(db, 'seo:sitemap', 60 * 60 * 1000, async () => {
         const rows = await db.query('shops', []);
         return rows
-          .filter((s) => s.archived !== true && s.slug && shops.statusOf(s) !== 'locked')
+          .filter((s) => s.archived !== true && s.slug && !require('../lib/subscriptionState').isBlocked(shops.statusOf(s)))
           .map((s) => ({ slug: s.slug, lastmod: s.updated_at || s.created_at || null }))
           .sort((a, b) => String(a.slug).localeCompare(String(b.slug)));
       });
@@ -120,7 +120,7 @@ module.exports = function seoRoutes(ctx) {
         const one = plans.find((pl) => Number(pl.branches) === 1) || plans[0] || null;
         const rows = await db.query('shops', []);
         const live = rows
-          .filter((sh) => sh.archived !== true && sh.slug && shops.statusOf(sh) !== 'locked')
+          .filter((sh) => sh.archived !== true && sh.slug && !require('../lib/subscriptionState').isBlocked(shops.statusOf(sh)))
           .sort((a, b) => String(a.slug).localeCompare(String(b.slug)));
         return {
           price: one && Number.isFinite(Number(one.price)) ? Number(one.price) : null,

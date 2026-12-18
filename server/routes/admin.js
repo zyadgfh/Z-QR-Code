@@ -160,6 +160,7 @@ module.exports = function adminRoutes(ctx) {
         description: `اشتراك ${months} شهر`,
       });
       const out = await adminService.markPaid(db, req.params.id, { months, invoice });
+      require('../services/subscriptionLifecycle').paymentRecorded(ctx, req.params.id, { paidUntil: out.paid_until, months }).catch(() => {});
       auditService.log(db, { shop_id: req.params.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' }, 'shop.mark_paid', `${months} شهر — فاتورة ${invoice.invoice_no || ''}`).catch(() => {});
       res.json({ ...out, invoice: moneyView.of('invoices', out.invoice) });
     })
@@ -280,6 +281,152 @@ module.exports = function adminRoutes(ctx) {
     })
   );
 
+  // ---------- كتالوج الباقات والميزات: بيانات في القاعدة، تُعدَّل من هنا بلا نشر ----------
+  r.get(
+    '/plan-catalog',
+    h(async (req, res) => {
+      const planCatalog = require('../lib/planCatalog');
+      await planCatalog.ensure(db, env);
+      const settings = await adminService.getSettings(db);
+      res.set('cache-control', 'no-store');
+      res.json({
+        ...planCatalog.describe(settings),
+        cache: planCatalog.statsFor(db),
+        cache_ttl_ms: planCatalog.ttlOf(env),
+      });
+    })
+  );
+
+  r.put(
+    '/plan-catalog',
+    h(async (req, res) => {
+      const planCatalog = require('../lib/planCatalog');
+      const out = await planCatalog.save(db, req.body || {}, { env });
+      // تعديل الباقات إجراء منصة: بيتسجل بالفرق كامل (قبل/بعد) في سجل التدقيق
+      await auditService.log(
+        db,
+        { shop_id: null, user_id: req.user.id, email: req.user.email, role: 'platform_admin' },
+        'platform.plan_catalog',
+        out.changed.join(', '),
+        { entity: 'plan_catalog', before: out.before, after: out.after }
+      );
+      const settings = await adminService.getSettings(db);
+      res.json({ ...planCatalog.describe(settings), changed: out.changed, cache: planCatalog.statsFor(db) });
+    })
+  );
+
+  r.delete(
+    '/plan-catalog',
+    h(async (req, res) => {
+      const planCatalog = require('../lib/planCatalog');
+      const out = await planCatalog.reset(db, { env });
+      await auditService.log(
+        db,
+        { shop_id: null, user_id: req.user.id, email: req.user.email, role: 'platform_admin' },
+        'platform.plan_catalog.reset',
+        'reset to built-in defaults',
+        { entity: 'plan_catalog', before: out.before, after: out.after }
+      );
+      const settings = await adminService.getSettings(db);
+      res.json({ ...planCatalog.describe(settings), changed: ['reset'] });
+    })
+  );
+
+  // أعلام الميزات: مفتاح عام لكل وحدة + استثناءات محلّات
+  r.get(
+    '/feature-flags',
+    h(async (req, res) => {
+      const planCatalog = require('../lib/planCatalog');
+      await planCatalog.ensure(db, env);
+      res.set('cache-control', 'no-store');
+      res.json({ modules: planCatalog.MODULE_LABELS, flags: planCatalog.flags() });
+    })
+  );
+
+  r.put(
+    '/feature-flags/:key',
+    h(async (req, res) => {
+      const planCatalog = require('../lib/planCatalog');
+      const out = await planCatalog.saveFlag(db, req.params.key, req.body || {}, { env });
+      await auditService.log(
+        db,
+        { shop_id: null, user_id: req.user.id, email: req.user.email, role: 'platform_admin' },
+        'platform.feature_flag',
+        req.params.key,
+        { entity: 'feature_flag', entity_id: req.params.key, before: out.before, after: out.after }
+      );
+      res.json({ flag: out.after, flags: planCatalog.flags() });
+    })
+  );
+
+  r.get(
+    '/shops/:id/feature-flags',
+    h(async (req, res) => {
+      const planCatalog = require('../lib/planCatalog');
+      await planCatalog.ensure(db, env);
+      const shop = await shopsService.byId(db, req.params.id);
+      if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      res.set('cache-control', 'no-store');
+      res.json({ shop_id: shop.id, plan: planCatalog.normalizePlanId(shop.plan), modules: planCatalog.shopModules(shop) });
+    })
+  );
+
+  r.put(
+    '/shops/:id/feature-flags',
+    h(async (req, res) => {
+      const planCatalog = require('../lib/planCatalog');
+      const shop = await shopsService.byId(db, req.params.id);
+      if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      const body = req.body || {};
+      const patch = body.modules && typeof body.modules === 'object' ? body.modules : body;
+      const changed = [];
+      for (const [key, raw] of Object.entries(patch)) {
+        if (!planCatalog.MODULES.includes(key)) throw new HttpError(400, 'INVALID_FLAG', `مفتاح ميزة غير معروف: ${key}`);
+        const mode = raw === true || raw === 'on' ? true : raw === false || raw === 'off' ? false : null;
+        const out = await planCatalog.setShopFlag(db, shop.id, key, mode, { env });
+        changed.push(key);
+        await auditService.log(
+          db,
+          { shop_id: shop.id, user_id: req.user.id, email: req.user.email, role: 'platform_admin' },
+          'shop.feature_flag',
+          `${key}:${mode === null ? 'inherit' : mode ? 'on' : 'off'}`,
+          { entity: 'feature_flag', entity_id: key, before: out.before, after: out.after }
+        );
+      }
+      if (!changed.length) throw new HttpError(400, 'NOTHING_TO_SAVE', 'مفيش أي ميزة في الطلب');
+      const fresh = await shopsService.byId(db, shop.id);
+      res.json({ shop_id: shop.id, changed, modules: planCatalog.shopModules(fresh) });
+    })
+  );
+
+  // سجل انتقالات الاشتراك (trial → active → grace → suspended) للمحل
+  r.get(
+    '/shops/:id/subscription-events',
+    h(async (req, res) => {
+      const lifecycle = require('../services/subscriptionLifecycle');
+      const shop = await shopsService.byId(db, req.params.id);
+      if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      res.set('cache-control', 'no-store');
+      res.json({ items: await lifecycle.listEvents(db, shop.id, req.query.limit) });
+    })
+  );
+
+  // تشغيل دورة الحياة يدويًا (الكرون اليومي بيعملها كمان) — بلا أي اختبار حمل
+  r.post(
+    '/subscriptions/sweep',
+    h(async (req, res) => {
+      const lifecycle = require('../services/subscriptionLifecycle');
+      const out = await lifecycle.sweep(ctx, { notify: req.body && req.body.notify !== false });
+      await auditService.log(
+        db,
+        { shop_id: null, user_id: req.user.id, email: req.user.email, role: 'platform_admin' },
+        'platform.subscription_sweep',
+        `scanned ${out.scanned}, transitions ${out.transitions.length}, reminders ${out.reminders}`
+      );
+      res.json(out);
+    })
+  );
+
   r.get('/payment-requests', h(async (req, res) => {
     res.json(await paymentRequestsService.listPaymentRequests(db, {
       status: typeof req.query.status === 'string' ? req.query.status : undefined,
@@ -390,6 +537,7 @@ module.exports = function adminRoutes(ctx) {
         description: tier > 1 ? `اشتراك شهر — باقة ${tier} فروع` : 'اشتراك شهر',
       });
       await adminService.markPaid(db, out.shop_id, { months: 1, invoice });
+      require('../services/subscriptionLifecycle').paymentRecorded(ctx, out.shop_id, { paidUntil: undefined, months: 1 }).catch(() => {});
       // paying for a different package switches the cafe to it
       if (tier >= 1) {
         const shopDoc = await db.get('shops', out.shop_id);

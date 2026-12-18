@@ -255,7 +255,7 @@ module.exports = function publicRoutes(ctx) {
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-      if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
+      if (require('../lib/subscriptionState').isBlocked(shopsService.statusOf(shop))) throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
       const table = Math.floor(Number(req.query.table)) || 0;
       if (table < 1 || table > (shop.table_count || 1))
         throw new HttpError(400, 'INVALID_TABLE', `رقم الترابيزة لازم يكون من 1 لـ ${shop.table_count || 1}`);
@@ -272,7 +272,7 @@ module.exports = function publicRoutes(ctx) {
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-      if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
+      if (require('../lib/subscriptionState').isBlocked(shopsService.statusOf(shop))) throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
       const b = req.body || {};
       const msg = await chatService.sendCustomerMessage(db, shop, {
         tableNumber: Math.floor(Number(b.table)) || 0,
@@ -292,7 +292,7 @@ module.exports = function publicRoutes(ctx) {
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-      if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
+      if (require('../lib/subscriptionState').isBlocked(shopsService.statusOf(shop))) throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
       const out = await waiterService.createOrGet(db, shop, Math.floor(Number((req.body || {}).table)) || 0, req.get('x-client-session'));
       if (!out.existed && notifier && typeof notifier.waiterCalled === 'function') {
         notifier.waiterCalled(shop, out.call).catch(() => {});
@@ -307,7 +307,7 @@ module.exports = function publicRoutes(ctx) {
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
-      if (shopsService.statusOf(shop) === 'locked') throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
+      if (require('../lib/subscriptionState').isBlocked(shopsService.statusOf(shop))) throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
       const table = Math.floor(Number(req.query.table)) || 0;
       const call = await waiterService.statusFor(db, shop, table);
       res.json({ call, signal: signals.signalId(signals.tableKey(shop.id, table)) });
