@@ -14,10 +14,12 @@ export type Shop = {
   theme?: string | null;
   brand_color?: string | null;
   hours?: Array<{ open: string; close: string } | null> | null;
-  status: 'trial' | 'active' | 'locked';
+  status: 'trial' | 'active' | 'grace' | 'suspended';
   trial_ends_at: number;
   paid_until: number | null;
   days_left: number;
+  grace_until?: number | null;
+  grace_days_left?: number;
 };
 
 export type StaffRole = 'owner' | 'cashier' | 'barista' | 'waiter' | 'staff';
