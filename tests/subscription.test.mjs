@@ -31,12 +31,12 @@ test('انتهاء التجربة: القفل الكامل على مستوى ا�
   // المالك يرى الحالة مغلقة وبيانات الاشتراك
   const ownerT = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const sum = await api(base, '/api/shop/summary', { token: ownerT });
-  assert.equal(sum.json.shop.status, 'locked');
+  assert.equal(sum.json.shop.status, 'suspended');
 
   // الموظف يرى رسالة الحالة أيضًا (لا يزال يمكنه متابعة طلبات قديمة)
   const staffT = await login(base, NILE_STAFF.email, NILE_STAFF.password);
   const staffSum = await api(base, '/api/shop/summary', { token: staffT });
-  assert.equal(staffSum.json.shop.status, 'locked');
+  assert.equal(staffSum.json.shop.status, 'suspended');
 
   // «تم الدفع» من الأدمن → شهر كامل → العودة للعمل
   const adminT = await login(base, ADMIN.email, ADMIN.password);
@@ -80,7 +80,7 @@ test('القفل اليدوي من الأدمن يغلق المحل ويفتحه
   // لاحظ: paid_until مستقبلية لكن القفل اليدوي أولوية
   const ownerT = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const sum = await api(base, '/api/shop/summary', { token: ownerT });
-  assert.equal(sum.json.shop.status, 'locked');
+  assert.equal(sum.json.shop.status, 'suspended');
 
   await api(base, '/api/admin/shops/shop_nile/lock', { token: adminT, method: 'POST', body: { locked: false } });
   menu = await api(base, '/api/public/shops/nile-cafe/menu');

@@ -44,8 +44,8 @@ test('sitemap.xml يضم المحلات النشطة فقط مع lastmod', async
   assert.match(r.type, /xml/);
   assert.ok(r.text.includes('<loc>https://menu.example/</loc>'));
   assert.ok(!r.text.includes(`/${shops[0].slug}<`), 'archived shop excluded');
-  for (const s of shops.slice(1).filter((x) => x.archived !== true && x.status !== 'locked')) {
-    if (require('../server/services/shops').statusOf(s) !== 'locked') assert.ok(r.text.includes(`https://menu.example/${s.slug}<`), s.slug);
+  for (const s of shops.slice(1).filter((x) => x.archived !== true && x.status !== 'suspended')) {
+    if (require('../server/services/shops').statusOf(s) !== 'suspended') assert.ok(r.text.includes(`https://menu.example/${s.slug}<`), s.slug);
   }
   // lastmod من updated_at المحل (تاريخ فقط)
   assert.match(r.text, new RegExp(`<loc>https://menu.example/${liveShop.slug}</loc><lastmod>2026-12-09</lastmod>`));
@@ -54,7 +54,7 @@ test('sitemap.xml يضم المحلات النشطة فقط مع lastmod', async
 test('صفحة المحل: عنوان/وصف/OG/canonical/JSON-LD و lang بحسب لغة المنيو، والقالب سليم', async () => {
   seo._resetTemplateCache();
   const { base, db } = await startServer({ env });
-  const shop = (await db.query('shops', [])).find((s) => s.archived !== true && require('../server/services/shops').statusOf(s) !== 'locked');
+  const shop = (await db.query('shops', [])).find((s) => s.archived !== true && require('../server/services/shops').statusOf(s) !== 'suspended');
   await db.update('shops', shop.id, { menu_language: 'en', name: 'Nile </script><b>Cafe', cover_url: 'https://img.example/c.jpg' });
   const r = await get(base, `/${shop.slug}`, { 'user-agent': 'WhatsApp/2.23' });
   assert.equal(r.status, 200);

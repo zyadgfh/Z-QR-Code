@@ -48,7 +48,7 @@ test('when the trial ends the shop goes read-only: reads work, writes are refuse
   // reads keep working, and the dashboard says why
   const sub = await api(base, '/api/shop/subscription', { token: t });
   assert.equal(sub.status, 200);
-  assert.equal(sub.json.status, 'locked');
+  assert.equal(sub.json.status, 'suspended');
   assert.equal(sub.json.read_only, true);
   assert.equal(sub.json.days_left, 0);
   const menu = await api(base, '/api/shop/menu', { token: t });
@@ -58,7 +58,7 @@ test('when the trial ends the shop goes read-only: reads work, writes are refuse
   assert.equal(orders.status, 200);
   assert.equal((orders.json.items || []).length, ordersBefore);
   const summary = await api(base, '/api/shop/summary', { token: t });
-  assert.equal(summary.json.shop.status, 'locked');
+  assert.equal(summary.json.shop.status, 'suspended');
   assert.equal(summary.json.shop.days_left, 0);
 
   // writes are refused with one clear code the dashboard can turn into a renewal prompt
@@ -117,7 +117,7 @@ test('a staff account sees the read-only state but not the subscription screen',
   const staff = await login(base, NILE_STAFF.email, NILE_STAFF.password);
   const summary = await api(base, '/api/shop/summary', { token: staff });
   assert.equal(summary.status, 200);
-  assert.equal(summary.json.shop.status, 'locked');
+  assert.equal(summary.json.shop.status, 'suspended');
   assert.equal((await api(base, '/api/shop/subscription', { token: staff })).status, 403);
 });
 
@@ -129,7 +129,7 @@ test('the admin lock is still a manual override on top of a paid period', async 
   assert.equal((await api(base, '/api/admin/shops/shop_nile/lock', { token: a, method: 'POST', body: { locked: true } })).status, 200);
   const t = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const sub = await api(base, '/api/shop/subscription', { token: t });
-  assert.equal(sub.json.status, 'locked');
+  assert.equal(sub.json.status, 'suspended');
   assert.equal(sub.json.read_only, true);
   assert.equal((await api(base, '/api/shop/categories', { token: t, method: 'POST', body: { name: 'x' } })).status, 402);
 });
