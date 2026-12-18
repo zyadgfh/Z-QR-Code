@@ -315,6 +315,8 @@ module.exports = function shopRoutes(ctx) {
           currency: shop.currency || 'EGP',
           social: shop.social || null,
           proximity: shop.proximity || null,
+          delivery_fee: moneyView.amount(shop.delivery_fee || 0),
+          delivery_zones: moneyView.list('delivery_zones', shop.delivery_zones || []),
           trial_ends_at: shop.trial_ends_at,
           paid_until: shop.paid_until,
           status,

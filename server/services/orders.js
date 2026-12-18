@@ -23,6 +23,7 @@ const idempotency = require('../lib/idempotency');
 const orderNumbers = require('../lib/orderNumbers');
 const scheduling = require('./scheduling');
 const splitBills = require('./splitBills');
+const deliveryZones = require('./deliveryZones');
 const { cursorFromRows } = require('../lib/cursor');
 const guestSessions = require('./sessions');
 
@@ -262,7 +263,27 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
     if (limitError) throw limitError;
   }
 
-  const deliveryFee = service === 'delivery' ? Math.max(0, money.orZero(shop.delivery_fee)) : 0;
+  // التوصيل: منطقة + رسومها (مناطق المحل لو موجودة، وإلا الرسوم المسطحة القديمة).
+  // الحسم والتحقق قبل المعاملة: رسوم بالقروش، حد أدنى، ونطاق — كلها رسائل مفهومة للزبون.
+  let deliveryFee = 0;
+  let deliveryZone = null;
+  let deliveryArea = null;
+  if (service === 'delivery') {
+    const resolved = deliveryZones.resolveForOrder(shop, payload, { subtotal: total });
+    deliveryFee = resolved.fee;
+    deliveryZone = resolved.zone;
+    deliveryArea = resolved.area;
+  }
+  const deliveryWire = deliveryZone
+    ? {
+        id: deliveryZone.id,
+        name: deliveryZone.name,
+        fee: moneyView.amount(deliveryFee),
+        min_order: moneyView.amount(money.orZero(deliveryZone.min_order)),
+        eta_minutes: deliveryZone.eta_minutes || null,
+        area: deliveryArea,
+      }
+    : null;
   const taxPctRaw = Number(shop.tax_percent);
   const taxPct = Number.isFinite(taxPctRaw) && taxPctRaw > 0 ? Math.min(30, Math.round(taxPctRaw * 100) / 100) : 0;
 
@@ -337,6 +358,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
         loyalty_points_used: loyaltyUse ? loyaltyUse.points_used : 0,
         loyalty_discount: loyaltyUse ? loyaltyUse.discount : 0,
         delivery_fee: deliveryFee,
+        delivery_zone: deliveryWire,
         tax_percent: taxPct,
         tax_total: taxTotal,
         tip,
@@ -366,6 +388,10 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       points_earned: pointsEarned,
       loyalty_credited: pointsEarned > 0,
       delivery_fee: deliveryFee,
+      delivery_zone_id: deliveryZone ? deliveryZone.id : null,
+      delivery_zone_name: deliveryZone ? deliveryZone.name : null,
+      delivery_area: deliveryArea,
+      delivery_zone_eta_minutes: deliveryZone ? deliveryZone.eta_minutes || null : null,
       tax_percent: taxPct,
       tax_total: taxTotal,
       tip,
@@ -439,6 +465,7 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
       tax_total: taxTotal,
       points_earned: pointsEarned,
       delivery_fee: deliveryFee,
+      delivery_zone: deliveryWire,
       tip,
       table_number: order.table_number,
       branch_name: branchName,
@@ -534,6 +561,8 @@ async function publicStatus(db, orderId) {
     loyalty_points_used: order.loyalty_points_used || 0,
     loyalty_discount: order.loyalty_discount || 0,
     delivery_fee: order.delivery_fee || 0,
+    delivery_zone_name: order.delivery_zone_name || null,
+    delivery_area: order.delivery_area || null,
     tax_percent: order.tax_percent || 0,
     tax_total: order.tax_total || 0,
     tip: order.tip || 0,

@@ -35,6 +35,12 @@ export default function CartPage() {
   const [phone, setPhone] = useState(() => readCustomerPhone());
   const [customerName, setCustomerName] = useState(() => readCustomerName());
   const [discountCode, setDiscountCode] = useState('');
+  // التوصيل بمناطق (المرحلة 4): المحل بيعرّف مناطق ورسومها، والحسم النهائي على الخادم
+  const [deliveryInfo, setDeliveryInfo] = useState<DeliveryInfo | null>(null);
+  const [zoneId, setZoneId] = useState('');
+  const [area, setArea] = useState('');
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [geoState, setGeoState] = useState<'idle' | 'asking' | 'denied' | 'error'>('idle');
   // الولاء (F-17): رصيد بالهاتف + التحقق من الملكية عبر تيليجرام أو Google Authenticator
   const [loyaltyState, setLoyaltyState] = useState<{ info: LoyaltyInfo | null; token: string | null }>({
     info: null,
@@ -52,13 +58,31 @@ export default function CartPage() {
   const t = custT(lang);
   const reduced = useReducedMotion();
 
+  // مناطق التوصيل بتتجاب مرة واحدة للصفحة (كاش قصير على الحافة)
+  useEffect(() => {
+    let alive = true;
+    api<DeliveryInfo>(`/api/public/shops/${slug}/delivery`)
+      .then((d) => {
+        if (alive) setDeliveryInfo(d);
+      })
+      .catch(() => {
+        if (alive) setDeliveryInfo(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [slug]);
+
   useEffect(() => {
     const mm = staggerCards(listRef.current);
     return () => mm?.revert();
   }, []);
 
   const total = Math.round(lines.reduce((s, l) => s + lineTotal(l), 0) * 100) / 100;
-  const canSend = Boolean(lines.length) && (Boolean(table) || service === 'takeaway' || service === 'delivery');
+  // التوصيل بمناطق: الزبون لازم يحدد منطقته (بالاسم أو بموقعه) قبل ما يبعت
+  const zonesMode = !table && service === 'delivery' && deliveryInfo?.mode === 'zones' && deliveryInfo.enabled;
+  const deliveryReady = !zonesMode || Boolean(area) || Boolean(zoneId) || Boolean(coords);
+  const canSend = Boolean(lines.length) && (Boolean(table) || service === 'takeaway' || (service === 'delivery' && deliveryReady));
 
   // جسم الطلب نفسه للتسعير المسبق والإرسال — مصدر واحد للحقيقة
   const buildBody = (forQuote = false): Record<string, unknown> => {
@@ -74,6 +98,14 @@ export default function CartPage() {
     };
     if (table) body.table = table;
     else body.service = service;
+    if (!table && service === 'delivery') {
+      if (area) body.delivery_area = area;
+      if (zoneId) body.delivery_zone_id = zoneId;
+      if (coords) {
+        body.delivery_lat = coords.lat;
+        body.delivery_lng = coords.lng;
+      }
+    }
     if (branchId) body.branch_id = branchId;
     if (phone.trim()) body.customer_phone = phone.trim();
     if (customerName.trim()) body.customer_name = customerName.trim();
@@ -117,6 +149,35 @@ export default function CartPage() {
     };
   }, [quoteKey, slug]);
   const shownTotal = quote ? quote.total : Math.round((total + tip) * 100) / 100;
+
+  // خيارات المنطقة: كل اسم منطقة من مناطق المحل، ومعاه رسوم منطقته
+  const areaChoices = (deliveryInfo?.zones || [])
+    .filter((z) => z.kind === 'areas')
+    .flatMap((z) => (z.areas || []).map((a) => ({ area: a, zone: z })));
+  const hasRadiusZones = (deliveryInfo?.zones || []).some((z) => z.kind === 'radius');
+  const selectedZone =
+    (deliveryInfo?.zones || []).find(
+      (z) => (area && (z.areas || []).includes(area)) || (zoneId && z.id === zoneId)
+    ) || null;
+
+  // موقع الزبون: بيتحسب على الخادم للمقارنة بنصف قطر المنطقة — مفيش تتبع ولا تخزين
+  const shareLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoState('error');
+      return;
+    }
+    setGeoState('asking');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setArea('');
+        setZoneId('');
+        setGeoState('idle');
+      },
+      (err) => setGeoState(err && err.code === 1 ? 'denied' : 'error'),
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+    );
+  };
 
   const send = async () => {
     if (!canSend) return;
@@ -246,6 +307,77 @@ export default function CartPage() {
               </div>
             )}
 
+            {/* مناطق التوصيل (المرحلة 4): الرسوم بتظهر قبل التأكيد، والحساب النهائي على الخادم */}
+            {!table && service === 'delivery' && deliveryInfo && deliveryInfo.mode === 'zones' && (
+              <div className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple">
+                <label className="mb-2 block text-xs font-bold text-stone-500">{lang === 'ar' ? 'منطقة التوصيل' : 'Delivery area'}</label>
+                {!deliveryInfo.enabled ? (
+                  <p className="text-sm font-bold text-amber-700">
+                    {lang === 'ar' ? 'التوصيل غير متاح حاليًا — اطلب تيك أواي' : 'Delivery is unavailable right now — please choose takeaway'}
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap gap-2">
+                      {areaChoices.map((c) => (
+                        <button
+                          key={`${c.zone.id}:${c.area}`}
+                          onClick={() => {
+                            setArea(c.area);
+                            setZoneId(c.zone.id);
+                            setCoords(null);
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-xs font-extrabold transition active:scale-95 ${
+                            area === c.area ? 'border-teal-700 bg-teal-50 text-teal-800 shadow-sm' : 'border-stone-200 bg-white text-stone-600'
+                          }`}
+                        >
+                          <span>{c.area}</span>
+                          <span className="text-[11px] font-bold opacity-70">{money(lang, c.zone.fee, currency)}</span>
+                        </button>
+                      ))}
+                      {hasRadiusZones && (
+                        <button
+                          onClick={shareLocation}
+                          className={`inline-flex items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-xs font-extrabold transition active:scale-95 ${
+                            coords ? 'border-teal-700 bg-teal-50 text-teal-800 shadow-sm' : 'border-stone-200 bg-white text-stone-600'
+                          }`}
+                        >
+                          <AnimIcon name="map-pin" size={14} />
+                          <span>
+                            {geoState === 'asking'
+                              ? lang === 'ar' ? 'بيحدد موقعك…' : 'Locating…'
+                              : coords
+                                ? lang === 'ar' ? 'موقعك محدد' : 'Location set'
+                                : lang === 'ar' ? 'استخدم موقعي' : 'Use my location'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                    {geoState === 'denied' && (
+                      <p className="mt-2 text-[11px] font-bold text-amber-700">
+                        {lang === 'ar' ? 'المتصفح رفض مشاركة الموقع — اختر منطقتك من القائمة' : 'Location sharing was blocked — pick your area from the list'}
+                      </p>
+                    )}
+                    {geoState === 'error' && (
+                      <p className="mt-2 text-[11px] font-bold text-amber-700">
+                        {lang === 'ar' ? 'مش قادرين نحدد موقعك — اختر منطقتك من القائمة' : 'Could not get your location — pick your area from the list'}
+                      </p>
+                    )}
+                    {selectedZone && (
+                      <p className="mt-2 text-[11px] font-bold text-stone-500">
+                        {lang === 'ar' ? 'الرسوم' : 'Fee'} {money(lang, selectedZone.fee, currency)}
+                        {selectedZone.min_order > 0
+                          ? ` · ${lang === 'ar' ? 'الحد الأدنى' : 'Minimum'} ${money(lang, selectedZone.min_order, currency)}`
+                          : ''}
+                        {selectedZone.eta_minutes
+                          ? ` · ${lang === 'ar' ? 'حوالي' : 'about'} ${selectedZone.eta_minutes} ${lang === 'ar' ? 'دقيقة' : 'min'}`
+                          : ''}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
             {/* الفرع المختار (F-04) */}
             {branches.length > 0 && (
               <div className="rounded-[22px] border border-black/[0.04] bg-white p-3.5 shadow-apple">
@@ -339,7 +471,18 @@ export default function CartPage() {
                   {quote.loyalty_discount > 0 && (
                     <BreakdownRow label={lang === 'ar' ? `نقاط الولاء (${quote.loyalty_points_used})` : `Loyalty points (${quote.loyalty_points_used})`} value={`− ${money(lang, quote.loyalty_discount, currency)}`} tone="text-emerald-700" />
                   )}
-                  {quote.delivery_fee > 0 && <BreakdownRow label={lang === 'ar' ? 'التوصيل' : 'Delivery'} value={money(lang, quote.delivery_fee, currency)} />}
+                  {quote.delivery_fee > 0 && (
+                    <BreakdownRow
+                      label={
+                        quote.delivery_zone
+                          ? `${lang === 'ar' ? 'التوصيل' : 'Delivery'} · ${quote.delivery_zone.name}${quote.delivery_zone.area ? ` · ${quote.delivery_zone.area}` : ''}`
+                          : lang === 'ar'
+                            ? 'التوصيل'
+                            : 'Delivery'
+                      }
+                      value={money(lang, quote.delivery_fee, currency)}
+                    />
+                  )}
                   {quote.tax_total > 0 && <BreakdownRow label={`${lang === 'ar' ? 'الضريبة' : 'Tax'} ${quote.tax_percent}%`} value={money(lang, quote.tax_total, currency)} />}
                   {quote.tip > 0 && <BreakdownRow label={lang === 'ar' ? 'الإكرامية' : 'Tip'} value={money(lang, quote.tip, currency)} />}
                 </dl>
@@ -384,11 +527,32 @@ type Quote = {
   loyalty_points_used: number;
   loyalty_discount: number;
   delivery_fee: number;
+  delivery_zone?: DeliveryQuote | null;
   tax_percent: number;
   tax_total: number;
   tip: number;
   total: number;
   points_earned: number;
+};
+
+type DeliveryQuote = { id: string; name: string; fee: number; min_order: number; eta_minutes: number | null; area: string | null };
+
+type DeliveryZone = {
+  id: string;
+  name: string;
+  kind: 'areas' | 'radius';
+  areas: string[];
+  fee: number;
+  min_order: number;
+  eta_minutes: number | null;
+};
+
+type DeliveryInfo = {
+  currency?: string;
+  mode: 'flat' | 'zones';
+  enabled: boolean;
+  flat_fee: number;
+  zones: DeliveryZone[];
 };
 
 function BreakdownRow({ label, value, tone = '' }: { label: string; value: string; tone?: string }) {

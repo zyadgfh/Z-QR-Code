@@ -20,6 +20,7 @@ function presentLoyalty(cfg) {
 const adminService = require('./admin');
 const menuCache = require('../lib/menuCache');
 const proximity = require('./proximity');
+const deliveryZones = require('./deliveryZones');
 const stations = require('../lib/stations');
 
 /** جلب مستند ينتمي للمحل — 404 إن لم يوجد أو لا يخص هذا المحل (لا نكشف الوجود) */
@@ -446,6 +447,8 @@ async function buildPublicMenu(db, slug) {
       table_count: shop.table_count,
       default_eta_minutes: shop.default_eta_minutes || 15,
       delivery_fee: moneyView.amount(shop.delivery_fee ?? 0),
+      // مناطق التوصيل: أسماء ورسوم بس — الحساب والحسم على الخادم وقت الطلب
+      delivery: deliveryZones.publicProjection(shop),
       theme: shop.theme || null,
       brand_color: shop.brand_color || null,
       social: shop.social || null,

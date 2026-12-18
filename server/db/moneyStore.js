@@ -24,7 +24,10 @@ const SCHEMA = {
   shops: {
     fields: ['delivery_fee', 'custom_price'],
     maps: { loyalty: ['earn_per', 'redeem_value'] },
+    // مناطق التوصيل: رسوم كل منطقة وحدها الأدنى — قروش صحيحة داخل مصفوفة المحل
+    lists: { delivery_zones: { fields: ['fee', 'min_order'] } },
   },
+  delivery_zones: { fields: ['fee', 'min_order'] },
   items: { fields: ['price'] },
   options: { fields: ['price_delta'] },
   // تكلفة المادة: متوسط مرجّح (unit_cost) وآخر سعر مدفوع فعلًا (last_unit_cost)
@@ -217,11 +220,12 @@ function withMoneyStore(adapter) {
             return { ...page, items: (page.items || []).map((doc) => readDoc(c, doc)) };
           };
         case 'set':
-          return (c, id, doc) => target.set(c, id, writeDoc(c, doc));
+          return async (c, id, doc) => readDoc(c, await target.set(c, id, writeDoc(c, doc)));
         case 'create':
-          return (c, id, doc) => target.create(c, id, writeDoc(c, doc));
+          return async (c, id, doc) => readDoc(c, await target.create(c, id, writeDoc(c, doc)));
         case 'update':
-          return (c, id, patch) => target.update(c, id, writeDoc(c, patch));
+          // الرد بيترجع زي `get` بالظبط (أسماء عادية بقروش) — الوثيقة الخام فيها `_minor`
+          return async (c, id, patch) => readDoc(c, await target.update(c, id, writeDoc(c, patch)));
         default:
           return value.bind(target);
       }

@@ -53,6 +53,21 @@ module.exports = function publicRoutes(ctx) {
     })
   );
 
+  // مناطق التوصيل للزبون (صفحة السلة): أسماء ورسوم بس، كاش قصير زي المنيو
+  r.get(
+    '/shops/:slug/delivery',
+    rateLimit({ windowMs: 60000, max: 300, keyFn: (req) => `deliv:${req.ip || 'x'}:${req.params.slug}` }),
+    h(async (req, res) => {
+      const shop = await shopsService.findBySlug(db, req.params.slug);
+      if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      res.set('cache-control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=30');
+      res.json({
+        currency: shop.currency || 'EGP',
+        ...require('../services/deliveryZones').publicProjection(shop),
+      });
+    })
+  );
+
   // إرسال طلب — مع تحديد معدل ضد السبام
   r.post(
     '/shops/:slug/orders',

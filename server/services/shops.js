@@ -274,6 +274,12 @@ async function updateSettings(db, shopId, patch) {
       throw new HttpError(400, 'INVALID_PROXIMITY', 'إعدادات القرب غير صالحة');
     else out.proximity = await require('./proximity').normalizeConfig(db, shopId, patch.proximity, shop.proximity);
   }
+  // مناطق التوصيل (بعد القرب عشان مركز نصف القطر يبقى معروف في نفس الطلب): المالك بيديرها
+  // من الإعدادات؛ مصفوفة فاضية أو `null` = رجوع للرسوم المسطحة القديمة
+  if (patch.delivery_zones !== undefined) {
+    const zones = require('./deliveryZones').normalizeZones({ ...shop, ...out }, patch.delivery_zones);
+    out.delivery_zones = zones && zones.length ? zones : null;
+  }
   // برنامج الولاء (F-17): إعداد المحل — التحقق والاحتساب خادمي حصريًا
   if (patch.loyalty !== undefined) {
     const loyalty = require('./loyalty');

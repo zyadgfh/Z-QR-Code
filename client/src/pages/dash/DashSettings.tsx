@@ -59,6 +59,58 @@ type PaymentRequest = {
   rejection_reason?: string | null;
 };
 
+/** مسودة منطقة توصيل في الواجهة — النص بيتحول لأرقام وقت الحفظ بس */
+type ZoneDraft = {
+  id?: string;
+  name: string;
+  kind: 'areas' | 'radius';
+  areasText: string;
+  radius: string;
+  fee: string;
+  minOrder: string;
+  eta: string;
+  enabled: boolean;
+};
+
+/** وثيقة المنطقة من الخادم (بالجنيه) ← مسودة للواجهة */
+function zonesToDrafts(list: unknown): ZoneDraft[] {
+  if (!Array.isArray(list)) return [];
+  return list.map((z: any) => ({
+    id: typeof z?.id === 'string' ? z.id : undefined,
+    name: String(z?.name || ''),
+    kind: z?.kind === 'radius' ? 'radius' : 'areas',
+    areasText: Array.isArray(z?.areas) ? z.areas.join('\n') : '',
+    radius: z?.radius_m ? String(z.radius_m) : '',
+    fee: z?.fee === undefined || z?.fee === null ? '' : String(z.fee),
+    minOrder: z?.min_order === undefined || z?.min_order === null ? '' : String(z.min_order),
+    eta: z?.eta_minutes ? String(z.eta_minutes) : '',
+    enabled: z?.enabled !== false,
+  }));
+}
+
+/** مسودة ← جسم الطلب: الأسماء سطر لكل منطقة، والأرقام بالجنيه (الخادم يحولها لقروش) */
+function draftsToPayload(list: ZoneDraft[]) {
+  return list
+    .filter((z) => z.name.trim())
+    .map((z) => ({
+      ...(z.id ? { id: z.id } : {}),
+      name: z.name.trim(),
+      kind: z.kind,
+      areas:
+        z.kind === 'areas'
+          ? z.areasText
+              .split(/[\n,،]/)
+              .map((a) => a.trim())
+              .filter(Boolean)
+          : [],
+      radius_m: z.kind === 'radius' ? Number(z.radius) || 0 : null,
+      fee: Number(z.fee) || 0,
+      min_order: Number(z.minOrder) || 0,
+      eta_minutes: Number(z.eta) || 0,
+      enabled: z.enabled,
+    }));
+}
+
 const MENU_THEME_NAMES: Record<string, { ar: string; en: string }> = {
   default: { ar: 'فاتح', en: 'Light' },
   dark: { ar: 'غامق', en: 'Dark' },
@@ -221,6 +273,8 @@ export default function DashSettings() {
   const [hours, setHours] = useState<Array<{ open: string; close: string } | null>>(Array(7).fill(null));
   // التوصيل
   const [deliveryFee, setDeliveryFee] = useState('');
+  // مناطق التوصيل: رسوم وحد أدنى لكل منطقة، بنصف قطر أو بأسماء مناطق
+  const [zones, setZones] = useState<ZoneDraft[]>([]);
   // الروابط الاجتماعية ورابط المكان على الخرائط
   const [social, setSocial] = useState<Record<string, string>>({});
   const [defaultEta, setDefaultEta] = useState(15);
@@ -248,6 +302,7 @@ export default function DashSettings() {
       setTheme((s.shop as any).theme || '');
       setBrandColor((s.shop as any).brand_color || '#007aff');
       setDeliveryFee(String((s.shop as any).delivery_fee ?? ''));
+      setZones(zonesToDrafts((s.shop as any).delivery_zones));
       setSocial((s.shop as any).social || {});
       setDefaultEta(Number((s.shop as any).default_eta_minutes || 15));
     });
@@ -700,8 +755,157 @@ export default function DashSettings() {
             <span className="text-sm font-black text-stone-400">{money(lang, Number(deliveryFee) || 0, currency)}</span>
           </div>
         </Field>
+
+        {/* مناطق التوصيل: لو عرّفت مناطق، الرسوم بقت من المنطقة والحد الأدنى بيتفرض */}
+        <div className="mt-5 border-t border-stone-100 pt-4">
+          <p className="text-[13px] font-bold text-stone-500">
+            {lang === 'ar'
+              ? 'مناطق التوصيل — لو ضفت مناطق، الرسوم بتتحدد من المنطقة بدل الرسوم الموحدة'
+              : 'Delivery zones — once you add zones, each zone sets its own fee instead of the flat fee'}
+          </p>
+          <div className="mt-3 space-y-3">
+            {zones.map((z, i) => (
+              <div key={z.id || `new-${i}`} className="rounded-2xl border border-stone-200 p-3">
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={z.name}
+                    onChange={(e) => setZones((zs) => zs.map((x, xi) => (xi === i ? { ...x, name: e.target.value } : x)))}
+                    placeholder={lang === 'ar' ? 'اسم المنطقة (مثال: الجزيرة)' : 'Zone name (e.g. El Gezira)'}
+                    maxLength={40}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setZones((zs) => zs.filter((_, xi) => xi !== i))}
+                    className="shrink-0 rounded-full px-2 py-1 text-xs font-bold text-red-500 transition active:scale-95"
+                  >
+                    {lang === 'ar' ? 'حذف' : 'Remove'}
+                  </button>
+                </div>
+
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <Field label={lang === 'ar' ? 'طريقة التحديد' : 'How it is defined'}>
+                    <Select
+                      value={z.kind}
+                      onChange={(e) =>
+                        setZones((zs) => zs.map((x, xi) => (xi === i ? { ...x, kind: e.target.value as 'areas' | 'radius' } : x)))
+                      }
+                    >
+                      <option value="areas">{lang === 'ar' ? 'أسماء مناطق' : 'Area names'}</option>
+                      <option value="radius">{lang === 'ar' ? 'نصف قطر حوالين المحل' : 'Radius around the shop'}</option>
+                    </Select>
+                  </Field>
+                  {z.kind === 'areas' ? (
+                    <Field label={lang === 'ar' ? 'أسماء المناطق (سطر لكل واحدة)' : 'Area names (one per line)'}>
+                      <textarea
+                        value={z.areasText}
+                        onChange={(e) =>
+                          setZones((zs) => zs.map((x, xi) => (xi === i ? { ...x, areasText: e.target.value } : x)))
+                        }
+                        rows={2}
+                        placeholder={lang === 'ar' ? 'الجزيرة\nالشادر' : 'El Gezira\nEl Shader'}
+                        className="w-full rounded-[12px] border border-transparent bg-[var(--surface-2)] px-3.5 py-2.5 text-[15px] font-medium text-stone-800 outline-none focus:border-[var(--tint)]"
+                      />
+                    </Field>
+                  ) : (
+                    <Field label={lang === 'ar' ? 'نصف القطر (متر)' : 'Radius (meters)'}>
+                      <Input
+                        type="number"
+                        min={100}
+                        max={50000}
+                        value={z.radius}
+                        onChange={(e) =>
+                          setZones((zs) => zs.map((x, xi) => (xi === i ? { ...x, radius: e.target.value } : x)))
+                        }
+                        placeholder="3000"
+                        dir="ltr"
+                      />
+                    </Field>
+                  )}
+                </div>
+
+                <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                  <Field label={lang === 'ar' ? 'رسوم التوصيل' : 'Delivery fee'}>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.5"
+                      value={z.fee}
+                      onChange={(e) => setZones((zs) => zs.map((x, xi) => (xi === i ? { ...x, fee: e.target.value } : x)))}
+                      placeholder="0"
+                      dir="ltr"
+                    />
+                  </Field>
+                  <Field label={lang === 'ar' ? 'الحد الأدنى للطلب' : 'Minimum order'}>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.5"
+                      value={z.minOrder}
+                      onChange={(e) =>
+                        setZones((zs) => zs.map((x, xi) => (xi === i ? { ...x, minOrder: e.target.value } : x)))
+                      }
+                      placeholder="0"
+                      dir="ltr"
+                    />
+                  </Field>
+                  <Field label={lang === 'ar' ? 'وقت التوصيل (دقيقة)' : 'Delivery time (min)'}>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={300}
+                      value={z.eta}
+                      onChange={(e) => setZones((zs) => zs.map((x, xi) => (xi === i ? { ...x, eta: e.target.value } : x)))}
+                      placeholder="30"
+                      dir="ltr"
+                    />
+                  </Field>
+                </div>
+
+                <label className="mt-2 inline-flex items-center gap-2 text-xs font-bold text-stone-600">
+                  <input
+                    type="checkbox"
+                    checked={z.enabled}
+                    onChange={(e) =>
+                      setZones((zs) => zs.map((x, xi) => (xi === i ? { ...x, enabled: e.target.checked } : x)))
+                    }
+                  />
+                  <span>{lang === 'ar' ? 'المنطقة شغالة' : 'Zone is active'}</span>
+                </label>
+              </div>
+            ))}
+          </div>
+          {zones.length < 12 && (
+            <div className="mt-3">
+              <Btn
+                variant="soft"
+                onClick={() =>
+                  setZones((zs) => [
+                    ...zs,
+                    { name: '', kind: 'areas', areasText: '', radius: '', fee: '', minOrder: '', eta: '', enabled: true },
+                  ])
+                }
+              >
+                {lang === 'ar' ? '+ منطقة جديدة' : '+ New zone'}
+              </Btn>
+            </div>
+          )}
+          <p className="mt-2 text-[11px] font-bold text-stone-400">
+            {lang === 'ar'
+              ? 'نصف القطر بيتقاس من موقع المحل (الإعدادات ← عرض «قريب منك») — مفيش أي خرائط مدفوعة'
+              : 'Radius is measured from the shop location (Settings → Nearby offer) — no paid maps needed'}
+          </p>
+        </div>
+
         <div className="mt-4 flex items-center gap-2">
-          <Btn onClick={() => saveSection('delivery', { delivery_fee: deliveryFee === '' ? 0 : Number(deliveryFee) })} disabled={busy === 'delivery'}>
+          <Btn
+            onClick={() =>
+              saveSection('delivery', {
+                delivery_fee: deliveryFee === '' ? 0 : Number(deliveryFee),
+                delivery_zones: draftsToPayload(zones),
+              })
+            }
+            disabled={busy === 'delivery'}
+          >
             {busy === 'delivery' ? '…' : t('saveThisSection')}
           </Btn>
           {saved('delivery')}
