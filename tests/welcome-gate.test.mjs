@@ -102,3 +102,15 @@ test('العميل: شاشة الترحيب تسبق المنيو، تشرح ا�
   assert.match(cart, /useState\(\(\) => readCustomerPhone\(\)\)/);
   assert.match(store, /qm-cust-phone/);
 });
+
+test('نسخ شاشة الترحيب: تأكيد الرقم عبر Telegram أولًا ثم Google Authenticator، وبلا ادعاء ربط سابق', () => {
+  const gate = fs.readFileSync(new URL('../client/src/components/WelcomeGate.tsx', import.meta.url), 'utf8');
+  // الرسالة القديمة كانت تقول إن الرقم مربوط بالفعل، وهي غير صحيحة لرقم جديد لم يُربط قط
+  assert.doesNotMatch(gate, /already linked to Telegram/);
+  assert.doesNotMatch(gate, /مربوط بـ Telegram بالفعل/);
+  assert.match(gate, /أول خطوة: أثبت أن الرقم رقمك عبر بوت Telegram/);
+  assert.match(gate, /الترتيب: تأكيد ملكية الرقم عبر بوت Telegram أولًا/);
+  // رقم جديد لم يُربط بعد: زر إرسال الكود يوجّه لمسار الربط الموجود بدل خطأ مسدود
+  assert.match(gate, /TELEGRAM_NOT_LINKED/);
+  assert.match(gate, /await startTelegram\(\)/);
+});

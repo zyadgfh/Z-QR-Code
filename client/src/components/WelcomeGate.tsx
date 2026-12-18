@@ -126,10 +126,14 @@ export default function WelcomeGate({
         setTotp({ secret: r.secret, qr: await QR.toDataURL(r.otpauth_url, { margin: 1, width: 196 }) });
         setNeedsTelegramProof(false);
       } catch (e: any) {
-        // الرقم محمي مسبقًا بتيليجرام: نثبت الملكية بكود تيليجرام أولًا ثم نكمل
+        // SEC-09: التفعيل يحتاج إثبات ملكية الرقم بتيليجرام أولًا (رقم جديد أو مربوط من قبل، الرسالة واحدة)
         if (e?.code === 'LOYALTY_AUTH_REQUIRED') {
           setNeedsTelegramProof(true);
-          setMsg(ar ? 'رقمك مربوط بـ Telegram بالفعل — أرسل كود التحقق لنفسك أولًا لإثبات أنه رقمك.' : 'Your number is already linked to Telegram — verify with a Telegram code first.');
+          setMsg(
+            ar
+              ? 'أول خطوة: أثبت أن الرقم رقمك عبر بوت Telegram. اربط الرقم وشارك جهة اتصالك، فيصلك كود من 6 أرقام اكتبه هنا، وبعدها نكمل إعداد Google Authenticator.'
+              : 'First step: prove the number is yours through our Telegram bot. Link the number and share your contact, then enter the 6-digit code you receive here. After that we set up Google Authenticator.'
+          );
           return;
         }
         throw e;
@@ -179,7 +183,16 @@ export default function WelcomeGate({
 
   const sendTelegramCode = () =>
     run(async () => {
-      await api(`${base}/telegram/send-code`, { method: 'POST', body: { phone: cleanPhone } });
+      try {
+        await api(`${base}/telegram/send-code`, { method: 'POST', body: { phone: cleanPhone } });
+      } catch (e: any) {
+        // رقم لم يُربط بالبوت بعد: نبدأ الربط بنفس مسار قسم Telegram، والبوت يرسل الكود فور مشاركة جهة الاتصال
+        if (e?.code === 'TELEGRAM_NOT_LINKED') {
+          await startTelegram();
+          return;
+        }
+        throw e;
+      }
       setMsg(ar ? 'أرسلنا كودًا من 6 أرقام إلى محادثتك في Telegram.' : 'A 6-digit code was sent to your Telegram chat.');
     });
 
@@ -293,6 +306,11 @@ export default function WelcomeGate({
                 <div className="mt-3 space-y-2.5">
                   {!totp && !needsTelegramProof && (
                     <>
+                      <p className="text-[11px] font-bold leading-relaxed text-stone-600">
+                        {ar
+                          ? 'الترتيب: تأكيد ملكية الرقم عبر بوت Telegram أولًا، ثم إعداد Google Authenticator.'
+                          : 'Order of steps: confirm the number through our Telegram bot first, then set up Google Authenticator.'}
+                      </p>
                       <p className="text-[11px] font-bold leading-relaxed text-stone-500">
                         {ar ? 'ثبّت التطبيق المجاني إن لم يكن عندك:' : 'Install the free app if you do not have it:'}{' '}
                         <a className="text-[var(--tint)] underline" href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2" target="_blank" rel="noopener noreferrer">
