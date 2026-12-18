@@ -30,6 +30,7 @@ import ReceiptCard from '../../components/ReceiptCard';
 import DomainCard from '../../components/DomainCard';
 import AuditCard from '../../components/AuditCard';
 import SupportCard, { SupportAccessCard } from '../../components/SupportCard';
+import { WebhooksCard } from '../../components/HealthAndWebhooks';
 import BranchesCard from '../../components/BranchesCard';
 import LoyaltyCard from '../../components/LoyaltyCard';
 import ProximityCard from '../../components/ProximityCard';
@@ -923,6 +924,7 @@ export default function DashSettings() {
       <SupportCard />
       <AuditCard />
       <SupportAccessCard />
+      <WebhooksCard />
       <ChangePasswordCard />
       <RecoveryTelegramCard />
       <DiscountsCard />
