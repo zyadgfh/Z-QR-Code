@@ -21,6 +21,7 @@ type Proposal = {
   status: string;
   source: string;
   note: string | null;
+  display?: { before: string | null; after: string | null } | null;
   created_at: number;
 };
 
@@ -149,10 +150,11 @@ export default function ProposalsCard({ lang, currency = 'EGP' }: { lang: 'ar' |
               <div className="mt-2 grid gap-1 text-xs font-bold sm:grid-cols-2">
                 <p className="text-stone-500">
                   {lang === 'ar' ? 'قبل' : 'Before'}:{' '}
-                  {Object.entries(p.before || {}).map(([, v]) => show(v)).join(' · ')}
+                  {p.display ? p.display.before || '—' : Object.entries(p.before || {}).map(([, v]) => show(v)).join(' · ')}
                 </p>
                 <p className="text-teal-800">
-                  {lang === 'ar' ? 'بعد' : 'After'}: {Object.entries(p.after || {}).map(([, v]) => show(v)).join(' · ')}
+                  {lang === 'ar' ? 'بعد' : 'After'}:{' '}
+                  {p.display ? p.display.after || '—' : Object.entries(p.after || {}).map(([, v]) => show(v)).join(' · ')}
                 </p>
               </div>
               {p.note && <p className="mt-1 text-[11px] font-bold text-stone-400">{p.note}</p>}

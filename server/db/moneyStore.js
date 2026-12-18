@@ -77,6 +77,9 @@ const SCHEMA = {
     lists: { plans: { fields: ['price'] } },
   },
   invoices: { fields: ['amount'] },
+  // اقتراحات تعديل المنيو وسجل الموافقات: السعر داخل قبل/بعد قروش صحيحة زي أي مال
+  menu_proposals: { maps: { before: ['price'], after: ['price'] } },
+  approval_log: { maps: { before: ['price'], after: ['price'] } },
 };
 
 function fieldName(field) {

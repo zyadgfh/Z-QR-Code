@@ -33,8 +33,12 @@ test('اقتراح السعر: معلّق ما بيغيّرش المنيو، و�
   assert.equal(created.status, 201);
   assert.equal(created.json.status, 'pending');
   assert.equal(created.json.source, 'manual');
-  assert.deepEqual(created.json.before, { price: 1500 });
-  assert.deepEqual(created.json.after, { price: 1800 });
+  // الحدود بالجنيه (زي أي رد في المنتج) والتخزين بالقروش
+  assert.deepEqual(created.json.before, { price: 15 });
+  assert.deepEqual(created.json.after, { price: 18 });
+  const stored = await db.get('menu_proposals', created.json.id);
+  assert.equal(stored.before.price_minor, 1500);
+  assert.equal(stored.after.price_minor, 1800);
 
   // المنيو الحقيقي ما اتغيّرش لا في القاعدة ولا للزبون
   const rawItem = await db.get('items', 'nit_tea');
@@ -60,8 +64,11 @@ test('اقتراح السعر: معلّق ما بيغيّرش المنيو، و�
   const row = log.json.items[0];
   assert.equal(row.action, 'approve');
   assert.equal(row.proposal_id, created.json.id);
-  assert.deepEqual(row.before, { price: 1500 });
-  assert.deepEqual(row.after, { price: 1800 });
+  assert.deepEqual(row.before, { price: 15 });
+  assert.deepEqual(row.after, { price: 18 });
+  const rawLog = await db.get('approval_log', row.id);
+  assert.equal(rawLog.before.price_minor, 1500);
+  assert.equal(rawLog.after.price_minor, 1800);
   assert.ok(row.actor_name, 'السجل لازم يوضح مين وافق');
   assert.ok(row.at > 0);
 
@@ -184,4 +191,36 @@ test('اقتراح جديد بيستبدل المعلّق القديم لنفس 
   const old = await api(base, `/api/shop/ai/proposals/${first.json.id}/approve`, { token: t, method: 'POST', body: {} });
   assert.equal(old.status, 409);
   assert.equal(old.json.error.code, 'ALREADY_DECIDED');
+});
+
+test('الفرق بيتقري بأسماء وأرقام مفهومة: السعر بالجنيه على الحدود، والتصنيف باسمه مش بمعرّفه', async () => {
+  const { base, db } = await startServer();
+  const t = await tokenFor(base, NILE_OWNER);
+
+  const price = await api(base, '/api/shop/ai/proposals', {
+    token: t,
+    method: 'POST',
+    body: { item_id: 'nit_tea', kind: 'price', after: 18 },
+  });
+  assert.equal(price.status, 201);
+  // 1500 قرش = 15 جنيه: اللي بيطلع للوحة أرقام جنيه، والتخزين قروش
+  assert.deepEqual(price.json.before, { price: 15 });
+  assert.deepEqual(price.json.after, { price: 18 });
+  assert.equal((await db.get('menu_proposals', price.json.id)).after.price_minor, 1800);
+
+  const moved = await api(base, '/api/shop/ai/proposals', {
+    token: t,
+    method: 'POST',
+    body: { item_id: 'nit_tea', kind: 'category', after: 'ncat_cold' },
+  });
+  assert.equal(moved.status, 201);
+  assert.deepEqual(moved.json.display, { before: 'مشروبات ساخنة', after: 'مشروبات باردة' });
+  // المعرّف بيتخزن للتنفيذ، والاسم للعرض بس
+  assert.deepEqual(moved.json.after, { category_id: 'ncat_cold' });
+
+  const approved = await api(base, `/api/shop/ai/proposals/${moved.json.id}/approve`, { token: t, method: 'POST', body: {} });
+  assert.equal(approved.status, 200);
+  assert.equal((await db.get('items', 'nit_tea')).category_id, 'ncat_cold');
+  // اسم التصنيف مش بيتكتب على الصنف
+  assert.equal((await db.get('items', 'nit_tea')).category_name, undefined);
 });

@@ -38,6 +38,28 @@ function newId(prefix) {
   return prefix + crypto.randomBytes(9).toString('hex');
 }
 
+/**
+ * الحقول المالية داخل الاقتراح: بتتخزن قروش صحيحة زي أي مال في المنتج،
+ * وبتتحوّل لجنيه على الحدود بس (`present`) — نفس قاعدة moneyView.
+ * سعر مقترح بيطلع للوحة 15 و18 مش 1500 و1800.
+ */
+const MONEY_FIELDS = ['price'];
+
+function presentValues(values) {
+  if (!values || typeof values !== 'object') return values;
+  const out = { ...values };
+  for (const field of MONEY_FIELDS) {
+    if (money.isMinor(out[field])) out[field] = money.toMajor(out[field]);
+  }
+  return out;
+}
+
+/** وثيقة اقتراح ← شكل الحدود (قبل/بعد بالجنيه، والباقي زي ما هو) */
+function present(doc) {
+  if (!doc || typeof doc !== 'object') return doc;
+  return { ...doc, before: presentValues(doc.before), after: presentValues(doc.after) };
+}
+
 /** قيمة الحقل الحالية على الصنف (لقطة «قبل») */
 function currentValue(item, kind) {
   if (kind === 'category') return { category_id: item.category_id || null };
@@ -95,10 +117,14 @@ async function propose(db, shopId, input = {}, { actor = null, source = 'ai', no
   if (!item || item.shop_id !== shopId) throw new HttpError(404, 'NOT_FOUND', 'الصنف غير موجود');
 
   const after = normalizeAfter(db, shopId, kind, input.after);
+  // أسماء للعرض بس: الفرق لازم يتقرا «مشروبات ساخنة ← مشروبات باردة» مش معرّفات داخلية
+  let display = null;
   if (kind === 'category') {
     const category = await db.get('categories', after.category_id);
     if (!category || category.shop_id !== shopId) throw new HttpError(400, 'INVALID_CATEGORY', 'التصنيف لا يخص هذا المحل');
     after.category_id = category.id;
+    const beforeCat = item.category_id ? await db.get('categories', item.category_id) : null;
+    display = { before: beforeCat ? beforeCat.name : null, after: category.name };
   }
 
   const before = currentValue(item, kind);
@@ -130,6 +156,7 @@ async function propose(db, shopId, input = {}, { actor = null, source = 'ai', no
     kind,
     before,
     after,
+    display,
     status: 'pending',
     source,
     note: note ? String(note).slice(0, 200) : null,
@@ -143,7 +170,7 @@ async function propose(db, shopId, input = {}, { actor = null, source = 'ai', no
   };
   const id = newId('mpr_');
   await db.set(PROPOSALS, id, doc);
-  return { ...doc, id };
+  return present({ ...doc, id });
 }
 
 /** قائمة الاقتراحات (الافتراضي: المعلّقة) */
@@ -151,7 +178,7 @@ async function list(db, shopId, { status = 'pending', limit = 50 } = {}) {
   const filters = [{ field: 'shop_id', value: shopId }];
   if (status && status !== 'all') filters.push({ field: 'status', value: status });
   const rows = await db.queryOrdered(PROPOSALS, filters, { orderBy: 'created_at', direction: 'desc', limit: Math.min(100, Math.max(1, limit)) });
-  return rows.map((row) => ({ ...row, changed_fields: Object.keys(row.after || {}) }));
+  return rows.map((row) => present({ ...row, changed_fields: Object.keys(row.after || {}) }));
 }
 
 /** سجل الموافقات والرفض — كل قرار بيتسجل هنا ومالوش حذف */
@@ -161,7 +188,7 @@ async function approvals(db, shopId, { limit = 100 } = {}) {
     direction: 'desc',
     limit: Math.min(200, Math.max(1, limit)),
   });
-  return rows;
+  return rows.map((row) => present(row));
 }
 
 /**
@@ -244,7 +271,7 @@ async function decide(db, shopId, proposalId, action, actor = null, { note = nul
       applied_at: now,
     });
     log({ action: 'approve' });
-    outcome = { id: proposalId, status: 'approved', applied: true, after: proposal.after || {} };
+    outcome = { id: proposalId, status: 'approved', applied: true, after: presentValues(proposal.after || {}) };
   });
 
   if (outcome && outcome.stale) {
@@ -265,4 +292,5 @@ module.exports = {
   decide,
   currentValue,
   normalizeAfter,
+  present,
 };
