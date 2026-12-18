@@ -16,6 +16,8 @@ const signupRequestsService = require('../services/signupRequests');
 const money = require('../lib/money');
 const moneyView = require('../lib/moneyView');
 const billingService = require('../services/billing');
+const supportService = require('../services/support');
+const impersonation = require('../services/impersonation');
 
 module.exports = function adminRoutes(ctx) {
   const { db, env } = ctx;
@@ -558,6 +560,101 @@ module.exports = function adminRoutes(ctx) {
     res.set('content-disposition', `inline; filename="${String(proof.filename || request.proof_filename).replace(/"/g, '')}"`);
     res.set('cache-control', 'no-store');
     res.send(proof.buffer);
+  }));
+
+  // ---------- تذاكر الدعم (المرحلة 3) ----------
+  // كل إجراء للمنصة على تذكرة بيتسجل في audit_log **على المحل**، فصاحب الكافيه
+  // بيشوفه في سجله. الملاحظة الداخلية بتتسجل كحدث تدقيق أيضًا.
+  const adminActor = (req) => ({ user_id: req.user.id, email: req.user.email || null, role: 'platform_admin' });
+
+  r.get('/support/summary', h(async (req, res) => {
+    res.json(await supportService.countsForPlatform(db));
+  }));
+
+  r.get('/support/tickets', h(async (req, res) => {
+    const tickets = await supportService.listTickets(db, {
+      shopId: typeof req.query.shop_id === 'string' && req.query.shop_id ? req.query.shop_id : undefined,
+      status: req.query.status,
+      awaiting: req.query.awaiting,
+      limit: req.query.limit,
+    });
+    res.json(tickets);
+  }));
+
+  r.get('/support/tickets/:id', h(async (req, res) => {
+    res.json(await supportService.getForPlatform(db, req.params.id));
+  }));
+
+  r.post('/support/tickets/:id/messages', h(async (req, res) => {
+    const internal = req.body && req.body.internal === true;
+    const out = await supportService.replyAsPlatform(db, {
+      ticketId: req.params.id,
+      admin: req.user,
+      body: req.body && req.body.body,
+      internal,
+    });
+    await auditService.log(
+      db,
+      { shop_id: out.ticket.shop_id, ...adminActor(req) },
+      internal ? 'support.ticket.note' : 'support.ticket.reply',
+      out.ticket.subject,
+      { entity: 'support_ticket', entity_id: out.ticket.id }
+    );
+    res.status(201).json(out);
+  }));
+
+  r.post('/support/tickets/:id/close', h(async (req, res) => {
+    const ticket = await supportService.closeTicket(db, { ticketId: req.params.id, admin: req.user });
+    await auditService.log(
+      db,
+      { shop_id: ticket.shop_id, ...adminActor(req) },
+      'support.ticket.close',
+      ticket.subject,
+      { entity: 'support_ticket', entity_id: ticket.id }
+    );
+    res.json(ticket);
+  }));
+
+  r.post('/support/tickets/:id/reopen', h(async (req, res) => {
+    const ticket = await supportService.reopenTicket(db, { ticketId: req.params.id });
+    await auditService.log(
+      db,
+      { shop_id: ticket.shop_id, ...adminActor(req) },
+      'support.ticket.reopen',
+      ticket.subject,
+      { entity: 'support_ticket', entity_id: ticket.id }
+    );
+    res.json(ticket);
+  }));
+
+  // ---------- انتحال دعم مسجَّل (المرحلة 3) ----------
+  // بيرجع توكن قصير العمر للقراءة فقط على المحل ده؛ البداية والنهاية بيتسجلوا
+  // في سجل تدقيق المحل نفسه، فالمالك يشوف مين دخل وامتى وكام دقيقة.
+  r.post('/shops/:id/impersonate', h(async (req, res) => {
+    const shop = await db.get('shops', req.params.id);
+    if (!shop) throw new HttpError(404, 'SHOP_NOT_FOUND', 'المحل غير موجود');
+    const active = await impersonation.activeCountForShop(db, shop.id);
+    if (active >= 5)
+      throw new HttpError(409, 'TOO_MANY_SESSIONS', 'فيه 5 جلسات دعم مفتوحة على المحل ده — اقفل واحدة الأول');
+    const out = await impersonation.start(ctx, {
+      shop,
+      admin: req.user,
+      minutes: req.body && req.body.minutes,
+      reason: req.body && req.body.reason,
+    });
+    res.status(201).json(out);
+  }));
+
+  r.get('/impersonation', h(async (req, res) => {
+    const sessions = await impersonation.listRecent(db, {
+      shopId: typeof req.query.shop_id === 'string' && req.query.shop_id ? req.query.shop_id : undefined,
+      limit: req.query.limit,
+    });
+    res.json(sessions);
+  }));
+
+  r.post('/impersonation/:id/end', h(async (req, res) => {
+    res.json(await impersonation.end(ctx, { id: req.params.id, admin: req.user }));
   }));
 
   return r;

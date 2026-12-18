@@ -54,6 +54,8 @@ const { decodeCursor } = require('../lib/cursor');
 const moneyView = require('../lib/moneyView');
 const billingService = require('../services/billing');
 const plansLib = require('../lib/plans');
+const supportService = require('../services/support');
+const impersonation = require('../services/impersonation');
 
 module.exports = function shopRoutes(ctx) {
   const { db, env } = ctx;
@@ -63,12 +65,26 @@ module.exports = function shopRoutes(ctx) {
   // الكاش في lib/shopStatus حتى يُبطَل من مسارات الإدارة لحظة القفل/الأرشفة/الدفع
   const shopStatusTtl = () => shopStatus.ttlOf(env, 60000);
   // مسارات مسموحة والاشتراك منتهٍ: طلب الدفع (وإلا المالك مايقدرش يجدّد أبدًا)
-  const READ_ONLY_ALLOWED = [/^\/payment-requests\/?$/];
+  // الدعم مستثنى عمدًا: كافيه متوقف بسبب الدفع هو أكتر واحد محتاج يفتح تذكرة
+  const READ_ONLY_ALLOWED = [/^\/payment-requests\/?$/, /^\/support\/tickets\/?$/, /^\/support\/tickets\/[^/]+\/messages\/?$/];
   const shopBlocked = (shopId) => shopStatus.blockedReason(db, shopId, shopStatusTtl());
 
   // ---------- الحماية: مستخدم مسجّل + عضوية نشطة + محل غير مؤرشف/مقفول (+ جلسات وMFA عبر lib/session) ----------
   r.use(
     h(async (req, res, next) => {
+      // جلسة دعم منتحلة (المرحلة 3): للقراءة فقط، ومربوطة بمحل واحد من التوكن نفسه.
+      // `x-shop-id` بيتجاهل هنا تمامًا — مفيش أي طريقة تنقل الجلسة لمحل تاني.
+      const imp = await impersonation.fromRequest(ctx, req);
+      if (imp) {
+        const verb = String(req.method || 'GET').toUpperCase();
+        if (verb !== 'GET' && verb !== 'HEAD')
+          throw new HttpError(403, 'IMPERSONATION_READ_ONLY', 'جلسة الدعم للقراءة فقط — التعديل من حساب صاحب الكافيه');
+        req.user = imp.user;
+        req.member = imp.member;
+        req.impersonation = imp.session;
+        res.set('x-impersonation', 'read-only');
+        return next();
+      }
       const { user } = await authenticate(ctx, req, { enforceMfa: true });
       // SEC-02 + عزل المستأجرين: المحل من العضوية النشطة في x-shop-id، أو الوحيدة لو عنده محل واحد.
       // صاحب أكتر من محل لازم يختار (SHOP_REQUIRED) — مفيش رجوع صامت لأول عضوية.
@@ -1698,6 +1714,64 @@ module.exports = function shopRoutes(ctx) {
   r.get('/audit', h(async (req, res) => {
     ownerOnly(req);
     res.json(await auditService.listForShop(db, req.member.shop_id, 100));
+  }));
+
+  // ---------- الدعم: تذاكر صاحب الكافيه (المرحلة 3) ----------
+  // الملاحظات الداخلية بتتشال في الخادم (services/support.js) قبل ما توصل هنا.
+  const supportKey = (prefix) => (req) => `${prefix}:${(req.member && req.member.shop_id) || req.ip}`;
+
+  r.get('/support/tickets', h(async (req, res) => {
+    ownerOnly(req);
+    const [tickets, counts] = await Promise.all([
+      supportService.listTickets(db, { shopId: req.member.shop_id, status: req.query.status, limit: req.query.limit }),
+      supportService.countsForShop(db, req.member.shop_id),
+    ]);
+    res.json({ tickets, counts });
+  }));
+
+  r.post(
+    '/support/tickets',
+    rateLimit({ windowMs: 60 * 60 * 1000, max: 10, keyFn: supportKey('support-new') }),
+    h(async (req, res) => {
+      ownerOnly(req);
+      const shop = await db.get('shops', req.member.shop_id);
+      if (!shop) throw new HttpError(404, 'SHOP_NOT_FOUND', 'المحل غير موجود');
+      const ticket = await supportService.createTicket(db, {
+        shop,
+        user: req.user,
+        subject: req.body && req.body.subject,
+        body: req.body && req.body.body,
+      });
+      await auditService.log(db, req.member, 'support.ticket.create', ticket.subject).catch(() => {});
+      res.status(201).json(ticket);
+    })
+  );
+
+  r.get('/support/tickets/:id', h(async (req, res) => {
+    ownerOnly(req);
+    res.json(await supportService.getForShop(db, req.member.shop_id, req.params.id));
+  }));
+
+  r.post(
+    '/support/tickets/:id/messages',
+    rateLimit({ windowMs: 60 * 60 * 1000, max: 60, keyFn: supportKey('support-reply') }),
+    h(async (req, res) => {
+      ownerOnly(req);
+      const out = await supportService.replyAsOwner(db, {
+        shopId: req.member.shop_id,
+        ticketId: req.params.id,
+        user: req.user,
+        body: req.body && req.body.body,
+      });
+      await auditService.log(db, req.member, 'support.ticket.reply', out.ticket.subject).catch(() => {});
+      res.status(201).json(out);
+    })
+  );
+
+  // سجل جلسات دعم المنصة على المحل: مين دخل، إمتى، وكام دقيقة
+  r.get('/support/access', h(async (req, res) => {
+    ownerOnly(req);
+    res.json(await impersonation.listForShop(db, req.member.shop_id, req.query.limit));
   }));
 
   r.get('/export', h(async (req, res) => {

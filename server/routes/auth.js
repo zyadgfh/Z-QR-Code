@@ -15,6 +15,7 @@ const totp = require('../lib/totp');
 const { jwtSecret, mfaPepper } = require('../lib/secrets');
 const { isRecentAuth, DEFAULT_REAUTH_WINDOW_MS } = require('../lib/reauth');
 const shops = require('../services/shops');
+const impersonation = require('../services/impersonation');
 
 const ACCESS_TTL = 12 * 60 * 60 * 1000; // جلسة لوحة: 12 ساعة مطلقة
 // compared against when the email does not exist, so both paths cost the same scrypt time
@@ -483,45 +484,75 @@ module.exports = function authRoutes(ctx) {
   );
 
   // ---------- بيانات المستخدم الحالي + عضوياته ----------
+  // عرض العضوية الواحدة — مشترك بين الجلسة العادية وجلسة الدعم المنتحلة،
+  // عشان شكل الرد يفضل واحد وما تتفرعش نسختين من نفس المنطق.
+  async function membershipView(m, user) {
+    const shop = await db.get('shops', m.shop_id);
+    if (!shop) return null;
+    return {
+      shop_id: m.shop_id,
+      role: shops.normalizeStaffRole(m.role, m.perms),
+      phone: m.phone || null,
+      display_name: m.display_name || null,
+      branch_id: m.branch_id || null,
+      // نفس افتراض الخادم في hasPerm حتى لا تتعارض الواجهة مع الـ API (SEC-01)
+      perms: m.perms || { orders: true, menu: false, settings: false, prices: false, payments: false },
+      active: m.active !== false && user.active !== false,
+      must_change_password: m.must_change_password === true || user.must_change_password === true,
+      shop: {
+        id: shop.id,
+        slug: shop.slug,
+        name: shop.name,
+        phone: shop.phone,
+        menu_language: shop.menu_language,
+        table_count: shop.table_count,
+        currency: shop.currency || 'EGP',
+        // توقيت المحل: الواجهة بتعرض وقت الطلب المجدول بتوقيت المحل لا بتوقيت المتصفح
+        timezone: require('../lib/tz').shopTz(shop),
+        logo_url: shop.logo_url,
+        status: shops.statusOf(shop),
+        trial_ends_at: shop.trial_ends_at,
+        paid_until: shop.paid_until,
+        days_left: shops.daysLeft(shop),
+      },
+    };
+  }
+
   r.get(
     '/me',
     h(async (req, res) => {
+      // جلسة دعم منتحلة (المرحلة 3): توكنها نوعه impersonate مش access،
+      // فبترجع عرض المحل الواحد بصلاحية مالك **للقراءة فقط** (الكتابة مقفولة في routes/shop.js).
+      const imp = await impersonation.fromRequest(ctx, req);
+      if (imp) {
+        const owner = {
+          id: imp.session.admin_user_id,
+          email: imp.session.admin_email,
+          role: 'owner',
+          active: true,
+          must_change_password: false,
+          mfa_enabled: true,
+          telegram_recovery_linked: false,
+          mfa_enforced: false,
+        };
+        const view = await membershipView({ shop_id: imp.session.shop_id, role: 'owner', active: true }, owner);
+        if (!view) throw new HttpError(404, 'SHOP_NOT_FOUND', 'المحل غير موجود');
+        return res.json({
+          user: owner,
+          memberships: [view],
+          impersonation: {
+            id: imp.session.id,
+            shop_id: imp.session.shop_id,
+            shop_name: imp.session.shop_name || '',
+            admin_email: imp.session.admin_email,
+            started_at: imp.session.started_at,
+            expires_at: imp.session.expires_at,
+          },
+        });
+      }
       const user = await authUser(req);
       const mems = await db.query('memberships', [{ field: 'user_id', value: user.id }]);
-      const memberships = await Promise.all(
-        mems.map(async (m) => {
-          const shop = await db.get('shops', m.shop_id);
-          return shop
-            ? {
-                shop_id: m.shop_id,
-                role: shops.normalizeStaffRole(m.role, m.perms),
-                phone: m.phone || null,
-                display_name: m.display_name || null,
-                branch_id: m.branch_id || null,
-                // نفس افتراض الخادم في hasPerm حتى لا تتعارض الواجهة مع الـ API (SEC-01)
-                perms: m.perms || { orders: true, menu: false, settings: false, prices: false, payments: false },
-                active: m.active !== false && user.active !== false,
-                must_change_password: m.must_change_password === true || user.must_change_password === true,
-                shop: {
-                  id: shop.id,
-                  slug: shop.slug,
-                  name: shop.name,
-                  phone: shop.phone,
-                  menu_language: shop.menu_language,
-                  table_count: shop.table_count,
-                  currency: shop.currency || 'EGP',
-                  // توقيت المحل: الواجهة بتعرض وقت الطلب المجدول بتوقيت المحل لا بتوقيت المتصفح
-                  timezone: require('../lib/tz').shopTz(shop),
-                  logo_url: shop.logo_url,
-                  status: shops.statusOf(shop),
-                  trial_ends_at: shop.trial_ends_at,
-                  paid_until: shop.paid_until,
-                  days_left: shops.daysLeft(shop),
-                },
-              }
-            : null;
-        })
-      );
+      const memberships = await Promise.all(mems.map((m) => membershipView(m, user)));
       res.json({
         user: {
           id: user.id,
