@@ -6,6 +6,7 @@ const { rateLimit, customerLimit } = require('../lib/ratelimit');
 const { sendWithEtag } = require('../lib/etag');
 const menuService = require('../services/menu');
 const ordersService = require('../services/orders');
+const webhooksService = require('../services/webhooks');
 const aiService = require('../services/ai');
 const aiQuota = require('../services/aiQuota');
 const domainsService = require('../services/domains');
@@ -69,6 +70,23 @@ module.exports = function publicRoutes(ctx) {
         // الطلب المجدول ما بيرنّش على المطبخ دلوقتي: التنبيه بيطلع وقت تفعيله (services/scheduling)
         if (shops[0] && !result.scheduled_for) {
           notifier.orderCreated(shops[0], result).catch(() => {});
+          // ويب هوك المستأجر: حدث order.created موقّع، ومحدود المحاولات (fire and forget)
+          webhooksService
+            .emit(db, env, {
+              shop: shops[0],
+              event: 'order.created',
+              payload: {
+                order_id: result.id,
+                number: result.number || null,
+                status: result.status || null,
+                table: result.table_number != null ? result.table_number : null,
+                total: result.total != null ? result.total : null,
+                currency: shops[0].currency || 'EGP',
+                items_count: Array.isArray(result.items) ? result.items.length : null,
+              },
+              fetchImpl: ctx.fetchImpl || null,
+            })
+            .catch(() => {});
           // إشعار موبايل التاجر (المالك/الكاشير) عبر FCM — fire and forget كذلك
           ctx.merchantNotifications.orderCreated(shops[0], result).catch(() => {});
         }

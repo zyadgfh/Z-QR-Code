@@ -56,6 +56,7 @@ const billingService = require('../services/billing');
 const plansLib = require('../lib/plans');
 const supportService = require('../services/support');
 const impersonation = require('../services/impersonation');
+const webhooksService = require('../services/webhooks');
 
 module.exports = function shopRoutes(ctx) {
   const { db, env } = ctx;
@@ -1767,6 +1768,43 @@ module.exports = function shopRoutes(ctx) {
       res.status(201).json(out);
     })
   );
+
+  // ---------- ويب هوكس المستأجر (المرحلة 3): حدث order.created موقّع ----------
+  r.get('/webhooks', h(async (req, res) => {
+    ownerOnly(req);
+    res.json(await webhooksService.viewForShop(db, req.member.shop_id));
+  }));
+
+  r.put('/webhooks', h(async (req, res) => {
+    ownerOnly(req);
+    const out = await webhooksService.saveEndpoint(db, req.member.shop_id, {
+      url: req.body && req.body.url,
+      active: !req.body || req.body.active !== false,
+    });
+    await auditService.log(db, req.member, 'webhook.save', out.url).catch(() => {});
+    res.json(await webhooksService.viewForShop(db, req.member.shop_id));
+  }));
+
+  r.delete('/webhooks', h(async (req, res) => {
+    ownerOnly(req);
+    const out = await webhooksService.removeEndpoint(db, req.member.shop_id);
+    if (out.removed) await auditService.log(db, req.member, 'webhook.delete', 'removed').catch(() => {});
+    res.json(await webhooksService.viewForShop(db, req.member.shop_id));
+  }));
+
+  r.post('/webhooks/rotate', h(async (req, res) => {
+    ownerOnly(req);
+    await webhooksService.rotateSecret(db, req.member.shop_id);
+    await auditService.log(db, req.member, 'webhook.rotate', 'secret').catch(() => {});
+    res.json(await webhooksService.viewForShop(db, req.member.shop_id));
+  }));
+
+  r.post('/webhooks/test', h(async (req, res) => {
+    ownerOnly(req);
+    const shop = await db.get('shops', req.member.shop_id);
+    const doc = await webhooksService.sendTest(db, env, { shop, fetchImpl: ctx.fetchImpl || null });
+    res.json(doc);
+  }));
 
   // سجل جلسات دعم المنصة على المحل: مين دخل، إمتى، وكام دقيقة
   r.get('/support/access', h(async (req, res) => {

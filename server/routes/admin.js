@@ -18,6 +18,7 @@ const moneyView = require('../lib/moneyView');
 const billingService = require('../services/billing');
 const supportService = require('../services/support');
 const impersonation = require('../services/impersonation');
+const tenantHealth = require('../services/tenantHealth');
 
 module.exports = function adminRoutes(ctx) {
   const { db, env } = ctx;
@@ -560,6 +561,21 @@ module.exports = function adminRoutes(ctx) {
     res.set('content-disposition', `inline; filename="${String(proof.filename || request.proof_filename).replace(/"/g, '')}"`);
     res.set('cache-control', 'no-store');
     res.send(proof.buffer);
+  }));
+
+  // ---------- صفحة صحة المستأجر (المرحلة 3) ----------
+  // كل حاجة من البيانات المتخزنة: آخر طلب، آخر نسخة ناجحة، تيليجرام، البوش، الاشتراك.
+  // مفيش فحص شبكة ولا كرون — الصفحة بتتفتح عند الطلب وبس.
+  r.get('/shops/:id/health', h(async (req, res) => {
+    const health = await tenantHealth.forShop(db, req.params.id);
+    if (!health) throw new HttpError(404, 'SHOP_NOT_FOUND', 'المحل غير موجود');
+    res.set('cache-control', 'no-store');
+    res.json(health);
+  }));
+
+  r.get('/health', h(async (req, res) => {
+    res.set('cache-control', 'no-store');
+    res.json(await tenantHealth.overview(db, { limit: Number(req.query.limit) || 50 }));
   }));
 
   // ---------- تذاكر الدعم (المرحلة 3) ----------
