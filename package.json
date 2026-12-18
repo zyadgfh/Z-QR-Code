@@ -14,7 +14,9 @@
     "dev:client": "npm run dev --workspace client",
     "test": "node --test --test-force-exit tests/*.test.mjs",
     "seed": "node server/scripts/seed.js",
-    "check:bundle": "node scripts/check-bundle.cjs"
+    "check:bundle": "node scripts/check-bundle.cjs",
+    "check:licenses": "node scripts/check-licenses.cjs",
+    "drill:restore": "node scripts/restore-drill.cjs"
   },
   "engines": {
     "node": ">=18.17"

@@ -1,0 +1,33 @@
+# فحص الأسرار (المرحلة 6، البند 7): gitleaks بقواعده الافتراضية + استثناءات موثقة.
+#
+# القاعدة: أي مفتاح حقيقي في أي ملف يفشل البناء. الاستثناءات هنا كلها إما مفاتيح
+# عميل **علنية بطبيعتها** (مفاتيح Firebase للويب/التطبيق تُشحن داخل التطبيق نفسه
+# وليست أسرارًا؛ الحماية في firestore.rules وstorage.rules لا في المفتاح)، أو
+# قيم وهمية داخل اختبارات.
+#
+# ممنوع إضافة أي مفتاح خادم هنا (خدمة، توكن بوت، سر جلسات). لو ظهر واحد في السجل
+# فالإصلاح هو تدوير المفتاح وحذفه من الشجرة، لا استثناؤه.
+
+title = "Z-QR-Code secret scan"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "مفاتيح عميل علنية وقيم اختبار وهمية — ليست أسرارًا"
+paths = [
+  # إعداد Firebase العميل الذي يولّده Google للتطبيق (مفتاح الويب علني)
+  '''mobile-expo/google-services\.json''',
+  '''mobile-expo/eas\.json''',
+  # ثوابت/رؤوس في عميل التطبيق، لا مفاتيح
+  '''mobile-expo/src/api/client\.ts''',
+  '''mobile/lib/core/api/api_client\.dart''',
+  # قيم وهمية: توكن JWT مُلفَّق للاختبار، ومفتاح بريد نصي
+  '''tests/telemetry\.test\.mjs''',
+  '''tests/audit-prod\.test\.mjs''',
+  '''tests/authplus\.test\.mjs''',
+  '''tests/backup\.test\.mjs''',
+  '''tests/backup-run-env\.test\.mjs''',
+  '''tests/monitor\.test\.mjs''',
+  '''tests/batch-leftovers\.test\.mjs''',
+]

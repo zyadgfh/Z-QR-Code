@@ -1,0 +1,41 @@
+name: Restore drill
+
+# تدريب الاستعادة الدوري (المرحلة 6، البند 3).
+# شهريًا على GitHub Actions المجاني (المستودع عام فالدقائق بلا تكلفة)، وبلا أي
+# كرون جديد على Vercel: الكرونان الموجودان (retention + backup) لم يُمسّا.
+# التدريب لا يلمس Firestore الحقيقي: يبني نسخة بكود الإنتاج نفسه، يسترجعها في
+# قاعدة فاضية، ويقارن البيانات. أي فرق = تشغيل أحمر بصوت عالٍ.
+
+on:
+  schedule:
+    # أول كل شهر 04:00 UTC — وقت لا يزاحم الكرون اليومي للتطبيق
+    - cron: '0 4 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    name: استعادة نسخة في مساحة مؤقتة
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+
+      - name: تدريب الاستعادة (يفشل عند أي فرق)
+        run: node scripts/restore-drill.cjs --keep | tee /tmp/restore-drill.log
+
+      - name: الاحتفاظ بتقرير التدريب والنسخة المستخدمة
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: restore-drill-report
+          path: |
+            /tmp/restore-drill.log
+            /tmp/restore-drill-*/backup.gz
+          retention-days: 90
+          if-no-files-found: warn

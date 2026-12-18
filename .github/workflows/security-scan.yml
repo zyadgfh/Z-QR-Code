@@ -1,0 +1,52 @@
+name: Security scan
+
+# فحص الأسرار وتراخيص الاعتماديات (المرحلة 6، البند 7).
+# مجاني بالكامل: gitleaks أداة مفتوحة المصدر تُنزَّل من إصدار مثبّت ببصمة SHA-256،
+# وفحص التراخيص سكربت محلي بلا أي خدمة مدفوعة وبلا توكن يحتاج إنشاءه.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: فحص الأسرار (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # السجل كامل: سر اتشال من آخر كوميت لازم يظهر برضه
+          fetch-depth: 0
+
+      - name: تنزيل gitleaks بإصدار مثبّت والتحقق من البصمة
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSL -o "$file" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${file}"
+          echo "${GITLEAKS_SHA256}  ${file}" | sha256sum -c -
+          tar xzf "$file" gitleaks
+          ./gitleaks version
+
+      - name: فحص كل السجل والقيمة الحالية
+        run: ./gitleaks git . --config .gitleaks.toml --redact --exit-code 1 --verbose
+
+  licenses:
+    name: تراخيص الاعتماديات
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: فشل البناء عند ترخيص غير متوافق
+        run: npm run check:licenses
