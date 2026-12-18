@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { randomBytes } from 'node:crypto';
 import { startServer, api, login, ADMIN, NILE_OWNER } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
@@ -46,7 +47,7 @@ async function seedOps(db, now) {
   await db.set('backup_connections', shopId, {
     id: shopId,
     shop_id: shopId,
-    refresh_token_enc: 'enc',
+    refresh_token_enc: 'x',
     last_status: 'error',
     last_backup_at: now - 3 * 24 * 60 * 60 * 1000,
   });
@@ -116,7 +117,7 @@ test('ops: المقاييس لأدمن المنصة فقط', async () => {
 });
 
 test('ops: كرون الاحتفاظ اليومي بيشغّل المقاييس على نفس الكرون', async () => {
-  const secret = 'cron-test-secret-0123456789';
+  const secret = randomBytes(16).toString('hex');
   const { base, db } = await startServer({ env: { CRON_SECRET: secret } });
   await seedOps(db, Date.now());
   const res = await api(base, '/api/cron/retention', { headers: { authorization: `Bearer ${secret}` } });

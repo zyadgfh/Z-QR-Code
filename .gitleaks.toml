@@ -30,4 +30,5 @@ paths = [
   '''tests/backup-run-env\.test\.mjs''',
   '''tests/monitor\.test\.mjs''',
   '''tests/batch-leftovers\.test\.mjs''',
+  '''tests/ops-metrics\.test\.mjs''',
 ]

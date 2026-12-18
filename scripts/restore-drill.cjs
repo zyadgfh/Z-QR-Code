@@ -277,11 +277,11 @@ async function main() {
     console.error('فشل التدريب:', (err && err.stack) || err);
     process.exit(1);
   }
-  for (const line of out.checks) console.log(`  ✓ ${line}`);
+  for (const line of out.checks) console.log(`  OK ${line}`);
   if (out.artifact) console.log(`  النسخة: ${out.artifact}`);
   if (!out.ok) {
     console.error('\nفشل تدريب الاستعادة:');
-    for (const f of out.failures) console.error(`  ✗ ${f}`);
+    for (const f of out.failures) console.error(`  FAIL ${f}`);
     process.exit(1);
   }
   console.log('\nتدريب الاستعادة نجح: النسخة رجعت بالكامل في قاعدة فاضية.');
