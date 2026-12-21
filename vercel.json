@@ -83,6 +83,10 @@
   ],
   "rewrites": [
     {
+      "source": "/ai-proxy",
+      "destination": "/api/ai-proxy"
+    },
+    {
       "source": "/.well-known/(.*)",
       "destination": "/api/index"
     },
