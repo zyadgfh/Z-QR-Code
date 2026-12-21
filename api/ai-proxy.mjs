@@ -19,10 +19,12 @@ const CORS = {
   'access-control-max-age': '86400',
 };
 
+// Defaults verified against the live providers on 21 Dec 2026. Model ids change;
+// the app can always send its own `model` and override these.
 const DEFAULTS = {
-  groq: 'llama-3.3-70b-versatile',
-  gemini: 'gemini-2.0-flash',
-  cloudflare: '@cf/meta/llama-3.1-8b-instruct',
+  groq: 'openai/gpt-oss-20b',
+  gemini: 'gemini-3.8-flash',
+  cloudflare: '@cf/openai/gpt-oss-20b',
 };
 
 function json(status, body) {
