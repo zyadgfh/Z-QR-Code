@@ -27,6 +27,9 @@ type Analytics = {
   prev: { days: number; orders_count: number; revenue: number; avg_basket: number };
 };
 
+type Counts = { views: number; scans: number };
+type MenuViews = { today: Counts; last_30_days: Counts; window: Counts; series: (Counts & { date: string })[] };
+
 /** نسبة التغير بين النافذتين — صفر عند غياب المرجع (لا دلتا زائفة) */
 function deltaPct(cur: number, prev: number): number | null {
   if (!prev || prev <= 0) return null;
@@ -45,6 +48,7 @@ export default function DashAnalytics() {
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Analytics | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [menuViews, setMenuViews] = useState<MenuViews | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const animTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastMM = useRef<{ revert: () => void } | null>(null);
@@ -63,6 +67,16 @@ export default function DashAnalytics() {
         }, 30);
       })
       .catch((e) => setError(e.message));
+  }, [days]);
+
+  // فتحات المنيو بمسار مستقل: لو فشل، باقي التحليلات بتفضل ظاهرة
+  useEffect(() => {
+    let alive = true;
+    setMenuViews(null);
+    api<{ views: MenuViews | null }>(`/api/shop/analytics/views?days=${days}`)
+      .then((r) => { if (alive) setMenuViews(r.views); })
+      .catch(() => {});
+    return () => { alive = false; };
   }, [days]);
 
   const cur = data?.currency || 'EGP';
@@ -142,6 +156,28 @@ export default function DashAnalytics() {
               ariaLabel={t('metricRating')}
             />
           </div>
+
+          {/* فتحات المنيو ومسحات الـQR جنب الطلبات */}
+          {menuViews && (
+            <div className="grid gap-3 lg:grid-cols-2">
+              <Panel icon="qr" title={t('viewsChart')} sub={`${t('viewsWindow')}: ${fmtQty(menuViews.window.views)}`}>
+                <BarChart
+                  data={menuViews.series.map((d) => ({ label: dayLabel(d.date), value: d.views }))}
+                  formatValue={fmtQty}
+                  ariaLabel={t('viewsChart')}
+                />
+              </Panel>
+              <Panel icon="users" title={t('viewsTitle')}>
+                <div className="grid grid-cols-2 gap-3">
+                  <MiniStat label={t('viewsToday')} value={fmtQty(menuViews.today.views)} />
+                  <MiniStat label={t('scansToday')} value={fmtQty(menuViews.today.scans)} />
+                  <MiniStat label={t('views30')} value={fmtQty(menuViews.last_30_days.views)} />
+                  <MiniStat label={t('scans30')} value={fmtQty(menuViews.last_30_days.scans)} />
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-stone-500">{t('viewsHint')}</p>
+              </Panel>
+            </div>
+          )}
 
           {/* منحنى الإيراد — رسم تدريجي مع تلميح زجاجي */}
           <Panel icon="coins" title={t('revenueChart')} sub={`${t('dashSubtotal')}: ${fmtMoney(data.revenue)}`}>

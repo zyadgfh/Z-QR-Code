@@ -153,6 +153,7 @@ export default function DashLayout() {
     { to: '/dash/attendance', label: lang === 'ar' ? 'الحضور' : 'Attendance', icon: 'clock', show: role === 'owner' || !!mem.perms?.orders || !!mem.perms?.finance_read || !!mem.perms?.finance_manage },
     { to: '/dash/reports', label: lang === 'ar' ? 'التقارير' : 'Reports', icon: 'chart', show: role === 'owner' || !!mem.perms?.finance_read || !!mem.perms?.finance_manage },
     { to: '/dash/analytics', label: t('analytics'), icon: 'chart', show: role === 'owner' || !!mem.perms?.finance_read || !!mem.perms?.finance_manage },
+    { to: '/dash/visits', label: lang === 'ar' ? 'سجل الزيارات' : 'Visit log', icon: 'users', show: role === 'owner' },
     { to: '/dash/menu', label: t('menu'), icon: 'menu', show: role === 'owner' },
     { to: '/dash/discounts', label: lang === 'ar' ? 'أكواد الخصم' : 'Discount codes', icon: 'tag', show: role === 'owner' || !!mem.perms?.finance_manage },
     { to: '/dash/tables', label: t('tables'), icon: 'qr', show: role === 'owner' },

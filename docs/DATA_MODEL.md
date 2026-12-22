@@ -84,6 +84,8 @@
 | `platform_notifications`, `platform_settings` | إشعارات المنصة وإعداداتها |
 | `ops_daily`, `ops_alert_state` | سطر التشغيل اليومي وتهدئة التنبيهات (المرحلة 6) |
 | `analytics_daily` | ملخصات يومية محسوبة للوحة |
+| `menu_views` | فتحات المنيو ومسحات QR: مستند لكل محل في الشهر (`<shopId>__<YYYY-MM>`) جواه خريطة أيام `days.DD.{views,scans}` |
+| `customer_visits` | زيارة لكل جلسة ترابيزة (المعرّف = معرّف الجلسة): أول وآخر ظهور وعدد الطلبات، بلا اسم ولا رقم. `final` بعد قفل الجلسة |
 | `ai_usage` | عدّاد حصة الذكاء الاصطناعي لكل زبون/محل |
 | `rate_limits` | عدّادات تحديد المعدل المشتركة (المعرّف HMAC، `count`, `reset_at`, `expires_at`) |
 | `attendance_events`, `attendance_state` | حضور وغياب الفريق |

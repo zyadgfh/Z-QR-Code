@@ -28,6 +28,15 @@ if (fs.existsSync(dist)) {
 }
 
 const port = Number(process.env.PORT) || 8080;
+// فتحات المنيو المتجمّعة في الذاكرة (أقل من دقيقة) بتتكتب قبل ما العملية تقف
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.once(signal, () => {
+    const done = () => process.exit(0);
+    setTimeout(done, 3000).unref();
+    require('./services/menuViews').flushAll().then(done, done);
+  });
+}
+
 app.listen(port, '0.0.0.0', () => {
   console.log(`QR Menu server listening on http://0.0.0.0:${port}`);
 });

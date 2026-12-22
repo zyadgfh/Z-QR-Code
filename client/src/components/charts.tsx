@@ -163,7 +163,8 @@ export function AreaLineChart({
         </>
       ) : null}
 
-      <div className="mt-1 flex justify-between text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+      {/* الرسم نفسه من الشمال لليمين دايمًا، فالتسميات لازم تمشي معاه حتى في الواجهة العربية */}
+      <div dir="ltr" className="mt-1 flex justify-between text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
         {data.map((d, i) =>
           i % labelEvery === 0 || i === data.length - 1 ? (
             <span key={`lb-${d.label}-${i}`}>{d.label}</span>
@@ -254,7 +255,7 @@ export function BarChart({
           />
         ))}
       </svg>
-      <div className="absolute inset-0 flex">
+      <div dir="ltr" className="absolute inset-0 flex">
         {data.map((d, i) => (
           <button
             key={`${d.label}-${i}`}
@@ -281,7 +282,7 @@ export function BarChart({
           <span className="ms-2">{formatValue(data[hover].value)}</span>
         </div>
       ) : null}
-      <div className="mt-1 flex justify-between text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+      <div dir="ltr" className="mt-1 flex justify-between text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
         {data.map((d, i) =>
           i % labelEvery === 0 || i === data.length - 1 ? (
             <span key={`bl-${d.label}-${i}`}>{d.label}</span>

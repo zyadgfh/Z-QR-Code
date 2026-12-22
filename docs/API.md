@@ -53,7 +53,7 @@
 | POST | `/2fa/recovery-codes` |
 | GET | `/me` |
 
-### `/api/public/*` (30 مسارًا)
+### `/api/public/*` (33 مسارًا)
 
 عام للزبون: بلا توكن، لكن بحدود معدل وبجلسة طاولة (`x-client-session`) حيث يلزم
 
@@ -61,6 +61,9 @@
 |---|---|
 | GET | `/resolve` |
 | GET | `/shops/:slug/menu` |
+| POST | `/shops/:slug/menu-views` |
+| POST | `/shops/:slug/visits` |
+| GET | `/shops/:slug/manifest.webmanifest` |
 | GET | `/shops/:slug/delivery` |
 | POST | `/shops/:slug/orders` |
 | POST | `/shops/:slug/orders/quote` |
@@ -90,7 +93,7 @@
 | POST | `/shops/:slug/loyalty/verify` |
 | POST | `/notify/telegram` |
 
-### `/api/shop/*` (153 مسارًا)
+### `/api/shop/*` (156 مسارًا)
 
 جلسة `owner` أو `staff` + عضوية محل مُتحقَّقة (`shopContext.resolveMember`)؛ المسارات الحساسة `ownerOnly`
 
@@ -209,6 +212,9 @@
 | POST | `/items/:id/generate-image` |
 | POST | `/menu/translate` |
 | GET | `/analytics` |
+| GET | `/analytics/views` |
+| GET | `/visits` |
+| GET | `/visits/export` |
 | GET | `/audit` |
 | GET | `/support/tickets` |
 | POST | `/support/tickets` |

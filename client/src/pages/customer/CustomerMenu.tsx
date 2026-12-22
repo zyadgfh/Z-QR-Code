@@ -3,6 +3,8 @@ import { brandStyle, rememberBrand } from '../../lib/brand';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { deviceId } from '../../lib/clientSession';
+import { recordMenuOpen } from '../../lib/menuBeacon';
+import { installMenuApp } from '../../lib/menuApp';
 import { custT, money, Lang } from '../../lib/i18n';
 import { useCart, CartOption } from '../../stores/cart';
 import {
@@ -127,6 +129,8 @@ export default function CustomerMenu() {
 
   const [data, setData] = useState<MenuData | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [activeOrder, setActiveOrder] = useState<string | null>(null);
   const [selected, setSelected] = useState<Item | null>(null);
   const [q, setQ] = useState('');
@@ -230,10 +234,12 @@ export default function CustomerMenu() {
 
   useEffect(() => {
     let alive = true;
-    api<MenuData>(`/api/public/shops/${slug}/menu`)
+    // no-cache: كاش المتصفح نفسه (stale-while-revalidate) كان ممكن يعرض سعر قديم أو منيو والنت فاصل
+    api<MenuData>(`/api/public/shops/${slug}/menu`, { cache: 'no-cache' })
       .then((d) => {
         if (!alive) return;
         setData(d);
+        if (d.reason !== 'locked') recordMenuOpen(slug, Boolean(table));
         if (d.categories?.length) setActiveCat(d.categories[0].id);
         if (d.branches?.length) {
           useCart.getState().setBranches(slug, d.branches);
@@ -242,11 +248,27 @@ export default function CustomerMenu() {
           }
         }
       })
-      .catch((e) => e.status === 404 && setNotFound(true));
+      .catch((e) => {
+        if (!alive) return;
+        if (e.status === 404) setNotFound(true);
+        else setLoadError(e.message || '');
+      });
     return () => {
       alive = false;
     };
-  }, [slug]);
+  }, [slug, attempt]);
+
+  // تثبيت المنيو كتطبيق: بعد ما نتأكد إن المحل موجود وشغال بس
+  const installable = Boolean(data && data.reason !== 'locked');
+  useEffect(() => (installable ? installMenuApp(slug) : undefined), [slug, installable]);
+
+  // النت رجع: نجيب المنيو من غير ما الزبون يعمل حاجة
+  useEffect(() => {
+    if (loadError === null) return;
+    const retry = () => { setLoadError(null); setAttempt((n) => n + 1); };
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [loadError]);
 
   // متابعة وجود طلب نشط لهذه الترابيزة
   useEffect(() => {
@@ -324,6 +346,27 @@ export default function CustomerMenu() {
             <span>{lang === 'ar' ? 'الصفحة الرئيسية' : 'Home'}</span>
           </Link>
         </div>
+      </div>
+    );
+  // مفيش منيو قديم بيتعرض من الكاش: الأسعار لازم تيجي من الخادم، فبنقول إن النت فاصل بصراحة
+  if (!data && loadError !== null)
+    return (
+      <div dir={dir} className="tint-scope flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#f5f5f7] p-6 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-stone-500 shadow-apple">
+          <AnimIcon name="warning" size={30} />
+        </div>
+        <h1 className="text-lg font-extrabold text-stone-800">{lang === 'ar' ? 'المنيو متحملش' : 'The menu did not load'}</h1>
+        <p role="alert" className="max-w-xs text-sm font-medium leading-relaxed text-stone-600">
+          {lang === 'ar' ? loadError : 'Check your connection and try again.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => { setLoadError(null); setAttempt((n) => n + 1); }}
+          className="btn-tint mt-1 inline-flex min-h-11 w-full max-w-xs items-center justify-center gap-2 px-4 py-2.5 text-sm font-extrabold"
+        >
+          <AnimIcon name="refresh" size={16} />
+          <span>{lang === 'ar' ? 'حاول تاني' : 'Try again'}</span>
+        </button>
       </div>
     );
   if (!data)

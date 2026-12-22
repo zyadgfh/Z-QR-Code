@@ -27,7 +27,8 @@ export async function api<T = unknown>(
     body,
     clientToken,
     headers: extraHeaders,
-  }: { method?: string; body?: unknown; clientToken?: string | null; headers?: Record<string, string> } = {}
+    cache,
+  }: { method?: string; body?: unknown; clientToken?: string | null; headers?: Record<string, string>; cache?: RequestCache } = {}
 ): Promise<T> {
   const { session } = useAuth.getState();
   let res: Response;
@@ -35,6 +36,7 @@ export async function api<T = unknown>(
     res = await fetch(BASE + path, {
       method,
       credentials: 'include',
+      cache,
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...authHeaders(),

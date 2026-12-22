@@ -1,0 +1,12 @@
+export type PerPage = 4 | 9;
+export type Placed = { table: number; x: number; y: number; w: number; h: number };
+export type SheetImage = { jpeg: Uint8Array; width: number; height: number; bleed: string; bleedTop?: string; topShare?: number };
+export const A4: { w: number; h: number };
+export const GAP: number;
+export const BLEED: number;
+export const MAX_TABLES: number;
+export const SHEETS: Record<PerPage, { cols: number; rows: number; w: number; h: number }>;
+export function tableRange(from: unknown, to: unknown, max?: number): number[] | null;
+export function layoutSheet(tables: number[], perPage?: PerPage): Placed[][];
+export function cutMarks(card: { x: number; y: number; w: number; h: number }): [number, number, number, number][];
+export function buildSheetPdf(options: { tables: number[]; perPage?: PerPage; images: Map<number, SheetImage>; title?: string }): Uint8Array<ArrayBuffer>;

@@ -115,6 +115,8 @@ function createApp(opts = {}) {
   require('./lib/signals').configure(env.SIGNAL_SECRET || env.JWT_SECRET);
   // كاش المنيو العام في ذاكرة النسخة (توفير قراءات Firestore): مدة قصيرة قابلة للضبط
   require('./lib/menuCache').configure({ ttlMs: env.PUBLIC_MENU_CACHE_MS });
+  // عدّاد فتحات المنيو: كتابة واحدة كحد أقصى لكل محل في المدة دي (الافتراضي دقيقة)
+  require('./services/menuViews').configure({ flushMs: env.MENU_VIEWS_FLUSH_MS });
   // معرّف لكل طلب يظهر في الاستجابة وفي سجل الأخطاء (ARCH-14)
   app.use(require('./lib/monitor').requestId());
   // عدّاد قرايات Firestore لكل مسار (بيتعرض للأدمن على /api/admin/read-stats)
