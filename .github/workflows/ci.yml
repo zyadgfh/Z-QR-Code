@@ -20,15 +20,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
-      # TEMP-DIAG: surface failing tests as annotations (log host unreachable from the agent)
-      - name: Run npm test
-        run: |
-          set -o pipefail
-          npm test 2>&1 | tee test-output.log || {
-            grep -E "not ok" test-output.log | head -15 | while IFS= read -r l; do echo "::error::$l"; done
-            tail -10 test-output.log | while IFS= read -r l; do echo "::error::TAIL $l"; done
-            exit 1
-          }
+      - run: npm test
       - run: npm run build
       # حارس حجم حزمة الإقلاع (السقف في scripts/check-bundle.cjs)
       - run: npm run check:bundle
@@ -47,17 +39,10 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          # firebase-tools v16 يرفض Java أقدم من 25 (رسالة الخطأ في محاكي CI)
+          java-version: '25'
       - run: npm ci
-      # TEMP-DIAG: surface emulator failures as annotations (log host unreachable)
-      - name: Run npm run test:rules
-        run: |
-          set -o pipefail
-          npm run test:rules 2>&1 | tee rules-output.log || {
-            grep -nE "not ok|Error|error:|exited with code|Permission" rules-output.log | head -15 | while IFS= read -r l; do echo "::error::RULES $l"; done
-            tail -15 rules-output.log | while IFS= read -r l; do echo "::error::TAIL $l"; done
-            exit 1
-          }
+      - run: npm run test:rules
 
   # رفع خرائط المصدر إلى Sentry عند الدفع إلى main فقط.
   # بلا SENTRY_AUTH_TOKEN يُتخطّى بلا فشل: المراقبة تعمل بـSENTRY_DSN وحده.

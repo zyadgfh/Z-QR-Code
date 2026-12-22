@@ -1,9 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, api, login, NILE_OWNER, NILE_STAFF, BURGER_OWNER } from './helpers.mjs';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { zonedParts } = require('../server/lib/tz');
 
 const post = (base, path, token, body) => api(base, path, { method: 'POST', token, body });
 const DAY = 86400000;
+// تاريخ التقويم بتوقيت المحل (القاهرة): الحضور والتقارير يفرّزان بالطابع المحلي،
+// فاختيار تاريخ UTC يفشل يوميًا بين 22:00 و24:00 UTC حين يسبق فيه محل الليل يوم UTC.
+const cairoDate = (ms) => {
+  const p = zonedParts(ms, 'Africa/Cairo');
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+};
 
 async function nileShop(db) {
   return (await db.query('shops', [{ field: 'slug', value: 'nile-cafe' }]))[0];
@@ -87,7 +96,7 @@ test('attendance: clock in and out by code, tied to the open shift', async () =>
   assert.equal(outScan.json.kind, 'out');
   assert.equal(typeof outScan.json.minutes, 'number');
   assert.equal((await api(base, '/api/shop/attendance/now', { token: owner })).json.count, 0);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = cairoDate(Date.now());
   const summary = await api(base, `/api/shop/attendance/summary?from=${today}&to=${today}`, { token: owner });
   assert.equal(summary.status, 200);
   const row = summary.json.staff.find((s) => s.user_id === staffId);
@@ -137,7 +146,7 @@ test('reports: period over snapshots, a dish with no recipe says so, and an empt
   const owner = await login(base, NILE_OWNER.email, NILE_OWNER.password);
   const shop = await nileShop(db);
   const now = Date.now();
-  const day = (n) => new Date(now - n * DAY).toISOString().slice(0, 10);
+  const day = (n) => cairoDate(now - n * DAY);
   // مادة بتكلفة 300 جنيه للكيلو (الكتابة هنا على محوّل خام: القيمة بالجنيه زي بيانات قديمة،
   // وطبقة المال بتقراها قروش صح) — ووصفة للصنف الأول بس
   await db.set('inventory_items', 'ing_beans', { shop_id: shop.id, name: 'بن', unit: 'kg', stock: 10, unit_cost: 300, stock_value: 3000, active: true });
@@ -149,8 +158,11 @@ test('reports: period over snapshots, a dish with no recipe says so, and an empt
   await mk('rep_2', now - 2 * DAY, [{ item_id: 'nit_mojito', name: 'موهيتو', qty: 3, unit_price: 55, line_total: 165, status: 'served' }]);
   await db.set('stock_moves', 'mov_rep_1', { shop_id: shop.id, ingredient_id: 'ing_beans', ingredient_name: 'بن', unit: 'kg', delta: -0.02, stock_after: 9.98, reason: 'order', created_at: now - 2 * DAY });
 
-  const from = day(8);
-  const to = day(1);
+  // النهاية عند day(2) لا day(1): طلبات الديمو تُزرع عند الآن-دقائق، وتاريخها
+  // يتذبذب حول حدود الليل (UTC/القاهرة) — day(2) يستبعدها في أي ساعة،
+  // والبداية day(9) تبقي عدد الأيام = 8 كما تفرض التخريجات.
+  const from = day(9);
+  const to = day(2);
   const report = await api(base, `/api/shop/reports?from=${from}&to=${to}`, { token: owner });
   assert.equal(report.status, 200);
   const body = report.json;

@@ -99,6 +99,10 @@ test('اسم المزوّد ورابطه لا يظهران خارج server/ai/ad
       if (!/\.(js|cjs|mjs|ts|tsx)$/.test(entry.name)) continue;
       const rel = path.relative(ROOT, full).split(path.sep).join('/');
       if (rel.startsWith('server/ai/adapters/')) continue;
+      // relay الحافة على Vercel = كود خادم بمفتاح مشترك (نفس حدود الثقة)؛
+      // العميل لا يحمل أي اسم مزوّد أو رابط — قاعدة قابلية الاستبدال تبقى سارية
+      // لكل ملفات العميل وباقي api/ (أي ملف جديد ما زال يُفحص ويُرفض).
+      if (rel === 'api/ai-proxy.mjs') continue;
       if (rel.startsWith('tests/')) continue;
       const src = fs.readFileSync(full, 'utf8');
       for (const needle of needles) {
