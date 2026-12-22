@@ -9,6 +9,7 @@ const ordersService = require('../services/orders');
 const webhooksService = require('../services/webhooks');
 const aiService = require('../services/ai');
 const aiQuota = require('../services/aiQuota');
+const ingredientGuard = require('../lib/ingredientGuard');
 const domainsService = require('../services/domains');
 const adminService = require('../services/admin');
 const shopsService = require('../services/shops');
@@ -369,12 +370,12 @@ module.exports = function publicRoutes(ctx) {
         .slice(0, 150)
         .map((i) => {
           let line = `- ${i.name}${i.name_en ? ` (${i.name_en})` : ''} | ${catName.get(i.category_id) || ''} | price ${i.price}`;
-          if (i.description) line += ` | desc: ${String(i.description).slice(0, 100)}`;
-          if (Array.isArray(i.allergens) && i.allergens.length) line += ` | allergens: ${i.allergens.join(', ')}`;
+          // الوصف وقائمة الحساسية مابيروحوش للنموذج: مصدر المكونات اللي ممنوع يتكلم فيها
           if (i.sold_out) line += ' | SOLD OUT today';
           return line;
         })
         .join('\n');
+      const menuNames = [...(menu.categories || []), ...(menu.items || [])].flatMap((x) => [x.name, x.name_en]).filter(Boolean);
       const question = String((req.body && req.body.question) || '').trim();
       if (aiService.isConfigured(env) && !question) throw new HttpError(400, 'QUESTION_REQUIRED', 'اكتب سؤالك أولًا');
       // الزبون بيتعرّف بجلسة المتصفح، ولو مفيش فبالـ IP
@@ -383,9 +384,11 @@ module.exports = function publicRoutes(ctx) {
         aiService.askMenu({
           question,
           menuContext: lines,
+          menuNames,
           ...aiService.providersFromEnv(env),
         }),
-        { skip: !aiService.isConfigured(env) }
+        // سؤال المكونات رده ثابت من غير نداء، فمايستهلكش الحصة ومايتقفلش لما تخلص
+        { skip: !aiService.isConfigured(env) || ingredientGuard.asksAboutIngredients(question.slice(0, 300), menuNames) }
       );
       res.json(out);
     })

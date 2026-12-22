@@ -3,6 +3,11 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "client/dist",
+  "git": {
+    "deploymentEnabled": {
+      "arena/d0e32723-z-qr-code": false
+    }
+  },
   "functions": {
     "api/index.js": {
       "maxDuration": 60

@@ -24,6 +24,7 @@ import ChatWidget from '../../components/ChatWidget';
 import WelcomeGate from '../../components/WelcomeGate';
 import { readCustomerPhone, readWelcomeState, shouldShowWelcome } from '../../lib/customerPhone';
 import WaiterCall from '../../components/WaiterCall';
+import { cafeContact, type CafeContact } from '../../lib/cafeContact.mjs';
 import { revealSections, popIn } from '../../lib/anim';
 import SessionCodeCard from '../../components/SessionCodeCard';
 import NearbyOffer from '../../components/NearbyOffer';
@@ -131,6 +132,7 @@ export default function CustomerMenu() {
   const [q, setQ] = useState('');
   const [activeCat, setActiveCat] = useState<string | null>(null);
   const [askOpen, setAskOpen] = useState(false);
+  const [chatSignal, setChatSignal] = useState(0);
   const [hoursOpen, setHoursOpen] = useState(false);
   const [tableSheetOpen, setTableSheetOpen] = useState(false);
   // مبدل لغة الزبون (F-14/UX-08): يظهر للمحلات المترجمة، ويُحفظ اختياره
@@ -1180,6 +1182,11 @@ export default function CustomerMenu() {
         lang={lang}
         open={askOpen}
         onOpenChange={setAskOpen}
+        contact={cafeContact({ tableChat: canOrderNow && !!table, phone: shop?.phone, social: shop?.social })}
+        onOpenChat={() => {
+          setAskOpen(false);
+          setChatSignal((n) => n + 1);
+        }}
         bottomClass={table && canOrderNow ? 'bottom-56' : 'bottom-24'}
       />
 
@@ -1188,7 +1195,7 @@ export default function CustomerMenu() {
 
       {/* محادثة الترابيزة مع الكاشير */}
       {canOrderNow && !!table && (
-        <ChatWidget slug={slug} table={table} lang={lang} side="start" bottomClass="bottom-24" panelBottomClass="bottom-40" />
+        <ChatWidget slug={slug} table={table} lang={lang} side="start" bottomClass="bottom-24" panelBottomClass="bottom-40" openSignal={chatSignal} />
       )}
 
       {/* ورقة تخصيص الصنف */}
@@ -1693,23 +1700,30 @@ function BranchChip({ slug, id, name, address }: { slug: string; id: string; nam
   );
 }
 
+const CONTACT_BTN = 'btn-tint mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-extrabold';
+
 /** «اسأل المنيو» (D6): نداء خادمي بـ Gemini على بيانات هذا المحل حصرًا */
 function AskMenu({
   slug,
   lang,
   open,
   onOpenChange,
+  contact,
+  onOpenChat,
   bottomClass = 'bottom-24',
 }: {
   slug: string;
   lang: Lang;
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  contact: CafeContact | null;
+  onOpenChat: () => void;
   bottomClass?: string;
 }) {
   const t = custT(lang);
   const [q, setQ] = useState('');
   const [answer, setAnswer] = useState('');
+  const [needsCafe, setNeedsCafe] = useState(false);
   const [asking, setAsking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -1719,9 +1733,11 @@ function AskMenu({
     setAsking(true);
     setErr(null);
     setAnswer('');
+    setNeedsCafe(false);
     try {
-      const r = await api<{ answer: string }>(`/api/public/shops/${slug}/ask`, { method: 'POST', body: { question: q.trim() }, clientToken: deviceId() });
+      const r = await api<{ answer: string; contact_cafe?: boolean }>(`/api/public/shops/${slug}/ask`, { method: 'POST', body: { question: q.trim() }, clientToken: deviceId() });
       setAnswer(r.answer);
+      setNeedsCafe(r.contact_cafe === true);
     } catch (e: any) {
       setErr(e.message);
     }
@@ -1779,6 +1795,23 @@ function AskMenu({
             <p className="whitespace-pre-wrap text-sm font-semibold leading-relaxed text-stone-700" dir="auto">
               {answer}
             </p>
+            {/* سؤال مكونات أو حساسية: المساعد مابيجاوبش، والزبون يسأل الكافيه نفسه */}
+            {needsCafe && contact?.kind === 'chat' && (
+              <button type="button" onClick={onOpenChat} className={CONTACT_BTN}>
+                <AnimIcon name="chat" size={16} />
+                <span>{t('contactCafe')}</span>
+              </button>
+            )}
+            {needsCafe && contact?.kind === 'link' && (
+              <a
+                href={contact.href}
+                {...(contact.href.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
+                className={CONTACT_BTN}
+              >
+                <AnimIcon name={contact.href.startsWith('tel:') ? 'phone' : 'chat'} size={16} />
+                <span>{t('contactCafe')}</span>
+              </a>
+            )}
           </div>
         )}
       </FluidSheet>
