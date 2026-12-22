@@ -114,15 +114,15 @@ export function useSignal(id: string | null | undefined, onChange: () => void): 
 export type ShopSignalKind = 'orders' | 'alerts' | 'waiter' | 'chat' | 'floor';
 type ShopSignals = Partial<Record<ShopSignalKind, string>>;
 
-let shopSignal: { token: string; ids: Promise<ShopSignals | null> } | null = null;
+let shopSignal: { session: string; ids: Promise<ShopSignals | null> } | null = null;
 
-function shopSignalIds(token: string): Promise<ShopSignals | null> {
-  if (shopSignal && shopSignal.token === token) return shopSignal.ids;
-  const ids = fetch(`${API_BASE}/api/shop/realtime`, { headers: authHeaders() })
+function shopSignalIds(session: string): Promise<ShopSignals | null> {
+  if (shopSignal && shopSignal.session === session) return shopSignal.ids;
+  const ids = fetch(`${API_BASE}/api/shop/realtime`, { credentials: 'include', headers: authHeaders() })
     .then((r) => (r.ok ? r.json() : null))
     .then((j: { signals?: ShopSignals } | null) => (j && j.signals) || null)
     .catch(() => null);
-  shopSignal = { token, ids };
+  shopSignal = { session, ids };
   // فشل مؤقت: نسمح بمحاولة تانية في المرة الجاية
   void ids.then((v) => {
     if (!v && shopSignal && shopSignal.ids === ids) shopSignal = null;
@@ -132,21 +132,21 @@ function shopSignalIds(token: string): Promise<ShopSignals | null> {
 
 /** إشارة من إشارات الكافيه للوحة (الطلبات، التنبيهات، نداء الويتر، الشات) */
 export function useShopSignal(kind: ShopSignalKind, onChange: () => void): boolean {
-  const token = useAuth((s) => s.token);
+  const session = useAuth((s) => s.session);
   const [id, setId] = useState<string | null>(null);
   useEffect(() => {
-    if (!token) {
+    if (!session) {
       setId(null);
       return;
     }
     let cancelled = false;
-    void shopSignalIds(token).then((v) => {
+    void shopSignalIds(session).then((v) => {
       if (!cancelled) setId((v && v[kind]) || null);
     });
     return () => {
       cancelled = true;
     };
-  }, [token, kind]);
+  }, [session, kind]);
   return useSignal(id, onChange);
 }
 

@@ -18,7 +18,7 @@ import StaffTelegramLinkCard from '../../components/StaffTelegramLinkCard';
 
 /** هيكل لوحة الكافيه بأسلوب ميزان: خلفية رمادية مجمّعة، شريط جانبي كبطاقة، وشريط تبويب عائم على الموبايل */
 export default function DashLayout() {
-  const { token, me, loadMe, logout, shopId, setShop, impersonating } = useAuth();
+  const { session, me, loadMe, logout, shopId, setShop, impersonating } = useAuth();
   const { lang, set: setLang } = useDashLang();
   const t = dashT(lang);
   useDocDir(lang);
@@ -31,13 +31,13 @@ export default function DashLayout() {
   useDialogFocus(accountOpen, () => setAccountOpen(false), accountRef);
 
   useEffect(() => {
-    if (!token) {
+    if (!session) {
       navigate('/dash/login', { replace: true });
       return;
     }
     loadMe().finally(() => setReady(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [session]);
 
   // خمول 30 دقيقة → خروج تلقائي مع إشعار (SEC-02)
   useIdleLogout(() => {

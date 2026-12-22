@@ -1,12 +1,11 @@
 'use strict';
 
 /**
- * تحديد المعدل: نافذة ثابتة لكل مفتاح.
- * - مع Redis (Upstash REST): العدّاد مشترك بين كل نسخ الخادم — يقفل فجوة
- *   تجاوز الحدود بتوزيع الحمل على نسخ serverless متعددة.
- * - بدون Redis: عدّاد في الذاكرة لكل نسخة (سلوك v1 السابق)، مع بادئة
- *   هوية النسخة تلقائيًا.
- * - فشل Redis → تراجع فوري للذاكرة (توافر أولًا).
+ * تحديد المعدل على طبقتين:
+ * 1) عدّاد في ذاكرة النسخة (نافذة منزلقة) — بيرفض السيل فورًا بلا أي قراية من القاعدة.
+ * 2) عدّاد مشترك بين كل النسخ في قاعدة البيانات (lib/rateStore.js) — بيقفل فجوة
+ *    تجاوز الحدود بتوزيع الحمل على نسخ serverless متعددة.
+ * عطل القاعدة ← الطبقة الأولى بتكمل لوحدها (توافر أولًا).
  */
 
 const buckets = new Map();
@@ -36,34 +35,16 @@ function blocked(res) {
   });
 }
 
-/**
- * shared: العدّاد مشترك بين كل نسخ السيرفر عن طريق Redis. قرار التكلفة: ده للمسارات الحساسة بس
- * (الدخول، أكواد التحقق، الاستعادة، 2FA) عشان حصة Redis المجانية. الباقي عدّاد في ذاكرة النسخة.
- */
-function rateLimit({ windowMs = 60000, max = 10, keyFn = (req) => req.ip || 'unknown', shared = false } = {}) {
+function rateLimit({ windowMs = 60000, max = 10, keyFn = (req) => req.ip || 'unknown' } = {}) {
   return (req, res, next) => {
     const key = `${keyFn(req)}`;
-    const redis = shared ? req.app.get('qm_redis') : null;
-    if (redis && redis.safe) {
-      const rk = `rl:${key}`;
-      redis
-        .safe('INCR', rk)
-        .then((count) => {
-          if (count === null) return memoryAllow(req, key, windowMs, max) ? next() : blocked(res);
-          const first = Number(count) === 1;
-          // if the PEXPIRE after the first INCR was lost, the key would never expire
-          // and block that IP forever: repair the TTL whenever a request is over the limit
-          const p = first
-            ? redis.safe('PEXPIRE', rk, String(windowMs))
-            : Number(count) > max
-              ? redis.safe('PTTL', rk).then((ttl) => (ttl !== null && Number(ttl) < 0 ? redis.safe('PEXPIRE', rk, String(windowMs)) : 1))
-              : Promise.resolve(1);
-          return p.then(() => (Number(count) > max ? blocked(res) : next()));
-        })
-        .catch(() => (memoryAllow(req, key, windowMs, max) ? next() : blocked(res)));
-      return;
-    }
-    memoryAllow(req, key, windowMs, max) ? next() : blocked(res);
+    if (!memoryAllow(req, key, windowMs, max)) return blocked(res);
+    const store = req.app.get('qm_rate_store');
+    if (!store) return next();
+    store.hit(key, windowMs, max).then(
+      (ok) => (ok ? next() : blocked(res)),
+      () => next()
+    );
   };
 }
 

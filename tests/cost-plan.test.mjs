@@ -104,34 +104,18 @@ test('حصص AI: اليوم بتوقيت المحيط الهادي (زي جوج�
   assert.ok(retention.rules({}, Date.now()).some((r) => r.collection === 'ai_usage' && r.field === 'expires_at'));
 });
 
-function fakeRedis() {
-  const cmds = [];
-  const store = new Map();
-  const run = async (cmd, ...args) => {
-    cmds.push([cmd, ...args]);
-    if (cmd === 'INCR') {
-      const v = (store.get(args[0]) || 0) + 1;
-      store.set(args[0], v);
-      return v;
-    }
-    if (cmd === 'PTTL') return 1000;
-    return 'OK';
-  };
-  return { cmds, safe: run, cmd: run };
-}
-
-test('Redis للمسارات الحساسة بس: الدخول بيستخدمه، والطلبات العادية والجلسات لا', async () => {
-  const { base, server } = await startServer();
-  const redis = fakeRedis();
-  // نفس السيرفر بس بـ Redis مزيّف
-  server.listeners('request')[0].set('qm_redis', redis);
+// تغيير مقصود: كان حد الدخول في Redis (Upstash) لو متظبط. القرار دلوقتي: مفيش Redis، والعدّاد
+// المشترك في Firestore. الضمان الأصلي زي ما هو: الدخول عدّاده مشترك، والطلبات العادية بلا تكلفة.
+test('العدّاد المشترك للمسارات الحساسة: الدخول بيستخدمه، والطلبات العادية والجلسات لا', async () => {
+  const { base, db } = await startServer();
   const tok = await login(base, NILE_OWNER.email, NILE_OWNER.password);
-  assert.ok(redis.cmds.some((c) => c[0] === 'INCR' && /^rl:login:/.test(c[1])), 'حد الدخول مشترك عبر Redis');
-  redis.cmds.length = 0;
+  const [doc, ...rest] = await db.query('rate_limits', []);
+  assert.equal(doc.count, 1, 'حد الدخول مشترك عبر القاعدة');
+  assert.equal(rest.length, 0);
   await api(base, '/api/shop/orders', { token: tok });
   await api(base, '/api/shop/orders', { token: tok });
   await api(base, '/api/public/shops/nile-cafe/waiter-call?table=1');
-  assert.deepEqual(redis.cmds, [], 'مفيش أوامر Redis على الطلبات العادية (لا sess_seen ولا sess_revoked ولا حدود عامة)');
+  assert.equal((await db.query('rate_limits', [])).length, 1, 'مفيش كتابة على الطلبات العادية');
 });
 
 test('كاش المستخدم 30 ثانية: بيوفر القراءات، وتفعيل 2FA أو تعطيل الحساب بيبان فورًا', async () => {

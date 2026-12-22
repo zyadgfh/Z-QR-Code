@@ -56,7 +56,7 @@ type Ticket = {
  *  - زر نداء إضافي لإعادة تنبيه الويتر، وزر مباشر لإرسال ملاحظة/تنبيه للمدير أو الكاشير.
  */
 export default function KitchenDisplay() {
-  const { token, me, loadMe, shopId } = useAuth();
+  const { session, me, loadMe, shopId } = useAuth();
   const { lang } = useDashLang();
   const t = dashT(lang);
   const ar = lang === 'ar';
@@ -93,11 +93,11 @@ export default function KitchenDisplay() {
   const [voidReason, setVoidReason] = useState('');
 
   useEffect(() => {
-    if (token && !me) void loadMe();
-  }, [token, me, loadMe]);
+    if (session && !me) void loadMe();
+  }, [session, me, loadMe]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!session) return;
     api<{ stations: { id: string; name: string; name_en: string | null; items: number }[] }>('/api/shop/stations')
       .then((d) => {
         const list = d.stations || [];
@@ -108,7 +108,7 @@ export default function KitchenDisplay() {
         );
       })
       .catch(() => {});
-  }, [token]);
+  }, [session]);
 
   useEffect(() => {
     const sync = () => setSoundOn(isSoundEnabled());
@@ -244,7 +244,7 @@ export default function KitchenDisplay() {
 
   /** تذاكر المحطة المختارة — بتتقرا عند فتح الشاشة وكل ٣٠ ثانية في وضع التذاكر */
   const loadTickets = useCallback(async () => {
-    if (!token || !station) {
+    if (!session || !station) {
       setTickets([]);
       return;
     }
@@ -256,7 +256,7 @@ export default function KitchenDisplay() {
     } catch {
       /* تعذرت قراءة التذاكر: الشاشة تفضل على بطاقات الطلبات */
     }
-  }, [token, station]);
+  }, [session, station]);
 
   useEffect(() => {
     void loadTickets();
@@ -375,7 +375,7 @@ export default function KitchenDisplay() {
     return () => clearInterval(iv);
   }, [soundOn, canAccept, pendingCount]);
 
-  if (!token) return <Navigate to="/login" replace />;
+  if (!session) return <Navigate to="/login" replace />;
 
   const toggleSound = () => {
     ensureAudio();
@@ -976,7 +976,7 @@ export default function KitchenDisplay() {
                 className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm font-semibold text-stone-800 outline-none focus:ring-2 focus:ring-teal-500/30"
               />
               <span className="mt-1 block text-[11px] font-bold text-stone-400">
-                {ar ? 'خدمة صغيرة على شبكة المحل بتستقبل بايتات ESC/POS وتمررها للطابعة على منفذ 9100.' : 'A small service on the shop network that receives raw ESC/POS bytes and forwards them to the printer on port 9100.'}
+                {ar ? 'خدمة صغيرة على شبكة المحل بتستقبل بايتات ESC/POS وتمررها للطابعة. لازم الخدمة تشتغل على منفذ 9100، لأن حماية الصفحة بتمنع أي منفذ تاني.' : 'A small service on the shop network that receives raw ESC/POS bytes and forwards them to the printer. It must listen on port 9100: the page security policy blocks other ports.'}
               </span>
             </label>
           )}

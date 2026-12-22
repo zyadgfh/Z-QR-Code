@@ -5,11 +5,9 @@ const crypto = require('crypto');
 const { h, HttpError } = require('../lib/errors');
 const { hashPassword, verifyPasswordAsync, hashPasswordAsync, signToken, bearerToken, verifyToken } = require('../lib/auth');
 const { asStr, isEmail, parseUserIdentifier } = require('../lib/validate');
-const { rateLimit: baseRateLimit } = require('../lib/ratelimit');
+const { rateLimit } = require('../lib/ratelimit');
+const { sendSession, clearSession } = require('../lib/sessionCookie');
 const { loginDelay, resetLogin } = require('../lib/loginThrottle');
-
-// كل مسارات المصادقة حساسة: عدّادها مشترك عبر Redis
-const rateLimit = (opts) => baseRateLimit({ ...opts, shared: true });
 const { authenticate, revokeSession } = require('../lib/session');
 const totp = require('../lib/totp');
 const { jwtSecret, mfaPepper } = require('../lib/secrets');
@@ -20,7 +18,7 @@ const impersonation = require('../services/impersonation');
 const ACCESS_TTL = 12 * 60 * 60 * 1000; // جلسة لوحة: 12 ساعة مطلقة
 // compared against when the email does not exist, so both paths cost the same scrypt time
 const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
-const bearerKey = (prefix) => (req) => prefix + crypto.createHash('sha256').update(String(req.headers.authorization || req.ip || 'x')).digest('hex').slice(0, 32);
+const bearerKey = (prefix) => (req) => prefix + crypto.createHash('sha256').update(String(bearerToken(req) || req.ip || 'x')).digest('hex').slice(0, 32);
 const MFA_TTL = 5 * 60 * 1000;
 
 module.exports = function authRoutes(ctx) {
@@ -37,7 +35,6 @@ module.exports = function authRoutes(ctx) {
     return (await authenticate(ctx, req)).user;
   }
 
-  /** إنشاء جلسة جديدة: توكن + سجل جهاز + علامة نشاط في Redis */
   /** حجز معرّف لمرة واحدة بشكل ذرّي: true = اتحجز الآن، false = كان محجوز قبل كده */
   async function claimOnce(id, doc) {
     try {
@@ -51,6 +48,7 @@ module.exports = function authRoutes(ctx) {
     }
   }
 
+  /** إنشاء جلسة جديدة: توكن + سجل جهاز */
   async function createSession(req, user) {
     const jti = crypto.randomUUID();
     const token = signToken(user.id, secret(), { expiresMs: ACCESS_TTL, tv: user.token_version || 0, jti });
@@ -107,8 +105,7 @@ module.exports = function authRoutes(ctx) {
       }
       resetLogin(req);
       const { token } = await createSession(req, user);
-      res.json({
-        token,
+      sendSession(req, res, token, ACCESS_TTL, {
         user: { id: user.id, email: user.email, role: user.role, must_change_password: user.must_change_password === true, mfa_enabled: false, mfa_enforced: mfaEnforcedEnv() && (user.role === 'owner' || user.role === 'platform_admin') },
       });
     })
@@ -158,8 +155,8 @@ module.exports = function authRoutes(ctx) {
       });
       const user = await db.get('users', id);
       const { token } = await createSession(req, user);
-      res.status(201).json({
-        token,
+      res.status(201);
+      sendSession(req, res, token, ACCESS_TTL, {
         user: { id, email: email.toLowerCase(), role: 'platform_admin', mfa_enabled: false, mfa_enforced: mfaEnforcedEnv() },
       });
     })
@@ -186,7 +183,7 @@ module.exports = function authRoutes(ctx) {
       await revokeAllSessions(user.id, payload.jti);
       const fresh = await db.get('users', user.id);
       const { token } = await createSession(req, fresh);
-      res.json({ ok: true, token });
+      sendSession(req, res, token, ACCESS_TTL, { ok: true });
     })
   );
 
@@ -268,6 +265,7 @@ module.exports = function authRoutes(ctx) {
         const row = await db.get('user_sessions', payload.jti);
         if (row) await revokeSession(ctx, payload.jti, row);
       }
+      if (!req.headers.authorization) clearSession(req, res);
       res.json({ ok: true });
     })
   );
@@ -360,10 +358,9 @@ module.exports = function authRoutes(ctx) {
       await revokeAllSessions(user.id);
       const fresh = await db.get('users', user.id);
       const { token } = await createSession(req, fresh);
-      res.json({
+      sendSession(req, res, token, ACCESS_TTL, {
         ok: true,
         recovery_codes: recovery,
-        token,
         user: { id: fresh.id, email: fresh.email, role: fresh.role, mfa_enabled: true, mfa_enforced: mfaEnforcedEnv() && (fresh.role === 'owner' || fresh.role === 'platform_admin') },
       });
     })
@@ -426,8 +423,7 @@ module.exports = function authRoutes(ctx) {
         if (!fresh) throw new HttpError(401, 'UNAUTHORIZED', 'ابدأ تسجيل الدخول من جديد');
       }
       const { token: accessToken } = await createSession(req, user);
-      res.json({
-        token: accessToken,
+      sendSession(req, res, accessToken, ACCESS_TTL, {
         used_recovery: usedRecovery,
         recovery_left: usedRecovery ? (user.recovery_hashes || []).length - 1 : undefined,
         user: { id: user.id, email: user.email, role: user.role, must_change_password: user.must_change_password === true, mfa_enabled: true, mfa_enforced: mfaEnforcedEnv() && (user.role === 'owner' || user.role === 'platform_admin') },
@@ -457,7 +453,7 @@ module.exports = function authRoutes(ctx) {
       await revokeAllSessions(user.id);
       const fresh = await db.get('users', user.id);
       const { token } = await createSession(req, fresh);
-      res.json({ ok: true, token, user: { id: fresh.id, email: fresh.email, role: fresh.role, mfa_enabled: false, mfa_enforced: mfaEnforcedEnv() && (fresh.role === 'owner' || fresh.role === 'platform_admin') } });
+      sendSession(req, res, token, ACCESS_TTL, { ok: true, user: { id: fresh.id, email: fresh.email, role: fresh.role, mfa_enabled: false, mfa_enforced: mfaEnforcedEnv() && (fresh.role === 'owner' || fresh.role === 'platform_admin') } });
     })
   );
 
@@ -479,7 +475,7 @@ module.exports = function authRoutes(ctx) {
       await revokeAllSessions(user.id);
       const fresh = await db.get('users', user.id);
       const { token } = await createSession(req, fresh);
-      res.json({ ok: true, recovery_codes: recovery, token });
+      sendSession(req, res, token, ACCESS_TTL, { ok: true, recovery_codes: recovery });
     })
   );
 

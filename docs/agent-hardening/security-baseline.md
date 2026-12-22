@@ -19,12 +19,14 @@
 | SEC-09 | الاستيلاء على حساب ولاء برقم غير محمي | **مُغلق (2026-12-18)** | سرّ TOTP لا يصدر إلا لجلسة موثقة (كود تيليجرام على المحادثة المربوطة بالرقم)، والسرّ المعلّق صالح 15 دقيقة، ولا يُقبل سرّ قديم لم يُثبت عند تفعيله — `server/services/loyalty.js` + `tests/loyalty-sec09.test.mjs` (التفاصيل في §7) |
 | SEC-10 | رقم الهاتف وتوكن الولاء في query string | **مُغلق (step 03)** | الرقم من `x-loyalty-phone` والتوكن من `x-loyalty-token` فقط؛ fallback الـquery للتوكن أُزيل (`server/routes/public.js`). العميل الويب يرسل الترويسات (`client/src/lib/api.ts`، `WelcomeGate.tsx`، `LoyaltyVerifyCard.tsx`). يبقى `?phone=` مقبولًا للتوافق، وجانب الجوال يحتاج إصدارًا |
 | SEC-11 | اختطاف اشتراك Push | **مُغلق (step 03)** | `/push/subscribe` خلف `rateLimit` (10/دقيقة لكل مستخدم) + سقف `MAX_PUSH_SUBS_PER_USER` (افتراضي 10) يُبقي الأحدث — `server/routes/shop.js` |
-| SEC-12 | `/api/health` يكشف تفاصيل داخلية، ولا CSP | **مُغلق جزئيًا (step 02)** | نصوص الأخطاء الداخلية استُبدلت بأعلام/أكواد (`seed_error: true`, `error: 'DB_UNAVAILABLE'`, `error: 'WEBHOOK_ERROR'`)؛ وأُضيفت `Content-Security-Policy` على ردود الخادم. سياسة صفحة الـSPA (Vercel) تحتاج جولة تحقق في متصفح قبل الفرض |
+| SEC-12 | `/api/health` يكشف تفاصيل داخلية، ولا CSP | **مُغلق (2026-12-22)** | نصوص الأخطاء الداخلية استُبدلت بأعلام/أكواد (`seed_error: true`, `error: 'DB_UNAVAILABLE'`, `error: 'WEBHOOK_ERROR'`)؛ وأُضيفت `Content-Security-Policy` على ردود الخادم. سياسة صفحة الـSPA مفروضة في `vercel.json` بعد جولة في متصفح (`tests/csp.test.mjs`) |
 | SEC-13 | أسرار احتياطية مكتوبة في الكود | **مُغلق (step 02)** | مصدر واحد `server/lib/secrets.js`: البيئة، وإلا خطأ صريح في الإنتاج، وإلا سر عشوائي لكل عملية. لم يبقَ أي ثابت `dev-secret-change-me` أو `qm-pepper` في الخادم |
-| SEC-14 | توكن اللوحة في `localStorage` | **مفتوح** | `client/src/stores/auth.ts:64,68,93` |
+| SEC-14 | توكن اللوحة في `localStorage` | **مُغلق (2026-12-22)** | كوكي `HttpOnly; Secure; SameSite=Lax` للويب + فحص مصدر الطلب، وBearer للموبايل — `server/lib/sessionCookie.js`, `tests/cookie-session.test.mjs` |
 | SEC-15 | `signup_requests` تحتفظ بـ`password_hash` بعد المراجعة | **مُغلق (step 02)** | القبول والرفض يضبطان `password_hash: null` بعد نسخه للمحل (أو بعد الرفض) |
 | SEC-16 | أسرار Vercel قابلة للقراءة ومشتركة مع Preview | **غير متحقق** | لا توجد أداة Vercel في سطح هذه المهمة. يحتاج فحصًا من المالك أو من وكيل يملك الصلاحية |
 | SEC-17 | ثقة شهادات في debug + جلب خطوط وقت التشغيل (موبايل) | **غير متحقق** | لا Flutter SDK هنا |
+
+**تحديث 2026-12-22**: SEC-12 وSEC-14 اتقفلوا. الفقرة الجاية حالة step 03 وقتها.
 
 **الخلاصة بعد step 03**: من 17 بندًا، 13 مُغلقة أو مُغلقة جزئيًا بقيود موثّقة (SEC-01/02/03/04/05/06/07/08/10/11/12/13/15)، و1 مفتوح (SEC-14: التوكن في `localStorage`)، و2 غير متحققة (SEC-16/17)، و1 مؤكَّدة ولم تُصلَح (SEC-09: الاستيلاء على ولاء برقم غير محمي — §6). لا يوجد أي بند مفتوح بدرجة P0/P1 حسب تصنيف التدقيق الأصلي؛ أعلى ما تبقّى P2.
 

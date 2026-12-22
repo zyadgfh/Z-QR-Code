@@ -130,9 +130,8 @@ export default function DashFinance() {
     {canRead && <section className="group-card space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">{ar ? 'التقرير المالي' : 'Financial report'}</h2><Select value={String(days)} onChange={e => setDays(Number(e.target.value))}>{[7, 30, 90, 365].map(n => <option key={n} value={n}>{n} {ar ? 'يوم' : 'days'}</option>)}</Select></div>
       <Btn variant="soft" disabled={busy} onClick={() => act(async () => {
-        const token = useAuth.getState().token;
         const from = Date.now() - days * 86400000;
-        const res = await fetch(`${API_BASE}/api/shop/orders/export?from=${from}`, { headers: authHeaders() });
+        const res = await fetch(`${API_BASE}/api/shop/orders/export?from=${from}`, { credentials: 'include', headers: authHeaders() });
         if (!res.ok) {
           // السقف بيرجع 413 برسالة بتقول العدد — نعرضها زي ما هي بدل رسالة عامة
           let msg = ar ? 'تعذر تصدير الطلبات' : 'Could not export orders';

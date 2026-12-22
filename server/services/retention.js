@@ -23,6 +23,8 @@ function rules(env = {}, now = Date.now()) {
     { collection: 'loyalty_tg_links', field: 'expires_at', before: now },
     // عدّادات حصص الذكاء الاصطناعي اليومية (بتنتهي بعد 3 أيام)
     { collection: 'ai_usage', field: 'expires_at', before: now },
+    // عدّادات المعدل المشتركة: النافذة خلصت (أطولها ساعة)، والمستند فيه HMAC بس
+    { collection: 'rate_limits', field: 'expires_at', before: now, limit: 2000 },
     // جلسات اللوحة: التوكن مطلق 12 ساعة، فالسجل بعد ذلك (+يوم هامش) ميت حتمًا
     { collection: 'user_sessions', field: 'created_at', before: now - SESSION_LIFETIME_MS - DAY },
     // سجل التدقيق وإشعارات المنصة: مدة قابلة للضبط
@@ -34,11 +36,12 @@ function rules(env = {}, now = Date.now()) {
 async function runRetention(db, { env = {}, now = Date.now(), limitPerCollection = 400 } = {}) {
   const results = {};
   for (const rule of rules(env, now)) {
+    const limit = rule.limit || limitPerCollection;
     try {
       const rows = await db.queryOrdered(rule.collection, [{ field: rule.field, op: '<', value: rule.before }], {
         orderBy: rule.field,
         direction: 'asc',
-        limit: limitPerCollection,
+        limit,
       });
       let deleted = 0;
       for (let i = 0; i < rows.length; i += 50) {
@@ -46,7 +49,7 @@ async function runRetention(db, { env = {}, now = Date.now(), limitPerCollection
         const done = await Promise.all(chunk.map((r) => db.delete(rule.collection, r.id).then(() => 1, () => 0)));
         deleted += done.reduce((a, b) => a + b, 0);
       }
-      results[rule.collection] = { deleted, more: rows.length === limitPerCollection };
+      results[rule.collection] = { deleted, more: rows.length === limit };
     } catch (err) {
       results[rule.collection] = { deleted: 0, error: String((err && err.message) || err).slice(0, 160) };
     }

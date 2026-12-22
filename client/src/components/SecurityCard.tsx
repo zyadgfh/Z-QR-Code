@@ -23,7 +23,6 @@ export default function SecurityCard() {
   const t = dashT(lang);
   const me = useAuth((s) => s.me);
   const loadMe = useAuth((s) => s.loadMe);
-  const setToken = useAuth((s) => s.setToken);
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,13 +45,12 @@ export default function SecurityCard() {
     load();
   }, []);
 
-  const act = async (fn: () => Promise<{ token?: string; recovery_codes?: string[] }>) => {
+  const act = async (fn: () => Promise<{ recovery_codes?: string[] }>) => {
     setBusy(true);
     setError(null);
     setOk(null);
     try {
       const res = await fn();
-      if (res?.token) setToken(res.token); // tv ارتفع — الجلسة الحالية تجدّد توكنها
       if (res?.recovery_codes) setNewCodes(res.recovery_codes);
       await load();
       await loadMe();

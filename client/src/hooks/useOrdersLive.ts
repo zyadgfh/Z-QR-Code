@@ -82,7 +82,7 @@ const HIDDEN_FALLBACK_MS = 15000;
  * وبيقف خالص في التبويب المخفي لأن الإشارة نفسها بتفضل تسمع. لو الإشارة مش متاحة نرجع للاستطلاع العادي.
  */
 export function useOrdersLive() {
-  const token = useAuth((s) => s.token);
+  const session = useAuth((s) => s.session);
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const etag = useRef<string | null>(null);
@@ -91,7 +91,7 @@ export function useOrdersLive() {
   const stopPoll = useRef<ReturnType<typeof visibleInterval> | null>(null);
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!session) return;
     // تغيير وصل والطلب لسه شغال: نعيد التحميل بعده عشان مانفوّتش حاجة
     if (inFlight.current) {
       again.current = true;
@@ -100,6 +100,7 @@ export function useOrdersLive() {
     inFlight.current = true;
     try {
       const res = await fetch(`${API_BASE}/api/shop/orders`, {
+        credentials: 'include',
         headers: authHeaders(etag.current ? { 'if-none-match': etag.current } : undefined),
       });
       if (res.status === 304) {
@@ -119,7 +120,7 @@ export function useOrdersLive() {
         void load();
       }
     }
-  }, [token]);
+  }, [session]);
 
   const live = useShopSignal('orders', () => void load());
   const liveRef = useLiveRef(live, () => {
@@ -129,7 +130,7 @@ export function useOrdersLive() {
   });
 
   useEffect(() => {
-    if (!token) return;
+    if (!session) return;
     load();
     const stop = visibleInterval(load, () => pollMs(liveRef.current, POLL_MS), {
       hiddenMs: () => (liveRef.current ? null : HIDDEN_FALLBACK_MS),
@@ -145,7 +146,7 @@ export function useOrdersLive() {
       stopPoll.current = null;
       window.removeEventListener('qm-orders-refresh', onRefresh);
     };
-  }, [token, load, liveRef]);
+  }, [session, load, liveRef]);
 
   return { orders, error, load, live };
 }

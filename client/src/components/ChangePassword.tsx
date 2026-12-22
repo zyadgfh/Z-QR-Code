@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { api } from '../lib/api';
 import { dashT } from '../lib/i18n';
-import { useAuth } from '../stores/auth';
 import { useDashLang } from '../stores/dashlang';
 import { AnimIcon, Btn, Err, Field, Input, Ok } from './ui';
 
@@ -9,7 +8,6 @@ import { AnimIcon, Btn, Err, Field, Input, Ok } from './ui';
 export default function ChangePasswordCard({ onChanged }: { onChanged?: () => void } = {}) {
   const { lang } = useDashLang();
   const t = dashT(lang);
-  const setToken = useAuth((s) => s.setToken);
   const [cur, setCur] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -24,12 +22,11 @@ export default function ChangePasswordCard({ onChanged }: { onChanged?: () => vo
     if (next !== confirm) return setError(t('passwordMismatch'));
     setBusy(true);
     try {
-      const res = await api<{ ok: boolean; token?: string }>('/api/auth/password', {
+      // الخادم بيبطل كل الجلسات ويجدد كوكي الجلسة دي في نفس الرد
+      await api('/api/auth/password', {
         method: 'PUT',
         body: { current_password: cur, new_password: next },
       });
-      // الخادم أبطل كل الجلسات (token_version) وأعاد توكنًا جديدًا — نستبدله فورًا
-      if (res.token) setToken(res.token);
       setOk(true);
       onChanged?.();
       setCur('');

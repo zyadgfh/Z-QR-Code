@@ -49,5 +49,5 @@ export async function disablePush(): Promise<void> {
 }
 
 export function vapidConfigured(): boolean {
-  return !!useAuth.getState().token;
+  return !!useAuth.getState().session;
 }

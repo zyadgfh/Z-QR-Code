@@ -246,7 +246,7 @@ bash mobile/scripts/build-apks.sh
 | `TELEGRAM_BOT_TOKEN` و`TELEGRAM_WEBHOOK_SECRET` | إشعارات Telegram والتحقق من Webhook |
 | `ADMIN_TELEGRAM_CHAT_ID` | وجهة إشعارات مدير المنصة |
 | `VAPID_PUBLIC_KEY` و`VAPID_PRIVATE_KEY` | Web Push |
-| `UPSTASH_REDIS_REST_URL` و`UPSTASH_REDIS_REST_TOKEN` | مشاركة حدود المعدل والجلسات عند الحاجة |
+| `RATE_LIMIT_DB_HOURLY` | سقف معاملات عدّادات المعدل المشتركة في الساعة لكل نسخة (افتراضي 300) |
 | `FIREBASE_*` الخاصة بـ FCM | إشعارات تطبيقات الجوال عند إعداد Firebase Messaging |
 | `GOOGLE_OAUTH_CLIENT_ID` و`GOOGLE_OAUTH_CLIENT_SECRET` | ربط Google Drive للنسخ الاحتياطي عند تفعيل OAuth |
 | `GOOGLE_OAUTH_REDIRECT_URL` أو `PUBLIC_BASE_URL` | عنوان callback لربط Google Drive |

@@ -1,4 +1,4 @@
-import { useAuth } from '../stores/auth';
+import { logoutSettled, useAuth } from '../stores/auth';
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) || '';
 
@@ -29,17 +29,15 @@ export async function api<T = unknown>(
     headers: extraHeaders,
   }: { method?: string; body?: unknown; clientToken?: string | null; headers?: Record<string, string> } = {}
 ): Promise<T> {
-  const token = useAuth.getState().token;
-  // عزل المستأجرين: المحل المختار بيتبعت مع كل طلب، والخادم يرفض لو مش واضح
-  const shopId = useAuth.getState().shopId;
+  const { session } = useAuth.getState();
   let res: Response;
   try {
     res = await fetch(BASE + path, {
       method,
+      credentials: 'include',
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(shopId ? { 'x-shop-id': shopId } : {}),
+        ...authHeaders(),
         ...(clientToken ? { 'x-client-session': clientToken } : {}),
         ...(extraHeaders || {}),
       },
@@ -57,7 +55,7 @@ export async function api<T = unknown>(
   }
   if (!res.ok) {
     const err = json?.error || {};
-    if (res.status === 401 && token) useAuth.getState().logout();
+    if (res.status === 401 && session) useAuth.getState().logout();
     // errors from the hosting layer (not our API) come back without our JSON shape
     const fallback =
       res.status === 413 ? 'الملف أو البيانات أكبر من المسموح. صغّر الصورة وجرب تاني'
@@ -69,11 +67,36 @@ export async function api<T = unknown>(
   return json as T;
 }
 
-/** هيدرات الطلبات اليدوية (fetch خارج api): التوكن + المحل المختار، وإلا الخادم هيرفض */
+/**
+ * خطوات الدخول (كلمة المرور، 2FA، أول أدمن): بتطلب من الخادم يحط الجلسة في كوكي HttpOnly
+ * بدل ما يرجّع التوكن للصفحة. mfaToken = توكن الخطوة التانية المؤقت (5 دقائق).
+ */
+export async function authPost(path: string, body: unknown, mfaToken?: string | null) {
+  await logoutSettled();
+  const res = await fetch(BASE + path, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'content-type': 'application/json',
+      'x-session-mode': 'cookie',
+      ...(mfaToken ? { authorization: `Bearer ${mfaToken}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(json?.error?.message || 'خطأ');
+  return json;
+}
+
+/**
+ * هيدرات الطلبات اليدوية (fetch خارج api): المحل المختار، وتوكن الدعم لو التاب ده جلسة دعم.
+ * جلسة اللوحة العادية في الكوكي، فالطلب لازم معاه credentials: 'include'.
+ */
 export function authHeaders(extra?: Record<string, string>): Record<string, string> {
-  const { token, shopId } = useAuth.getState();
+  const { impToken, shopId } = useAuth.getState();
   return {
-    ...(token ? { authorization: `Bearer ${token}` } : {}),
+    ...(impToken ? { authorization: `Bearer ${impToken}` } : {}),
+    // عزل المستأجرين: المحل المختار بيتبعت مع كل طلب، والخادم يرفض لو مش واضح
     ...(shopId ? { 'x-shop-id': shopId } : {}),
     ...(extra || {}),
   };

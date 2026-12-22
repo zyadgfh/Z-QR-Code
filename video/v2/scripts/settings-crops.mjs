@@ -1,4 +1,4 @@
-import {browser} from '../../scripts/browser.mjs';
+import {browser, webLogin} from '../../scripts/browser.mjs';
 import path from 'node:path'; import {fileURLToPath} from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)); const out = path.resolve(here, '../assets/ui');
 const base = 'http://127.0.0.1:8080';
@@ -8,9 +8,7 @@ const css = [400,600,700,800].flatMap(w=>['arabic','latin'].map(s=>`@font-face{f
 await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({contentType: 'text/css', body: css}));
 await ctx.route('https://fonts.gstatic.com/film/**', r => r.fulfill({contentType: 'font/woff2', path: path.join(fontDir, r.request().url().split('/').pop())}));
 const p = await ctx.newPage();
-const r = await ctx.request.post(base + '/api/auth/login', {data: {email: 'owner@rokn-elbon.demo', password: 'film-demo-2026'}});
-const {token} = await r.json();
-await p.goto(base + '/dash/login'); await p.evaluate(t => localStorage.setItem('qm-token', t), token);
+await webLogin(ctx, base, 'owner@rokn-elbon.demo', 'film-demo-2026');
 await p.goto(base + '/dash/settings'); await p.waitForTimeout(2500);
 const heads = await p.locator('h2,h3').evaluateAll(els => els.map(e => e.textContent.trim()));
 console.log(heads.join(' | '));

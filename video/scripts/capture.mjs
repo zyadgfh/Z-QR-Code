@@ -1,6 +1,7 @@
 import {chromium as pw} from 'playwright-core';
 import chromium from '@sparticuz/chromium';
 import fs from 'node:fs/promises';
+import {webLogin} from './browser.mjs';
 const browser=await pw.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
 const context=await browser.newContext({viewport:{width:1440,height:900},locale:'ar-EG',reducedMotion:'reduce'});
 const base='http://127.0.0.1:8080';
@@ -28,9 +29,7 @@ const send=page.getByRole('button',{name:/إرسال الطلب/}); const box=aw
 await page.waitForTimeout(1500);
 console.log('after send',await page.locator('body').innerText());
 await shot('status');
-const auth=await context.request.post(base+'/api/auth/login',{data:{email:'owner@nile.app',password:'owner123'}});
-const {token}=await auth.json(); if(!token) throw Error('Demo login failed');
-await page.evaluate(t=>localStorage.setItem('qm-token',t),token);
+await webLogin(context,base,'owner@nile.app','owner123');
 await shot('orders','/dash',{width:1200,height:780});
 await shot('kds','/dash/kds');
 await shot('pos','/dash/pos');

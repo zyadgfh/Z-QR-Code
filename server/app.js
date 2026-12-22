@@ -5,7 +5,8 @@ const { createDB } = require('./db');
 const { withMoneyStore } = require('./db/moneyStore');
 const { seedDemo } = require('./seed');
 const { HttpError, h } = require('./lib/errors');
-const { createRedis } = require('./lib/redis');
+const { createRateStore } = require('./lib/rateStore');
+const { contentSecurityPolicy } = require('./lib/csp');
 const { createNotifier } = require('./lib/notifier');
 const { createPaymentProvider } = require('./lib/payments');
 const { createPlatformNotifications } = require('./services/platformNotifications');
@@ -144,14 +145,11 @@ function createApp(opts = {}) {
   app.use(express.json({ limit: '4mb' }));
 
   // ترويسات أمان أساسية على كل الردود
+  const csp = contentSecurityPolicy({ frameAncestors: "'self'" });
   app.use((req, res, next) => {
     res.set('x-content-type-options', 'nosniff');
-    // SEC-12: سياسة محتوى للردود اللي بيخدمها الخادم. صفحة الـSPA نفسها تُخدم من Vercel،
-    // وسياستها هناك تحتاج جولة تحقق في متصفح قبل الفرض (مسجّلة في security-baseline).
-    res.set(
-      'content-security-policy',
-      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self' https: wss:; form-action 'self'"
-    );
+    // SEC-12: نفس سياسة صفحات Vercel (vercel.json)، والفرق الوحيد frame-ancestors للمعاينة المحلية
+    res.set('content-security-policy', csp);
     if (env.ALLOW_PREVIEW_EMBED !== '1') {
       res.set('x-frame-options', 'SAMEORIGIN');
     }
@@ -170,22 +168,24 @@ function createApp(opts = {}) {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+  app.set('qm_cors_origins', corsOrigins);
   app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (origin && corsOrigins.includes(origin)) {
       res.set('access-control-allow-origin', origin);
       res.set('access-control-allow-credentials', 'true');
-      res.set('access-control-allow-headers', 'content-type, authorization, x-client-session, if-none-match');
+      res.set('access-control-allow-headers', 'content-type, authorization, x-client-session, x-shop-id, x-session-mode, if-none-match');
       res.set('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
     }
     if (req.method === 'OPTIONS') return res.status(204).end();
     next();
   });
 
-  const ctx = { db, env, redis: createRedis(env), notifier: createNotifier(env, db, null, opts.fetchImpl), payments: createPaymentProvider(env, db), fetchImpl: opts.fetchImpl || null };
+  const ctx = { db, env, notifier: createNotifier(env, db, null, opts.fetchImpl), payments: createPaymentProvider(env, db), fetchImpl: opts.fetchImpl || null };
   ctx.platformNotifications = createPlatformNotifications({ db, env, notifier: ctx.notifier });
   ctx.merchantNotifications = createMerchantNotifications({ db, env });
-  app.set('qm_redis', ctx.redis);
+  // عدّادات المعدل المشتركة بين النسخ: في القاعدة نفسها، بلا Redis
+  app.set('qm_rate_store', createRateStore({ db, env }));
 
   // كتالوج الباقات وأعلام الميزات: قراءة واحدة كل نافذة كاش لكل نسخة، مش لكل طلب.
   // أي فشل بيرجع آخر كتالوج صالح (أو الافتراضي) فالطلب بيكمل عادي.
