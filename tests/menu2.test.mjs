@@ -104,7 +104,9 @@ test('مواعيد العمل: اليوم المغلق يغلق الطلبات (
   assert.equal(order1.json.error.code, 'SHOP_HOURS');
 
   // نافذة 24 ساعة اليوم → يفتح ويقبل الطلب
-  const allDay = Array(7).fill(null).map((_, i) => (i === today ? { open: '00:00', close: '23:59' } : null));
+  // يومان مفتوحان (اليوم وغدًا) حتى لا يسقط الاختبار إذا عبَر اليوم المحلي حدود الليل
+  // بين حساب `today` وفحص القائمة (القاهرة تتقدم يومًا قبل UTC بين 22:00 و24:00)
+  const allDay = Array(7).fill(null).map((_, i) => (i === today || i === (today + 1) % 7 ? { open: '00:00', close: '23:59' } : null));
   const set2 = await api(base, '/api/shop/settings', { token: t, method: 'PUT', body: { hours: allDay } });
   assert.equal(set2.status, 200);
   const pub2 = await api(base, '/api/public/shops/nile-cafe/menu');
