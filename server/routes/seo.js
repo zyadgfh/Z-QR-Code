@@ -67,8 +67,11 @@ module.exports = function seoRoutes(ctx) {
     }
   });
 
-  async function shopPage(req, res) {
+  async function shopPage(req, res, next) {
     const slug = String(req.params.slug || '').toLowerCase();
+    // ملفات الجذر (sw-menu.js وsw-push.js والأيقونة) مش محلات: على خادم مستقل المسار ده
+    // كان بيرد عليها HTML قبل ما الملف الثابت يتخدم، فالمتصفح يرفض تسجيل الـworker.
+    if (/\.(?:js|svg)$/.test(slug)) return next();
     const table = req.params.table || null;
     const base = seo.baseUrl(env, req);
     let status = 200;

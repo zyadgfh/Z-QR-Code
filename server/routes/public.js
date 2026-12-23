@@ -21,6 +21,9 @@ const loyaltyService = require('../services/loyalty');
 const signupRequestsService = require('../services/signupRequests');
 const sessionsService = require('../services/sessions');
 const branchesService = require('../services/branches');
+const menuViews = require('../services/menuViews');
+const visitsService = require('../services/visits');
+const { publicShop, menuManifest } = require('../lib/publicShop');
 
 // ردود البوت عند فتح المحادثة: تيليجرام يمنع البوت من بدء محادثة، فالربط لازم يبدأ من رابط في اللوحة
 const NO_LINK_TEXT = 'لربط محادثتك: افتح لوحة التحكم ← الإعدادات ← إشعارات تيليجرام ← «إنشاء رمز الربط»، وبعدين افتح رابط تيليجرام اللي هيظهرلك واضغط Start من نفس الجهاز.\n\nTo connect: open your dashboard → Settings → Telegram notifications → Create link code, then open the Telegram link it shows and press Start on this device.';
@@ -51,6 +54,49 @@ module.exports = function publicRoutes(ctx) {
       // تعديل المالك يظهر للزباين خلال ≤60 ث (الداشبورد فوري)، والخادم يرفض أي صنف نفد عند إنشاء الطلب.
       res.set('cache-control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=30');
       sendWithEtag(req, res, menu);
+    })
+  );
+
+  // فتحة منيو (عدّاد التحليلات). منفصلة عن مسار المنيو لأن ده بيتخدم من كاش الحافة،
+  // فمعظم الفتحات مابتوصلش الخادم أصلًا. صفر قراءات لكل فتحة: services/menuViews.js
+  r.post(
+    '/shops/:slug/menu-views',
+    ...customerLimit({ prefix: 'view', max: 30, netMax: 600, withSlug: true }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      const known = await menuViews.record(db, req.params.slug, { scan: req.body?.scan === true });
+      if (!known) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      res.status(204).end();
+    })
+  );
+
+  // سجل الزيارات: فتحة منيو على ترابيزة عليها جلسة مفتوحة. الرد مابيقولش مين على الترابيزة
+  r.post(
+    '/shops/:slug/visits',
+    ...customerLimit({ prefix: 'visit', max: 20, netMax: 240, withTable: true, withSlug: true }),
+    h(async (req, res) => {
+      res.set('cache-control', 'no-store');
+      const body = req.body || {};
+      const table = Math.floor(Number(body.table));
+      if (!Number.isFinite(table) || table < 1 || table > 1000)
+        throw new HttpError(400, 'INVALID_TABLE', 'رقم الترابيزة غير صحيح');
+      const id = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(v) ? v : null);
+      const shop = await publicShop(db, req.params.slug);
+      if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      const visit = await visitsService.record(db, shop.id, { table, branchId: id(body.branch_id), sessionId: id(body.session_id) });
+      res.json({ recorded: Boolean(visit) });
+    })
+  );
+
+  // بيان تطبيق الويب: تثبيت منيو المحل ده على الشاشة الرئيسية باسمه ولونه
+  r.get(
+    '/shops/:slug/manifest.webmanifest',
+    rateLimit({ windowMs: 60000, max: 300, keyFn: (req) => `manifest:${req.ip || 'x'}:${req.params.slug}` }),
+    h(async (req, res) => {
+      const shop = await publicShop(db, req.params.slug);
+      if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      res.set('cache-control', 'public, max-age=300, s-maxage=3600');
+      res.type('application/manifest+json').send(JSON.stringify(menuManifest(shop)));
     })
   );
 

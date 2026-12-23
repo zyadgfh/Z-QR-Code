@@ -25,6 +25,8 @@ const purchasingService = require('../services/purchasing');
 const branchPlans = require('../lib/branchPlans');
 const loyaltyService = require('../services/loyalty');
 const analyticsService = require('../services/analytics');
+const menuViews = require('../services/menuViews');
+const visitsService = require('../services/visits');
 const pmMethods = require('../services/paymentMethods');
 const financeService = require('../services/finance');
 const attendanceService = require('../services/attendance');
@@ -1711,6 +1713,32 @@ module.exports = function shopRoutes(ctx) {
       shopsService.byId(db, req.member.shop_id),
     ]);
     res.json({ ...data, currency: (shop && shop.currency) || 'EGP' });
+  }));
+
+  // فتحات المنيو ومسحات الـQR جنب الطلبات. العدّ على مستوى المحل كله، فالمدير
+  // المقيّد بفرع مابياخدش رقم فروع غيره (null واللوحة بتخفي القسم).
+  r.get('/analytics/views', h(async (req, res) => {
+    financeRead(req);
+    res.set('cache-control', 'no-store');
+    if (req.member.branch_id) return res.json({ views: null });
+    const shop = await shopsService.byId(db, req.member.shop_id);
+    res.json({ views: await menuViews.summary(db, req.member.shop_id, { days: req.query.days, tz: tzLib.shopTz(shop) }) });
+  }));
+
+  // ---------- سجل زيارات الزباين — مالك فقط ----------
+  const visitsLimit = (prefix, max) =>
+    rateLimit({ windowMs: 60000, max, keyFn: (req) => `${prefix}:${(req.member && req.member.shop_id) || req.ip}` });
+  r.get('/visits', visitsLimit('visits', 60), h(async (req, res) => {
+    ownerOnly(req);
+    res.set('cache-control', 'no-store');
+    const shop = await shopsService.byId(db, req.member.shop_id);
+    const { from, to, limit, cursor } = req.query;
+    res.json(await visitsService.list(db, shop, { from, to, limit, cursor: decodeCursor(cursor) }));
+  }));
+  r.get('/visits/export', visitsLimit('visits-export', 10), h(async (req, res) => {
+    ownerOnly(req);
+    const shop = await shopsService.byId(db, req.member.shop_id);
+    await visitsService.streamCsv(db, env, res, shop, req.query);
   }));
 
   // ---------- نسخة احتياطية JSON (D6) — مالك فقط ----------

@@ -3,6 +3,7 @@ import { AnimIcon } from './ui';
 import { money } from '../lib/i18n';
 import { billOf, type Bill } from './SessionBill';
 import { ensureSession, fetchSession, markCodeShown, openWithCode, wasCodeShown, type GuestSession } from '../lib/customerSession';
+import { recordVisit } from '../lib/menuBeacon';
 
 /**
  * كود الجلسة (طلب المالك 2026-12-07): جلسة واحدة لكل ترابيزة/زيارة وكود ٦ أرقام.
@@ -38,6 +39,8 @@ export default function SessionCodeCard({
     ensureSession(slug, { table: table || undefined, branchId: branchId || undefined })
       .then(({ session: s, fresh, needsCode }) => {
         if (!alive) return;
+        // سجل زيارات المالك: الترابيزة عليها جلسة مفتوحة — بتاعة الجهاز ده أو بتاعة صاحبه
+        if (table && (s || needsCode)) recordVisit(slug, { table, branchId, sessionId: s?.id });
         if (needsCode) {
           setEntering(true);
           return;

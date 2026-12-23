@@ -4,119 +4,30 @@ import { api } from '../../lib/api';
 import { dashT } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { useAuth, currentMembership } from '../../stores/auth';
-import { AnimIcon, Btn, Field, Input, Ok, Select, Spinner } from '../../components/ui';
+import { AnimIcon, Btn, Err, Field, Input, Ok, Select, Spinner } from '../../components/ui';
+import { DESIGNS, designById, normalizeColor } from '../../lib/qrCards.mjs';
+import { tableRange, type PerPage } from '../../lib/qrSheet.mjs';
+import { cardPng, previewCard, sheetPdf, type CardStyle } from '../../lib/qrPrint';
 import { staggerCards } from '../../lib/anim';
 
-type Style = 'classic' | 'bold' | 'minimal';
-
-function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+function download(blob: Blob, name: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
-/** تركيب بطاقة طاولة جاهزة للطباعة (F-03): نمط + لون هوية + شعار المحل */
-async function composeCard(opts: { style: Style; brand: string; logoUrl: string | null; shopName: string; table: number; slug: string; langWord: string }): Promise<Blob | null> {
-  const { style, brand, logoUrl, shopName, table, slug, langWord } = opts;
-  const origin = window.location.origin;
-  const qr = await QRCode.toDataURL(`${origin}/${slug}/t/${table}`, { width: 640, margin: 1, color: { dark: '#1c1c1e' } });
-  const qrImg = new Image();
-  qrImg.src = qr;
-  await qrImg.decode();
-
-  const logo = logoUrl ? new Image() : null;
-  if (logo && logoUrl) {
-    logo.src = logoUrl;
-    try {
-      await logo.decode();
-    } catch {
-      /* شعار تالف — نتجاهله */
-    }
-  }
-
-  const W = 900;
-  const H = 1200;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const ctx = c.getContext('2d')!;
-
-  const dark = '#1c1c1e';
-  if (style === 'bold') {
-    ctx.fillStyle = brand;
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#ffffff';
-    rr(ctx, 60, 330, W - 120, 660, 44);
-    ctx.fill();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 74px -apple-system, Segoe UI, Tahoma, sans-serif';
-    ctx.fillText(shopName, W / 2, 130);
-    ctx.font = '800 52px -apple-system, Segoe UI, Tahoma, sans-serif';
-    ctx.fillText(`${langWord} ${table}`, W / 2, 230);
-    ctx.drawImage(qrImg, 150, 390, 600, 600);
-    ctx.fillStyle = 'rgba(255,255,255,.75)';
-    ctx.font = '600 26px -apple-system, Segoe UI, Tahoma, sans-serif';
-    ctx.fillText(`/${slug}/t/${table}`, W / 2, 1055);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 34px -apple-system, Segoe UI, Tahoma, sans-serif';
-    ctx.fillText(langWord === 'Table' ? 'Scan to order' : 'امسح للطلب', W / 2, 1130);
-  } else if (style === 'minimal') {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = brand;
-    ctx.lineWidth = 6;
-    rr(ctx, 28, 28, W - 56, H - 56, 40);
-    ctx.stroke();
-    ctx.drawImage(qrImg, 170, 210, 560, 560);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#1c1917';
-    ctx.font = '800 56px -apple-system, Segoe UI, Tahoma, sans-serif';
-    ctx.fillText(`${langWord} ${table}`, W / 2, 860);
-    ctx.fillStyle = '#78716c';
-    ctx.font = '700 34px -apple-system, Segoe UI, Tahoma, sans-serif';
-    ctx.fillText(shopName, W / 2, 130);
-    ctx.font = '600 24px -apple-system, Segoe UI, Tahoma, sans-serif';
-    ctx.fillText(`/${slug}/t/${table}`, W / 2, 930);
-  } else {
-    // classic: شريط علوي بلون الهوية + شعار + QR على أبيض
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = brand;
-    ctx.fillRect(0, 0, W, 210);
-    if (logo && logo.naturalWidth) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(W / 2, 300, 78, 0, Math.PI * 2);
-      ctx.fillStyle = '#fff';
-      ctx.fill();
-      ctx.clip();
-      const ratio = Math.max(156 / logo.naturalWidth, 156 / logo.naturalHeight);
-      const lw = logo.naturalWidth * ratio;
-      const lh = logo.naturalHeight * ratio;
-      ctx.drawImage(logo, W / 2 - lw / 2, 300 - lh / 2, lw, lh);
-      ctx.restore();
-    }
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 54px -apple-system, Segoe UI, Tahoma, sans-serif';
-    ctx.fillText(shopName, W / 2, 110);
-    ctx.font = '800 44px -apple-system, Segoe UI, Tahoma, sans-serif';
-    ctx.fillText(`${langWord} ${table}`, W / 2, 170);
-    ctx.drawImage(qrImg, 170, 430, 560, 560);
-    ctx.fillStyle = dark;
-    ctx.font = '800 46px -apple-system, Segoe UI, Tahoma, sans-serif';
-    ctx.fillText(langWord === 'Table' ? 'Scan to order' : 'امسح للطلب', W / 2, 1055);
-    ctx.fillStyle = '#a8a29e';
-    ctx.font = '600 22px -apple-system, Segoe UI, Tahoma, sans-serif';
-    ctx.fillText(`/${slug}/t/${table}`, W / 2, 1105);
-  }
-
-  return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/png'));
+/** معاينة حية لتصميم واحد بنفس كود الرسم اللي بيطلع في الطباعة */
+function DesignPreview({ style, table }: { style: CardStyle; table: number }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const { design, color, shopName, slug, lang, base, logoUrl } = style;
+  useEffect(() => {
+    let stale = false;
+    if (ref.current) previewCard(ref.current, { design, color, shopName, slug, lang, base, logoUrl }, table, 225, () => stale).catch(() => {});
+    return () => { stale = true; };
+  }, [design, color, shopName, slug, lang, base, logoUrl, table]);
+  return <canvas ref={ref} width={225} height={300} aria-hidden="true" className="aspect-[3/4] w-full rounded-lg" />;
 }
 
 export default function DashTables() {
@@ -125,18 +36,29 @@ export default function DashTables() {
   const me = useAuth((s) => s.me);
   const shopId = useAuth((s) => s.shopId);
   const shop = currentMembership(me, shopId)?.shop;
-  const brand = (shop as any)?.brand_color || '#007aff';
+  const brand = normalizeColor((shop as any)?.brand_color);
   const logoUrl = shop?.logo_url || null;
 
   const [count, setCount] = useState(shop?.table_count || 5);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [qrUrls, setQrUrls] = useState<Record<number, string>>({});
-  const [style, setStyle] = useState<Style>(() => (localStorage.getItem('qm-qr-style') as Style) || 'classic');
+  const [design, setDesign] = useState(() => designById(localStorage.getItem('qm-qr-style') || '').id);
+  // null = لون الكافيه. الاختيار محفوظ لكل محل على الجهاز
+  const colorKey = `qm-qr-color:${shopId}`;
+  const [picked, setPicked] = useState<string | null>(() => localStorage.getItem(colorKey));
+  const color = normalizeColor(picked, brand);
+  const [hex, setHex] = useState(color);
+  const [from, setFrom] = useState('1');
+  const [to, setTo] = useState(String(shop?.table_count || 5));
+  const [perPage, setPerPage] = useState<PerPage>(4);
+  const [making, setMaking] = useState<number | null>(null);
+  const [printError, setPrintError] = useState('');
   const [domain, setDomain] = useState<string | null>(null);
   const [qrSource, setQrSource] = useState<'default' | 'domain'>(
     () => ((localStorage.getItem('qm-qr-source') as 'default' | 'domain') || 'default'),
   );
+  const base = qrSource === 'domain' && domain ? `https://${domain}` : window.location.origin;
   const gridRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -161,7 +83,6 @@ export default function DashTables() {
 
   useEffect(() => {
     if (!shop) return;
-    const base = qrSource === 'domain' && domain ? `https://${domain}` : window.location.origin;
     const gen: Record<number, string> = {};
     (async () => {
       for (let i = 1; i <= count; i++) {
@@ -169,11 +90,18 @@ export default function DashTables() {
       }
       setQrUrls(gen);
     })();
-  }, [shop, count, qrSource, domain]);
+  }, [shop, count, base]);
 
   useEffect(() => {
-    localStorage.setItem('qm-qr-style', style);
-  }, [style]);
+    localStorage.setItem('qm-qr-style', design);
+  }, [design]);
+
+  const chooseColor = (value: string | null) => {
+    setPicked(value);
+    setHex(normalizeColor(value, brand));
+    if (value) localStorage.setItem(colorKey, value);
+    else localStorage.removeItem(colorKey);
+  };
 
   useEffect(() => {
     localStorage.setItem('qm-qr-source', qrSource);
@@ -191,26 +119,31 @@ export default function DashTables() {
     setBusy(false);
   };
 
+  const cardStyle: CardStyle = { design, color, shopName: shop?.name || '', slug: shop?.slug || '', lang, base, logoUrl };
+  const range = tableRange(from, to, count);
+
   const downloadOne = async (n: number) => {
     if (!shop) return;
     setDl(n);
-    const blob = await composeCard({
-      style,
-      brand,
-      logoUrl: style === 'classic' ? logoUrl : null,
-      shopName: shop.name,
-      table: n,
-      slug: shop.slug,
-      langWord: lang === 'ar' ? 'ترابيزة' : 'Table',
-    });
-    if (blob) {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `qr-${shop.slug}-${n}.png`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+    setPrintError('');
+    try {
+      download(await cardPng(cardStyle, n), `qr-${shop.slug}-${n}.png`);
+    } catch {
+      setPrintError(t('qrPdfFail'));
     }
     setDl(null);
+  };
+
+  const downloadSheet = async () => {
+    if (!shop || !range) return;
+    setMaking(0);
+    setPrintError('');
+    try {
+      download(await sheetPdf(cardStyle, range, perPage, setMaking), `qr-${shop.slug}-${range[0]}-${range[range.length - 1]}.pdf`);
+    } catch {
+      setPrintError(t('qrPdfFail'));
+    }
+    setMaking(null);
   };
 
   if (!shop) return <Spinner />;
@@ -224,15 +157,8 @@ export default function DashTables() {
               <Input type="number" min={1} max={100} value={count} onChange={(e) => setCount(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} />
             </Field>
           </div>
-          <div className="w-44">
-            <Field label={t('qrStyle')}>
-              <Select value={style} onChange={(e) => setStyle(e.target.value as Style)}>
-                <option value="classic">{t('qrClassic')}</option>
-                <option value="bold">{t('qrBold')}</option>
-                <option value="minimal">{t('qrMinimal')}</option>
-              </Select>
-            </Field>
-            {domain && (
+          {domain && (
+            <div className="w-44">
               <Field label={t('qrSourceLabel')}>
                 <Select value={qrSource} onChange={(e) => setQrSource(e.target.value as 'default' | 'domain')}>
                   <option value="default">{t('qrSourceDefault')}</option>
@@ -245,8 +171,8 @@ export default function DashTables() {
                   </p>
                 )}
               </Field>
-            )}
-          </div>
+            </div>
+          )}
           <Btn onClick={save} disabled={busy || count === shop.table_count}>{t('save')}</Btn>
           {saved && <Ok>{t('saved')}</Ok>}
           <Btn className="ms-auto" onClick={() => window.print()}>
@@ -257,13 +183,90 @@ export default function DashTables() {
         <p className="mt-2 text-xs text-stone-400">{t('scanHint')}</p>
       </div>
 
+      <section className="no-print group-card space-y-4 p-4">
+        <div role="group" aria-label={t('qrStyle')}>
+          <h2 className="mb-2 text-sm font-black text-stone-900">{t('qrStyle')}</h2>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+            {DESIGNS.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                aria-pressed={design === d.id}
+                onClick={() => setDesign(d.id)}
+                className={`rounded-2xl border-2 bg-[var(--surface-2)] p-1.5 text-center text-xs font-bold transition ${design === d.id ? 'border-[var(--tint)] text-tint' : 'border-transparent text-stone-600 hover:border-stone-300'}`}
+              >
+                <DesignPreview style={{ ...cardStyle, design: d.id }} table={range?.[0] || 1} />
+                <span className="mt-1.5 block">{lang === 'ar' ? d.ar : d.en}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label={t('qrColor')}>
+            <input
+              type="color"
+              value={color}
+              onChange={(e) => chooseColor(e.target.value)}
+              className="h-11 w-16 cursor-pointer rounded-xl border border-stone-200 bg-transparent p-1"
+            />
+          </Field>
+          <div className="w-32">
+            <Field label={t('qrColorHex')}>
+              <Input
+                dir="ltr"
+                value={hex}
+                maxLength={7}
+                onChange={(e) => {
+                  setHex(e.target.value);
+                  if (/^#[0-9a-f]{6}$/i.test(e.target.value)) chooseColor(e.target.value.toLowerCase());
+                }}
+                onBlur={() => setHex(color)}
+              />
+            </Field>
+          </div>
+          {color !== brand && <Btn variant="soft" onClick={() => chooseColor(null)}>{t('qrColorBrand')}</Btn>}
+        </div>
+
+        <div className="border-t border-stone-200 pt-4">
+          <h2 className="text-sm font-black text-stone-900">{t('qrSheet')}</h2>
+          <p className="mb-3 mt-1 text-xs leading-relaxed text-stone-500">{t('qrSheetHint')}</p>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-28">
+              <Field label={t('qrFrom')}>
+                <Input type="number" min={1} max={count} value={from} onChange={(e) => setFrom(e.target.value)} />
+              </Field>
+            </div>
+            <div className="w-28">
+              <Field label={t('qrTo')}>
+                <Input type="number" min={1} max={count} value={to} onChange={(e) => setTo(e.target.value)} />
+              </Field>
+            </div>
+            <div className="w-52">
+              <Field label={t('qrPerPage')}>
+                <Select value={perPage} onChange={(e) => setPerPage(Number(e.target.value) as PerPage)}>
+                  <option value={4}>{t('qrPer4')}</option>
+                  <option value={9}>{t('qrPer9')}</option>
+                </Select>
+              </Field>
+            </div>
+            <Btn onClick={downloadSheet} disabled={!range || making !== null || dl !== null}>
+              <AnimIcon name="download" size={15} />
+              <span>{making === null ? t('qrMakePdf') : `${t('qrMaking')} ${making}/${range?.length || 0}`}</span>
+            </Btn>
+          </div>
+          {!range && <p role="alert" className="mt-2 text-xs font-bold text-red-600">{t('qrRangeBad')}</p>}
+          {printError && <div className="mt-2"><Err error={printError} /></div>}
+        </div>
+      </section>
+
       <div ref={gridRef} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {Array.from({ length: count }, (_, i) => i + 1).map((n) => (
           <div
             key={n}
             data-card
             className="print-card rounded-3xl border bg-white p-4 text-center shadow-sm"
-            style={{ borderColor: style === 'bold' ? brand : '#e7e5e4', borderTopWidth: style === 'bold' ? 8 : 1 }}
+            style={{ borderColor: design === 'bold' ? color : '#e7e5e4', borderTopWidth: design === 'bold' ? 8 : 1 }}
           >
             <p className="mb-1 text-sm font-black text-stone-700">
               {t('table')} {n}
@@ -279,7 +282,7 @@ export default function DashTables() {
             </p>
             <button
               onClick={() => downloadOne(n)}
-              disabled={dl !== null}
+              disabled={dl !== null || making !== null}
               className="no-print mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-stone-100 px-2 py-1.5 text-xs font-extrabold text-stone-600 transition hover:bg-stone-200"
             >
               {dl === n ? (

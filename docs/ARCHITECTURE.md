@@ -80,6 +80,8 @@
 | هوية المستخدم | `server/lib/authCache.js` (30 ثانية) | قراية مستخدم واحدة لكل نافذة بدل كل طلب |
 | كتالوج الباقات | `server/lib/planCatalog.js` (`PLAN_CACHE_MS`) | باقات وأعلام ميزات بلا قراية لكل طلب |
 | حالة المحل | `server/lib/shopStatus.js` (`SHOP_STATUS_CACHE_MS`) | حالة الاشتراك/القفل |
+| عدّاد فتحات المنيو | `server/services/menuViews.js` (`MENU_VIEWS_FLUSH_MS`) | صفر قراية لكل فتحة، وكتابة واحدة كحد أقصى في الدقيقة لكل محل لكل نسخة |
+| بيانات المحل العامة | `server/lib/publicShop.js` (5 دقايق) | قراية محل واحدة لكل نافذة لمسارات الزبون الكتيرة |
 | عدّاد القرايات | `server/lib/readStats.js` | يعرض أي مسار ياكل الحصة (`/api/admin/read-stats`) |
 
 عدّادات تحديد المعدل مشتركة بين النسخ في مجموعة `rate_limits` في القاعدة نفسها

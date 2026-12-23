@@ -81,4 +81,4 @@ function parseCsv(text) {
   return rows.filter((r) => r.length > 1 || (r[0] && r[0].length));
 }
 
-module.exports = { ordersCsv, ordersCsvHeader, ordersCsvRows, parseCsv };
+module.exports = { cell, ordersCsv, ordersCsvHeader, ordersCsvRows, parseCsv };

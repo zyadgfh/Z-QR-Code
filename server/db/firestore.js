@@ -259,6 +259,23 @@ class FirestoreDB {
     return doc;
   }
 
+  /**
+   * زيادة عدّادات بمسار منقّط (days.05.views) مع إنشاء المستند لو مش موجود.
+   * كتابة واحدة ذرّية بـFieldValue.increment: مفيش قراءة قبلها (update هنا بيقرا بعد الكتابة).
+   */
+  async increment(c, id, counters, base = {}) {
+    const { FieldValue } = require('firebase-admin/firestore');
+    const doc = { ...base, id };
+    for (const [path, n] of Object.entries(counters)) {
+      const keys = path.split('.');
+      const last = keys.pop();
+      let node = doc;
+      for (const k of keys) node = node[k] = node[k] || {};
+      node[last] = FieldValue.increment(n);
+    }
+    await this._col(c).doc(id).set(doc, { merge: true });
+  }
+
   /** معاملة ذرية فوق Firestore Admin SDK */
   async runTransaction(fn) {
     const touched = [];

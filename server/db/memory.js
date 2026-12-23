@@ -98,6 +98,20 @@ class MemoryDB {
     return { ...doc };
   }
 
+  /** زيادة عدّادات بمسار منقّط (days.05.views) مع إنشاء المستند لو مش موجود — بلا قراءة */
+  async increment(c, id, counters, base = {}) {
+    const col = this.col(c);
+    const doc = Object.assign(col.get(id) || {}, base, { id });
+    for (const [path, n] of Object.entries(counters)) {
+      const keys = path.split('.');
+      const last = keys.pop();
+      let node = doc;
+      for (const k of keys) node = node[k] = { ...(node[k] || {}) };
+      node[last] = (Number(node[last]) || 0) + n;
+    }
+    col.set(id, doc);
+  }
+
   /**
    * معاملة ذرية متسلسلة تحاكي عقد Firestore تمامًا (القراءات قبل الكتابات،
    * والتراجع الكامل عند أي خطأ دون آثار جانبية).

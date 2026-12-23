@@ -281,6 +281,20 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "customer_visits",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "shop_id",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "first_seen",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

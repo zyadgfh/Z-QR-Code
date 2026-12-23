@@ -1,0 +1,32 @@
+export type QrModules = { size: number; data: ArrayLike<number | boolean> };
+export type CardOptions = {
+  modules: QrModules;
+  shopName: string;
+  table: number;
+  slug: string;
+  lang?: 'ar' | 'en';
+  color: string;
+  logo?: HTMLImageElement | null;
+  scale?: number;
+};
+export type Design = {
+  id: string;
+  ar: string;
+  en: string;
+  logo?: boolean;
+  bleed: (color: string) => string;
+  bleedTop?: (color: string) => string;
+  topShare?: number;
+};
+export const CARD_W: number;
+export const CARD_H: number;
+export const INK: string;
+export const DESIGNS: Design[];
+export const DESIGN_IDS: string[];
+export function designById(id: string): Design;
+export function normalizeColor(value: unknown, fallback?: string): string;
+export function contrast(a: string, b: string): number;
+export function mix(a: string, b: string, t: number): string;
+export function textOn(color: string): string;
+export function readable(color: string, background?: string): string;
+export function drawCard(ctx: CanvasRenderingContext2D, designId: string, options: CardOptions): void;
