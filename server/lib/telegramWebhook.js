@@ -66,12 +66,19 @@ async function getWebhookInfo(f, token, attempt = 0) {
   }
 }
 
-/** خطأ التسليم الأخير الذي يبلغ عنه تيليجرام (مثل 401 عند اختلاف السر) — أحدث من ساعة فقط */
+/**
+ * خطأ التسليم الأخير الذي يبلغ عنه تيليجرام (مثل 401 عند اختلاف السر) — أحدث من ساعة فقط.
+ * SEC-18: /api/health مسار عام، فلا نعيد نص المزوّد الخام — رمز الحالة فقط،
+ * والتفاصيل (منقّاة من التوكن) تذهب إلى السجل.
+ */
 function deliveryError(info, token) {
   if (!info || !info.last_error_message) return null;
   const at = Number(info.last_error_date || 0) * 1000;
   if (at && Date.now() - at > 3600_000) return null;
-  return scrub(info.last_error_message, token);
+  const raw = scrub(info.last_error_message, token);
+  require('./monitor').logServerError('telegram:delivery', new Error(raw));
+  const status = /\b([45]\d\d)\b/.exec(raw);
+  return status ? `HTTP ${status[1]}` : 'DELIVERY_FAILED';
 }
 
 /**

@@ -231,10 +231,13 @@ async function accessTokenFor(db, shopId, { env, fetchImpl }) {
     });
     return { accessToken: out.access_token, conn };
   } catch (err) {
+    // SEC-18: نص مزوّد OAuth/درايف يبقى في السجل — العميل ياخد رمزًا ورسالة عربية عامة
+    require('../lib/monitor').logServerError('backup:drive-auth', err);
     if (err && err.code === 'RECONNECT_REQUIRED') {
       await db.update(CONNECTIONS, shopId, { last_status: 'error', last_error: 'الصلاحية اتلغت من حساب جوجل — لازم يعيد الربط' });
+      throw new HttpError(502, 'DRIVE_AUTH_FAILED', 'الصلاحية اتلغت من حساب جوجل — لازم يعيد ربط درايف');
     }
-    throw new HttpError(502, 'DRIVE_AUTH_FAILED', String((err && err.message) || 'فشل تجديد صلاحية درايف').slice(0, 200));
+    throw new HttpError(502, 'DRIVE_AUTH_FAILED', 'تعذر تجديد صلاحية درايف — جرّب تعيد الربط أو بعدين');
   }
 }
 

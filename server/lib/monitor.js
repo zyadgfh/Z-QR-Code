@@ -128,6 +128,29 @@ async function sendToSentry(event, env = {}, fetchImpl = globalThis.fetch) {
   }
 }
 
+/**
+ * سجل خطأ داخلي موجز (بلا Sentry وبلا كشف للعميل): يُستخدم حيث نُرجع للعميل
+ * رمزًا عامًا بدل نص المزوّد/القاعدة. لا يرمي أبدًا.
+ */
+function logServerError(label, err, req = null) {
+  try {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        msg: 'server_error',
+        label: String(label || 'internal').slice(0, 80),
+        error: String((err && err.message) || err).slice(0, 500),
+        type: (err && err.name) || 'Error',
+        request_id: req && req.id ? String(req.id) : undefined,
+        method: req && req.method,
+        path: safePath(req),
+      })
+    );
+  } catch {
+    /* never throw from the error path */
+  }
+}
+
 /** يسجل الخطأ كسطر JSON ويرسله لـ Sentry إن كان مضبوطًا. لا يرمي أبدًا. */
 function reportError(err, req, env = {}, fetchImpl = globalThis.fetch) {
   const event = buildEvent(err, req, env);
@@ -198,6 +221,7 @@ module.exports = {
   buildEvent,
   sendToSentry,
   reportError,
+  logServerError,
   buildClientEvent,
   reportClientError,
   scrubPII,

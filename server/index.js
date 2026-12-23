@@ -27,6 +27,15 @@ if (fs.existsSync(dist)) {
   });
 }
 
+// SEC-18: شبكة أمان أخيرة لأي خطأ بيحصل خارج مسارات الـAPI (الملفات الثابتة/SPA).
+// بدونها يتولى Express الافتراضي الأمر، وهو يطبع تتبّع المكدس في أي بيئة NODE_ENV غير production.
+// هذه الطبقة تُرجع نصًا عامًا وتُسجّل التفاصيل على السيرفر، مهما كانت قيمة NODE_ENV.
+app.use((err, req, res, next) => {
+  require('./lib/monitor').logServerError('http:unhandled', err, req);
+  if (res.headersSent) return next(err);
+  res.status(500).type('text/plain; charset=utf-8').send('حدث خطأ غير متوقع. جرّب تحديث الصفحة.');
+});
+
 const port = Number(process.env.PORT) || 8080;
 // فتحات المنيو المتجمّعة في الذاكرة (أقل من دقيقة) بتتكتب قبل ما العملية تقف
 for (const signal of ['SIGTERM', 'SIGINT']) {

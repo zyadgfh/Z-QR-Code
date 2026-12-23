@@ -171,7 +171,9 @@ async function sweep(ctx, { now = Date.now(), notify: shouldNotify = true } = {}
   try {
     shops = await db.query('shops', []);
   } catch (err) {
-    summary.errors.push(String((err && err.message) || err).slice(0, 160));
+    // تفاصيل الخطأ في السجل فقط — الملخص يخرج في رد الكرون/اللوحة
+    require('../lib/monitor').logServerError('subscription:sweep-query', err);
+    summary.errors.push('SWEEP_QUERY_FAILED');
     return summary;
   }
 
@@ -215,7 +217,8 @@ async function sweep(ctx, { now = Date.now(), notify: shouldNotify = true } = {}
         if (sent.telegram || sent.fcm) summary.notices += 1;
       }
     } catch (err) {
-      summary.errors.push(`${shop.id}: ${String((err && err.message) || err).slice(0, 120)}`);
+      require('../lib/monitor').logServerError(`subscription:shop:${shop.id}`, err);
+      summary.errors.push(`${shop.id}: SHOP_SWEEP_FAILED`);
     }
   }
   return summary;
@@ -250,7 +253,8 @@ async function paymentRecorded(ctx, shopId, { paidUntil, months } = {}) {
     const sent = await notify(ctx, shop, message, { kind: 'payment', status: state.status });
     return { notified: Boolean(sent.telegram || sent.fcm), status: state.status };
   } catch (err) {
-    return { notified: false, error: String((err && err.message) || err).slice(0, 160) };
+    require('../lib/monitor').logServerError('subscription:payment-recorded', err);
+    return { notified: false, error: 'NOTIFY_FAILED' };
   }
 }
 

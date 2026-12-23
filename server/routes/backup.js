@@ -26,6 +26,8 @@ const audit = require('../services/audit');
 const backupConfig = require('../services/backupConfig');
 
 const STATE_TTL_MS = 15 * 60 * 1000;
+// SEC-18: رسالة الفشل اللي بتوصل للعميل وبتتخزن في حالة الاتصال — بلا نص المزوّد
+const SAFE_BACKUP_ERROR = 'فشل النسخ الاحتياطي — جرّب تاني أو راجع اتصال درايف';
 
 function b64url(buf) {
   return Buffer.from(buf).toString('base64url');
@@ -138,9 +140,12 @@ module.exports = function backupRoutes(ctx) {
           const out = await backup.runBackup(db, conn.shop_id, { env: req.backupEnv, fetchImpl, trigger: 'cron' });
           results.push({ shop_id: conn.shop_id, ok: true, bytes: out.bytes });
         } catch (err) {
-          const msg = String((err && err.message) || err).slice(0, 200);
-          await db.update(backup.CONNECTIONS, conn.shop_id, { last_status: 'error', last_error: msg }).catch(() => {});
-          results.push({ shop_id: conn.shop_id, ok: false, error: msg });
+          // SEC-18: تفاصيل الخطأ (نص جوجل/الشبكة) في السجل فقط، والرد رمز عام
+          require('../lib/monitor').logServerError(`backup:cron:${conn.shop_id}`, err, req);
+          await db
+            .update(backup.CONNECTIONS, conn.shop_id, { last_status: 'error', last_error: SAFE_BACKUP_ERROR })
+            .catch(() => {});
+          results.push({ shop_id: conn.shop_id, ok: false, error: 'BACKUP_FAILED' });
         }
       }
       res.json({ ok: true, ran: results.length, results });
@@ -218,10 +223,11 @@ module.exports = function backupRoutes(ctx) {
         res.json(out);
       } catch (err) {
         if (err instanceof HttpError) throw err;
+        require('../lib/monitor').logServerError('backup:manual-run', err, req);
         await db
-          .update(backup.CONNECTIONS, req.member.shop_id, { last_status: 'error', last_error: String((err && err.message) || err).slice(0, 200) })
+          .update(backup.CONNECTIONS, req.member.shop_id, { last_status: 'error', last_error: SAFE_BACKUP_ERROR })
           .catch(() => {});
-        throw new HttpError(502, 'BACKUP_FAILED', String((err && err.message) || 'فشل النسخ').slice(0, 200));
+        throw new HttpError(502, 'BACKUP_FAILED', SAFE_BACKUP_ERROR);
       }
     })
   );

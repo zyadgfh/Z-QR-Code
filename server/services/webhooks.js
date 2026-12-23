@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { HttpError } = require('../lib/errors');
 const urlSafety = require('../lib/urlSafety');
+const { isProduction } = require('../lib/secrets');
 
 /**
  * ويب هوكس المستأجر (المرحلة 3، البند 6).
@@ -29,12 +30,22 @@ function newId(prefix) {
 }
 
 /**
+ * SEC-18: `ALLOW_INSECURE_WEBHOOKS=1` علم تجربة محلية (يسمح برابط http بلا TLS).
+ * في الإنتاج يتجاهله الخادم دائمًا: لا يمكن تشغيل تسريب الحمولة/التوقيع بنص صريح
+ * بمجرد متغير بيئة. فحص العناوين الداخلية (SSRF) لا يتأثر بالعلم أصلًا.
+ */
+function insecureAllowed(env = {}) {
+  if (isProduction(env)) return false;
+  return String(env.ALLOW_INSECURE_WEBHOOKS || '') === '1';
+}
+
+/**
  * تطبيع الرابط مع رفض أي عنوان داخلي (SSRF): النص أولًا، ثم تحليل DNS لكل
  * العناوين الناتجة. التفاصيل في server/lib/urlSafety.js.
  */
 async function normalizeUrl(raw, { env = process.env, resolve } = {}) {
   return urlSafety.assertSafeUrl(raw, {
-    allowInsecure: String(env.ALLOW_INSECURE_WEBHOOKS || '') === '1',
+    allowInsecure: insecureAllowed(env),
     resolve,
   });
 }
@@ -154,7 +165,7 @@ async function emit(db, env, { shop, event, payload, fetchImpl }) {
     // فحص العنوان وقت الإرسال (DNS حقيقي): النطاق ممكن يحل لعنوان داخلي بعد التسجيل
     try {
       await urlSafety.assertSafeUrl(endpoint.url, {
-        allowInsecure: String(env.ALLOW_INSECURE_WEBHOOKS || '') === '1',
+        allowInsecure: insecureAllowed(env),
         strictDns: true,
       });
     } catch (blocked) {
@@ -219,7 +230,9 @@ async function emit(db, env, { shop, event, payload, fetchImpl }) {
         }
         error = `HTTP ${out.status}`;
       } catch (e) {
-        error = String((e && e.message) || e).slice(0, 200);
+        // SEC-18: رسالة fetch قد تحمل عنوانًا داخليًا/سبب شبكة — تُسجَّل ولا تُخزَّن للعميل
+        require('../lib/monitor').logServerError('webhook:deliver', e);
+        error = 'NETWORK_ERROR';
       }
     }
     const ok = !error;

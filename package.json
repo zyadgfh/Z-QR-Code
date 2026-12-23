@@ -28,6 +28,12 @@
   "overrides": {
     "@firebase/firestore": {
       "@grpc/grpc-js": "^1.14.7"
+    },
+    "archiver-utils": {
+      "glob": "^14.0.9"
+    },
+    "exegesis": {
+      "glob": "^14.0.9"
     }
   },
   "devDependencies": {
