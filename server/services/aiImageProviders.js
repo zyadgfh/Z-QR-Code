@@ -50,9 +50,11 @@ async function generateWithCloudflare({ prompt, env = {}, fetchImpl } = {}) {
   }
   const json = await res.json().catch(() => null);
   if (!res.ok || !json || json.success === false) {
+    // SEC-18: نص المزوّد يبقى في السجل — العميل ياخد الرمز والحالة بس
     const first = json && Array.isArray(json.errors) && json.errors[0];
     const detail = first && first.message ? String(first.message).slice(0, 160) : '';
-    throw new HttpError(502, 'AI_ERROR', `Cloudflare (${res.status})${detail ? ': ' + detail : ''}`);
+    if (detail) require('../lib/monitor').logServerError('ai-image:cloudflare', new Error(detail));
+    throw new HttpError(502, 'AI_ERROR', `تعذر توليد الصورة من Cloudflare (${res.status}) — جرّب تاني`);
   }
   const b64 = json.result && json.result.image;
   if (!b64) throw new HttpError(502, 'AI_NO_IMAGE', 'الخدمة ما رجّعتش صورة. جرّب كمان شوية');
@@ -76,14 +78,16 @@ async function generateWithBytePlus({ prompt, env = {}, fetchImpl } = {}) {
   }
   const json = await res.json().catch(() => null);
   if (!res.ok || !json) {
+    // SEC-18: نفس القاعدة — التفاصيل في السجل، والرد رسالة عربية عامة
     const detail = json && json.error && json.error.message ? String(json.error.message).slice(0, 160) : '';
-    throw new HttpError(502, 'AI_ERROR', `BytePlus (${res.status})${detail ? ': ' + detail : ''}`);
+    if (detail) require('../lib/monitor').logServerError('ai-image:byteplus', new Error(detail));
+    throw new HttpError(502, 'AI_ERROR', `تعذر توليد الصورة من BytePlus (${res.status}) — جرّب تاني`);
   }
   const first = Array.isArray(json.data) ? json.data[0] : null;
   if (first && first.b64_json) return { mime: 'image/jpeg', data: String(first.b64_json), provider: 'byteplus' };
   if (first && first.url) {
     const imgRes = await doFetch(first.url);
-    if (!imgRes.ok) throw new HttpError(502, 'AI_ERROR', `BytePlus (${imgRes.status})`);
+    if (!imgRes.ok) throw new HttpError(502, 'AI_ERROR', `تعذر تنزيل الصورة من BytePlus (${imgRes.status}) — جرّب تاني`);
     const buf = Buffer.from(await imgRes.arrayBuffer());
     if (!buf.length) throw new HttpError(502, 'AI_NO_IMAGE', 'الخدمة ما رجّعتش صورة. جرّب كمان شوية');
     const mime = String(imgRes.headers.get('content-type') || 'image/jpeg').split(';')[0];

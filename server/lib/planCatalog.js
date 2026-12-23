@@ -291,7 +291,9 @@ async function ensure(db, env = {}) {
       return catalog;
     })
     .catch((err) => {
-      st.error = String((err && err.message) || err).slice(0, 160);
+      // SEC-18: نص الخطأ في السجل — واجهة أدمن المنصة تاخد رمزًا فقط
+      require('./monitor').logServerError('plan-catalog:load', err);
+      st.error = 'CATALOG_LOAD_FAILED';
       st.catalog = st.catalog || defaults();
       return st.catalog;
     })

@@ -144,6 +144,8 @@ test('خطأ التسليم من تيليجرام (مثل 401 لسر مختلف)
   }
   assert.equal(body.telegram.webhook, 'unchanged');
   assert.match(body.telegram.delivery_error, /401/);
+  // SEC-18: /api/health عام — رمز الحالة فقط، ونص تيليجرام الخام ما يوصلش للزائر
+  assert.doesNotMatch(body.telegram.delivery_error, /Wrong response from the webhook/i);
   assert.ok(!JSON.stringify(body).includes('123:abc') && !JSON.stringify(body).includes('Sec_ret'));
 });
 

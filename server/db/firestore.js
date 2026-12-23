@@ -54,6 +54,9 @@ class MissingIndexError extends HttpError {
     this.collection = collection;
     this.index = { collectionGroup: collection, queryScope: 'COLLECTION', fields };
     this.hint = String((cause && cause.message) || '').slice(0, 400) || null;
+    // SEC-18: الرابط اللي Firestore بيرجعه مفيد للمشرف وقت التطوير، لكنه نص مزوّد خام.
+    // بيُسجَّل على السيرفر دائمًا، ومُعالج الردود بيرميه من الردود في الإنتاج (lib/errors.safeDetails).
+    if (this.hint) require('../lib/monitor').logServerError(`firestore:missing-index:${collection}`, new Error(this.hint));
     this.details = { collection, index: this.index, hint: this.hint };
   }
 }

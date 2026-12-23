@@ -4,7 +4,7 @@ const express = require('express');
 const { createDB } = require('./db');
 const { withMoneyStore } = require('./db/moneyStore');
 const { seedDemo } = require('./seed');
-const { HttpError, h } = require('./lib/errors');
+const { HttpError, h, safeDetails } = require('./lib/errors');
 const { createRateStore } = require('./lib/rateStore');
 const { contentSecurityPolicy } = require('./lib/csp');
 const { createNotifier } = require('./lib/notifier');
@@ -339,14 +339,25 @@ function createApp(opts = {}) {
       // نفس الكرون اليومي بيشغّل دورة حياة الاشتراك كمان: Vercel Hobby بيسمح
       // باثنين كرون فقط، فبنستخدم الموجود بدل ما نضيف ثالثًا ونكسر النشر.
       const lifecycle = require('./services/subscriptionLifecycle');
-      const subscriptions = await lifecycle.sweep(ctx, { notify: true }).catch((e) => ({ error: String((e && e.message) || e).slice(0, 160) }));
+      const subscriptions = await lifecycle.sweep(ctx, { notify: true }).catch((e) => {
+        require('./lib/monitor').logServerError('cron:subscription-sweep', e, req);
+        return { error: 'SWEEP_FAILED' };
+      });
       // مقاييس التشغيل وسطر اليوم: على نفس الكرون (مفيش كرون ثالث). فشلها لا يُسقط الاحتفاظ.
       const ops = await require('./services/opsMetrics')
         .runDaily({ db, env, platformNotifications: ctx.platformNotifications })
-        .catch((e) => ({ error: String((e && e.message) || e).slice(0, 160) }));
+        .catch((e) => {
+          require('./lib/monitor').logServerError('cron:ops-metrics', e, req);
+          return { error: 'OPS_METRICS_FAILED' };
+        });
       res.json({ ok: true, results, subscriptions, ops });
     } catch (err) {
-      res.status(500).json({ error: { code: 'RETENTION_FAILED', message: String((err && err.message) || err).slice(0, 160) } });
+      // SEC-18: تفاصيل الخطأ في السجل على السيرفر فقط — الرد رمز عام بلا نص مزوّد أو مسار ملف
+      await require('./lib/monitor').reportError(err, req, env, opts.fetchImpl || globalThis.fetch).sent;
+      if (res.headersSent) return;
+      res.status(500).json({
+        error: { code: 'RETENTION_FAILED', message: 'فشل تنفيذ مهام الاحتفاظ — راجع سجلات الخادم', request_id: req.id || null },
+      });
     }
   });
 
@@ -368,9 +379,10 @@ function createApp(opts = {}) {
   // eslint-disable-next-line no-unused-vars
   app.use(async (err, req, res, next) => {
     if (err instanceof HttpError) {
-      // details بيوصل مع MISSING_INDEX (شكل الفهرس المطلوب) وباقي الأخطاء اللي عندها تفاصيل
+      // details بيوصل مع MISSING_INDEX (شكل الفهرس المطلوب) وباقي الأخطاء اللي عندها تفاصيل.
+      // SEC-18: في الإنتاج يُنقّى من نص المزوّد الخام/التتبّع (safeDetails) — والتفاصيل للسجل.
       const body = { code: err.code, message: err.message };
-      if (err.details) body.details = err.details;
+      if (err.details) body.details = safeDetails(err.details, { production: env.NODE_ENV === 'production' });
       return res.status(err.status).json({ error: body });
     }
     if (err && (err.type === 'entity.too.large' || err.statusCode === 413)) {

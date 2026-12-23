@@ -51,7 +51,9 @@ async function runRetention(db, { env = {}, now = Date.now(), limitPerCollection
       }
       results[rule.collection] = { deleted, more: rows.length === limit };
     } catch (err) {
-      results[rule.collection] = { deleted: 0, error: String((err && err.message) || err).slice(0, 160) };
+      // نص الخطأ الداخلي (قاعدة بيانات/شبكة) يبقى في السجل — الرد يحمل رمزًا فقط
+      require('../lib/monitor').logServerError(`retention:${rule.collection}`, err);
+      results[rule.collection] = { deleted: 0, error: 'RETENTION_STEP_FAILED' };
     }
   }
   return results;

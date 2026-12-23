@@ -22,4 +22,20 @@ function h(fn) {
   };
 }
 
-module.exports = { HttpError, h };
+/**
+ * حقول تفاصيل ما تخرجش للعميل في الإنتاج: نص مزوّد خام أو تتبّع مكدس أو مسار ملف.
+ * (SEC-18: الإنتاج يرجّع الشكل المفيد فقط — مثل شكل فهرس Firestore المطلوب.)
+ */
+const INTERNAL_DETAIL_KEYS = new Set(['hint', 'stack', 'cause', 'file', 'filepath', 'path', 'trace']);
+
+function safeDetails(details, { production = false } = {}) {
+  if (!details || typeof details !== 'object' || !production) return details;
+  const out = {};
+  for (const [key, value] of Object.entries(details)) {
+    if (INTERNAL_DETAIL_KEYS.has(String(key).toLowerCase())) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+module.exports = { HttpError, h, safeDetails, INTERNAL_DETAIL_KEYS };
