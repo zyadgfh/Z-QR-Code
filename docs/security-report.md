@@ -1,8 +1,10 @@
 # Security report — QR Menu
 
 Date: 2026-12-23
-Branch: `arena/3f292a4e-z-qr-code` (base `545e460`)
+Branch: `arena/3f292a4e-z-qr-code` (rebased onto `main` at `2ecdf39`, which includes #102 and #103; originally based on `545e460`)
 Scope: dependency audit, error exposure to clients, production debug flags. No business logic, no `mobile-expo/`, no deployment.
+
+Rebase note (2026-12-23): after #102 (HttpOnly session cookie, enforced CSP, shared DB-backed rate limits) and #103 (menu views, visit log, QR print sheet, installable menu) merged to `main`, this branch was rebased onto current `main`. Conflicts were resolved by keeping both sides: #102's rate-store/CSP imports and `menuViews` shutdown flush stay, and this PR's `safeDetails` import, generic cron/retention answers and final non-API error handler stay (the deleted Redis client is not referenced anywhere). Two rows below that described pre-#102 state (dashboard token in `localStorage`, per-instance rate limits) are updated accordingly - both were fixed by #102, not by this PR.
 
 ## 1. Already solid
 
@@ -15,7 +17,9 @@ Verified in code and by the existing suites in this run:
 - SSRF guard for tenant webhooks: DNS re-check at send time, private/metadata ranges blocked, redirects refused (`server/lib/urlSafety.js`, `tests/webhook-ssrf.test.mjs`).
 - Client sessions: anonymous order/waiter/chat sessions are bound to a random token stored only as a SHA-256 hash, sent in `X-Client-Session` (`server/lib/publicSession.js`, `tests/public-session-security.test.mjs`).
 - Global API error handler already answered unknown failures with a short generic message plus a request id, and logged the detail server-side (`server/app.js`, `server/lib/monitor.js`). A 413/400 JSON guard existed as well.
-- Security headers (`nosniff`, `SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`, HSTS on HTTPS) and a server-side CSP are applied to every API response.
+- Security headers (`nosniff`, `SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`, HSTS on HTTPS) and a server-side CSP are applied to every API response. Since #102 the page CSP is enforced (shared definition in `server/lib/csp.js` + `vercel.json`, `tests/csp.test.mjs`), not report-only.
+- Dashboard web session since #102: an HttpOnly, Secure, SameSite=Lax cookie instead of a token in `localStorage` (`server/lib/sessionCookie.js`, `client/src/stores/auth.ts`, `tests/cookie-session.test.mjs`). This closes the old SEC-14 finding; this PR does not touch session handling.
+- Rate-limit counters since #102 are shared across instances through the database (`server/lib/rateStore.js`, cleaned up by a `rate_limits` retention rule, `tests/rate-store.test.mjs`); the optional Redis client was removed on `main` and is not reintroduced here.
 
 ## 2. Fixed in this pull request
 
@@ -60,14 +64,12 @@ New regression suite: `tests/error-exposure.test.mjs` (8 tests). `tests/telegram
 
 | Item | Why it is still open |
 |---|---|
-| `glob`/`minimatch` overrides are outside the ranges `archiver-utils` and `exegesis` declare (`^10`) | No patched release exists inside `^10` (fix requires `minimatch` >= 11.0.8), and the only in-range npm fix is a downgrade of `firebase-tools` to 13.11.2, which is a breaking downgrade of the CLI used by CI. The override was validated at the module level (see 2.1); the Firebase emulator suite (`npm run test:rules`) was not run because Java is not installed in this environment. |
+| `glob`/`minimatch` overrides are outside the ranges `archiver-utils` and `exegesis` declare (`^10`) | No patched release exists inside `^10` (a fix requires `minimatch` >= 11.0.8), and the only in-range npm fix is a downgrade of `firebase-tools` to 13.11.2, a breaking downgrade of the CLI used by CI. The override was validated at the module level (see 2.1) and by the real Firebase emulator job in CI on this pull request (`npm run test:rules`: pass). Residual risk: an upstream change in `archiver-utils`/`exegesis` behaviour that the emulator path does not exercise (functions packaging is not run in CI). |
 | Dev toolchain now needs Node 20+ (`glob` 14 / `minimatch` 11 engines) | The app itself still runs on Node >= 18.17 (`engines` unchanged); only the `firebase-tools` dev dependency needs 20+. CI already runs Node 22 and 26. |
 | `SEED_DEMO_ON_BOOT=1` against a real Firestore database still plants demo accounts with published passwords (`admin@qrmenu.app/admin123`, AUDIT D19) | Closing it means either failing startup or skipping the seed in every `NODE_ENV=production` deploy, which includes staging that relies on this seed. That is an owner/deployment decision, not an error-exposure fix. |
 | `MFA_ENFORCED=0` disables the mandatory MFA check for `owner`/`platform_admin` | Documented deployment switch, not a debug flag; changing it would change access control behaviour. Default is enforced. |
 | Backup `last_error` values written before this PR | Those documents can still hold old raw provider text until the next failed run overwrites them with the generic message. |
 | `api/ai-proxy.mjs` streams upstream provider bodies (including error bodies) to its caller | Separate token-gated internal proxy, not part of the QR menu client surface; it intentionally passes provider responses through. |
-| `SEC-14` dashboard token in `localStorage` | Pre-existing finding that needs a client migration (`client/src/stores/auth.ts`), outside this PR's scope. |
-| Per-IP rate limits are per warm instance on Vercel; no account lockout | Pre-existing documented limitation; mitigation is Cloudflare rate limiting / WAF, an account-level setup step. |
 
 ## 4. Verification for this change
 
@@ -76,7 +78,10 @@ New regression suite: `tests/error-exposure.test.mjs` (8 tests). `tests/telegram
 | `npm ci` with the new lockfile | pass |
 | `npm audit` | 0 vulnerabilities (was 7 moderate, all dev-only) |
 | `npm audit --omit=dev` | 0 vulnerabilities |
-| `npm test` (`node --test tests/*.test.mjs`) | 768 tests, 768 pass, 0 fail |
-| `npm run build` (tsc + vite + `check:bundle`) | pass, first-load bundle 159.4 KB gzip (ceiling 200 KB) |
-| `npm run test:rules` (Firebase emulator) | not run — no Java in this environment |
+| `npm test` (`node --test tests/*.test.mjs`) | 826 tests, 826 pass, 0 fail (after the rebase onto `main` incl. #102/#103; was 768 before) |
+| `npm run build` (tsc + vite + `check:bundle`) | pass, first-load bundle 159.7 KB gzip (ceiling 200 KB) |
+| `npm audit` / `npm audit --omit=dev` after the rebase | 0 vulnerabilities / 0 vulnerabilities |
+| server boot via `server/index.js` (merged signal-flush + final error handler) | starts cleanly; `/api/health` answers 200 |
+| `npm run test:rules` (Firebase emulator) | not run locally (no Java here); ran in CI on the pre-rebase head of this pull request — pass; CI re-runs it on the rebased head |
+| CI on the pre-rebase head (tests on Node 22 and 26, audit, licenses, gitleaks, Firebase rules emulator, Vercel builds) | all pass (superseded by the rebased head) |
 | Deployment | not performed |
