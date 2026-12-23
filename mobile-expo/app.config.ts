@@ -34,7 +34,8 @@ const easProjectId = (process.env.EAS_PROJECT_ID ?? '').trim() || undefined;
 const easOwner = (process.env.EAS_OWNER ?? '').trim() || undefined;
 
 // Firebase on Android needs `google-services.json` next to this file. It is
-// git-ignored and optional: without it push registration is skipped at runtime.
+// committed (client identifiers only, no secret) and holds both editions; without
+// it push registration is skipped at runtime.
 // GOOGLE_SERVICES_JSON lets EAS file variables supply it from a secret.
 // EAS resolves android.googleServicesFile against the project root and refuses
 // an absolute path ("should be a relative path"), so the value stays relative.
@@ -46,6 +47,17 @@ const googleServicesRelativePath = (
 const googleServicesFile = fs.existsSync(path.resolve(__dirname, googleServicesRelativePath))
   ? googleServicesRelativePath
   : undefined;
+
+// The app registers for push only when it knows a Firebase project. The value
+// falls back to google-services.json, so a build made without the eas.json env
+// (a local `expo run:android`, a new profile) does not silently ship without push.
+function googleServicesProjectId(): string {
+  if (!googleServicesFile) return '';
+  const parsed = JSON.parse(fs.readFileSync(path.resolve(__dirname, googleServicesFile), 'utf8')) as {
+    project_info?: { project_id?: string };
+  };
+  return parsed.project_info?.project_id ?? '';
+}
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -67,18 +79,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: isAdmin ? 'com.zqrmenu.admin' : 'com.zqrmenu.app',
     versionCode: 4,
-    // The four permissions from the Flutter manifest, declared explicitly:
-    // expo-notifications' own POST_NOTIFICATIONS is dropped by the manifest
-    // merger against `blockedPermissions`, so it has to be listed here to
-    // survive into the shipped manifest.
-    permissions: isAdmin
-      ? ['android.permission.INTERNET', 'android.permission.CAMERA']
-      : [
-          'android.permission.INTERNET',
-          'android.permission.VIBRATE',
-          'android.permission.CAMERA',
-          'android.permission.POST_NOTIFICATIONS',
-        ],
+    // The four permissions from the Flutter manifest, declared explicitly for
+    // both editions: each one receives pushes, and Android 13+ shows no
+    // permission prompt without POST_NOTIFICATIONS in the app's own manifest.
+    permissions: [
+      'android.permission.INTERNET',
+      'android.permission.VIBRATE',
+      'android.permission.CAMERA',
+      'android.permission.POST_NOTIFICATIONS',
+    ],
     predictiveBackGestureEnabled: false,
     // Minimum posture copied from the Flutter manifest: INTERNET and VIBRATE
     // come from the libraries, CAMERA (optional) from expo-camera and
@@ -150,7 +159,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         icon: './assets/android-icon-monochrome.png',
         color: '#007aff',
-        defaultChannel: 'zqr_admin_alerts',
+        // The channel each edition creates; the ids match src/notifications/push.ts.
+        defaultChannel: isAdmin ? 'zqr_admin_alerts' : 'zqr_merchant_alerts',
       },
     ],
     [
@@ -173,12 +183,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Present only when EAS_PROJECT_ID is set; `expo export` and local
     // prebuild do not need it.
     ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
-    // Firebase values are injected at build time from the environment and are
-    // never committed. See mobile-expo/README.md for what a human must supply
-    // before push notifications can be exercised.
+    // Public client identifiers, set per profile in eas.json. The native side
+    // reads google-services.json, not these.
     firebase: {
       apiKey: process.env.FIREBASE_API_KEY ?? '',
-      projectId: process.env.FIREBASE_PROJECT_ID ?? '',
+      projectId: process.env.FIREBASE_PROJECT_ID || googleServicesProjectId(),
       messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID ?? '',
       appId: process.env.FIREBASE_APP_ID_ANDROID ?? '',
     },

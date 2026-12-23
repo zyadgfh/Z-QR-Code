@@ -24,6 +24,7 @@ const branchesService = require('../services/branches');
 const menuViews = require('../services/menuViews');
 const visitsService = require('../services/visits');
 const { publicShop, menuManifest } = require('../lib/publicShop');
+const { runInBackground } = require('../lib/background');
 
 // ردود البوت عند فتح المحادثة: تيليجرام يمنع البوت من بدء محادثة، فالربط لازم يبدأ من رابط في اللوحة
 const NO_LINK_TEXT = 'لربط محادثتك: افتح لوحة التحكم ← الإعدادات ← إشعارات تيليجرام ← «إنشاء رمز الربط»، وبعدين افتح رابط تيليجرام اللي هيظهرلك واضغط Start من نفس الجهاز.\n\nTo connect: open your dashboard → Settings → Telegram notifications → Create link code, then open the Telegram link it shows and press Start on this device.';
@@ -149,8 +150,9 @@ module.exports = function publicRoutes(ctx) {
               fetchImpl: ctx.fetchImpl || null,
             })
             .catch(() => {});
-          // إشعار موبايل التاجر (المالك/الكاشير) عبر FCM — fire and forget كذلك
-          ctx.merchantNotifications.orderCreated(shops[0], result).catch(() => {});
+          // إشعار موبايل التاجر (المالك/الكاشير) عبر FCM: ما بيأخّرش الرد، وwaitUntil بيضمن
+          // إن النسخة ما تتجمّدش قبل ما الإرسال يخلص
+          runInBackground(ctx.merchantNotifications.orderCreated(shops[0], result), 'merchant push');
         }
       } catch { /* الإشعار لا يُسقط الطلب */ }
       res.status(201).json(result);

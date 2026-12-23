@@ -51,6 +51,7 @@ const stationsLib = require('../lib/stations');
 const schedulingService = require('../services/scheduling');
 const kitchenTickets = require('../services/kitchenTickets');
 const throttle = require('../lib/throttle');
+const { runInBackground } = require('../lib/background');
 const shopContext = require('../lib/shopContext');
 const { streamOrdersCsv } = require('../lib/csvStream');
 const { decodeCursor } = require('../lib/cursor');
@@ -374,7 +375,7 @@ module.exports = function shopRoutes(ctx) {
       // فالاستطلاع السريع ما بيضربش حصة قراءات.
       if (throttle.shouldRun(db, `scheduled:${req.member.shop_id}`, 30000)) {
         await schedulingService
-          .sweep(db, req.member.shop_id, { env, notifier: ctx.notifier, log: (e) => console.error('[scheduled] sweep:', e && e.message) })
+          .sweep(db, req.member.shop_id, { env, notifier: ctx.notifier, merchantNotifications: ctx.merchantNotifications, log: (e) => console.error('[scheduled] sweep:', e && e.message) })
           .catch(() => {});
       }
       const rev = typeof db.getRev === 'function' ? await db.getRev(`orders:${req.member.shop_id}`) : null;
@@ -1087,8 +1088,8 @@ module.exports = function shopRoutes(ctx) {
       await auditService.log(db, req.member, 'order.cancel', `${req.params.id}: ${updated.cancel_reason}`);
       // إشعار الزبون: Telegram Bot تلقائيًا إن ربط رقمه + رسالة واتساب جاهزة للكاشير (بلا SMS)
       const shopDoc = await db.get('shops', req.member.shop_id);
-      // إشعار موبايل التاجر بالإلغاء (المالك/الكاشير) — fire and forget
-      ctx.merchantNotifications.orderCancelled(shopDoc, updated).catch(() => {});
+      // إشعار موبايل التاجر بالإلغاء (المالك/الكاشير) — بعد الرد، ومحمي بـwaitUntil
+      runInBackground(ctx.merchantNotifications.orderCancelled(shopDoc, updated), 'merchant push');
       const notice = await customerNotify.notifyAndStore('cancelled', { db, env, notifier: ctx.notifier, shop: shopDoc, order: updated });
       res.json({ ...updated, customer_notice: notice, notice });
     })

@@ -15,12 +15,13 @@ const { createApp } = require('../server/app');
 
 const servers = [];
 
-export async function startServer({ env = {}, seed = true, fetchImpl = null, db: givenDb = null } = {}) {
+export async function startServer({ env = {}, seed = true, fetchImpl = null, getMessaging = null, db: givenDb = null } = {}) {
   const db = givenDb || new MemoryDB();
   const { app } = createApp({
     db,
     seed,
     fetchImpl,
+    getMessaging,
     env: { DB_ADAPTER: 'memory', JWT_SECRET: 'test-secret', MFA_ENFORCED: '0', PUBLIC_MENU_CACHE_MS: '0', ...env },
   });
   const server = app.listen(0, '127.0.0.1');

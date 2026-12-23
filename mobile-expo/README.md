@@ -59,14 +59,13 @@ git-ignored and regenerated). It is the only way to catch build-time config
 mistakes — asset paths and the permission merge — which `expo export` never sees.
 
 Cross-cutting: deep links (`https://<host>/<slug>/t/<table>`, `/<slug>/o/<order>`,
-`?t=` and `zqrmenu://`), Android App Links intent filters, push registration hooks
-(Firebase values injected at build time), haptics, reduced-motion-aware animations.
+`?t=` and `zqrmenu://`), Android App Links intent filters, push registration and tap routing, haptics, reduced-motion-aware animations.
 
 ## Scripts
 
 | Command | Purpose |
 | --- | --- |
-| `npm test` | Jest (`jest-expo`) — 9 suites / 123 tests over money+strings, deep links, models/cart/role matrix, `ApiClient` (incl. cashier shift/POS and the reservations/inventory server contract: item CRUD, stock moves, recipes), reduce-motion timings, the shipped app config, and `eas.json` against Expo's own schema |
+| `npm test` | Jest (`jest-expo`) — 14 suites / 164 tests over money+strings, push registration and tap routing, deep links, models/cart/role matrix, `ApiClient` (incl. cashier shift/POS and the reservations/inventory server contract: item CRUD, stock moves, recipes), reduce-motion timings, the shipped app config, and `eas.json` against Expo's own schema |
 | `npm run typecheck` | `tsc --noEmit` (strict) |
 | `npm run doctor` | `expo-doctor` |
 | `npm run export:android` / `export:web` | Production exports into `dist/` |
@@ -135,17 +134,46 @@ Role gating: cashier + owner see الكاشير/الحجوزات/المخزون;
 writes — add/edit/delete, counted stock and recipe editing — are rendered only
 for the owner because the server requires the `menu` permission for them.
 
+## Push notifications
+
+Path: `getDevicePushTokenAsync()` (native FCM token) -> `POST /api/shop/notifications/fcm-token`
+-> `merchant_fcm_tokens` -> `firebase-admin` `messaging.send({ token })`.
+
+- **Not an Expo push token.** The server does not use Expo's push service, so the
+  "FCM V1 service account key" in the EAS credentials screen is not needed. EAS needs only
+  the Android keystore. Never put the service account in the app or in `eas.json`.
+- A token belongs to **one shop**: it is registered once the shop is known and again when
+  the shop changes. An owner of several shops is alerted for the selected shop only.
+- Alerts go to `owner` and `cashier`. The settings tab shows whether this device is
+  registered; the orders tab shows the reason when it is not.
+- Scheduled orders alert when they become live, which happens on the first orders request
+  after their time (there is no background worker), so with every client closed they wait.
+
+### Device test (needs a real Android phone with Google Play services)
+
+1. Build and install (EAS setup is above): `npx eas-cli build --platform android --profile preview`. Expo Go and
+   APKs built before this version cannot be used. If Android refuses the update, uninstall
+   the old app first (different signing key).
+2. Sign in as the shop owner, choose the shop if asked, and **allow** notifications.
+3. Settings tab: it must read "this device is registered". Otherwise note the reason shown.
+4. Place an order for that shop from another device, three times: app open, app in the
+   background, and app swiped away from recents. Do not use "Force stop": Android blocks
+   pushes until the app is opened again.
+5. Each time the notification must appear with sound, and tapping it must open the orders
+   tab with that order first.
+6. Log out and place one more order: no notification may arrive.
+
+If step 3 passes and step 4 does not, look for `[merchant notifications] FCM rejected` in
+the Vercel function logs; the line carries the Firebase error code.
+
 ## Human follow-ups before shipping
 
 1. **Signing** — no keystore is in the repo by design. Supply one via EAS/`gradle` config
    in your CI secret store; the Flutter `key.properties` is not reusable as-is.
-2. **Firebase** — `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`,
-   `FIREBASE_APP_ID_ANDROID` plus `google-services.json` must be injected at build time.
-   Without them push registration is skipped and the app logs a warning.
-   `google-services.json` is git-ignored; `GOOGLE_SERVICES_JSON` may point at another
-   path (e.g. an EAS file secret). When the file is present, `app.config.ts` sets
-   `android.googleServicesFile` and prebuild wires in the `com.google.gms:google-services`
-   Gradle plugin — verified with a stub file; an absent file leaves the build untouched.
+2. **Firebase** — nothing to supply: `google-services.json` is committed (public client
+   identifiers for both package names) and the `FIREBASE_*` values are in `eas.json`.
+   `GOOGLE_SERVICES_JSON` may point at another path. Push still needs the device test
+   below, because no push has been verified on a phone yet.
 3. **App Links / assetlinks** — `APPLINKS_HOST` must match the host serving
    `/.well-known/assetlinks.json` with the release signing SHA-256; the Play Console
    fingerprint is needed before verification passes.

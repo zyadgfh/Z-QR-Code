@@ -36,6 +36,22 @@ function orderBody(shop, order, kind) {
   return `${shopName} — طلب جديد #${no} (${place})${total}`;
 }
 
+/**
+ * الإرسال المرفوض لازم يبان في اللوج: مشروع Firebase مختلف بين السيرفر والتطبيق أو
+ * صلاحية ناقصة كانت بتعدّي في صمت. الأكواد والأعداد بس، من غير أي توكن.
+ */
+function logRejected(results) {
+  const counts = new Map();
+  for (const result of results) {
+    if (result.status !== 'rejected') continue;
+    const code = (result.reason && result.reason.code) || 'unknown';
+    counts.set(code, (counts.get(code) || 0) + 1);
+  }
+  for (const [code, count] of counts) {
+    console.error(`[merchant notifications] FCM rejected ${count}/${results.length}: ${code}`);
+  }
+}
+
 function createMerchantNotifications({ db, env = {}, getMessaging = null }) {
   const COLLECTION = 'merchant_fcm_tokens';
 
@@ -133,6 +149,7 @@ function createMerchantNotifications({ db, env = {}, getMessaging = null }) {
           })
         )
       );
+      logRejected(results);
       // توكن ميت (التطبيق اتشال أو التوكن اتجدد) → تنظيف حتى لا يتكرر الإرسال الفاشل
       await Promise.allSettled(
         results.map((result, index) => {

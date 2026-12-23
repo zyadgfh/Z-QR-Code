@@ -6,7 +6,8 @@
   "git": {
     "deploymentEnabled": {
       "arena/d0e32723-z-qr-code": false,
-      "arena/be4ecae8-z-qr-code": false
+      "arena/be4ecae8-z-qr-code": false,
+      "arena/5b529a93-z-qr-code": false
     }
   },
   "functions": {

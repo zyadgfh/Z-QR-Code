@@ -1,5 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { OrderTicket } from '../api/types';
+import type { AdminPushTab, MerchantPushParam } from '../notifications/routing';
 
 export type RootStackParamList = {
   Home: undefined;
@@ -13,8 +14,9 @@ export type RootStackParamList = {
   MerchantLogin: { initialRole?: 'merchant' | 'platform_admin'; lockRole?: boolean };
   PasswordRecovery: { identifier?: string };
   ForceChangePassword: undefined;
-  MerchantShell: { role: string };
-  PlatformAdminShell: undefined;
+  /** `push` is set when a tapped notification opened the shell */
+  MerchantShell: { role: string; push?: MerchantPushParam };
+  PlatformAdminShell: { tab?: AdminPushTab; pushId?: string } | undefined;
   KitchenSink: undefined;
 };
 
