@@ -185,7 +185,7 @@ function createApp(opts = {}) {
 
   const ctx = { db, env, notifier: createNotifier(env, db, null, opts.fetchImpl), payments: createPaymentProvider(env, db), fetchImpl: opts.fetchImpl || null };
   ctx.platformNotifications = createPlatformNotifications({ db, env, notifier: ctx.notifier });
-  ctx.merchantNotifications = createMerchantNotifications({ db, env });
+  ctx.merchantNotifications = createMerchantNotifications({ db, env, getMessaging: opts.getMessaging || null });
   // عدّادات المعدل المشتركة بين النسخ: في القاعدة نفسها، بلا Redis
   app.set('qm_rate_store', createRateStore({ db, env }));
 

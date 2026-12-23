@@ -21,7 +21,9 @@ import { RollingNumber } from '../components/RollingNumber';
 import { Sheet } from '../components/Sheet';
 import { Field } from '../components/Field';
 import { AppHeader } from '../components/AppHeader';
-import { registerMerchantPush, listenForForegroundPush } from '../notifications/push';
+import { listenForForegroundPush } from '../notifications/push';
+import { useMerchantPush } from '../notifications/useMerchantPush';
+import { PushStatus } from '../components/PushStatus';
 import { useShops } from '../state/ShopContext';
 import { CashierTab } from './merchant/CashierTab';
 import { ReservationsTab } from './merchant/ReservationsTab';
@@ -54,6 +56,8 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
   const [toast, setToast] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [shopsReady, setShopsReady] = useState(false);
+  const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
 
   const isOwner = role === 'owner';
   const isCashier = role === 'cashier' || role === 'staff';
@@ -61,13 +65,15 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
   const isWaiter = role === 'waiter';
 
   const loadOrders = useCallback(
-    async (silent = false): Promise<void> => {
+    async (silent = false): Promise<OrderTicket[] | null> => {
       if (!silent) setRefreshing(true);
       try {
         const loaded = await api.fetchMerchantOrders();
         setOrders(loaded);
+        return loaded;
       } catch (error) {
         setToast(error instanceof Error ? error.message : strings.checkConnection);
+        return null;
       } finally {
         setRefreshing(false);
       }
@@ -82,41 +88,74 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
   // العضويات بعد الدخول: هي اللي تحدد المحل اللي كل طلب بيتحسب عليه
   const refreshShops = shops.refresh;
   useEffect(() => {
-    void refreshShops();
+    let active = true;
+    void refreshShops().finally(() => {
+      if (active) setShopsReady(true);
+    });
+    return () => {
+      active = false;
+    };
   }, [refreshShops]);
 
+  const shopKnown = Boolean(shops.shopId) || shops.needsPicker;
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void loadOrders(true);
+      if (state !== 'active') return;
+      void loadOrders(true);
+      // opened offline: the shop is still unknown, and alerts cannot register without it
+      if (shopsReady && !shopKnown) void refreshShops();
     });
     return () => sub.remove();
-  }, [loadOrders]);
+  }, [loadOrders, refreshShops, shopKnown, shopsReady]);
 
-  // تنبيهات الطلبات على الموبايل (المالك والكاشير فقط): تسجيل التوكن عند الدخول،
-  // وإلغاؤه عند الخروج حتى لا يستمر الجهاز في استقبال تنبيهات المحل.
-  const pushTokenRef = React.useRef<string | null>(null);
+  // تنبيهات الطلبات على الموبايل (المالك والكاشير فقط): التوكن بيتسجل بعد ما المحل يتحدد
+  // ومع كل تغيير محل، وبيتلغى عند الخروج حتى لا يستمر الجهاز في استقبال تنبيهات المحل.
+  const push = useMerchantPush(api, shops.current?.role ?? role, shopsReady ? shops.shopId : null);
   useEffect(() => {
-    let active = true;
-    void (async () => {
-      const token = await registerMerchantPush(api, role);
-      if (active) pushTokenRef.current = token;
-    })();
     const sub = listenForForegroundPush((title, body) => {
       setToast(`${title} — ${body}`);
       void loadOrders(true);
     });
-    return () => {
-      active = false;
-      sub?.remove();
-    };
-  }, [api, role, loadOrders]);
+    return () => sub?.remove();
+  }, [loadOrders]);
+
+  // فتح التطبيق من إشعار: محل الإشعار، ثم تبويب الطلبات، والطلب نفسه في أول القائمة
+  const tapped = route.params?.push;
+  const handledTap = React.useRef<string | null>(null);
+  const { shopId, memberships, choose } = shops;
+  useEffect(() => {
+    if (!tapped || !shopsReady || handledTap.current === tapped.id) return;
+    handledTap.current = tapped.id;
+    void (async () => {
+      // no memberships means they could not be read (offline), not that the shop is foreign
+      if (memberships.length > 0 && tapped.shopId && tapped.shopId !== shopId) {
+        if (!memberships.some((m) => m.shop_id === tapped.shopId)) {
+          setToast(ar ? 'هذا الإشعار يخص محلًا لا يفتحه هذا الحساب' : 'This alert belongs to a shop this account cannot open');
+          return;
+        }
+        await choose(tapped.shopId);
+      }
+      if (tapped.orderId) {
+        setTab('orders');
+        setFocusOrderId(tapped.orderId);
+      }
+      const loaded = await loadOrders(true);
+      if (tapped.orderId && loaded && !visibleOrdersForRole(loaded, role).some((o) => o.id === tapped.orderId)) {
+        setToast(ar ? 'الطلب لم يعد في قائمتك' : 'That order is no longer in your list');
+      }
+    })();
+  }, [ar, choose, loadOrders, memberships, role, shopId, shopsReady, tapped]);
 
   const triggerAlert = useCallback((): void => {
     if (soundAlerts) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
   }, [soundAlerts]);
 
-  const visible = useMemo(() => visibleOrdersForRole(orders, role), [orders, role]);
+  const visible = useMemo(() => {
+    const list = visibleOrdersForRole(orders, role);
+    const focused = list.find((o) => o.id === focusOrderId);
+    return focused ? [focused, ...list.filter((o) => o !== focused)] : list;
+  }, [orders, role, focusOrderId]);
 
   const advance = async (order: OrderTicket): Promise<void> => {
     const transition = nextTransition(order, role);
@@ -200,11 +239,7 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
   );
 
   const logout = async (): Promise<void> => {
-    const pushToken = pushTokenRef.current;
-    if (pushToken) {
-      await api.unregisterMerchantFcmToken(pushToken).catch(() => false);
-      pushTokenRef.current = null;
-    }
+    await push.unregister();
     await api.logout();
     navigation.reset({
       index: 0,
@@ -226,8 +261,10 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
               ? order.status === 'pending'
                 ? tokens.warning
                 : tokens.tint
-              : 'transparent',
-            borderWidth: dark ? 1.5 : 0,
+              : order.id === focusOrderId
+                ? tokens.tint
+                : 'transparent',
+            borderWidth: dark || order.id === focusOrderId ? 1.5 : 0,
             shadowColor: tokens.shadow.color,
             shadowOpacity: dark ? 0 : tokens.shadow.opacity,
             shadowRadius: tokens.shadow.radius,
@@ -343,6 +380,7 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 32 }]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadOrders()} tintColor={tokens.tint} />}
         >
+          <PushStatus state={push.state} onRetry={push.retry} />
           <View style={styles.stretchSegment}>
             <Segmented
               value={eta}
@@ -429,6 +467,7 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
         <InventoryTab role={role} />
       ) : (
         <ScrollView contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 32 }]}>
+          <PushStatus state={push.state} onRetry={push.retry} verbose />
           <GroupCard>
             {[
               {

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { I18nManager, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
@@ -18,6 +18,7 @@ import type { RootStackParamList } from './navigation/types';
 import { linking } from './navigation/linking';
 import { navigationRef } from './navigation/rootNavigation';
 import { useDeepLinks } from './navigation/useDeepLinks';
+import { usePushTaps } from './notifications/usePushTaps';
 import { fonts } from './theme/tokens';
 
 import HomeScreen from './screens/HomeScreen';
@@ -51,7 +52,9 @@ if (typeof I18nManager.swapLeftAndRightInRTL === 'function') {
 function Navigation(): React.ReactElement {
   const { tokens, isDark } = useTheme();
   const { strings } = useLang();
+  const [navigationReady, setNavigationReady] = useState(false);
   useDeepLinks(!IS_ADMIN_EDITION);
+  usePushTaps(navigationReady);
 
   const navTheme = {
     ...(isDark ? DarkTheme : DefaultTheme),
@@ -72,7 +75,12 @@ function Navigation(): React.ReactElement {
   }, [isDark]);
 
   return (
-    <NavigationContainer ref={navigationRef} theme={navTheme} linking={linking}>
+    <NavigationContainer
+      ref={navigationRef}
+      theme={navTheme}
+      linking={linking}
+      onReady={() => setNavigationReady(true)}
+    >
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <Stack.Navigator
         screenOptions={{

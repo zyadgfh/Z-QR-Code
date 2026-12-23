@@ -110,6 +110,8 @@ async function sweep(db, shopId, opts = {}) {
             out.alerted += 1;
           }
         }
+        // موبايل التاجر (FCM): الطلب المجدول ما اتبعتش عنه إشعار وقت الإنشاء، فده وقته
+        if (opts.merchantNotifications) await opts.merchantNotifications.orderCreated(shopDoc, updated).catch(() => {});
         continue;
       }
       // pending + scheduled + اتأخر في القبول: تنبيه واحد بس

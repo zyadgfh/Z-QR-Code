@@ -117,6 +117,24 @@ describe('demo tokens never touch the network', () => {
     }
   });
 
+  it('reports why the server refused a merchant FCM token', async () => {
+    const answers = [
+      { status: 201, body: { id: 'x' } },
+      { status: 400, body: { error: { code: 'SHOP_REQUIRED', message: 'x' } } },
+      { status: 502 },
+    ];
+    const { fetch, calls } = fakeFetch(() => answers.shift() ?? Promise.reject(new Error('offline')));
+    const client = makeClient(fetch);
+    await client.saveSession({ token: 'session', role: 'owner' });
+    await client.setShopId('shop_b');
+
+    expect(await client.registerMerchantFcmToken('fcm-token')).toEqual({ ok: true, code: null });
+    expect(calls[0]?.init?.headers?.['x-shop-id']).toBe('shop_b');
+    expect(await client.registerMerchantFcmToken('fcm-token')).toEqual({ ok: false, code: 'SHOP_REQUIRED' });
+    expect(await client.registerMerchantFcmToken('fcm-token')).toEqual({ ok: false, code: 'HTTP_502' });
+    expect(await client.registerMerchantFcmToken('fcm-token')).toEqual({ ok: false, code: 'NETWORK' });
+  });
+
   it('does not register an FCM token in a demo session', async () => {
     const { fetch, calls } = fakeFetch(() => ({ status: 201 }));
     const client = makeClient(fetch);

@@ -21,7 +21,7 @@
 | `widgets/ui_moments/*`, `core/theme/liquid_glass.dart`, `core/motion/*` | `components/*` | `StretchSwitch`, `LiquidSegmented` → `Segmented`, `RollingNumberText` → `RollingNumber`, `OdometerStepper` → `Stepper`, `MorphActionPill` → `BtnTint` (busy/done/idle morph + drawn check), `SwipeConfirmTrack` → `SwipeConfirm`, `PebbleRating` → `Rating`, `StepTrackWidget` → `StepTrack`, `QmSkeleton*` → `feedback.SkeletonList`, `QmEmptyState` → `feedback.EmptyState`, `LiquidGlassSurface` → `GroupCard`/`GlassSurface`, `AmbientGlassBackground` → itself, `KineticIcon` → itself, `AnimatedStrokeCheck` → `KineticCheck` | Spring physics (`AppleSprings`) are approximated with RN `Animated` timings/springs |
 | `core/i18n/strings.dart` | `i18n/strings.ts` | Arabic default, English toggle, RTL flip, `money()` with EGP/SAR/AED + unknown-code fallback, `orderSteps`, `itemsCount`, `prepTime`, `acceptedEta`, `westernDigits` | Covered by `src/i18n/__tests__/strings.test.ts` |
 | `core/models/*`, `core/api/api_client.dart` | `api/types.ts`, `api/client.ts`, `api/config.ts` | every endpoint the app calls, session/base-URL binding, demo tokens never touching the network, `http://` rejected in release builds, offline-demo gating for `nile-cafe` only, 2FA flow, order/rating/waiter-call client tokens | Covered by `src/api/__tests__/{types,client}.test.ts` |
-| `core/notifications/*` | `notifications/push.ts` | permission prompt, FCM/APNs token registration against the platform endpoint, foreground suppression, deep-link tap routing | Firebase credentials must be injected at build time (see README) |
+| `core/notifications/*` | `notifications/*` | permission prompt, native FCM token registration (merchant and platform endpoints), re-registration on shop change and token rotation, foreground display, tap routing to the order | Android only; not verified on a device yet (see README) |
 | `main_subscriber.dart` / `main_admin.dart` + `app.dart` | `app.config.ts` + `App.tsx` | two editions (`com.zqrmenu.app` / `com.zqrmenu.admin`), subscriber stack vs admin-only stack, deep links, App Links intent filters, splash, theme + language providers, status/navigation bar tint | Admin edition mounts only login/recovery/force-change/admin shell |
 
 ## Visual layer (previously listed as gaps, now ported)
@@ -116,8 +116,7 @@ exposed two real defects, both now fixed:
    merger drops `expo-notifications`' own declaration of it, so push permission
    would never have been requested on Android 13+. Fixed by declaring the
    permission posture explicitly via `android.permissions` (INTERNET, VIBRATE,
-   CAMERA, POST_NOTIFICATIONS for the subscriber build; INTERNET + CAMERA for the
-   admin build).
+   CAMERA, POST_NOTIFICATIONS), in both editions.
 
 Also added `plugins/withCameraOptional.js`, a config plugin that restores
 `<uses-feature android:required="false">` for `android.hardware.camera` and
@@ -149,7 +148,7 @@ validated against `@expo/eas-json` — the same module EAS CLI uses to read it:
 Because `app.config.ts` is dynamic, `eas init` cannot write the project id; the
 config takes `EAS_PROJECT_ID` and `EAS_OWNER` from the environment and emits
 `extra.eas.projectId` / `owner` only when set. `android.googleServicesFile` is
-attached only when the git-ignored `google-services.json` exists. First cloud
+attached when `google-services.json` (committed) exists. First cloud
 build also needs `npx eas-cli login` and either EAS-managed `remote` credentials
 (default) or a local `credentials.json`.
 

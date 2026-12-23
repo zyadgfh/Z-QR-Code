@@ -35,7 +35,7 @@ type Tab = 'overview' | 'signups' | 'shops' | 'payments' | 'settings';
 
 const POLL_MS = 20000;
 
-export default function PlatformAdminShellScreen({ navigation }: Props): React.ReactElement {
+export default function PlatformAdminShellScreen({ navigation, route }: Props): React.ReactElement {
   const { strings, lang } = useLang();
   const { tokens } = useTheme();
   const api = useApi();
@@ -106,6 +106,13 @@ export default function PlatformAdminShellScreen({ navigation }: Props): React.R
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [reload]);
+
+  // A tapped notification picks the tab; `pushId` makes a repeated tap count.
+  const pushTab = route.params?.tab;
+  const pushId = route.params?.pushId;
+  useEffect(() => {
+    if (pushTab) setTab(pushTab);
+  }, [pushTab, pushId]);
 
   // FCM registration is platform admin only and never in a demo session.
   useEffect(() => {

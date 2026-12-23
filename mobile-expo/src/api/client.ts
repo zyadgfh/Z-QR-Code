@@ -1176,19 +1176,23 @@ export class ApiClient {
   }
 
   /** تسجيل توكن FCM لتطبيق التاجر (المالك/الكاشير) — مربوط بالمحل على الخادم */
-  async registerMerchantFcmToken(token: string, platform: 'android' | 'ios' = 'android'): Promise<boolean> {
+  async registerMerchantFcmToken(
+    token: string,
+    platform: 'android' | 'ios' = 'android',
+  ): Promise<{ ok: boolean; code: string | null }> {
     const session = await this.readToken();
-    if (!session || isDemoToken(session)) return false;
+    if (!session || isDemoToken(session)) return { ok: false, code: 'NO_SESSION' };
     try {
-      const { status } = await this.request('/api/shop/notifications/fcm-token', {
+      const { status, payload } = await this.request('/api/shop/notifications/fcm-token', {
         method: 'POST',
         headers: { authorization: `Bearer ${session}` },
         body: { token, platform },
         timeout: TIMEOUTS.adminWrite,
       });
-      return status === 201;
+      if (status === 201) return { ok: true, code: null };
+      return { ok: false, code: str(asObject(asObject(payload).error).code) || `HTTP_${status}` };
     } catch {
-      return false;
+      return { ok: false, code: 'NETWORK' };
     }
   }
 
