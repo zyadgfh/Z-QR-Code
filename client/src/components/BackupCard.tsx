@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { api, API_BASE, authHeaders} from '../lib/api';
-import { useAuth } from '../stores/auth';
 import { dashT } from '../lib/i18n';
 import { useDashLang } from '../stores/dashlang';
 import { AnimIcon, Btn, Card, CardHead, Err, Ok } from './ui';
@@ -18,8 +17,8 @@ export default function BackupCard() {
     setBusy(true);
     setError(null);
     try {
-      const token = useAuth.getState().token;
       const res = await fetch(`${API_BASE}/api/shop/export`, {
+        credentials: 'include',
         headers: authHeaders(),
       });
       if (!res.ok) throw new Error('http');

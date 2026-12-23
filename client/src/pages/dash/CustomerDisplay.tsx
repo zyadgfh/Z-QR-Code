@@ -32,7 +32,7 @@ export default function CustomerDisplay() {
   const t = dashT(lang);
   useDocDir(lang);
   const navigate = useNavigate();
-  const token = useAuth((s) => s.token);
+  const session = useAuth((s) => s.session);
   const currency = useAuth((s) => currentMembership(s.me, s.shopId)?.shop.currency) || 'EGP';
   const { orders, error } = useOrdersLive();
   const [now, setNow] = useState(Date.now());
@@ -40,8 +40,8 @@ export default function CustomerDisplay() {
   const reduced = useReducedMotion();
 
   useEffect(() => {
-    if (!token) navigate('/dash/login', { replace: true });
-  }, [token, navigate]);
+    if (!session) navigate('/dash/login', { replace: true });
+  }, [session, navigate]);
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 15000);

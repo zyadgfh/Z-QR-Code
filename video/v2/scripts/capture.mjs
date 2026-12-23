@@ -1,6 +1,6 @@
 // Captures real product screens from the ISOLATED local film demo (video/v2/scripts/demo-v2.cjs).
 // Never point this at production: it places a real test order and moves it through every state.
-import {browser} from '../../scripts/browser.mjs';
+import {browser, webLogin} from '../../scripts/browser.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -38,13 +38,8 @@ async function shot(p, name, {full = false, clip} = {}) {
 }
 const buttons = async (p) => console.log('   BUTTONS:', (await p.getByRole('button').allTextContents()).map((s) => s.trim()).filter(Boolean).join(' · ').slice(0, 900));
 
-// ---- Owner session (token in localStorage, same as the real login form stores it) ----
-const login = async (ctx, page, email) => {
-  const r = await ctx.request.post(base + '/api/auth/login', {data: {email, password: 'film-demo-2026'}});
-  const {token} = await r.json(); if (!token) throw Error('demo login failed');
-  await page.goto(base + '/dash/login'); await page.evaluate((t) => localStorage.setItem('qm-token', t), token);
-};
-await login(owner, d, 'owner@rokn-elbon.demo');
+// ---- Owner session (HttpOnly cookie, same as the real login form) ----
+await webLogin(owner, base, 'owner@rokn-elbon.demo', 'film-demo-2026');
 
 const step = process.env.STEP || 'all';
 const run = (s) => step === 'all' || step.split(',').includes(s);
@@ -121,7 +116,7 @@ if (run('dash-order')) {
   await wait(c, 3500);
   await shot(c, 'c15-chat-reply');
   // ready + delivered through the same API the buttons call
-  const tok = await d.evaluate(() => localStorage.getItem('qm-token'));
+  const {token: tok} = await (await d.request.post(base + '/api/auth/login', {data: {email: 'owner@rokn-elbon.demo', password: 'film-demo-2026'}})).json();
   const stage = (st) => d.request.post(`${base}/api/shop/orders/${orderId}/stage`, {headers: {authorization: 'Bearer ' + tok}, data: {stage: st}});
   await stage('ready'); await d.reload(); await wait(d, 2200);
   await shot(d, 'd07-orders-ready');

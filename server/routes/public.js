@@ -419,7 +419,7 @@ module.exports = function publicRoutes(ctx) {
   // ---------- طلب تسجيل حساب كافيه جديد من الزوار (يُرسل للسوبر أدمن عبر تيليجرام والتطبيق وشريط الإشعارات) ----------
   r.post(
     '/signup-requests',
-    rateLimit({ windowMs: 10 * 60 * 1000, max: 8, keyFn: (req) => 'signupreq:' + (req.ip || 'x'), shared: true }),
+    rateLimit({ windowMs: 10 * 60 * 1000, max: 8, keyFn: (req) => 'signupreq:' + (req.ip || 'x') }),
     h(async (req, res) => {
       res.set('cache-control', 'no-store');
       const out = await signupRequestsService.submitRequest(db, req.body || {}, {
@@ -461,7 +461,7 @@ module.exports = function publicRoutes(ctx) {
 
   r.post(
     '/shops/:slug/loyalty/totp/setup',
-    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'loytotp:' + (req.ip || 'x') + ':' + req.params.slug, shared: true }),
+    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'loytotp:' + (req.ip || 'x') + ':' + req.params.slug }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -474,7 +474,7 @@ module.exports = function publicRoutes(ctx) {
 
   r.post(
     '/shops/:slug/loyalty/telegram/start-link',
-    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'loytglink:' + (req.ip || 'x') + ':' + req.params.slug, shared: true }),
+    rateLimit({ windowMs: 60000, max: 10, keyFn: (req) => 'loytglink:' + (req.ip || 'x') + ':' + req.params.slug }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -485,7 +485,7 @@ module.exports = function publicRoutes(ctx) {
 
   r.post(
     '/shops/:slug/loyalty/telegram/send-code',
-    rateLimit({ windowMs: 60000, max: 6, keyFn: (req) => 'loytgotp:' + (req.ip || 'x') + ':' + req.params.slug, shared: true }),
+    rateLimit({ windowMs: 60000, max: 6, keyFn: (req) => 'loytgotp:' + (req.ip || 'x') + ':' + req.params.slug }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
@@ -496,7 +496,7 @@ module.exports = function publicRoutes(ctx) {
 
   r.post(
     '/shops/:slug/loyalty/verify',
-    rateLimit({ windowMs: 60000, max: 15, keyFn: (req) => 'loyverify:' + (req.ip || 'x') + ':' + req.params.slug, shared: true }),
+    rateLimit({ windowMs: 60000, max: 15, keyFn: (req) => 'loyverify:' + (req.ip || 'x') + ':' + req.params.slug }),
     h(async (req, res) => {
       const shop = await shopsService.findBySlug(db, req.params.slug);
       if (!shop || shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');

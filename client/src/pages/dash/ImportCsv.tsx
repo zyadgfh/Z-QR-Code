@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { api, API_BASE, authHeaders} from '../../lib/api';
-import { useAuth } from '../../stores/auth';
 import { dashT } from '../../lib/i18n';
 import { useDashLang } from '../../stores/dashlang';
 import { AnimIcon, AnimatedCheck, AnimatedCross, Btn, Err, Modal, Ok } from '../../components/ui';
@@ -48,8 +47,8 @@ export default function ImportCsv({ onClose, onDone }: { onClose: () => void; on
   const downloadTemplate = async () => {
     setError(null);
     try {
-      const token = useAuth.getState().token;
       const res = await fetch(`${API_BASE}/api/shop/menu/import-template`, {
+        credentials: 'include',
         headers: authHeaders(),
       });
       if (!res.ok) throw new Error('http');

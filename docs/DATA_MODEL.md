@@ -85,6 +85,7 @@
 | `ops_daily`, `ops_alert_state` | سطر التشغيل اليومي وتهدئة التنبيهات (المرحلة 6) |
 | `analytics_daily` | ملخصات يومية محسوبة للوحة |
 | `ai_usage` | عدّاد حصة الذكاء الاصطناعي لكل زبون/محل |
+| `rate_limits` | عدّادات تحديد المعدل المشتركة (المعرّف HMAC، `count`, `reset_at`, `expires_at`) |
 | `attendance_events`, `attendance_state` | حضور وغياب الفريق |
 | `feature_flags`, `plan_catalog`, `system_state` | أعلام ميزات، كتالوج باقات، حالة نظام |
 
@@ -93,12 +94,12 @@
 - الصور تُخزَّن كوثائق في القاعدة (`saveImage`) وتُقرأ من
   `/api/public/images/:key` أو `/api/files/:id`، لا من Firebase Storage.
 - الإشارات اللحظية مستندات بلا بيانات (`v`, `at`) معرّفها HMAC.
-- لا يوجد جدول جلسات للوحة في Redis: الجلسات كلها في `user_sessions`.
+- لا يوجد Redis: الجلسات كلها في `user_sessions` وعدّادات المعدل في `rate_limits`.
 
 ## 8. صيانة
 
 - `services/retention.js` يحذف بانتهاء الصلاحية: `used_mfa_tokens`,
-  `loyalty_sessions`, `loyalty_tg_links`, `ai_usage`, `user_sessions` القديمة،
+  `loyalty_sessions`, `loyalty_tg_links`, `ai_usage`, `rate_limits`, `user_sessions` القديمة،
   و`audit_log` / `platform_notifications` بمدة قابلة للضبط.
 - أي مجموعة جديدة تحتاج: `shop_id`، `created_at`، ودخولًا في قواعد الاحتفاظ إن
   كانت مؤقتة.

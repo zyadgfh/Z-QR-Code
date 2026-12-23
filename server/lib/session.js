@@ -6,7 +6,8 @@
  *   التوكنات القديمة فورًا (توكنات v1 القديمة بلا tv تُعامل tv=0).
  * - jti + user_sessions: سجل أجهزة + إبطال فردي (فوري على نفس النسخة،
  *   وخلال 60 ثانية كحد أقصى على باقي النسخ من الكاش المحلي).
- * - خمول 30 دقيقة يفرضه العميل (Redis مقصور على حدود مسارات المصادقة).
+ * - خمول 30 دقيقة يفرضه العميل.
+ * - التوكن من هيدر Authorization أو من كوكي الويب (lib/sessionCookie.js).
  * - MFA: مطلوب لأدوار owner/platform_admin عندما MFA_ENFORCED≠0
  *   (مسارات /api/auth لا تفرضه ليتاح إكمال الإعداد).
  */
@@ -18,7 +19,7 @@ const { jwtSecret } = require('./secrets');
 const OK_TTL = 60000; // كاش صلاحية الجلسة الإيجابي
 const okCache = new Map();
 const revokedCache = new Map();
-const lastSeenAt = new Map(); // خفض الكتابات: refresh آخر ظهور كل 60 ثانية (Redis) / 5 دقائق (db)
+const lastSeenAt = new Map(); // خفض الكتابات: آخر ظهور بيتكتب كل 5 دقائق
 
 function cachesPrune() {
   if (okCache.size > 10000) okCache.clear();
@@ -75,7 +76,6 @@ async function authenticate(ctx, req, { enforceMfa = false, kind = 'access' } = 
     }
 
     // 3) آخر ظهور في سجل الجلسة كل 5 دقائق (تدقيق فقط). الخمول بيفرضه العميل.
-    // قرار التكلفة: Redis للمسارات الحساسة بس، فمفيش أمر Redis على كل طلب.
     const last = lastSeenAt.get(payload.jti) || 0;
     if (now - last > 300000) {
       lastSeenAt.set(payload.jti, now);

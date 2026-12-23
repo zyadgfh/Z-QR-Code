@@ -5,10 +5,10 @@ import { useDashLang, useDocDir } from '../../stores/dashlang';
 import { dashT } from '../../lib/i18n';
 import { AnimIcon, Btn, Err, Field, Input, Ok } from '../../components/ui';
 import { fadeInUp } from '../../lib/anim';
-import { API_BASE } from '../../lib/api';
+import { authPost } from '../../lib/api';
 
 type LoginRes = {
-  token?: string;
+  session?: 'cookie';
   mfa_required?: boolean;
   mfa_token?: string;
   user?: { id: string; email: string; role: string; mfa_enabled?: boolean; mfa_enforced?: boolean };
@@ -63,7 +63,7 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
   const t = dashT(lang);
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   useDocDir(lang);
-  const setToken = useAuth((s) => s.setToken);
+  const signIn = useAuth((s) => s.signIn);
   const setMfaToken = useAuth((s) => s.setMfaToken);
   const mfaToken = useAuth((s) => s.mfaToken);
   const loadMe = useAuth((s) => s.loadMe);
@@ -106,15 +106,12 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
     }
   };
 
-  const post = async (path: string, body: unknown, token?: string) => {
-    const res = await fetch(`${API_BASE}${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify(body),
-    });
-    const json = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(json?.error?.message || 'خطأ');
-    return json;
+  /** الخادم حط الكوكي: لو المتصفح مابيحفظهوش مفيش جلسة، ولازم المستخدم يعرف السبب */
+  const enter = async () => {
+    signIn();
+    const me = await loadMe();
+    if (!me) throw new Error(t('sessionNotSaved'));
+    await proceed(me);
   };
 
   const submitLogin = async (e: React.FormEvent) => {
@@ -123,17 +120,14 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
     setError(null);
     setNotice(null);
     try {
-      const json: LoginRes = await post('/api/auth/login', { email, password });
+      const json: LoginRes = await authPost('/api/auth/login', { email, password });
       if (json.mfa_required && json.mfa_token) {
         setMfaToken(json.mfa_token);
         setView('mfa');
         setBusy(false);
         return;
       }
-      if (!json.token) throw new Error('خطأ');
-      setToken(json.token);
-      const me = await loadMe();
-      await proceed(me);
+      await enter();
     } catch (err: any) {
       setError(err.message);
       setBusy(false);
@@ -145,11 +139,9 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const json = await post('/api/auth/2fa/challenge', { code }, mfaToken || undefined);
+      await authPost('/api/auth/2fa/challenge', { code }, mfaToken);
       setMfaToken(null);
-      setToken(json.token);
-      const me = await loadMe();
-      await proceed(me);
+      await enter();
     } catch (err: any) {
       setError(err.message);
       setBusy(false);
@@ -177,7 +169,7 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
       setBusy(true);
       try {
         if (recMethod === 'telegram') {
-          const json = await post('/api/auth/recovery/telegram/send', { identifier: email.trim() });
+          const json = await authPost('/api/auth/recovery/telegram/send', { identifier: email.trim() });
           setNotice(json?.message || null);
         } else {
           setNotice(ar ? 'افتح تطبيق Google Authenticator واكتب الرمز الحالي (6 أرقام).' : 'Open Google Authenticator and enter the current 6-digit code.');
@@ -193,7 +185,7 @@ export default function DashLogin({ admin = false }: { admin?: boolean }) {
     if (newPw !== newPw2) return setError(ar ? 'كلمتا السر مش متطابقتين' : 'Passwords do not match');
     setBusy(true);
     try {
-      const json = await post('/api/auth/recovery/reset', { identifier: email.trim(), method: recMethod, code: recCode.trim(), new_password: newPw });
+      const json = await authPost('/api/auth/recovery/reset', { identifier: email.trim(), method: recMethod, code: recCode.trim(), new_password: newPw });
       setView('login');
       setPassword('');
       setNotice(

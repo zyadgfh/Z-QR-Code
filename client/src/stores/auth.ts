@@ -76,20 +76,30 @@ export function currentMembership(me: Me | null, shopId: string | null): Members
 export type Impersonation = { id: string; shop_id: string; shop_name?: string; admin_email: string; started_at: number; expires_at: number };
 
 type AuthState = {
-  token: string | null;
+  /**
+   * علامة «فيه جلسة» بلا أي سر: التوكن نفسه في كوكي HttpOnly والصفحة ماتقدرش تقراه.
+   * القيمة بتتغير مع كل دخول، فأي كاش مربوط بيها بيتجدد.
+   */
+  session: string | null;
+  /** توكن جلسة الدعم المنتحلة بس (تاب واحد، قراءة فقط) — بيتبعت في Authorization */
+  impToken: string | null;
   impersonating: Impersonation | null;
   mfaToken: string | null; // توكن التحدي المؤقت بين خطوتي الدخول (SEC-03)
   me: Me | null;
   /** المحل المختار — بيتبعت مع كل طلب في هيدر x-shop-id */
   shopId: string | null;
-  setToken: (t: string) => void;
+  /** بعد دخول ناجح: الخادم حط الكوكي، وهنا بنسجل العلامة */
+  signIn: () => void;
   setMfaToken: (t: string | null) => void;
   setShop: (id: string | null) => void;
   loadMe: () => Promise<Me | null>;
   logout: () => void;
 };
 
-const KEY = 'qm-token';
+const KEY = 'qm-session';
+const LOGOUT_PENDING = 'qm-logout-pending';
+// إصدار قديم كان بيحفظ توكن الجلسة هنا: بنمسحه من أي جهاز لسه عنده نسخة
+localStorage.removeItem('qm-token');
 const MFA_KEY = 'qm-mfa-token';
 const SHOP_KEY = 'qm-shop-id';
 // توكن الدعم في sessionStorage مش localStorage: التاب اللي بيتفتح للمساعدة
@@ -113,8 +123,33 @@ function resolveShop(me: Me | null, saved: string | null): string | null {
   return list.length === 1 ? list[0].shop_id : null;
 }
 
+let logoutCall: Promise<void> = Promise.resolve();
+
+/**
+ * الكوكي HttpOnly فالخادم بس هو اللي يقدر يمسحه. لو النت فاصل وقت الخروج بنسيب
+ * علامة، ونعيد المحاولة أول ما الصفحة تفتح أو النت يرجع.
+ */
+function endServerSession() {
+  localStorage.setItem(LOGOUT_PENDING, '1');
+  logoutCall = fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', credentials: 'include', keepalive: true })
+    .then((r) => {
+      if (r.ok) localStorage.removeItem(LOGOUT_PENDING);
+    })
+    .catch(() => {});
+}
+
+const retryLogout = () => {
+  if (localStorage.getItem(LOGOUT_PENDING)) endServerSession();
+};
+retryLogout();
+window.addEventListener('online', retryLogout);
+
+/** الدخول بيستنى أي خروج شغال، عشان رد الخروج مايمسحش كوكي الجلسة الجديدة */
+export const logoutSettled = () => logoutCall;
+
 export const useAuth = create<AuthState>((set, get) => ({
-  token: sessionStorage.getItem(IMP_KEY) || localStorage.getItem(KEY),
+  session: sessionStorage.getItem(IMP_KEY) ? 'support' : localStorage.getItem(KEY),
+  impToken: sessionStorage.getItem(IMP_KEY),
   impersonating: sessionStorage.getItem(IMP_KEY) ? readImpMeta() : null,
   mfaToken: sessionStorage.getItem(MFA_KEY),
   me: null,
@@ -127,10 +162,11 @@ export const useAuth = create<AuthState>((set, get) => ({
     }
     set({ shopId: id });
   },
-  setToken: (t) => {
-    if (get().impersonating) sessionStorage.setItem(IMP_KEY, t);
-    else localStorage.setItem(KEY, t);
-    set({ token: t });
+  signIn: () => {
+    const session = `web-${Date.now()}`;
+    localStorage.setItem(KEY, session);
+    localStorage.removeItem(LOGOUT_PENDING);
+    set({ session });
   },
   setMfaToken: (t) => {
     if (t) sessionStorage.setItem(MFA_KEY, t);
@@ -138,10 +174,13 @@ export const useAuth = create<AuthState>((set, get) => ({
     set({ mfaToken: t });
   },
   loadMe: async () => {
-    const token = get().token;
-    if (!token) return null;
+    const { session, impToken } = get();
+    if (!session) return null;
     try {
-      const res = await fetch(`${API_BASE}/api/auth/me`, { headers: { authorization: `Bearer ${token}` } });
+      const res = await fetch(`${API_BASE}/api/auth/me`, {
+        credentials: 'include',
+        headers: impToken ? { authorization: `Bearer ${impToken}` } : {},
+      });
       if (!res.ok) {
         if (res.status === 401) get().logout();
         return null;
@@ -164,11 +203,16 @@ export const useAuth = create<AuthState>((set, get) => ({
     }
   },
   logout: () => {
+    const { session, impToken } = get();
     sessionStorage.removeItem(IMP_KEY);
     sessionStorage.removeItem(IMP_META);
-    localStorage.removeItem(KEY);
-    localStorage.removeItem(SHOP_KEY);
     sessionStorage.removeItem(MFA_KEY);
-    set({ token: null, mfaToken: null, me: null, shopId: null, impersonating: null });
+    // قفل تاب الدعم مايخرّجش الأدمن من جلسته في نفس المتصفح
+    if (!impToken) {
+      localStorage.removeItem(KEY);
+      localStorage.removeItem(SHOP_KEY);
+      if (session) endServerSession();
+    }
+    set({ session: null, impToken: null, mfaToken: null, me: null, shopId: null, impersonating: null });
   },
 }));

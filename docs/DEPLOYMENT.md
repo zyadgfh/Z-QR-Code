@@ -24,7 +24,7 @@
   `/index.html`.
 - `headers`: `X-Robots-Tag: noindex` على `/dash` و`/admin`، وخمس ترويسات أمان على
   `/(.*)` (nosniff، X-Frame-Options، Referrer-Policy، Permissions-Policy،
-  CSP تقريرية). التفاصيل في `docs/OWASP-REVIEW.md`.
+  CSP مفروضة). التفاصيل في `docs/OWASP-REVIEW.md`.
 
 ## 2. متغيرات البيئة
 
@@ -49,7 +49,7 @@
 | درايف | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URL`, `BACKUP_TOKEN_KEY` |
 | نسخ | `BACKUP_ENABLED`, `BACKUP_CRON_LIMIT` |
 | ذكاء اصطناعي | `AI_PROVIDER`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN` |
-| Redis (اختياري) | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` |
+| حدود المعدل (اختياري) | `RATE_LIMIT_DB_HOURLY` |
 | مراقبة | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` |
 | تشغيل | `OPS_ALERT_COOLDOWN_MS`, `MFA_ENFORCED`, `TRUST_PROXY`, `PUBLIC_MENU_CACHE_MS`, `PLAN_CACHE_MS` |
 | بيئات | `FIRESTORE_COLLECTION_PREFIX` (staging)، `SEED_DEMO_ON_BOOT`، `FIRESTORE_INDEX_BOOTSTRAP` |

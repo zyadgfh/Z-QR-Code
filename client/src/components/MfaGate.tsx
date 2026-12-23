@@ -27,7 +27,6 @@ function Ambient() {
 export default function MfaGate({ variant = 'gate' }: { variant?: 'gate' | 'card' }) {
   const { lang } = useDashLang();
   const t = dashT(lang);
-  const setToken = useAuth((s) => s.setToken);
   const loadMe = useAuth((s) => s.loadMe);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [qr, setQr] = useState<string | null>(null);
@@ -72,11 +71,10 @@ export default function MfaGate({ variant = 'gate' }: { variant?: 'gate' | 'card
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ ok: boolean; recovery_codes: string[]; token: string }>('/api/auth/2fa/verify', {
+      const res = await api<{ ok: boolean; recovery_codes: string[] }>('/api/auth/2fa/verify', {
         method: 'POST',
         body: { code },
       });
-      setToken(res.token);
       setRecovery(res.recovery_codes);
       setOkMsg(null);
     } catch (e: any) {

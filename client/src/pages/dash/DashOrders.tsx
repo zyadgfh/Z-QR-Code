@@ -283,6 +283,7 @@ export default function DashOrders() {
             onClick={async () => {
               try {
                 const res = await fetch(`${API_BASE}/api/shop/orders/export`, {
+                  credentials: 'include',
                   headers: authHeaders(),
                 });
                 if (!res.ok) {

@@ -39,7 +39,7 @@
 1. `api/index.js`: `assertEnv(process.env)` (بوابة إعدادات تفشل مبكرًا برسالة
    عربية)، ثم `createApp()`.
 2. `server/app.js` بالترتيب: حماية الإنتاج (سر جلسات قوي + محوّل غير الذاكرة)،
-   إنشاء `ctx` (db, env, redis, notifier, payments, fetchImpl)،
+   إنشاء `ctx` (db, env, notifier, payments, fetchImpl)،
    `planCatalog.ensure`، `trust proxy`، حدود حجم الجسم، ترويسات الأمان،
    `readStats.middleware` و`opsCounters.middleware`، ثم الراوترات، ثم معالج
    الأخطاء الموحد (شكل `{error:{code,message,details?}}` + `request_id`).
@@ -82,8 +82,8 @@
 | حالة المحل | `server/lib/shopStatus.js` (`SHOP_STATUS_CACHE_MS`) | حالة الاشتراك/القفل |
 | عدّاد القرايات | `server/lib/readStats.js` | يعرض أي مسار ياكل الحصة (`/api/admin/read-stats`) |
 
-Redis (Upstash) اختياري: يُستخدم لعدّادات المسارات الحساسة فقط، وفشله يرجع
-بسكوت إلى عدّاد الذاكرة (`server/lib/ratelimit.js`).
+عدّادات تحديد المعدل مشتركة بين النسخ في مجموعة `rate_limits` في القاعدة نفسها
+(`server/lib/rateStore.js`)، وفشلها يرجع إلى عدّاد الذاكرة (`server/lib/ratelimit.js`).
 
 ## 6. الإشعارات
 
@@ -124,14 +124,14 @@ Redis (Upstash) اختياري: يُستخدم لعدّادات المسارات
 
 - `client/` (Vite + React + Tailwind + zustand): صفحات الزبون (`/:slug`,
   `/:slug/t/:table`)، اللوحة (`/dash/*`)، المنصة (`/admin/*`)، شاشة المطبخ (`/k`).
-- الحالة في `client/src/stores/`، والاتصال عبر `client/src/lib/api` مع توكن
-  الجلسة.
+- الحالة في `client/src/stores/`، والاتصال عبر `client/src/lib/api` بكوكي
+  جلسة `HttpOnly`.
 - `mobile-expo/`: تطبيق Expo منفصل بقاعدة كود خاصة (خارج نطاق هذه المرحلة).
 
 ## 11. الحدود المعروفة
 
 - دالة واحدة بلا طابور: أي عمل طويل (نسخ، تصدير كبير) إما على دفعات أو على الكرون.
-- حدود المعدل في الذاكرة عند غياب Redis، أي أنها لكل نسخة أثناء العطل.
+- حدود المعدل ترجع لذاكرة النسخة لو Firestore مش متاح، أي أنها لكل نسخة أثناء العطل.
 - عدّادات HTTP (`opsCounters`) لكل نسخة وتُصفَّر مع cold start.
 - المال كله قروش صحيحة في القاعدة؛ أي تحويل لعرض يحدث في طبقة العرض فقط
   (`server/lib/moneyView.js`, `client`).

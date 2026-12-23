@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { cookieToken } = require('./sessionCookie');
 
 // ---------- كلمات المرور (scrypt مدمج في Node — بدون اعتماديات خارجية) ----------
 
@@ -90,10 +91,14 @@ function verifyToken(token, secret) {
   }
 }
 
+/**
+ * توكن الجلسة: هيدر Authorization لو موجود (بيكسب دايمًا، حتى لو توكنه بايظ)،
+ * وإلا كوكي الويب. تاب الدعم وخطوة 2FA بيبعتوا هيدر، فكوكي الأدمن مابيغطيش عليهم.
+ */
 function bearerToken(req) {
   const h = req.headers.authorization;
-  if (h && h.startsWith('Bearer ')) return h.slice(7);
-  return null;
+  if (h) return h.startsWith('Bearer ') ? h.slice(7) : null;
+  return cookieToken(req);
 }
 
 module.exports = { hashPassword, verifyPassword, hashPasswordAsync, verifyPasswordAsync, signToken, verifyToken, bearerToken };

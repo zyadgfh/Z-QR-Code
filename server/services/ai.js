@@ -222,7 +222,7 @@ async function extractMenu({ images, apiKey, model, fallbacks: allFallbacks, sha
     .slice(0, 3)
     .map(parseDataUrl)
     .filter(Boolean);
-  if (!parsed.length) throw new HttpError(400, 'INVALID_IMAGE', 'ابعت صورة JPG أو PNG أو WebP، وأقصى حجم 4MB');
+  if (!parsed.length) throw new HttpError(400, 'INVALID_IMAGE', 'ابعت صورة JPG أو PNG أو WebP، وأقصى حجم 3MB');
 
   const msgs = {
     unreachable: 'ماقدرناش نوصل لخدمة الذكاء الاصطناعي. جرّب تاني، أو دخّل المنيو بإيدك',

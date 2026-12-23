@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, API_BASE } from '../../lib/api';
+import { api, API_BASE, authHeaders, authPost } from '../../lib/api';
 import { dashT, fmtDate } from '../../lib/i18n';
 import { playAlertIfEnabled } from '../../lib/sound';
 import { useAuth, Me } from '../../stores/auth';
@@ -330,7 +330,7 @@ type PlatformNotification = {
 const fmtEGP = (n: number) => `${n.toLocaleString('en-US')} EGP`;
 
 export default function AdminPanel() {
-  const { token, me, loadMe } = useAuth();
+  const { session, me, loadMe } = useAuth();
   const { lang, set: setLang } = useDashLang();
   const { theme, setTheme } = useTheme();
   const t = dashT(lang);
@@ -532,7 +532,7 @@ export default function AdminPanel() {
 
   const openProof = async (request: PaymentRequest) => {
     try {
-      const res = await fetch(`${API_BASE}/api/admin/payment-requests/${request.id}/proof`, { headers: { authorization: `Bearer ${token}` } });
+      const res = await fetch(`${API_BASE}/api/admin/payment-requests/${request.id}/proof`, { credentials: 'include', headers: authHeaders() });
       if (!res.ok) throw new Error(lang === 'ar' ? 'الإثبات ما اتفتحش.' : 'Could not open proof.');
       const url = URL.createObjectURL(await res.blob());
       window.open(url, '_blank', 'noopener,noreferrer');
@@ -541,13 +541,13 @@ export default function AdminPanel() {
   };
 
   useEffect(() => {
-    if (!token) {
+    if (!session) {
       setReady(true);
       return;
     }
     loadMe().then(() => setReady(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [session]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -617,7 +617,7 @@ export default function AdminPanel() {
   const exportCsv = async (s: AdminShop) => {
     setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/admin/shops/${s.id}/orders/export`, { headers: { authorization: `Bearer ${token}` } });
+      const res = await fetch(`${API_BASE}/api/admin/shops/${s.id}/orders/export`, { credentials: 'include', headers: authHeaders() });
       if (!res.ok) throw new Error('export failed');
       const blob = await res.blob();
       const a = document.createElement('a');
@@ -1782,7 +1782,7 @@ function CreateShopModal({ onClose, onCreated }: { onClose: () => void; onCreate
 function AdminLogin({ idle = false }: { idle?: boolean }) {
   const { lang } = useDashLang();
   const t = dashT(lang);
-  const setToken = useAuth((s) => s.setToken);
+  const signIn = useAuth((s) => s.signIn);
   const loadMe = useAuth((s) => s.loadMe);
   const [phase, setPhase] = useState<'checking' | 'bootstrap' | 'login' | 'mfa'>('checking');
   const [email, setEmail] = useState('');
@@ -1801,9 +1801,9 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
       .catch(() => setPhase('login'));
   }, []);
 
-  const afterAuth = async (token: string) => {
-    setToken(token);
-    await loadMe();
+  const afterAuth = async () => {
+    signIn();
+    if (!(await loadMe())) throw new Error(t('sessionNotSaved'));
   };
 
   const submitLogin = async (e: React.FormEvent) => {
@@ -1811,13 +1811,7 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error?.message || 'خطأ');
+      const json = await authPost('/api/auth/login', { email, password });
       // حساب مفعّل بـ 2FA → خطوة تحدٍّ ثانية بلا توكن كامل (SEC-03)
       if (json.mfa_required && json.mfa_token) {
         setMfaToken(json.mfa_token);
@@ -1825,7 +1819,7 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
         setBusy(false);
         return;
       }
-      await afterAuth(json.token);
+      await afterAuth();
     } catch (err: any) {
       setError(err.message);
       setBusy(false);
@@ -1837,14 +1831,8 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/auth/2fa/challenge`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${mfaToken}` },
-        body: JSON.stringify({ code }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error?.message || 'خطأ');
-      await afterAuth(json.token);
+      await authPost('/api/auth/2fa/challenge', { code }, mfaToken);
+      await afterAuth();
     } catch (err: any) {
       setError(err.message);
       setBusy(false);
@@ -1858,14 +1846,8 @@ function AdminLogin({ idle = false }: { idle?: boolean }) {
     if (password.length < 10) return setError(lang === 'ar' ? 'كلمة المرور 10 أحرف على الأقل' : 'Password must be at least 10 characters');
     setBusy(true);
     try {
-      const res = await fetch(`${API_BASE}/api/auth/bootstrap-admin`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error?.message || 'خطأ');
-      await afterAuth(json.token);
+      await authPost('/api/auth/bootstrap-admin', { email, password });
+      await afterAuth();
     } catch (err: any) {
       setError(err.message);
       setBusy(false);
