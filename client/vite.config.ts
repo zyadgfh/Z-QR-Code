@@ -26,14 +26,14 @@ export default defineConfig({
             // مساعد modulepreload الافتراضي (وحدة وهمية) — chunk مستقل صغير حتى لا
             // يجذب vendor-motion كاملًا إلى حزمة الإقلاع الأولية.
             { name: 'preload-helper', test: /preload-helper/ },
+            {
+              name: 'vendor-react',
+              test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler|use-sync-external-store|zustand|immer|redux)[\\/]/,
+            },
             { name: 'vendor-gsap', test: /[\\/]node_modules[\\/](@gsap|gsap)[\\/]/ },
             {
               name: 'vendor-motion',
               test: /[\\/]node_modules[\\/](motion|framer-motion|@number-flow|number-flow)[\\/]/,
-            },
-            {
-              name: 'vendor-react',
-              test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler|use-sync-external-store|zustand|immer|redux)[\\/]/,
             },
           ],
         },
