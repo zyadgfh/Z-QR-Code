@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { heroWave, revealSections } from '../lib/anim';
+import { initLandingScroll } from '../lib/landingScroll';
 import { useTheme, type Theme } from '../lib/theme';
 import {
   AnimIcon,
@@ -119,11 +119,16 @@ export default function Landing() {
   }, []);
 
   useEffect(() => {
-    const mmHero = heroWave(rootRef.current);
-    const mmRev = revealSections(rootRef.current);
+    let dispose: (() => void) | null = null;
+    let cancelled = false;
+    const raf = requestAnimationFrame(() => {
+      if (cancelled) return;
+      dispose = initLandingScroll(rootRef.current);
+    });
     return () => {
-      mmHero?.revert();
-      mmRev?.revert();
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      dispose?.();
     };
   }, []);
 
