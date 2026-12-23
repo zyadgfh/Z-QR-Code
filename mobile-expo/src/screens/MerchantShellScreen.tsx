@@ -29,6 +29,8 @@ import { CashierTab } from './merchant/CashierTab';
 import { ReservationsTab } from './merchant/ReservationsTab';
 import { ReviewsTab } from './merchant/ReviewsTab';
 import { InventoryTab } from './merchant/InventoryTab';
+import OnboardingScreen from './OnboardingScreen';
+import type { OnboardingStatus } from '../api/types';
 
 type Props = RootScreen<'MerchantShell'>;
 
@@ -56,6 +58,15 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
   const [toast, setToast] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  // البند 3: مالك محل مسودة → شاشة الإعداد الأربع بدل اللوحة التشغيلية.
+  // null = بلا معلومة (تجريب/خطأ) فلا حجب — نفس منطق الويب.
+  const [onboarding, setOnboarding] = useState<OnboardingStatus | null>(null);
+  const reloadOnboarding = useCallback(() => {
+    void api.fetchOnboarding().then(setOnboarding);
+  }, [api]);
+  useEffect(() => {
+    reloadOnboarding();
+  }, [reloadOnboarding]);
   const [shopsReady, setShopsReady] = useState(false);
   const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
 
@@ -340,6 +351,15 @@ export default function MerchantShellScreen({ navigation, route }: Props): React
       </View>
     );
   };
+
+  // البند 3: مالك بمسودة غير منشورة → تدفق الإعداد الأربع فقط (نفس شاشة الويب)
+  if (isOwner && onboarding && onboarding.published === false) {
+    return (
+      <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+        <OnboardingScreen onFinish={reloadOnboarding} />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>

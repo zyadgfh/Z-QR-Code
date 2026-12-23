@@ -61,7 +61,7 @@ function isAlreadyExists(err) {
 
 async function createShop(
   db,
-  { name, slug, phone, menu_language = 'ar', table_count = 5, owner_email, owner_password, owner_password_hash = null, currency = 'EGP', fallbackCountry = '20' }
+  { name, slug, phone, menu_language = 'ar', table_count = 5, owner_email, owner_password, owner_password_hash = null, currency = 'EGP', fallbackCountry = '20', published = undefined }
 ) {
   const sName = asStr(name, { max: 60, min: 2 });
   const sSlug = (asStr(slug, { max: 40, min: 3 }) || '').toLowerCase();
@@ -105,6 +105,9 @@ async function createShop(
     trial_ends_at: now + TRIAL_DAYS * 86400000,
     paid_until: null,
     locked: false,
+    // مسودة إعداد (البند 3): المحل الجديد لا يظهر للجمهور حتى ينشره المالك —
+    // غياب الحقل يعني «منشور» فلا يتغيّر سلوك أي محل قائم أو بيانات تجريبية
+    ...(published === false ? { published: false } : {}),
   };
   const userDoc = {
     email: sEmail,

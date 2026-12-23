@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { api } from '../../lib/api';
 import { useTheme, type Theme } from '../../lib/theme';
 import { AnimIcon, Btn, Segmented, Spinner, StatusChip, type AnimIconName } from '../../components/ui';
 import { toast } from '../../lib/toast';
@@ -29,6 +30,26 @@ export default function DashLayout() {
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
   useDialogFocus(accountOpen, () => setAccountOpen(false), accountRef);
+
+  // البند 3: محل مالك لسه مسودة (published=false) → خطوات الإعداد إجبارية قبل أي شاشة.
+  // null = بلا معلومة (مش مالك/خطأ) فلا حجب؛ إعادة القراءة مع كل تنقل تحدّث الحالة بعد النشر.
+  const location = useLocation();
+  const [onbPublished, setOnbPublished] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!ready || !me || impersonating) return;
+    if (currentMembership(me, shopId)?.role !== 'owner') return;
+    let alive = true;
+    api<{ published: boolean }>('/api/shop/onboarding')
+      .then((s) => {
+        if (alive) setOnbPublished(s.published);
+      })
+      .catch(() => {
+        if (alive) setOnbPublished(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [ready, me, impersonating, shopId, location.pathname]);
 
   useEffect(() => {
     if (!session) {
@@ -121,6 +142,11 @@ export default function DashLayout() {
         </div>
       </div>
     );
+  }
+
+  // البند 3: المسودة ما تدخلش أي شاشة غير الإعداد — ما لم تكن في الإعداد نفسها
+  if (onbPublished === false && location.pathname !== '/dash/onboarding') {
+    return <Navigate to="/dash/onboarding" replace />;
   }
 
   const { shop, role } = mem;

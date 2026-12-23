@@ -13,6 +13,7 @@ const totp = require('../lib/totp');
 const { jwtSecret, mfaPepper } = require('../lib/secrets');
 const { isRecentAuth, DEFAULT_REAUTH_WINDOW_MS } = require('../lib/reauth');
 const shops = require('../services/shops');
+const signupRequestsService = require('../services/signupRequests');
 const impersonation = require('../services/impersonation');
 
 const ACCESS_TTL = 12 * 60 * 60 * 1000; // جلسة لوحة: 12 ساعة مطلقة
@@ -107,6 +108,36 @@ module.exports = function authRoutes(ctx) {
       const { token } = await createSession(req, user);
       sendSession(req, res, token, ACCESS_TTL, {
         user: { id: user.id, email: user.email, role: user.role, must_change_password: user.must_change_password === true, mfa_enabled: false, mfa_enforced: mfaEnforcedEnv() && (user.role === 'owner' || user.role === 'platform_admin') },
+      });
+    })
+  );
+
+  // ---------- تسجيل كافيه جديد فوري (البند 3): من التسجيل لمنيو قابل للنشر بلا مراجعة ----------
+  // يعيد الجلسة بنفس صيغة /login (كوكي للويب أو توكن للتطبيقات) ليبدأ المالك
+  // خطوات الإعداد الأربع مباشرة بعد إنشاء الحساب.
+  r.post(
+    '/onboarding/signup',
+    rateLimit({ windowMs: 10 * 60 * 1000, max: 8, keyFn: (req) => 'onsignup:' + (req.ip || 'x') }),
+    h(async (req, res) => {
+      const { shop } = await signupRequestsService.instantSignup(db, req.body || {}, {
+        env,
+        platformNotifications: ctx.platformNotifications,
+      });
+      const rows = await db.query('users', [{ field: 'email', value: shop.owner_email }]);
+      const user = rows[0];
+      if (!user) throw new HttpError(500, 'SIGNUP_FAILED', 'تعذر إنشاء حساب المالك — أعد المحاولة');
+      const { token } = await createSession(req, user);
+      res.status(201);
+      sendSession(req, res, token, ACCESS_TTL, {
+        user: {
+          id: user.id,
+          email: user.email,
+          role: user.role,
+          must_change_password: false,
+          mfa_enabled: false,
+          mfa_enforced: mfaEnforcedEnv() && (user.role === 'owner' || user.role === 'platform_admin'),
+        },
+        shop: { id: shop.id, slug: shop.slug, name: shop.name, published: shop.published === true },
       });
     })
   );

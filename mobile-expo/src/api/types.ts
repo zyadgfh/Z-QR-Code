@@ -871,3 +871,28 @@ export function threeStepStatus(status: OrderStatus): 0 | 1 | 2 {
 export function hasTable(tableNumber: number): boolean {
   return Number.isFinite(tableNumber) && tableNumber > 0;
 }
+
+/** إعداد المقهى في4 خطوات (البند 3) — مرآة رد /api/shop/onboarding */
+export interface OnboardingStatus {
+  published: boolean;
+  url: string | null;
+  shop: {
+    name: string;
+    slug: string;
+    currency: string;
+    taxPercent: number | null;
+    hours: Array<{ open: string; close: string } | null> | null;
+    tableCount: number | null;
+  };
+  steps: { identity: boolean; hours: boolean; menu: boolean };
+  menuItems: number;
+  missing: string[];
+}
+
+/** نتيجة استيراد منيو CSV (معاينة أو اعتماد) */
+export interface MenuImportResult {
+  dryRun: boolean;
+  createdCategories: number;
+  createdItems: number;
+  errors: Array<{ row: number; error: string }>;
+}

@@ -40,6 +40,8 @@ import type {
   InventoryItem,
   InventoryItemInput,
   InventorySnapshot,
+  MenuImportResult,
+  OnboardingStatus,
   OrderTicket,
   PaymentRequest,
   PlatformNotification,
@@ -2273,6 +2275,118 @@ export class ApiClient {
       throw new ApiError(404, 'NOT_FOUND', 'مفيش وصفة للصنف ده');
     }
     this.demoRecipeRows = this.demoRecipeRows.filter((row) => row.itemId !== itemId);
+  }
+
+  // --- onboarding (item 3): four-step café setup ------------------------------
+
+  /**
+   * GET /api/shop/onboarding — الحالة خطوات الإعداد.
+   * ترجع null عند غياب المعلومة (جلسة تجريبية أو خادم قديم) فيتعامل الشغّال
+   * معها كأن المحل منشور بلا حجب.
+   */
+  async fetchOnboarding(): Promise<OnboardingStatus | null> {
+    const token = await this.readToken();
+    if (!token || isDemoToken(token)) return null;
+    try {
+      const { status, payload } = await this.request('/api/shop/onboarding', {
+        headers: await this.authHeader(),
+        timeout: TIMEOUTS.menu,
+      });
+      if (status !== 200) return null;
+      const o = asObject(payload);
+      if (typeof o.published !== 'boolean') return null;
+      const shop = asObject(o.shop);
+      const steps = asObject(o.steps);
+      const hoursRaw = shop.hours;
+      return {
+        published: o.published,
+        url: str(o.url) || null,
+        shop: {
+          name: str(shop.name),
+          slug: str(shop.slug),
+          currency: str(shop.currency, 'EGP'),
+          taxPercent: typeof shop.tax_percent === 'number' ? shop.tax_percent : null,
+          hours:
+            Array.isArray(hoursRaw)
+              ? hoursRaw.map((d) => {
+                  const day = asObject(d);
+                  return d && typeof d === 'object' && typeof day.open === 'string' && typeof day.close === 'string'
+                    ? { open: day.open, close: day.close }
+                    : null;
+                })
+              : null,
+          tableCount: typeof shop.table_count === 'number' ? shop.table_count : null,
+        },
+        steps: {
+          identity: steps.identity === true,
+          hours: steps.hours === true,
+          menu: steps.menu === true,
+        },
+        menuItems: typeof o.menu_items === 'number' ? o.menu_items : 0,
+        missing: asArray(o.missing).map((m) => String(m)),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /** PUT /api/shop/settings — حفظ جزء الإعدادات اللي بتستخدمه خطوات التهيئة. */
+  async saveShopSetup(patch: {
+    name?: string;
+    currency?: string;
+    tax_percent?: number;
+    hours?: Array<{ open: string; close: string } | null> | null;
+    table_count?: number;
+  }): Promise<void> {
+    const { status, payload } = await this.request('/api/shop/settings', {
+      method: 'PUT',
+      headers: await this.authHeader(),
+      body: patch,
+      timeout: TIMEOUTS.adminWrite,
+    });
+    if (status >= 200 && status < 300) return;
+    const code = str(asObject(asObject(payload).error).code, 'REQUEST_FAILED');
+    throw new ApiError(status, code, pickMessage(payload, this.t('تعذر حفظ الإعدادات', 'Could not save the settings')));
+  }
+
+  /** POST /api/shop/menu/import — dry_run معاينة بلا كتابة، وإلا اعتماد فعلي. */
+  async importMenuCsv(csv: string, dryRun: boolean): Promise<MenuImportResult> {
+    const { status, payload } = await this.request('/api/shop/menu/import', {
+      method: 'POST',
+      headers: await this.authHeader(),
+      body: { csv, dry_run: dryRun },
+      timeout: TIMEOUTS.adminWriteSlow,
+    });
+    if (status >= 200 && status < 300) {
+      const o = asObject(payload);
+      return {
+        dryRun: o.dry_run === true,
+        createdCategories: typeof o.created_categories === 'number' ? o.created_categories : 0,
+        createdItems: typeof o.created_items === 'number' ? o.created_items : 0,
+        errors: asArray(o.errors).map((e) => {
+          const row = asObject(e);
+          return { row: typeof row.row === 'number' ? row.row : 0, error: str(row.error) };
+        }),
+      };
+    }
+    const code = str(asObject(asObject(payload).error).code, 'REQUEST_FAILED');
+    throw new ApiError(status, code, pickMessage(payload, this.t('تعذر استيراد المنيو', 'Could not import the menu')));
+  }
+
+  /** POST /api/shop/onboarding/publish — يفتح المنيو للزبائن ويعيد الرابط العام. */
+  async publishOnboarding(): Promise<{ published: boolean; url: string }> {
+    const { status, payload } = await this.request('/api/shop/onboarding/publish', {
+      method: 'POST',
+      headers: await this.authHeader(),
+      body: {},
+      timeout: TIMEOUTS.adminWrite,
+    });
+    if (status >= 200 && status < 300) {
+      const o = asObject(payload);
+      return { published: o.published === true, url: str(o.url) };
+    }
+    const code = str(asObject(asObject(payload).error).code, 'REQUEST_FAILED');
+    throw new ApiError(status, code, pickMessage(payload, this.t('تعذر نشر المنيو', 'Could not publish the menu')));
   }
 }
 

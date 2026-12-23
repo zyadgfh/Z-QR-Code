@@ -422,6 +422,8 @@ async function buildPublicMenu(db, slug) {
   const shop = await shops.findBySlug(db, slug);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   if (shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  // مسودة إعداد (البند 3): المنيو ما يظهرش للجمهور قبل النشر — الغياب = منشور
+  if (shop.published === false) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   const shopStatus = shops.statusOf(shop);
   if (require('../lib/subscriptionState').isBlocked(shopStatus)) {
     // سبب عام للزبون («المنيو مش متاح دلوقتي») — مش تفاصيل اشتراك المحل
@@ -564,4 +566,6 @@ module.exports = {
   deleteGroup,
   listFull,
   publicMenu,
+  // إبطال كاش المنيو العام من الخارج (نشر مسودة إعداد — البند 3)
+  invalidateCache: (db, shopId) => menuCache.invalidate(db, shopId),
 };

@@ -1592,6 +1592,61 @@ module.exports = function shopRoutes(ctx) {
     })
   );
 
+  // ---------- إعداد المقهى في خطوات (البند 3): هوية ← ساعات ← منيو CSV ← نشر ----------
+  r.get(
+    '/onboarding',
+    h(async (req, res) => {
+      requirePerm(req, 'settings');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      const items = await db.query('items', [{ field: 'shop_id', value: shop.id }]);
+      const menuCount = items.filter((i) => i.available !== false).length;
+      const identity = shop.tax_percent !== undefined && shop.tax_percent !== null;
+      const hours = shop.hours !== undefined;
+      const menu = menuCount > 0;
+      res.json({
+        published: shop.published === true,
+        url: shop.published === true ? `/${shop.slug}` : null,
+        shop: {
+          name: shop.name,
+          slug: shop.slug,
+          currency: shop.currency || 'EGP',
+          tax_percent: shop.tax_percent ?? null,
+          hours: shop.hours ?? null,
+          table_count: shop.table_count ?? null,
+        },
+        steps: { identity, hours, menu },
+        menu_items: menuCount,
+        missing: [!identity && 'tax_percent', !hours && 'hours', !menu && 'menu'].filter(Boolean),
+      });
+    })
+  );
+
+  r.post(
+    '/onboarding/publish',
+    h(async (req, res) => {
+      requirePerm(req, 'settings');
+      const shop = await shopsService.byId(db, req.member.shop_id);
+      if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+      if (shop.published === true) {
+        res.json({ published: true, url: `/${shop.slug}` });
+        return;
+      }
+      const items = await db.query('items', [{ field: 'shop_id', value: shop.id }]);
+      const missing = [];
+      if (shop.tax_percent === undefined || shop.tax_percent === null) missing.push('tax_percent');
+      if (shop.hours === undefined) missing.push('hours');
+      if (!items.some((i) => i.available !== false)) missing.push('menu');
+      if (missing.length) {
+        throw new HttpError(409, 'ONBOARDING_INCOMPLETE', 'أنجز باقي الخطوات قبل نشر المنيو', { missing });
+      }
+      await db.update('shops', shop.id, { published: true, published_at: Date.now() });
+      menuService.invalidateCache(db, shop.id);
+      auditService.log(db, req.member, 'shop.publish', shop.slug).catch(() => {});
+      res.json({ published: true, url: `/${shop.slug}` });
+    })
+  );
+
   // ---------- طرق الدفع عند الكاشير (مستوى المحل) ----------
   // القراءة لأي موظف عنده orders (شاشة البيع محتاجة القائمة)، والتعديل لصاحب صلاحية payments.
   // المالك بيمر دائمًا. كل تعديل بيتسجل في الأوديت قبل/بعد.

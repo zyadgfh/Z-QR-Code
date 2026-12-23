@@ -102,6 +102,8 @@ async function createPublicOrder(db, slug, payload = {}, options = {}) {
   const shop = await shops.findBySlug(db, slug);
   if (!shop) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   if (shop.archived === true) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
+  // مسودة إعداد (البند 3): طلبات الزبائن تبدأ بعد النشر — مسارات الكاشير (allowPos) لا تُمنع
+  if (shop.published === false && !options.allowPos) throw new HttpError(404, 'NOT_FOUND', 'المحل غير موجود');
   if (!shops.isOpen(shop)) {
     throw new HttpError(423, 'SHOP_CLOSED', 'المنيو غير متاح مؤقتًا');
   }
