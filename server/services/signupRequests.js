@@ -138,7 +138,7 @@ async function claimForApproval(db, id, reviewerId) {
   });
 }
 
-async function reviewRequest(db, id, { decision, reviewerId, slug, name, table_count, phone, reason, env = {}, platformNotifications = null } = {}) {
+async function reviewRequest(db, id, { decision, reviewerId, slug, name, table_count, phone, reason, env = {}, platformNotifications = null, published = undefined } = {}) {
   if (!['approved', 'rejected'].includes(decision)) {
     throw new HttpError(400, 'INVALID_DECISION', 'القرار يجب أن يكون approved أو rejected');
   }
@@ -196,6 +196,7 @@ async function reviewRequest(db, id, { decision, reviewerId, slug, name, table_c
       owner_email: reqDoc.username_normalized,
       owner_password_hash: reqDoc.password_hash,
       fallbackCountry,
+      published,
     });
   } catch (err) {
     // فشل الإنشاء (slug محجوز مثلًا) يعيد الطلب للمراجعة بدل تركه عالقًا
@@ -216,4 +217,26 @@ async function reviewRequest(db, id, { decision, reviewerId, slug, name, table_c
   return { request: publicView(updated), shop: createdShop };
 }
 
-module.exports = { submitRequest, listRequests, reviewRequest };
+/**
+ * تسجيل فوري بلا مراجعة مؤسس (البند 3 — تدفق المقهى الأربعي):
+ * ينشئ الطلب بنفس تحقق submitRequest ثم يعتمده في نفس اللحظة عبر reviewRequest —
+ * بلا تكرار للتحقق، ويبقى سجل الطلب في signup_requests أثرًا لإشعارات المنصة
+ * ولوحة المراجعة القديمة. المحل يُنشأ مسودة (published:false) حتى يكمل المالك
+ * الإعداد وينشر المنيو.
+ */
+async function instantSignup(db, input = {}, opts = {}) {
+  // تحقق الـslug قبل إنشاء أي طلب: خطأ هنا ما يتركش طلبًا معلقًا يحجب إعادة المحاولة
+  if (typeof input.slug === 'string' && input.slug && !isSlug(String(input.slug).toLowerCase().trim())) {
+    throw new HttpError(400, 'INVALID_SLUG', 'الرابط المختصر يجب أن يكون حروفًا إنجليزية صغيرة وأرقام وشرطات (3-40)');
+  }
+  const request = await submitRequest(db, input, opts);
+  return reviewRequest(db, request.id, {
+    ...opts,
+    decision: 'approved',
+    reviewerId: null,
+    slug: typeof input.slug === 'string' && input.slug ? input.slug : undefined,
+    published: false, // مسودة: تُنشر من خطوات الإعداد لا من التسجيل
+  });
+}
+
+module.exports = { submitRequest, listRequests, reviewRequest, instantSignup };

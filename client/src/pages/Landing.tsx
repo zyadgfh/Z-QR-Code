@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { initLandingScroll } from '../lib/landingScroll';
 import { useTheme, type Theme } from '../lib/theme';
@@ -16,7 +16,8 @@ import {
   SocialBrandIcon,
   type AnimIconName,
 } from '../components/ui';
-import { API_BASE } from '../lib/api';
+import { API_BASE, api } from '../lib/api';
+import { useAuth } from '../stores/auth';
 
 /**
  * صفحة الترحيب لأصحاب الكافيهات بأسلوب ميزان: خلفية رمادية مجمّعة، بطاقات بيضاء،
@@ -517,12 +518,16 @@ export default function Landing() {
 function SignupRequestModal({ onClose }: { onClose: () => void }) {
   const [shopName, setShopName] = useState('');
   const [username, setUsername] = useState('');
+  const [phone, setPhone] = useState('');
+  const [slug, setSlug] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState<{ shop_name: string; username_normalized: string; identifier_kind: 'email' | 'phone' } | null>(null);
+  const [submitted, setSubmitted] = useState<{ shop_name: string; username_normalized: string; slug: string } | null>(null);
+  const navigate = useNavigate();
+  const signIn = useAuth((s) => s.signIn);
 
   const trimmedUser = username.trim();
   const detectedKind = trimmedUser.includes('@')
@@ -546,20 +551,25 @@ function SignupRequestModal({ onClose }: { onClose: () => void }) {
       setError('تأكيد كلمة المرور غير مطابق');
       return;
     }
+    if (phone.replace(/\D/g, '').length < 6) {
+      setError('اكتب رقم تليفون الكافيه للتواصل');
+      return;
+    }
     setBusy(true);
     try {
-      const res = await fetch(`${API_BASE}/api/public/signup-requests`, {
+      // تسجيل فوري (البند 3): الحساب والمحال يُنشأان الآن — الجلسة ترجع كوكي للويب
+      const json = await api<{ shop?: { slug?: string } }>('/api/auth/onboarding/signup', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           shop_name: shopName.trim(),
           username: trimmedUser,
           password,
-        }),
+          phone: phone.trim(),
+          slug: slug.trim() || undefined,
+        },
       });
-      const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error?.message || 'تعذر إرسال الطلب حاليًا');
-      setSubmitted(json);
+      setSubmitted({ shop_name: shopName.trim(), username_normalized: trimmedUser, slug: json?.shop?.slug || '' });
+      signIn();
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -574,26 +584,34 @@ function SignupRequestModal({ onClose }: { onClose: () => void }) {
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
             <AnimatedCheck variant="celebrate" size={34} />
           </div>
-          <h3 className="text-lg font-extrabold text-stone-900">تم إرسال طلب فتح الحساب بنجاح</h3>
+          <h3 className="text-lg font-extrabold text-stone-900">حسابك جاهز — ابدأ إعداد كافيك</h3>
           <p className="text-sm leading-relaxed text-stone-600">
-            وصل طلب كافيه <span className="font-bold text-stone-900">«{submitted.shop_name}»</span> فورًا إلى إدارة المنصة.
-            فور الموافقة ستتمكن من تسجيل الدخول مباشرة من زر <span className="font-bold text-tint">دخول الكافيهات</span> بنفس كلمة المرور واسم المستخدم:
+            أنشأنا حسابك ومحلك <span className="font-bold text-stone-900">«{submitted.shop_name}»</span> فورًا بدون انتظار.
+            أكمل أربع خطوات قصيرة — الهوية والعملة، المواعيد والطاولات، منيو CSV، ثم النشر — وينشر منيوك للزبائن.
           </p>
           <div className="rounded-2xl border border-stone-200 bg-stone-50 px-4 py-2.5 font-mono text-sm font-bold text-stone-800" dir="ltr">
-            {submitted.username_normalized}
+            {submitted.slug || submitted.username_normalized}
           </div>
           <div className="flex flex-wrap justify-center gap-2 pt-2">
-            <Link to="/dash" onClick={onClose} className="btn-tint inline-flex min-h-11 items-center gap-2 px-5 py-2.5 text-sm font-bold">
+            <Btn
+              onClick={() => {
+                onClose();
+                navigate('/dash/onboarding');
+              }}
+            >
+              <AnimIcon name="rocket" size={15} />
+              <span>ابدأ الإعداد الآن</span>
+            </Btn>
+            <Link to="/dash" onClick={onClose} className="btn-ghost inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-200 px-5 py-2.5 text-sm font-bold text-stone-700 hover:bg-stone-50">
               <AnimIcon name="store" size={15} />
               <span>دخول الكافيهات</span>
             </Link>
-            <Btn variant="ghost" onClick={onClose}>إغلاق</Btn>
           </div>
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-3.5" dir="rtl">
           <p className="text-xs leading-relaxed text-stone-500">
-            أنشئ اسم المستخدم (ببريدك الإلكتروني أو رقم هاتفك) وكلمة المرور الخاصة بك — يصل طلبك فورًا للسوبر أدمن لتفعيل حسابك وبدء التجربة المجانية 7 أيام.
+            أنشئ حسابك الآن ويُفتح لك كافيك مباشرة — تكمل الإعداد في أربع خطوات أقل من 10 دقائق، والتجربة المجانية 7 أيام.
           </p>
           <Field label="اسم الكافيه أو المطعم">
             <Input
@@ -603,6 +621,25 @@ function SignupRequestModal({ onClose }: { onClose: () => void }) {
               value={shopName}
               onChange={(e) => setShopName(e.target.value)}
               placeholder="مثال: كافيه ركن البن"
+            />
+          </Field>
+          <Field label="رقم تليفون الكافيه (للتواصل وتأكيد الحساب)">
+            <Input
+              required
+              dir="ltr"
+              inputMode="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="01xxxxxxxxx"
+              autoComplete="tel"
+            />
+          </Field>
+          <Field label="الرابط المختصر للمنيو (اختياري — يُشتق من الاسم)">
+            <Input
+              dir="ltr"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value.toLowerCase())}
+              placeholder="rokn-bunn"
             />
           </Field>
           <Field
@@ -664,7 +701,7 @@ function SignupRequestModal({ onClose }: { onClose: () => void }) {
             <Btn type="button" variant="ghost" onClick={onClose}>إلغاء</Btn>
             <Btn type="submit" disabled={busy}>
               <AnimIcon name="rocket" size={15} />
-              <span>{busy ? 'جاري الإرسال…' : 'إرسال طلب فتح الحساب'}</span>
+              <span>{busy ? 'جاري الإنشاء…' : 'إنشاء الحساب وبدء الإعداد'}</span>
             </Btn>
           </div>
         </form>

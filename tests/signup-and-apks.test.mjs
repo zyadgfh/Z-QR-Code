@@ -198,7 +198,8 @@ test('3) التحقق المعماري من الصفحة الترحيبية ون
   const landing = readRepoFile('client/src/pages/Landing.tsx');
   assert.match(landing, /دخول الكافيهات/);
   assert.match(landing, /تسجيل حساب جديد/);
-  assert.match(landing, /\/api\/public\/signup-requests/);
+  // البند3: التسجيل الفوري بدل طلب المراجعة — الصفحة الترحيبية تنشئ الحساب والمحال مباشرة
+  assert.match(landing, /\/api\/auth\/onboarding\/signup/);
 
   // إعدادات Gradle تفصل بين نسخة المشتركين (com.zqrmenu.app) ونسخة السوبر أدمن (com.zqrmenu.admin)
   const gradle = readRepoFile('mobile/android/app/build.gradle.kts');
